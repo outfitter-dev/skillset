@@ -1,3 +1,4 @@
+import { resolveNativeRootRuleSource } from "./native-root-rules";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, posix, relative } from "node:path";
 
@@ -186,7 +187,8 @@ async function loadWorkspaceGraph(
   const { sourceDir, sourcePath, sourceRoot, sourceRootDir, sourceRootPath } = workspace;
   const configLabel = workspace.configRelativePath;
   const sourceManifestLabel = workspace.splitRootManifestRelativePath ?? configLabel;
-  const rootConfig = parseYamlRecord(await readFile(workspace.configPath, "utf8"), configLabel);
+  const configContent = await readFile(workspace.configPath, "utf8");
+  const rootConfig = parseYamlRecord(configContent, configLabel);
   const sourceManifest = workspace.splitRootManifestPath === undefined
     ? rootConfig
     : parseYamlRecord(await readFile(workspace.splitRootManifestPath, "utf8"), sourceManifestLabel);
@@ -210,7 +212,13 @@ async function loadWorkspaceGraph(
   );
   const distributions = readDistributionConfig(rootConfig, configLabel);
   const marketplaces = readMarketplaceCatalogConfig(rootConfig, configLabel);
-  const workspaceConfig = readSkillsetWorkspaceConfig(rootConfig, configLabel);
+  const declaredWorkspace = readSkillsetWorkspaceConfig(rootConfig, configLabel);
+  const nativeRootRuleSource = await resolveNativeRootRuleSource(
+    rootPath, workspace.configPath, configContent, declaredWorkspace.nativeAgents === true
+  );
+  const workspaceConfig = nativeRootRuleSource === undefined
+    ? declaredWorkspace
+    : { ...declaredWorkspace, nativeAgents: true as const };
   const drafts = readDraftSelectors(sourceManifest, metadataLabel);
   const internalMarker = readInternalMarker(rootConfig, configLabel);
   const pluginsConfig = readWorkspacePluginsConfig(rootConfig, configLabel);
@@ -240,6 +248,9 @@ async function loadWorkspaceGraph(
   };
 
   const warnings: string[] = [];
+  if (nativeRootRuleSource !== undefined && nativeRootRuleSource.configContent !== nativeRootRuleSource.effectiveConfigContent) {
+    warnings.push("AGENTS.md is authored root guidance; build will record native mode in skillset.yaml without writing AGENTS.md");
+  }
   const externalInputPaths = new Set<string>();
   appendSourceMetadataCompatibilityWarnings(
     warnings,
@@ -289,7 +300,8 @@ async function loadWorkspaceGraph(
     sourceRootDir,
     filteredTargets,
     warnings,
-    externalInputPaths
+    externalInputPaths,
+    nativeRootRuleSource?.sourceContent
   );
   const projectAgents = await loadProjectAgents(
     rootPath,
@@ -381,6 +393,7 @@ async function loadWorkspaceGraph(
     releaseState,
     rules,
     root,
+    ...(nativeRootRuleSource === undefined ? {} : { nativeRootRuleSource }),
     rootConfigPath: workspace.configPath,
     rootManifestPath: workspace.splitRootManifestPath ?? workspace.configPath,
     rootPath,
@@ -771,13 +784,23 @@ async function loadRules(
   sourceRootDir: string,
   rootTargets: BuildGraph["root"]["targets"],
   warnings: string[],
-  externalInputPaths: Set<string>
+  externalInputPaths: Set<string>,
+  nativeSourceContent?: string
 ): Promise<{ readonly rules: readonly SourceRule[]; readonly rulesDir: string }> {
+  const nativeAgents = nativeSourceContent !== undefined;
   const sourceRootPath = resolveInside(rootPath, join(sourceDir, sourceRootDir));
   const canonicalPath = resolveInside(rootPath, join(sourceDir, sourceRootDir, RULES_DIR));
   const canonicalFiles = (await exists(canonicalPath)) ? await findMarkdownFiles(canonicalPath) : [];
-  const rootRulesPath = join(sourceRootPath, ROOT_RULES_FILE);
-  const rootRulesFiles = (await exists(rootRulesPath)) ? [rootRulesPath] : [];
+  const canonicalFrontPage = join(sourceRootPath, ROOT_RULES_FILE);
+  if (nativeAgents && await exists(canonicalFrontPage)) {
+    throw new Error("skillset: native AGENTS.md and RULES.md are mutually exclusive; keep one front-page source");
+  }
+  const rootRulesPath = nativeAgents ? join(rootPath, "AGENTS.md") : canonicalFrontPage;
+  if (nativeAgents && canonicalFiles.some((path) => dirname(path) === canonicalPath)) {
+    throw new Error("skillset: native mode rejects unscoped root rules; put that guidance in AGENTS.md");
+  }
+  if (nativeAgents) externalInputPaths.add(rootRulesPath);
+  const rootRulesFiles = nativeAgents || await exists(rootRulesPath) ? [rootRulesPath] : [];
   if (canonicalFiles.length === 0 && rootRulesFiles.length === 0) {
     return { rules: [], rulesDir: join(sourceRootDir, RULES_DIR) };
   }
@@ -786,10 +809,11 @@ async function loadRules(
   const rules: SourceRule[] = [];
 
   for (const sourcePath of ruleFiles) {
-    const content = await readFile(sourcePath, "utf8");
     const sourceLabel = logicalDiagnosticPath(rootPath, sourcePath);
-    const parts = parseMarkdown(content, sourceLabel);
     const rootFrontPage = sourcePath === rootRulesPath;
+    const parts = nativeSourceContent !== undefined && rootFrontPage
+      ? { body: nativeSourceContent, frontmatter: {} }
+      : parseMarkdown(await readFile(sourcePath, "utf8"), sourceLabel);
     const relativePath = rootFrontPage ? ROOT_RULES_FILE : relative(canonicalPath, sourcePath);
     const segments = rootFrontPage
       ? []
