@@ -297,6 +297,7 @@ async function applySetupPlan(
   const nextSteps = await setupNextSteps(
     rootPath,
     importSurvey.candidates,
+    nativeSource !== undefined,
     options.write === true || alreadyAdopted
   );
 
@@ -317,12 +318,33 @@ async function applySetupPlan(
   };
 }
 
+/** Stable adoption selector for one survey candidate, accepted by `--adopt`. */
+export function adoptCandidateId(candidate: { readonly kind: string; readonly path: string }): string {
+  return `${candidate.kind}:${candidate.path}`;
+}
+
 async function setupNextSteps(
   rootPath: string,
   importCandidates: readonly SetupImportCandidate[],
+  nativeAgents: boolean,
   inspectActiveSource: boolean
 ): Promise<readonly string[]> {
   const commandRoot = await setupCommandRoot(rootPath);
+  // Native AGENTS.md cannot coexist with adopted root rules, and adoption
+  // refuses that selection; recommend reconciliation plus any usable remainder.
+  if (nativeAgents && importCandidates.some((candidate) => candidate.kind === "rules")) {
+    const rules = importCandidates.filter((candidate) => candidate.kind === "rules").map((candidate) => candidate.path);
+    const remainder = importCandidates.filter((candidate) => candidate.kind !== "rules");
+    return [
+      `reconcile ${rules.join(", ")} into AGENTS.md, then remove ${rules.length === 1 ? "it" : "them"}`,
+      ...setupCommandsAtRoot(
+        remainder.length === 0
+          ? []
+          : [`skillset init ${remainder.map((candidate) => `--adopt ${quoteShellArgument(adoptCandidateId(candidate))}`).join(" ")} --yes`],
+        commandRoot
+      ),
+    ];
+  }
   // Unadopted guidance comes first: the scaffold's own RULES.md already counts
   // as active source, and building before adopting collides with that guidance.
   if (importCandidates.length > 0) {

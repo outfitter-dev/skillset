@@ -204,6 +204,76 @@ test.each(["during", "after"] as const)("watch retries when authored guidance ap
   expect(runs).toBe(8);
 });
 
+test.each(["authored", "generated"] as const)(
+  "SET-882: a first %s root AGENTS.md is reclassified without a manifest edit",
+  async (guidance) => {
+    const root = await createTestFixtureRoot("skillset-watch-first-root-guidance-");
+    const agents = join(root, "AGENTS.md");
+    await expect(runSkillsetCli("init", "--root", root, "--yes")).resolves.toMatchObject({ exitCode: 0 });
+    if (guidance === "authored") {
+      await Bun.write(join(root, "skillset.yaml"), "compile:\n  targets: [claude]\n");
+      await rm(join(root, ".skillset/RULES.md"));
+      await Bun.write(
+        join(root, ".skillset/skills/demo/SKILL.md"),
+        "---\nname: demo\ndescription: Demo skill for watch reclassification.\n---\n\n# Demo\n"
+      );
+    }
+    let trigger: ((event: string, filename: string | null) => void) | undefined;
+    let stop: (() => void) | undefined;
+    let planReads = 0;
+    const reasons: string[] = [];
+    const nativePlans: boolean[] = [];
+    const output = new Writable({ write: (_chunk, _encoding, done) => done() });
+    const watching = runDevWatch(root, {}, output, "preview", "jsonl", {
+      addSignalListeners: (listener) => { stop = listener; },
+      removeSignalListeners: () => {},
+      collectDirectories: async () => ["."],
+      createPlan: async (runRoot, options) => {
+        planReads += 1;
+        const plan = await createDevWatchPlan(runRoot, options);
+        nativePlans.push(plan.nativeRootGuidance === true);
+        return plan;
+      },
+      runOnce: async (runRoot, options, _mode, reason) => {
+        const report = await runDevWatchPreview(runRoot, options, reason);
+        reasons.push(report.reason);
+        return report;
+      },
+      scheduler: { clearTimeout: () => {}, setTimeout: (callback) => { callback(); return 0; } },
+      watch: ((_path: string, callback: (event: string, filename: string | null) => void) => {
+        trigger = callback;
+        return { close: () => {} } as FSWatcher;
+      }) as typeof import("node:fs").watch,
+    });
+    try {
+      await waitForCondition("watch setup", () => trigger !== undefined, { timeoutMs: 2_000 });
+      expect(nativePlans.at(-1)).toBe(false);
+      const readsBefore = planReads;
+      if (guidance === "authored") {
+        await Bun.write(agents, "# Team guidance\n");
+      } else {
+        // init already rendered and claimed the Codex AGENTS.md; rewrite it as a build would.
+        expect(await runDevWatchApply(root)).toMatchObject({ ok: true });
+        expect(await Bun.file(agents).exists()).toBe(true);
+      }
+      trigger?.("rename", "AGENTS.md");
+      await waitForCondition("root guidance reclassified", () => planReads > readsBefore, { timeoutMs: 2_000 });
+      if (guidance === "authored") {
+        await waitForCondition("new authored guidance previewed", () => reasons.length === 2, { timeoutMs: 2_000 });
+        expect(reasons).toEqual(["initial", "AGENTS.md"]);
+        expect(nativePlans.at(-1)).toBe(true);
+      } else {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(reasons).toEqual(["initial"]);
+        expect(nativePlans.at(-1)).toBe(false);
+      }
+    } finally {
+      stop?.();
+      await watching;
+    }
+  }
+);
+
 test.each([
   { guidance: "authored", timing: "after", failures: 1, checkFails: false },
   { guidance: "generated", timing: "after", failures: 1, checkFails: false },

@@ -740,7 +740,8 @@ async function runBuildProjection(
           resolveOutputPath,
           true,
           inspectionOptions.transactionOptions,
-          graph.nativeRootRuleSource
+          graph.nativeRootRuleSource,
+          writeInspection.repairScope !== undefined
         );
     return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
   }
@@ -769,7 +770,8 @@ async function runBuildProjection(
         resolveOutputPath,
         false,
         inspectionOptions.transactionOptions,
-        graph.nativeRootRuleSource
+        graph.nativeRootRuleSource,
+        writeInspection.repairScope !== undefined
       );
 
   return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
@@ -2163,7 +2165,9 @@ async function applyRenderedFileTransaction(
   resolveOutputPath: OutputPathResolver,
   writeAll: boolean,
   transactionOptions: WorkspaceTransactionOptions | undefined,
-  nativeSource?: NativeRootRuleSource
+  nativeSource?: NativeRootRuleSource,
+  /** A named repair writes only selected generated output, never authored configuration. */
+  preserveAuthoredConfig = false
 ): Promise<{
   readonly deletedPaths: readonly string[];
   readonly writtenPaths: readonly string[];
@@ -2212,7 +2216,8 @@ async function applyRenderedFileTransaction(
     }
     writes.push(file);
   }
-  const configWrite = nativeSource !== undefined && nativeSource.configContent !== nativeSource.effectiveConfigContent
+  const configWrite = nativeSource !== undefined && !preserveAuthoredConfig &&
+    nativeSource.configContent !== nativeSource.effectiveConfigContent
     ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.effectiveConfigContent, expectedContent: nativeSource.configContent }]
     : [];
   if (nativeSource !== undefined) await assertNativeRootRuleSource(rootPath, nativeSource);
@@ -2228,7 +2233,7 @@ async function applyRenderedFileTransaction(
         readOnlyInputs: [
           { path: "AGENTS.md", content: nativeSource.sourceContent },
           { path: ".skillset/RULES.md" },
-          ...(configWrite.length === 0 ? [{ path: nativeSource.configPath, content: nativeSource.configContent }] : []),
+          ...(configWrite.length === 0 ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.configContent }] : []),
           ...(!writes.some((file) => file.path === "skillset.lock")
             ? [{ path: "skillset.lock", ...(nativeSource.lockContent === undefined ? {} : { content: nativeSource.lockContent }) }]
             : []),

@@ -24,6 +24,7 @@ import { inspectSkillset } from "@skillset/core";
 import { targetNames } from "@skillset/core/internal/config";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import {
+  adoptCandidateId,
   initSkillset,
   initSkillsetForAdoption,
   type SetupFile,
@@ -153,9 +154,7 @@ export interface AdoptReport {
 
 const RULES_DIR = ".skillset/rules";
 
-export function adoptCandidateId(candidate: { readonly kind: string; readonly path: string }): string {
-  return `${candidate.kind}:${candidate.path}`;
-}
+export { adoptCandidateId } from "./setup";
 
 function selectAdoptCandidates(
   candidates: readonly SetupImportCandidate[],

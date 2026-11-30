@@ -47,6 +47,35 @@ describe("native root rule source", () => {
     await writeFile(join(plain, "AGENTS.override.md"), "# Override\n");
     expect((await diffSkillsetResult(plain)).diagnostics.map((item) => item.code)).not.toContain("codex-agents-override-shadow");
   });
+  it("rebuilds a declared native workspace through a symlinked root spelling", async () => {
+    const root = await fixture(true);
+    await buildSkillset(root);
+    const alias = `${root}-alias`;
+    await symlink(root, alias, "dir");
+    try {
+      await writeFile(join(root, ".skillset/rules/src/testing.md"), "# Tests\n\nCover behavior and edges.\n");
+      const result = await buildSkillsetResult(alias);
+      expect(result.ok).toBe(true);
+      expect(await readFile(join(root, "src/AGENTS.md"), "utf8")).toContain("Cover behavior and edges");
+      expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe(authored);
+      expect(await readFile(join(root, "skillset.yaml"), "utf8")).toBe(`${config}workspace:\n  nativeAgents: true\n`);
+    } finally {
+      await rm(alias);
+    }
+  });
+
+  it("keeps authored configuration unchanged during a named output repair", async () => {
+    const root = await fixture();
+    await buildSkillset(root);
+    await writeFile(join(root, "skillset.yaml"), config);
+    await rm(join(root, "src/AGENTS.md"));
+    const result = await buildSkillsetResult(root, { repair: { paths: ["src/AGENTS.md"] } });
+    expect(result.ok).toBe(true);
+    expect(await readFile(join(root, "src/AGENTS.md"), "utf8")).toContain("Cover behavior");
+    expect(await readFile(join(root, "skillset.yaml"), "utf8")).toBe(config);
+    expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe(authored);
+  });
+
   it("keeps native source bytes while deriving Claude and scoped guidance", async () => {
     const root = await fixture(true);
     const graph = await loadBuildGraph(root);

@@ -65,6 +65,22 @@ export async function readWorkspaceOutputOwnership(rootPath: string): Promise<Wo
   };
 }
 
+/**
+ * Report whether root `AGENTS.md` would be selected as authored native guidance.
+ * Scaffolds use this to refuse output that native discovery would reject.
+ */
+export async function isNativeRootRuleCandidate(rootPath: string): Promise<boolean> {
+  const path = join(rootPath, "AGENTS.md");
+  const entry = await lstat(path).catch((error: unknown) => {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (entry === undefined || !entry.isFile() || entry.isSymbolicLink()) return false;
+  if (hasGeneratedInstructionMarker(await readFile(path, "utf8"))) return false;
+  const { isClaimed } = await readWorkspaceOutputOwnership(rootPath);
+  return !isClaimed("AGENTS.md");
+}
+
 /** Resolve without writing, so preview and apply derive the same graph. */
 export async function resolveNativeRootRuleSource(
   rootPath: string,

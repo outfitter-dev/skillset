@@ -506,6 +506,14 @@ export async function runDevWatch(
       flushPendingRootGuidance();
     });
   };
+  const rediscoverRootGuidance = (revision: number) => {
+    void runQueued(async () => {
+      if (pendingRootGuidance === undefined || configRevision !== revision) return;
+      // One read-only replan per event; generated AGENTS.md stays filtered by the new plan.
+      await refreshPlan(revision);
+      flushPendingRootGuidance();
+    });
+  };
   runtime.addSignalListeners(signalStop);
   const initialOperation = enqueueOperation(() => writeOperation("initial"));
   try {
@@ -546,7 +554,9 @@ export async function runDevWatch(
         // A config refresh can change AGENTS.md from input to output or vice versa.
         if (eventPath === ROOT_GUIDANCE_PATH) {
           pendingRootGuidance = {};
-          flushPendingRootGuidance();
+          if (plan.nativeRootGuidance === true) flushPendingRootGuidance();
+          // A first authored AGENTS.md can select native mode without a config edit.
+          else rediscoverRootGuidance(configRevision);
         } else if (shouldRunDevPreviewForPath(plan, eventPath)) {
           debouncer.trigger(eventPath ?? "change");
         }

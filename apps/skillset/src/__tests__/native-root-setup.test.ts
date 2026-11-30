@@ -191,3 +191,14 @@ it("first build names native guidance and blocked status does not recommend ordi
   expect(preview.stderr).toContain(".claude/CLAUDE.md");
   expect(preview.stderr).not.toContain("will be backed up");
 });
+
+it("recommends reconciling competing root guidance instead of a blocked adoption", async () => {
+  const root = await contractFixture({
+    "AGENTS.md": "# Authored guidance\n",
+    "CLAUDE.md": "# Other guidance\n",
+  });
+  const preview = await initSkillset({ rootPath: root, useGitRoot: false });
+  expect(preview.nativeAgents).toBe(true);
+  expect(preview.nextSteps[0]).toBe("reconcile CLAUDE.md into AGENTS.md, then remove it");
+  expect(preview.nextSteps.join("\n")).not.toContain("--adopt all");
+});
