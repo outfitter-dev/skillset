@@ -24,6 +24,12 @@ paths:
 - Keep public behavior aligned with its canonical contract.
 ```
 
+## Native Root Guidance
+
+An unmanaged root `AGENTS.md` can serve as the authored front page. `init`, `create`, or a successful first live build records `workspace.nativeAgents: true` in `skillset.yaml`; read-only previews do not persist the choice. Skillset reads and hashes this source for source inventory, preserves its bytes, and records in-place consumers as `externally_managed` without claiming the file as generated output. Claude receives the front page through its configured generated instruction file. Scoped rules still render normally.
+
+Native `AGENTS.md` is literal Markdown: Skillset does not interpret its frontmatter or template expressions. Relative links are rebased for the Claude projection. `.skillset/RULES.md` and unscoped `.skillset/rules/*.md` are errors in this mode. Put root prose in the authored file; keep directory-specific guidance under scoped rule directories. A missing declared native file, unsafe source path, or conflicting managed lock ownership is an error. See [project configuration](../../configuration/project-configuration.md#retain-authored-root-guidance) for switching back to generated root guidance.
+
 ## Scope
 
 Where a rule sits under `.skillset/rules/` is its scope. `rules/<topic>.md` is unscoped and applies to the whole repository. `rules/<dir>/<topic>.md` governs `<dir>/`, so the rule above governs `docs/`. The filename is the topic and may not contain `[` or `]`.
@@ -82,7 +88,7 @@ Codex may silently truncate an `AGENTS.md` beyond its configured project-documen
 
 Generated rule files are recorded in the root `skillset.lock`. If a confirmed build must replace an unmanaged `AGENTS.md`, Skillset first creates recovery evidence and reports the restore identifier. Move hand-written guidance into `.skillset/rules/` only when you intend Skillset to own that destination; otherwise change the source scope or target selection.
 
-Claude loads both `CLAUDE.md` and `.claude/CLAUDE.md` and concatenates them, so Skillset renders only the placement `compile.instruction_front_page` names. When an unmanaged file sits at the other placement, build and output checks emit a `claude-instructions-duplicate-root` warning naming both paths and leave the unmanaged file untouched. Fold its content into `.skillset/RULES.md` or delete it.
+Claude loads both `CLAUDE.md` and `.claude/CLAUDE.md` and concatenates them, so Skillset renders only the placement `compile.instruction_front_page` names. When an unmanaged file sits at the other placement, build and output checks emit a `claude-instructions-duplicate-root` warning naming both paths and leave the unmanaged file untouched. Fold its content into `.skillset/RULES.md` (or into root `AGENTS.md` in native mode) or delete it.
 
 Skillset never writes `AGENTS.override.md`. Codex reads only the first instruction file in a directory, so an unmanaged `AGENTS.override.md` beside a generated `AGENTS.md` hides it; build and output checks warn with `codex-agents-override-shadow`, naming both paths.
 

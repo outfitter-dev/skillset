@@ -1,3 +1,4 @@
+import { assertNativeRootRuleSource, type NativeRootRuleSource } from "./native-root-rules";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -249,6 +250,17 @@ function diagnoseLargeInstructionFiles(rendered: readonly RenderedFile[]): reado
  */
 function diagnoseRuleScopes(graph: BuildGraph, rendered: readonly RenderedFile[]): readonly SkillsetDiagnostic[] {
   const diagnostics: SkillsetDiagnostic[] = [];
+  if (graph.nativeRootRuleSource !== undefined && graph.root.targets.codex.enabled &&
+      existsSync(join(graph.rootPath, "AGENTS.override.md"))) {
+    diagnostics.push(skillsetDiagnostic({
+      code: "codex-agents-override-shadow",
+      featureId: "project-instructions",
+      message: "unmanaged AGENTS.override.md shadows authored AGENTS.md; Codex reads only the first instruction file in a directory, so the authored guidance is ignored. Review and reconcile the two files.",
+      outputPath: "AGENTS.md",
+      severity: "warning",
+      target: "codex",
+    }));
+  }
   for (const file of rendered) {
     if (file.path !== "AGENTS.md" && !file.path.endsWith("/AGENTS.md")) continue;
     const override = posix.join(posix.dirname(file.path), "AGENTS.override.md");
@@ -535,7 +547,7 @@ async function runBuildProjection(
   const includeWorkspaceLock = includesProjectScope(options.scopes);
   const expectedPaths = new Set(rendered.map((file) => file.path));
   const previousManagedState = await readManagedOutputState(rootPath, liveOutputRoots, includeWorkspaceLock, outPath, resolveOutputPath, displayPathMapper(pathContext), managedRoots.strictRoots, managedOutputProvenancePolicy(rendered));
-  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath));
+  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath, graph.nativeRootRuleSource !== undefined));
   diagnostics.push(...await diagnoseMissingManagedOutputs(rendered, previousManagedState.paths, resolveOutputPath));
   const inspectionArgs = {
     diagnostics,
@@ -727,7 +739,9 @@ async function runBuildProjection(
           writePreimages,
           resolveOutputPath,
           true,
-          inspectionOptions.transactionOptions
+          inspectionOptions.transactionOptions,
+          graph.nativeRootRuleSource,
+          preservesAuthoredConfig(writeInspection.repairScope, options.scopes)
         );
     return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
   }
@@ -755,10 +769,24 @@ async function runBuildProjection(
         writePreimages,
         resolveOutputPath,
         false,
-        inspectionOptions.transactionOptions
+        inspectionOptions.transactionOptions,
+        graph.nativeRootRuleSource,
+        preservesAuthoredConfig(writeInspection.repairScope, options.scopes)
       );
 
   return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
+}
+
+/**
+ * A named repair, or a build scoped away from repo output, writes only its
+ * selected generated files, never the authored manifest. Native discovery
+ * still applies; the next repo-scoped build records it.
+ */
+function preservesAuthoredConfig(
+  repairScope: unknown,
+  scopes: readonly BuildScope[] | undefined
+): boolean {
+  return repairScope !== undefined || (scopes !== undefined && !scopes.includes("repo"));
 }
 
 function invalidatedPartialPreimages(
@@ -1545,7 +1573,7 @@ export async function diffSkillsetResult(
   const outputRoots = mirroredOutputRoots(liveOutputRoots, outPath);
   const includeWorkspaceLock = includesProjectScope(options.scopes);
   const previousManagedState = await readManagedOutputState(rootPath, liveOutputRoots, includeWorkspaceLock, outPath, resolveOutputPath, displayPathMapper(pathContext), managedRoots.strictRoots, managedOutputProvenancePolicy(rendered));
-  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath));
+  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath, graph.nativeRootRuleSource !== undefined));
   const inspectionResult = await inspectOutputPlan({
     diagnostics,
     expected,
@@ -1644,7 +1672,7 @@ export async function verifySkillsetResult(
   const outputRoots = mirroredOutputRoots(liveOutputRoots, outPath);
   const includeWorkspaceLock = includesProjectScope(options.scopes);
   const previousManagedState = await readManagedOutputState(rootPath, liveOutputRoots, includeWorkspaceLock, outPath, resolveOutputPath, displayPathMapper(pathContext), managedRoots.strictRoots, managedOutputProvenancePolicy(rendered));
-  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath));
+  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath, graph.nativeRootRuleSource !== undefined));
   const inspection = await inspectOutputPlan({
     diagnostics,
     expected,
@@ -2075,10 +2103,13 @@ async function diagnoseDuplicateClaudeInstructions(
   rendered: readonly RenderedFile[],
   previousManagedPaths: ReadonlySet<string>,
   outPath: OutPath,
-  resolveOutputPath: OutputPathResolver
+  resolveOutputPath: OutputPathResolver,
+  nativeRootGuidance: boolean
 ): Promise<readonly SkillsetDiagnostic[]> {
   const renderedPaths = new Set(rendered.map((file) => file.path));
   const placements = Object.values(CLAUDE_PROJECT_INSTRUCTION_PATHS);
+  // Native mode rejects RULES.md, so point at the authored root file instead.
+  const frontPage = nativeRootGuidance ? "authored root AGENTS.md" : "RULES.md front page";
   const generated = placements.find((path) => renderedPaths.has(outPath(path)));
   if (generated === undefined) return [];
   const diagnostics: SkillsetDiagnostic[] = [];
@@ -2093,7 +2124,7 @@ async function diagnoseDuplicateClaudeInstructions(
       message:
         `unmanaged ${other} sits beside generated ${generated}; Claude loads both and ` +
         `concatenates them, so the guidance is doubled. Remove ${other} or fold its content ` +
-        "into the RULES.md front page.",
+        `into the ${frontPage}.`,
       outputPath: otherPath,
       severity: "warning",
       target: "claude",
@@ -2148,7 +2179,10 @@ async function applyRenderedFileTransaction(
   writePreimages: ReadonlyMap<string, OutputWritePreimage>,
   resolveOutputPath: OutputPathResolver,
   writeAll: boolean,
-  transactionOptions: WorkspaceTransactionOptions | undefined
+  transactionOptions: WorkspaceTransactionOptions | undefined,
+  nativeSource?: NativeRootRuleSource,
+  /** A named repair writes only selected generated output, never authored configuration. */
+  preserveAuthoredConfig = false
 ): Promise<{
   readonly deletedPaths: readonly string[];
   readonly writtenPaths: readonly string[];
@@ -2197,27 +2231,46 @@ async function applyRenderedFileTransaction(
     }
     writes.push(file);
   }
-  if (writes.length === 0 && staleManagedPaths.length === 0) {
+  const configWrite = nativeSource !== undefined && !preserveAuthoredConfig &&
+    nativeSource.configContent !== nativeSource.effectiveConfigContent
+    ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.effectiveConfigContent, expectedContent: nativeSource.configContent }]
+    : [];
+  if (nativeSource !== undefined) await assertNativeRootRuleSource(rootPath, nativeSource);
+  if (writes.length === 0 && staleManagedPaths.length === 0 && configWrite.length === 0) {
     return { deletedPaths: [], writtenPaths: [] };
   }
   await assertOutputWritePreimages(writePreimages, resolveOutputPath);
   const transactionReport = await applyWorkspaceTransaction(
     rootPath,
     {
+      ...(nativeSource === undefined ? {} : {
+        absentDirectoryFiles: [{ directory: ".skillset/rules", suffix: ".md" }],
+        readOnlyInputs: [
+          { path: "AGENTS.md", content: nativeSource.sourceContent },
+          { path: ".skillset/RULES.md" },
+          ...(configWrite.length === 0 ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.configContent }] : []),
+          ...(!writes.some((file) => file.path === "skillset.lock")
+            ? [{ path: "skillset.lock", ...(nativeSource.lockContent === undefined ? {} : { content: nativeSource.lockContent }) }]
+            : []),
+        ],
+      }),
       deletes: staleManagedPaths.filter(
         (path) =>
           !caseOnlyMoveSources.has(path) &&
           !missingCaseOnlyMoveSources.has(path)
       ),
       moves: caseOnlyMoves,
-      writes: writes.map((file) => ({
+      writes: [...configWrite, ...writes.map((file) => ({
         content: file.content,
+        ...(file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
+          ? { expectedContent: nativeSource.lockContent }
+          : {}),
         ...(writePreimages.get(file.path)?.state === "absent"
           ? { expectedAbsent: true }
           : {}),
         mode: file.mode,
         path: file.path,
-      })),
+      }))],
     },
     transactionOptions
   );
@@ -2235,7 +2288,7 @@ async function applyRenderedFileTransaction(
   );
   return {
     deletedPaths: deletedPaths.sort(compareStrings),
-    writtenPaths: writes.map((file) => file.path).sort(compareStrings),
+    writtenPaths: [...configWrite.map((file) => file.path), ...writes.map((file) => file.path)].sort(compareStrings),
   };
 }
 

@@ -425,6 +425,49 @@ test("SET-309: new rule previews and writes canonical workspace source", async (
   });
 });
 
+test("SET-882: native mode refuses unscoped rule scaffolds before writing", async () => {
+  const root = await createTestFixtureRoot("skillset-new-rule-native-");
+  await Bun.write(join(root, "AGENTS.md"), "# Team guidance\n");
+  await expect(
+    runSkillsetCli("init", "--root", root, "--yes")
+  ).resolves.toMatchObject({ exitCode: 0 });
+
+  const refused = await runSkillsetCli(
+    "new",
+    "rule",
+    "Review Guidance",
+    "--root",
+    root,
+    "--yes"
+  );
+  expect(refused.exitCode).toBe(2);
+  expect(refused.stderr).toContain("native mode keeps workspace guidance in root AGENTS.md");
+  expect(
+    await fileExists(join(root, ".skillset/rules/review-guidance.md"))
+  ).toBe(false);
+
+  await mkdir(join(root, ".skillset/plugins/acme"), { recursive: true });
+  await Bun.write(
+    join(root, ".skillset/plugins/acme/skillset.yaml"),
+    "skillset:\n  name: acme\n"
+  );
+  const plugin = await runSkillsetCli(
+    "new",
+    "rule",
+    "Review Guidance",
+    "--in",
+    "acme",
+    "--root",
+    root,
+    "--yes"
+  );
+  expect(plugin.exitCode).toBe(0);
+  await expect(
+    runSkillsetCli("build", "--root", root, "--yes")
+  ).resolves.toMatchObject({ exitCode: 0 });
+  expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe("# Team guidance\n");
+});
+
 test("SET-309: new rule supports plugin placement and collision safety", async () => {
   const root = await createTestFixtureRoot("skillset-new-instruction-plugin-");
   await expect(

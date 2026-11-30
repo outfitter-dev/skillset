@@ -10,6 +10,7 @@ import {
   resolveInside,
   validateSlug,
 } from "@skillset/core/internal/path";
+import { isNativeRootRuleCandidate } from "@skillset/core/internal/native-root-rules";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import { freshDraftDiscardEvent } from "@skillset/core/internal/source-draft";
 import { pendingLedgerEventsDir } from "@skillset/core/internal/pending-ledger-events";
@@ -558,6 +559,11 @@ async function planRule(
       sourceRoot,
       container,
       options.skillsetOptions ?? {}
+    );
+  }
+  if (container === undefined && await isNativeRootRuleCandidate(rootPath)) {
+    throw new CliUsageError(
+      "skillset: native mode keeps workspace guidance in root AGENTS.md; edit AGENTS.md, or create a plugin rule with --in <plugin>"
     );
   }
   const rulesRoot = container === undefined

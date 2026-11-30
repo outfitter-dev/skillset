@@ -121,14 +121,33 @@ export async function runResolveCommand({
     );
   }
 
-  const graph = await loadBuildGraph(rootPath, options);
-  const unstaged = await readUnstagedProjectionPaths(
+  const conflictPreimages = await snapshotWorktreePaths(
     rootPath,
-    new Set(conflicted),
-    graph.sourceRoot,
-    [graph.rootConfigPath, graph.rootManifestPath, ...graph.externalInputPaths]
+    inventory.generated
   );
+  // Graph discovery can read a lock (native root guidance checks ownership),
+  // so it runs after conflicted generated files are whole again. Materializing
+  // writes only the worktree, and a blocked check restores those bytes.
+  let unstaged: Awaited<ReturnType<typeof readUnstagedProjectionPaths>>;
+  try {
+    await materializeConflictedPaths(
+      rootPath,
+      inventory.generated,
+      inventory.materializationStages
+    );
+    const graph = await loadBuildGraph(rootPath, options);
+    unstaged = await readUnstagedProjectionPaths(
+      rootPath,
+      new Set(conflicted),
+      graph.sourceRoot,
+      [graph.rootConfigPath, graph.rootManifestPath, ...graph.externalInputPaths]
+    );
+  } catch (error) {
+    await restoreWorktreePaths(rootPath, conflictPreimages);
+    throw error;
+  }
   if (unstaged.length > 0) {
+    await restoreWorktreePaths(rootPath, conflictPreimages);
     return report(
       {
         authored: inventory.authored,
@@ -142,10 +161,6 @@ export async function runResolveCommand({
     );
   }
 
-  const conflictPreimages = await snapshotWorktreePaths(
-    rootPath,
-    inventory.generated
-  );
   let rollbackPreimages = conflictPreimages;
   let completed:
     | {
@@ -154,14 +169,8 @@ export async function runResolveCommand({
       }
     | undefined;
   try {
-    // Materialize each lock and every payload it owns from one coherent side so
-    // the repair sees whole files rather than marker soup or a mixed baseline.
-    await materializeConflictedPaths(
-      rootPath,
-      inventory.generated,
-      inventory.materializationStages
-    );
-
+    // Each lock and every payload it owns were materialized from one coherent
+    // side above, so the repair sees whole files rather than marker soup.
     // No path scope: a rebase needs the whole projection consistent with the
     // merged source, not just the paths that happened to conflict. Scoping the
     // repair would leave every other output stale. The gate is broader too,

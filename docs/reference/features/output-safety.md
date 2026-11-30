@@ -19,7 +19,7 @@ Output safety uses `skillset.lock` ownership to protect hand-authored files near
 | Case | Behavior |
 | --- | --- |
 | Unmanaged neighbor inside an output root | Diff, output check, and stale cleanup ignore it |
-| Unmanaged file at an exact [destination](../../glossary.md#destination) Skillset must write | Confirmed build backs it up, warns, then replaces it |
+| Unmanaged file at an exact [destination](../../glossary.md#destination) Skillset must write | Build refuses before writing; move, adopt, or remove the file, then rebuild. Root `AGENTS.md` is the [native source exception](../source/rules.md#native-root-guidance) |
 | Managed generated file edited since the last lock | Confirmed replacement or deletion backs it up first |
 | Managed file missing | Plan warns and a confirmed build regenerates it |
 | Corrupt lock | Build and output inspection fail before making ownership decisions |
@@ -36,7 +36,7 @@ skillset build
 skillset build --yes
 ```
 
-An unconfirmed build writes nothing. A confirmed build prepares recovery snapshots before replacing a collision or target-side edit. `compile.build: updated` changes missing, changed, or stale managed files; `all` selects every configured generated file. Neither deletes unmanaged neighbors.
+An unconfirmed build writes nothing. Unmanaged output collisions block an ordinary build; warnings describe the required recovery decision, not permission to overwrite. An existing unmanaged root `AGENTS.md` is the [native source exception](../source/rules.md#native-root-guidance): a successful build records native mode and never writes that file. Authorized replacements of managed target-side edits prepare recovery snapshots before writing. `compile.build: updated` changes missing, changed, or stale managed files; `all` selects every configured generated file. Neither deletes unmanaged neighbors.
 
 `--isolated` applies the same rules inside the logical `.skillset/cache/latest/` mirror without touching live output roots. The generated [`build`](../cli/build.md), [`diff`](../cli/diff.md), and [`restore`](../cli/restore.md) pages own exact syntax.
 
@@ -47,7 +47,8 @@ An unconfirmed build writes nothing. A confirmed build prepares recovery snapsho
 | Managed file is missing | Preview and confirm a build |
 | Generated edit should be discarded | Preview `skillset reconcile <path> --use source`, then confirm |
 | Clean generated body edit should become source | Preview `skillset reconcile <path> --use output`, then confirm if eligible |
-| Unmanaged collision was replaced | Inspect the reported backup and preview restore |
+| Unmanaged file blocks a destination | Move, adopt, or remove it, then preview the build again |
+| Managed edit was replaced | Inspect the reported backup and preview restore |
 | Lock is corrupt | Stop; repair or regenerate ownership evidence from trusted source |
 | Generated changelog wording is wrong | Use `change reason`, `change amend`, or `release amend`, not reverse patching |
 

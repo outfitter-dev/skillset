@@ -150,6 +150,26 @@ describe("skillset resolve", () => {
     }
   });
 
+  it("repairs a conflicted root lock in a native AGENTS.md workspace", async () => {
+    const root = await conflictFixture({
+      nativeAgents: true,
+      rebase: true,
+      sameSkill: false,
+    });
+    expect(await conflictedPaths(root)).toContain("skillset.lock");
+    await writeFile(join(root, "AGENTS.md"), "# Guidance\n\nFrom A and B.\n", "utf8");
+    await runTestGit(root, "add", "AGENTS.md");
+
+    const result = await runCli("resolve", "--root", root, "--yes");
+
+    expect(result.stderr).toBe("");
+    expect(result.exitCode).toBe(0);
+    expect(await conflictedPaths(root)).toEqual([]);
+    expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe("# Guidance\n\nFrom A and B.\n");
+    const check = await runCli("check", "--only", "outputs", "--root", root);
+    expect(check.exitCode).toBe(0);
+  });
+
   it("refuses worktree-only source before materializing conflicts", async () => {
     const root = await conflictFixture({ sameSkill: false, rebase: true });
     const lockPath = join(root, ".agents/skills/skillset.lock");
@@ -723,6 +743,8 @@ async function conflictFixture(options: {
   readonly externalSupport?: boolean;
   /** Append an unbuildable edit to a generated file on this branch. */
   readonly handEditOn?: "feat-a" | "feat-b";
+  /** Keep a handwritten root AGENTS.md that each branch edits. */
+  readonly nativeAgents?: boolean;
   readonly nestedWorkspace?: boolean;
   readonly rebase: boolean;
   readonly sameSkill: boolean;
@@ -769,6 +791,9 @@ async function conflictFixture(options: {
     otherSkill("Base body."),
     "utf8"
   );
+  if (options.nativeAgents === true) {
+    await writeFile(join(root, "AGENTS.md"), "# Guidance\n\nBase.\n", "utf8");
+  }
   await initializeTestGitRepository(repositoryRoot, { disposableRoot });
   await build(root);
   await commitAll(root, "base");
@@ -779,6 +804,9 @@ async function conflictFixture(options: {
   // Per-entry lock provenance (ADR-0045) lets edits to different skills merge
   // as text, so each side also adds a skill that sorts into the same lock slot.
   if (!options.sameSkill) await addSkill(root, "gamma-a");
+  if (options.nativeAgents === true) {
+    await writeFile(join(root, "AGENTS.md"), "# Guidance\n\nFrom A.\n", "utf8");
+  }
   await build(root);
   if (options.handEditOn === "feat-a") await handEdit(root);
   await commitAll(root, "A");
@@ -794,6 +822,9 @@ async function conflictFixture(options: {
       "utf8"
     );
     await addSkill(root, "gamma-b");
+  }
+  if (options.nativeAgents === true) {
+    await writeFile(join(root, "AGENTS.md"), "# Guidance\n\nFrom B.\n", "utf8");
   }
   await build(root);
   if (options.handEditOn === "feat-b") await handEdit(root);
