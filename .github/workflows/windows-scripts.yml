@@ -54,6 +54,14 @@ jobs:
           bun scripts/test-sandbox.ts bun test
           packages/core/src/__tests__/workspace-transaction.test.ts
           --test-name-pattern "fresh-write rollback"
+      - name: Hermes bootstrap cleans mixed-case Path and virtualenv entries on Windows
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: >-
+          bun scripts/test-sandbox.ts bun test
+          scripts/__tests__/hermes-bootstrap.test.ts
+          --test-name-pattern "Windows Path variants|virtualenv separator variants"
       # /cmd is Git for Windows' launcher directory for git.exe. Since the
       # Git 2.56 runner image, git is not found on this PATH without it.
       - name: Bootstrap doctor finds the cached pin under Git Bash without a global Bun
