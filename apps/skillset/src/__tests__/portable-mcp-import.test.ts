@@ -158,6 +158,32 @@ describe("portable MCP import", () => {
     }
   );
 
+  test("commits longer variable names that share a Claude placeholder prefix", async () => {
+    const { external, root } = await roots();
+    await writeJson(join(external, ".claude-plugin/plugin.json"), {
+      description: "Demo",
+      name: "demo",
+    });
+    const local = {
+      args: ["$CLAUDE_PLUGIN_DATASET", "$CLAUDE_PLUGIN_ROOTED/x"],
+      command: "node",
+      env: { DATASET: "$CLAUDE_PLUGIN_DATASET", ROOTED: "$CLAUDE_PLUGIN_ROOTED" },
+    };
+    await writeJson(join(external, ".mcp.json"), { mcpServers: { local } });
+
+    const report = await importSource({
+      kind: "plugin",
+      provider: "claude",
+      rootPath: root,
+      sourcePath: external,
+    });
+
+    const source = JSON.parse(
+      await readFile(join(report.targetPath, ".mcp.json"), "utf-8")
+    );
+    expect(source).toEqual({ mcpServers: { local } });
+  });
+
   test("relocates a provider manifest's custom local MCP source", async () => {
     const { external, root } = await roots();
     await writeJson(join(external, ".cursor-plugin/plugin.json"), {
