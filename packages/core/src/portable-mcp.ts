@@ -158,7 +158,7 @@ export async function parsePortableMcpSource(
       type === "streamableHttp"
     ) {
       throw new Error(
-        `skillset: MCP server ${name}: replace provider transport ${JSON.stringify(type)} with "streamable-http"`
+        `skillset: MCP server ${name}: replace provider transport ${JSON.stringify(type)} with "streamable-http" if the server speaks Streamable HTTP`
       );
     }
     if (
@@ -712,7 +712,12 @@ function rejectProviderPlaceholder(value: string, label: string): void {
   )) {
     const braced = `\${${providerName}}`;
     const unbraced = `$${providerName}`;
-    if (value.includes(braced) || value.includes(unbraced)) {
+    // An unbraced name ends at an identifier boundary: `$CLAUDE_PLUGIN_DATASET` is another variable.
+    const hasUnbraced = new RegExp(
+      `\\$${providerName}(?![A-Za-z0-9_])`,
+      "u"
+    ).test(value);
+    if (value.includes(braced) || hasUnbraced) {
       throw new Error(
         `skillset: MCP ${label}: use \${${portableName}} instead of ${value.includes(braced) ? braced : unbraced}`
       );
