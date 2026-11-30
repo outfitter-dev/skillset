@@ -76,6 +76,27 @@ describe("native root rule source", () => {
     expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe(authored);
   });
 
+  it("keeps authored configuration unchanged during a build scoped away from repo output", async () => {
+    const root = await fixture();
+    const result = await buildSkillsetResult(root, { scopes: ["project"] });
+    expect(result.ok).toBe(true);
+    expect(await readFile(join(root, "skillset.yaml"), "utf8")).toBe(config);
+    expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe(authored);
+    const repo = await buildSkillsetResult(root, { scopes: ["repo"] });
+    expect(repo.ok).toBe(true);
+    expect(await readFile(join(root, "skillset.yaml"), "utf8")).toContain("nativeAgents: true");
+  });
+
+  it("points a duplicate Claude placement at the authored root file", async () => {
+    const root = await fixture(true);
+    await writeFile(join(root, "CLAUDE.md"), "# Stray\n");
+    const result = await buildSkillsetResult(root);
+    expect(result.ok).toBe(true);
+    const duplicate = result.diagnostics.find((diagnostic) => diagnostic.code === "claude-instructions-duplicate-root");
+    expect(duplicate?.message).toContain("into the authored root AGENTS.md");
+    expect(duplicate?.message).not.toContain("RULES.md");
+  });
+
   it("keeps native source bytes while deriving Claude and scoped guidance", async () => {
     const root = await fixture(true);
     const graph = await loadBuildGraph(root);

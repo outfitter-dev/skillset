@@ -204,7 +204,7 @@ test.each(["during", "after"] as const)("watch retries when authored guidance ap
   expect(runs).toBe(8);
 });
 
-test.each(["authored", "generated"] as const)(
+test.each(["authored", "generated", "competing"] as const)(
   "SET-882: a first %s root AGENTS.md is reclassified without a manifest edit",
   async (guidance) => {
     const root = await createTestFixtureRoot("skillset-watch-first-root-guidance-");
@@ -222,6 +222,7 @@ test.each(["authored", "generated"] as const)(
     let stop: (() => void) | undefined;
     let planReads = 0;
     const reasons: string[] = [];
+    const attempts: string[] = [];
     const nativePlans: boolean[] = [];
     const output = new Writable({ write: (_chunk, _encoding, done) => done() });
     const watching = runDevWatch(root, {}, output, "preview", "jsonl", {
@@ -235,6 +236,7 @@ test.each(["authored", "generated"] as const)(
         return plan;
       },
       runOnce: async (runRoot, options, _mode, reason) => {
+        attempts.push(reason ?? "");
         const report = await runDevWatchPreview(runRoot, options, reason);
         reasons.push(report.reason);
         return report;
@@ -249,7 +251,7 @@ test.each(["authored", "generated"] as const)(
       await waitForCondition("watch setup", () => trigger !== undefined, { timeoutMs: 2_000 });
       expect(nativePlans.at(-1)).toBe(false);
       const readsBefore = planReads;
-      if (guidance === "authored") {
+      if (guidance === "authored" || guidance === "competing") {
         await Bun.write(agents, "# Team guidance\n");
       } else {
         // init already rendered and claimed the Codex AGENTS.md; rewrite it as a build would.
@@ -262,6 +264,11 @@ test.each(["authored", "generated"] as const)(
         await waitForCondition("new authored guidance previewed", () => reasons.length === 2, { timeoutMs: 2_000 });
         expect(reasons).toEqual(["initial", "AGENTS.md"]);
         expect(nativePlans.at(-1)).toBe(true);
+      } else if (guidance === "competing") {
+        // RULES.md and the new AGENTS.md compete, so the replan fails; the
+        // watcher must still preview the event to report it, not drop it.
+        await waitForCondition("competing guidance previewed", () => attempts.length === 2, { timeoutMs: 2_000 });
+        expect(attempts).toEqual(["initial", "AGENTS.md"]);
       } else {
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(reasons).toEqual(["initial"]);

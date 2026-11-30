@@ -547,7 +547,7 @@ async function runBuildProjection(
   const includeWorkspaceLock = includesProjectScope(options.scopes);
   const expectedPaths = new Set(rendered.map((file) => file.path));
   const previousManagedState = await readManagedOutputState(rootPath, liveOutputRoots, includeWorkspaceLock, outPath, resolveOutputPath, displayPathMapper(pathContext), managedRoots.strictRoots, managedOutputProvenancePolicy(rendered));
-  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath));
+  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath, graph.nativeRootRuleSource !== undefined));
   diagnostics.push(...await diagnoseMissingManagedOutputs(rendered, previousManagedState.paths, resolveOutputPath));
   const inspectionArgs = {
     diagnostics,
@@ -741,7 +741,7 @@ async function runBuildProjection(
           true,
           inspectionOptions.transactionOptions,
           graph.nativeRootRuleSource,
-          writeInspection.repairScope !== undefined
+          preservesAuthoredConfig(writeInspection.repairScope, options.scopes)
         );
     return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
   }
@@ -771,10 +771,22 @@ async function runBuildProjection(
         false,
         inspectionOptions.transactionOptions,
         graph.nativeRootRuleSource,
-        writeInspection.repairScope !== undefined
+        preservesAuthoredConfig(writeInspection.repairScope, options.scopes)
       );
 
   return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
+}
+
+/**
+ * A named repair, or a build scoped away from repo output, writes only its
+ * selected generated files, never the authored manifest. Native discovery
+ * still applies; the next repo-scoped build records it.
+ */
+function preservesAuthoredConfig(
+  repairScope: unknown,
+  scopes: readonly BuildScope[] | undefined
+): boolean {
+  return repairScope !== undefined || (scopes !== undefined && !scopes.includes("repo"));
 }
 
 function invalidatedPartialPreimages(
@@ -1561,7 +1573,7 @@ export async function diffSkillsetResult(
   const outputRoots = mirroredOutputRoots(liveOutputRoots, outPath);
   const includeWorkspaceLock = includesProjectScope(options.scopes);
   const previousManagedState = await readManagedOutputState(rootPath, liveOutputRoots, includeWorkspaceLock, outPath, resolveOutputPath, displayPathMapper(pathContext), managedRoots.strictRoots, managedOutputProvenancePolicy(rendered));
-  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath));
+  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath, graph.nativeRootRuleSource !== undefined));
   const inspectionResult = await inspectOutputPlan({
     diagnostics,
     expected,
@@ -1660,7 +1672,7 @@ export async function verifySkillsetResult(
   const outputRoots = mirroredOutputRoots(liveOutputRoots, outPath);
   const includeWorkspaceLock = includesProjectScope(options.scopes);
   const previousManagedState = await readManagedOutputState(rootPath, liveOutputRoots, includeWorkspaceLock, outPath, resolveOutputPath, displayPathMapper(pathContext), managedRoots.strictRoots, managedOutputProvenancePolicy(rendered));
-  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath));
+  diagnostics.push(...await diagnoseDuplicateClaudeInstructions(rendered, previousManagedState.paths, outPath, resolveOutputPath, graph.nativeRootRuleSource !== undefined));
   const inspection = await inspectOutputPlan({
     diagnostics,
     expected,
@@ -2091,10 +2103,13 @@ async function diagnoseDuplicateClaudeInstructions(
   rendered: readonly RenderedFile[],
   previousManagedPaths: ReadonlySet<string>,
   outPath: OutPath,
-  resolveOutputPath: OutputPathResolver
+  resolveOutputPath: OutputPathResolver,
+  nativeRootGuidance: boolean
 ): Promise<readonly SkillsetDiagnostic[]> {
   const renderedPaths = new Set(rendered.map((file) => file.path));
   const placements = Object.values(CLAUDE_PROJECT_INSTRUCTION_PATHS);
+  // Native mode rejects RULES.md, so point at the authored root file instead.
+  const frontPage = nativeRootGuidance ? "authored root AGENTS.md" : "RULES.md front page";
   const generated = placements.find((path) => renderedPaths.has(outPath(path)));
   if (generated === undefined) return [];
   const diagnostics: SkillsetDiagnostic[] = [];
@@ -2109,7 +2124,7 @@ async function diagnoseDuplicateClaudeInstructions(
       message:
         `unmanaged ${other} sits beside generated ${generated}; Claude loads both and ` +
         `concatenates them, so the guidance is doubled. Remove ${other} or fold its content ` +
-        "into the RULES.md front page.",
+        `into the ${frontPage}.`,
       outputPath: otherPath,
       severity: "warning",
       target: "claude",

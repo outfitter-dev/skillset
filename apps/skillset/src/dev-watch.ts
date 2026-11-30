@@ -108,6 +108,8 @@ const ROOT_GUIDANCE_PATH = "AGENTS.md";
 
 interface PendingRootGuidance {
   checkRequestedRevision?: number;
+  /** Revision whose replan failed; preview anyway so the failure is reported. */
+  unclassifiedRevision?: number;
   retriedRevision?: number;
 }
 
@@ -463,8 +465,10 @@ export async function runDevWatch(
     (reason) => runQueued(async () => {
       if (reason === ROOT_GUIDANCE_PATH && (
         pendingRootGuidance === undefined ||
-        plannedConfigRevision !== configRevision ||
-        !shouldRunDevPreviewForPath(plan, reason)
+        (pendingRootGuidance.unclassifiedRevision !== configRevision && (
+          plannedConfigRevision !== configRevision ||
+          !shouldRunDevPreviewForPath(plan, reason)
+        ))
       )) return;
       await writeOperation(reason);
     }),
@@ -511,6 +515,15 @@ export async function runDevWatch(
       if (pendingRootGuidance === undefined || configRevision !== revision) return;
       // One read-only replan per event; generated AGENTS.md stays filtered by the new plan.
       await refreshPlan(revision);
+      const pending = pendingRootGuidance;
+      if (failedConfigRevision === revision && pending !== undefined && !stopping) {
+        // The retained plan cannot classify a file that broke discovery (for
+        // example, AGENTS.md beside RULES.md); preview it so the error shows.
+        pending.checkRequestedRevision = revision;
+        pending.unclassifiedRevision = revision;
+        debouncer.trigger(ROOT_GUIDANCE_PATH);
+        return;
+      }
       flushPendingRootGuidance();
     });
   };
