@@ -855,6 +855,34 @@ cursor: false
     }
   });
 
+  it("rejects provider placeholders only at an identifier boundary", async () => {
+    const lookalikes = await fixture({
+      mcpServers: {
+        local: {
+          args: ["$CLAUDE_PLUGIN_DATASET", "$CLAUDE_PLUGIN_ROOTED/x"],
+          command: "node",
+          env: { DATASET: "$CODEX_PLUGIN_DATA_DIR" },
+        },
+      },
+    });
+    expect(await parsePortableMcpSource(lookalikes)).toMatchObject({
+      servers: {
+        local: {
+          args: ["$CLAUDE_PLUGIN_DATASET", "$CLAUDE_PLUGIN_ROOTED/x"],
+        },
+      },
+    });
+
+    for (const value of ["$CLAUDE_PLUGIN_DATA", "$CLAUDE_PLUGIN_DATA/state"]) {
+      const provider = await fixture({
+        mcpServers: { local: { args: [value], command: "node" } },
+      });
+      await expect(parsePortableMcpSource(provider)).rejects.toThrow(
+        "use ${PLUGIN_DATA} instead of $CLAUDE_PLUGIN_DATA"
+      );
+    }
+  });
+
   it("validates plugin-root command, arg, and cwd references through real paths", async () => {
     const input = await fixture({
       mcpServers: {
