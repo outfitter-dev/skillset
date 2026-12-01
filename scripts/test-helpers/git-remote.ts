@@ -108,7 +108,7 @@ export async function createTestGitFixtureRoot(
 
 export async function runTestGit(cwd: string, ...args: readonly string[]): Promise<string> {
   const proc = Bun.spawn({
-    cmd: ["git", "-C", cwd, ...args],
+    cmd: [testGitExecutable(), "-C", cwd, ...args],
     env: testGitEnv(),
     stderr: "pipe",
     stdout: "pipe",
@@ -192,7 +192,7 @@ async function readRepositoryTopology(
   workPath: string
 ): Promise<{ readonly commonDir: string; readonly gitDir: string } | undefined> {
   const gitDir = Bun.spawnSync({
-    cmd: ["git", "-C", workPath, "rev-parse", "--absolute-git-dir"],
+    cmd: [testGitExecutable(), "-C", workPath, "rev-parse", "--absolute-git-dir"],
     env: testGitEnv(),
     stderr: "ignore",
     stdout: "pipe",
@@ -215,6 +215,18 @@ async function readGitPath(
 ): Promise<string> {
   const output = await runTestGit(cwd, "rev-parse", ...args);
   return realpath(resolve(cwd, output));
+}
+
+// Resolve git from the test process's own PATH. On Windows, `process.env`
+// exposes the search path as `Path`, and a spawn given an explicit env does
+// not find a bare `git` through it, so the fixture must name git by path.
+let cachedTestGitExecutable: string | undefined;
+function testGitExecutable(): string {
+  if (cachedTestGitExecutable !== undefined) return cachedTestGitExecutable;
+  const git = Bun.which("git");
+  if (git === null) throw new Error("Git fixtures require git on PATH");
+  cachedTestGitExecutable = git;
+  return git;
 }
 
 function testGitEnv(): Record<string, string> {
