@@ -207,15 +207,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset",
-      "outputHash": "sha256:5cfdd9db59e2968b589eaf109ab491b92de1f4442c61de0005bc6db31c119b19",
+      "outputHash": "sha256:ace368ccca446b6874d19e600ed521b9891a52974779ccb6ffc0dfa97517601a",
       "outputPath": "skillset/skills/skillset/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:8364b124e5e8458fbfb556b6ddb8509284fc9e7d2f4004c60d928161896e49f0",
+      "provenanceHash": "sha256:29ac163970421f586c3cc5f26883bb0c616e0fd209efec4d606537d0b6d1655a",
       "role": "standard",
-      "sourceHash": "sha256:9c78313e8390a387f12dd8082ba8955e63b66a255153b5b433c7654316b352cb",
+      "sourceHash": "sha256:aba330b1ee1a8cafb03e7a95bdcbd0cffa1e3b474266e1621ebc6c49c708cd07",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
       "version": "0.1.1"
     }

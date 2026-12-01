@@ -14,9 +14,11 @@ if (-not $contract.cli -or $contract.scope -ne 'entry-preview') { throw 'invalid
 $cli = 'missing'
 $version = 'unknown'
 # Qualify only what a bare `skillset` invocation resolves to; an alias or function that shadows it is not the CLI.
+# A package-manager install can resolve to a PowerShell script shim; probe that exact command, which is what the
+# bare name runs. If the execution policy blocks it, the bare command is blocked too and stays unknown.
 $resolved = Get-Command skillset -ErrorAction SilentlyContinue | Select-Object -First 1
 $command = $null
-if ($resolved -and $resolved.CommandType -eq 'Application') { $command = $resolved }
+if ($resolved -and ($resolved.CommandType -eq 'Application' -or $resolved.CommandType -eq 'ExternalScript')) { $command = $resolved }
 elseif ($resolved) { $cli = 'unknown' }
 if ($command) {
   $cli = 'unknown'

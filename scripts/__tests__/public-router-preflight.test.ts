@@ -40,6 +40,14 @@ async function fixture(version: string | null, exit = 0) {
       ? `@echo off\r\nif not "%~1"=="--version" exit /b 77\r\n${version.split("\n").map((line) => line ? `echo ${line}` : "echo.").join("\r\n")}\r\nexit /b ${exit}\r\n`
       : `#!/bin/sh\n[ "$1" = --version ] || exit 77\nprintf '%s\\n' '${version}'\nexit ${exit}\n`);
     await chmod(executable, 0o755);
+    if (windows) {
+      // PowerShell resolves the bare name to a script shim before a batch
+      // launcher in the same directory, so the probe must qualify the shim.
+      // The batch launcher beside it reports a different version.
+      const lines = version.split("\n").map((line) => `'${line}'`).join("\r\n");
+      await writeFile(join(bin, "skillset.ps1"), `if ($args[0] -ne '--version') { exit 77 }\r\n${lines}\r\nexit ${exit}\r\n`);
+      await writeFile(executable, "@echo off\r\necho 0.29.0\r\nexit /b 0\r\n");
+    }
   }
   return { root, bin, workspace };
 }

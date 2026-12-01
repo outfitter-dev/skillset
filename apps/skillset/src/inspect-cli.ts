@@ -460,14 +460,15 @@ export async function runStatusCommand(
             }),
           };
         } catch (error) {
-          // The status observation already completed; an activation render
-          // that cannot finish is reported as skipped evidence, not as a
+          // The status observation already completed; activation evidence
+          // that cannot be gathered (a render conflict or a provider
+          // inspection error) is reported as skipped evidence, not as a
           // failed status command. Cancellation still ends the command.
           if (signal.aborted) throw error;
           const message = error instanceof Error ? error.message : String(error);
           return {
             activationSkipped: {
-              reason: `Activation inspection could not render the workspace: ${message.replace(/^skillset: /, "")}`,
+              reason: `Activation inspection could not complete: ${message.replace(/^skillset: /, "")}`,
             },
           };
         }
