@@ -472,7 +472,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:2f53e3b41d9d118724b6c36a899dfb54c0eff3d52bb66fbc0f9f532fa16fccb0",
+      "sha256:c6aa6e18f003b024da72ab203f8eb6f89550fa976ee9740a5edddac05c3fcaf3",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",

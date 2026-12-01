@@ -705,7 +705,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
     id: "plugin-agents",
     kind: "target-native",
     renderOwner: "packages/core/src/render.ts",
-    sourceShape: "plugin target-native agents/",
+    sourceShape: "plugin target-native subagents/",
     status: "implemented",
     summary: "Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.",
     targetSupport: {

@@ -243,31 +243,31 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 
 ### claude: plugin-agents
 
-- Skillset source: `plugin target-native agents/`. Contracts: `plugin-config`.
+- Skillset source: `plugin target-native subagents/`. Contracts: `plugin-config`.
 - Destination: [claude-subagent](#claude-subagent). Support: `pass_through`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:e9332fc31d94d5a68e8862e719f48fbd74c4d23ae36059ad752fc9ede95276ce`. Standards: none recorded.
+- Authority: `sha256:45363e2264c4868a3ec83066d32e33109ae00e7b644d3efcd6c2707541e3d3e9`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
 ### codex: plugin-agents
 
-- Skillset source: `plugin target-native agents/`. Contracts: `plugin-config`.
+- Skillset source: `plugin target-native subagents/`. Contracts: `plugin-config`.
 - Destination: [codex-plugin](#codex-plugin). Support: `unsupported`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unavailable**. Scope: The pinned Codex plugin contract has no plugin agents component; Skillset cannot faithfully emit plugin-packaged agents there.
-- Authority: `sha256:2f53e3b41d9d118724b6c36a899dfb54c0eff3d52bb66fbc0f9f532fa16fccb0`. Standards: none recorded.
+- Authority: `sha256:c6aa6e18f003b024da72ab203f8eb6f89550fa976ee9740a5edddac05c3fcaf3`. Standards: none recorded.
 - Limitation: This is a plugin-packaging limitation. It does not mean Codex project agents are unavailable.
 - Limitation: Codex plugin documentation does not include a plugin agents component.
 
 ### cursor: plugin-agents
 
-- Skillset source: `plugin target-native agents/`. Contracts: `plugin-config`.
+- Skillset source: `plugin target-native subagents/`. Contracts: `plugin-config`.
 - Destination: [cursor-agent](#cursor-agent). Support: `pass_through`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:e3c413d6f6a67e8df77d6095772c5cb9a43016296e059b15fa37922c4c7ef538`. Standards: none recorded.
+- Authority: `sha256:4c801488464d11de732d7f223d523de742e822eaa43b51ad4818cfdf80d6bd33`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
