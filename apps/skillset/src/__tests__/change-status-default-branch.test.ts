@@ -214,3 +214,38 @@ test("partial release inventory retains committed changes in uncovered scopes", 
     "skill:demo",
   ]);
 });
+
+test("an implicit baseline that predates adoption reports the scaffold as added", async () => {
+  const disposableRoot = await createTestGitFixtureRoot("change-pre-adoption-");
+  roots.push(disposableRoot);
+  const root = join(disposableRoot, "repo");
+  await mkdir(root, { recursive: true });
+  await writeFile(join(root, "README.md"), "Before Skillset.\n");
+  const base = await initializeTestGitRepository(root, { disposableRoot });
+  await runTestGit(root, "branch", "-m", "trunk");
+  await runTestGit(root, "update-ref", "refs/remotes/origin/trunk", base);
+  await runTestGit(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+  await runTestGit(root, "switch", "-c", "adopt");
+  await mkdir(join(root, ".skillset/skills/demo"), { recursive: true });
+  await writeFile(join(root, "skillset.yaml"), "skillset:\n  name: adoption-test\n");
+  await writeFile(join(root, skillPath), skill("Adopted body."));
+  await runTestGit(root, "add", ".");
+  await runTestGit(root, "commit", "-m", "adopt skillset");
+
+  const status = await changeStatus(root);
+  expect(status.baseline).toEqual({ kind: "git-ref", ref: base, resolvedRef: base });
+  expect(status.sourceChanges.every((change) => change.status === "added")).toBe(true);
+  expect(status.sourceChanges.map((change) => change.id)).toContain("skill:demo");
+  await changeCheck(root);
+});
+
+test("an explicit baseline without a workspace still fails", async () => {
+  const { root } = await fixture();
+  await runTestGit(root, "switch", "--orphan", "empty");
+  await writeFile(join(root, "README.md"), "No workspace.\n");
+  await runTestGit(root, "add", "README.md");
+  await runTestGit(root, "commit", "-m", "empty");
+  const empty = await runTestGit(root, "rev-parse", "HEAD");
+  await runTestGit(root, "switch", "feature");
+  await expect(changeStatus(root, { since: empty })).rejects.toThrow();
+});
