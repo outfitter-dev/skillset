@@ -1,5 +1,78 @@
 # @skillset/cli
 
+## 0.32.0
+
+### Minor Changes
+
+- c28cc63: Retain unmanaged root AGENTS.md as literal authored guidance during setup and first build, persist workspace.nativeAgents, and derive other guidance without claiming or writing the authored root. Reject competing root sources, preserve managed ownership and unrelated collisions, and bind native discovery inputs to transactional writes.
+- 2c72ee5: Add `skillset lookup capability` to compare provider realizations by semantic ID or native alias. Results include the Skillset source shape, destination, scoped fidelity, and pinned evidence. Unreviewed or stale claims stay unknown. Lookup runs locally without activating providers.
+
+### Patch Changes
+
+- 462eb70: Preserve additional Claude plugin hook files, inline declarations, and mixed arrays during native import. Keep emitted paths and source provenance, record per-location review findings, and reject unsafe ownership or path collisions before claiming the destination.
+- 462eb70: Record ambiguous imported skill-body constructs as durable migration findings, add safe ledger-owned source locators transactionally, and expose review codes and recording failures in adoption reports without changing generated body text.
+- 3693968: Report every live unmanaged collision during adoption and retain cutover steps in stored reports. Count actual isolated build writes and preserve root and project Claude guidance for agent-guided synthesis instead of importing it as an ordinary rule.
+- 462eb70: Reject native Claude plugin imports whose additional hook declarations would be dropped while synthesizing source configuration, preserving original files and leaving the destination unclaimed.
+- 462eb70: Preserve raw imported argument tokens instead of silently wrapping them as Skillset placeholders. Record recognized tokens as durable review findings and retain explicit authored placeholder syntax without inferring provider runtime equivalence.
+- 415a8e3: Describe report-only adoption preview matches as preserved for review, retaining each construct's explanation without implying every match is an unsupported Codex feature.
+- 0737058: Keep adoption receipts saved by earlier releases readable in `report show`, recommend live writes only after every adoption phase succeeds, and retain collision filenames that contain spaces instead of failing the receipt.
+- 462eb70: Prevent adoption previews from granting whole-document dialect opt-in, and reject native tool policies that would silently add allowed-tools to the shared Agent Skills baseline.
+- 462eb70: Record Agent Plugins skill-field and package-file normalization evidence in import/adoption reports and immutable receipts without storing source values or claiming provider runtime fidelity.
+- 462eb70: Correct public guidance for native root AGENTS ownership, preprocessing in Markdown code, uncovered plugin components, Claude MCP policy limits, and effective manifest identity.
+- 462eb70: Record actual author contributions during plugin import, including native shorthand conversion, complementary provider fields, Codex developer-name fallback, and Agent Plugins author copying. Retain value-free observations in adoption and immutable receipts without inventing assignments for malformed or unselected inputs.
+- e463a39: Give the Bun distribution its own install and runtime guidance, and add native package project links and consistent npm platform labels.
+- 4a635c0: Preflight selected skill destinations before repository adoption writes source, preserve compatible normalized imports, and retain coalescing decisions in adoption receipts.
+- 462eb70: Validate managed Claude agent skill references against effective invocation policy and reject preloads that Claude cannot load. Derive plugin skill reference namespaces from the effective emitted Claude manifest name, preserving explicit native references and other-provider behavior.
+- 462eb70: Reject unbound portable per-server MCP policy when rendering Claude instead of emitting rules whose native server identity or matching scope may differ. Preserve global MCP denial, explicitly authored native rules and other providers' metadata. Empty MCP maps now produce no realization entry.
+- 462eb70: Reject canonical named prompt-argument markers when rendering Claude output instead of emitting an unqualified `$ARGUMENTS.name` spelling. Keep whole and indexed Claude substitutions, portable markers, literal escapes and preprocessing opt-out behavior unchanged.
+- 462eb70: Keep eligible Claude-native plugin hooks inside their provider source island while preserving emitted hook and script paths. Prevent Cursor fallback discovery from loading another provider's native hook file, and report scoping evidence without claiming arbitrary command portability.
+
+  Honor the existing plugin preprocessing opt-out for structured native files, including baseline inventory and provenance hashes, so imported runtime literals remain unchanged. Provider ownership checks inspect all copied native manifests independently of diagnostic selection.
+
+- 6b0a69a: Report Claude's `notification_type` payload field in `skillset lookup hooks` instead of the incorrect `type` field.
+- abfe213: Report formatter-only generated differences separately in check summaries and CI reports, without counting them as target-side edits or provider-format updates. Preserve semantic edit diagnostics and existing repair safeguards.
+- 4a635c0: Support Codex apply_patch PreToolUse inputs in the generated-edit guard, using the same verified ownership and block-default/warn policy as Claude. Check all local patch paths and both rename endpoints without executing the patch.
+- 462eb70: Preserve differing Cursor discovery keywords in a native manifest boundary when explicit Claude and Codex keyword lists agree. Keep the shared list unchanged, retain ordered native values and report the scoped assignment without claiming equivalent discovery semantics.
+- 3693968: Explain native root guidance and reviewed Claude-to-RULES adoption in onboarding and the generated public skill. Correct provider coverage guidance and distinguish isolated review from live collision cutover.
+- 462eb70: Record scoped capability-crosswalk candidate assessments in import/adoption reports, immutable receipts and durable native-field/hook findings. Distinguish unknown source, absent capabilities/judgments, stale authority and out-of-scope judgments without promoting native input to canonical or runtime equivalence.
+- 462eb70: Preserve imported skill frontmatter within its declared provider boundary and record per-field review evidence without claiming unknown semantics are portable. Reject incompatible provider fields in shared plugin output.
+
+  Imports without field ownership retain their values with a source-only `skillset.unresolved_frontmatter` marker and durable sidecar findings. Projection remains blocked until ownership and review are resolved, even under permissive destination policies. Report preserved partial imports when finding persistence fails.
+
+- 462eb70: Record MCP import normalizations with precise locations, operation codes, and pinned evidence references. Carry the complete value-free observations through adoption and immutable receipts, including committed partial imports, without claiming runtime equivalence. Existing report receipts remain valid without the optional observations field.
+- 462eb70: Report imported non-string metadata as an Agent Skills compatibility finding while preserving canonical metadata and original files. Repository adoption records field-specific sidecar evidence before building, including on partial imports, without inferring provider ownership or output success.
+- 462eb70: Restrict imported origin metadata to primary skills discovered by the compiler. Preserve opaque hook templates and nested resource companions named SKILL.md without parsing or rewriting their bytes, while retaining provenance for real skills and native hook findings.
+- 462eb70: Recognize valid draft, internal-use, settings ownership and legacy source-inventory fields when checking lock provenance. Source-driven rebuilds no longer misclassify untouched locks as edits or create unnecessary backups; unknown fields and invalid provenance retain recovery protection.
+- 462eb70: Retain manifest name, identity remapping, and description assignments as value-free import and adoption observations. Include provider and Agent Plugins source pointers in immutable receipts without claiming runtime fidelity; existing canonical configurations do not produce synthesized-manifest observations.
+- 462eb70: Qualify direct Claude manifest name and description normalization only after a successful same-provider isolated build proves exact source, canonical and output equality under current scoped evidence. Retain field-level output and authority evidence in adoption receipts while leaving unrelated conversions and runtime fidelity unknown.
+- 462eb70: Record selected portable manifest metadata and provider listing assignments in import/adoption evidence and immutable receipts. Preserve current precedence, conflicts, fallbacks, and Agent Plugins behavior while excluding raw values and recording distinct output pointers for repeated use of one input.
+- 462eb70: Record marketplace adoption assignments in structured reports and immutable receipts, including selected description and ownership fields, catalog identity, derived target selection and plugin-entry membership. Preserve existing selection behavior and source values while avoiding claims that absent or ignored fields were copied.
+- 462eb70: Report omitted remote marketplace interface assets as lossy render results instead of claiming an unqualified native projection. Default builds block before writes; explicit soft policies retain warnings and lock provenance. Inherited plugin interface values and catalog overrides retain source attribution, while local assets and unselected output remain unaffected.
+- 462eb70: Record review findings when an imported native Cursor MCP declaration references a verified original local Node script candidate that is absent from the selected generated package. Preserve runtime uncertainty, original files, and truthful phase reporting if post-render finding persistence fails.
+- 462eb70: Validate migration anchors against the workspace ledger and exclude owned annotations from adaptive Markdown rendering and source hashes. Plan inline placement only at safe block boundaries, retain authored diagnostic positions, and refuse reverse reconciliation that would discard anchors. Provider-native material and copied resources remain sidecar-only; the migration lifecycle and readiness commands remain separate work.
+- 462eb70: Persist native hook review findings alongside Markdown findings in one preimage-bound adoption transaction, preserve native JSON bytes, and show review requirements in reports and receipts.
+- 462eb70: Stop claiming lossless native-hook adaptation from structural compatibility alone, and honor explicitly selected providers in hook import diagnostics. Preserve native hook bytes while reporting unverified command semantics.
+- 462eb70: Keep explicitly imported Claude skill tool and user-invocation fields inside Claude frontmatter for standalone and plugin skills. Reject conflicting top-level and provider-scoped policies rather than silently replacing authored values. Unknown-origin imports retain their existing warning and preservation behavior.
+- 462eb70: Fence authored root AGENTS.md throughout source rename and move transactions. Concurrent guidance edits now refuse or roll back generated and source writes while preserving the author's edit.
+- 462eb70: Resolve native configuration transaction preconditions relative to the workspace so directory aliases remain valid during builds and source mutation previews.
+- 462eb70: Inspect nested primary plugin skills during import, preserve effective skill identities and field summaries, and avoid invented provider attribution. Reject shared invocation policies that would change another provider's default behavior.
+- 462eb70: Render source-backed plugin hook scripts with documented provider root variables and shell-safe paths, including shared Claude/Codex hook output and Cursor plugin roots.
+- 462eb70: Preserve custom Claude hook resource directories and opaque Markdown companions during import. Reject automatic relocation of plugin roots and managed component trees.
+
+  Plugin provider blocks now accept an explicit `opaque` directory list for byte-for-byte native resource copies. Existing authored Markdown behavior is unchanged unless opted in; missing or invalid copy directories fail validation.
+
+- 462eb70: Preserve an existing workspace marketplace catalog when an adopted Claude catalog has the same name, and report the conflict without recording assignments that were not made.
+- 462eb70: Preserve a native marketplace owner whose attribution differs from the workspace author, report explicit owner conflicts and malformed ignored entries, and retain a value-free marketplace-warning code in adoption receipts.
+- 462eb70: Preserve resource-link examples inside code, HTML comments and escaped brackets, and keep undeclared-resource and plugin-script diagnostics aligned with those literal contexts.
+- 462eb70: Reject source moves and renames before writing when they would rebind an adaptive hook attachment to a different definition, including carried or unmoved drafts and provider-filtered attachments.
+- dcfb926: Rename the public skill to `skillset`, clarify reusable-artifact and cross-provider trigger boundaries, and update generated-output repair guidance to the new identity.
+- 4a635c0: Prepare imports in private storage before claiming source destinations, preserving normalized content and provenance while avoiding source scaffolding on preparation failure.
+- b379686: Prevent Claude and Cursor prompt runs from reporting a broken pipe when the provider closes stdin early. Send their prompts only as command-line arguments and keep sending Codex prompts on stdin.
+- 462eb70: Apply existing credential and sentinel redaction to decoded JSON Pointer segments in normalization receipts, and reject saved bundles whose encoded pointers conceal recognized sensitive content. Preserve ordinary locator precision. Report MCP JSON formatting changes separately from transport or placeholder conversions.
+- 4a635c0: Reject unresolved ordinary Markdown links and images in emitted skill primaries and deterministic plugin README/subagent files before writing outputs. Validate against each distribution's planned files rather than the source filesystem.
+- 462eb70: Reject unsupported prerelease support constraints and malformed build metadata instead of silently truncating version suffixes. Report unsupported or malformed observed package versions through the configured mismatch policy.
+- c28cc63: Warn when a Codex override shadows authored native root guidance.
+
 ## 0.31.1
 
 ### Patch Changes
