@@ -40,6 +40,10 @@ async function fixture(version: string | null, exit = 0) {
       ? `@echo off\r\nif not "%~1"=="--version" exit /b 77\r\n${version.split("\n").map((line) => line ? `echo ${line}` : "echo.").join("\r\n")}\r\nexit /b ${exit}\r\n`
       : `#!/bin/sh\n[ "$1" = --version ] || exit 77\nprintf '%s\\n' '${version}'\nexit ${exit}\n`);
     await chmod(executable, 0o755);
+    if (windows) {
+      // npm also installs a PowerShell shim, which PowerShell prefers for the bare name.
+      await writeFile(join(bin, "skillset.ps1"), "exit 78\r\n");
+    }
   }
   return { root, bin, workspace };
 }

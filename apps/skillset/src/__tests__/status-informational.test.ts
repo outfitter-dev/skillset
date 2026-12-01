@@ -323,7 +323,7 @@ test("status --activation keeps the completed report when the activation render 
   expect(validateCliResult(envelope).ok).toBe(true);
   expect(envelope.data.conclusion.state).toBe(bareState);
   expect(envelope.data).not.toHaveProperty("activation");
-  expect(envelope.data.activationSkipped.reason).toContain("Activation inspection could not render the workspace");
+  expect(envelope.data.activationSkipped.reason).toContain("Activation inspection could not complete");
 });
 
 test("destination policy blockers are completed blocked observations", async () => {
