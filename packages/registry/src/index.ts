@@ -1,5 +1,14 @@
+export { CLAUDE_INLINE_HOOK_EVENTS, CLAUDE_INLINE_HOOK_HANDLERS } from "./claude-inline-hook-contract";
+export { CLAUDE_EXPERIMENTAL_FIELD_TYPES, CLAUDE_SYNTAX_LANGUAGE_STRING_RULES } from "./claude-experimental-contract";
+export { CLAUDE_LSP_FIELD_TYPES } from "./claude-lsp-contract";
+export { CLAUDE_COMPONENT_REFERENCE_POLICY } from "./claude-component-reference-contract";
+export * from "./claude-dependency-contract";
+export * from "./claude-mcp-contract";
+import { CODEX_LEGACY_INTERFACE_FIELDS } from "./codex-legacy-interface";
+export * from "./codex-legacy-interface";
 export * from "./claude-marketplace-evidence";
 export * from "./claude-marketplace-inventories";
+export * from "./generated-edit-hook-evidence";
 import { createHash } from "node:crypto";
 
 import { TARGET_NAMES } from "@skillset/schema";
@@ -32,6 +41,7 @@ const DEFAULT_PLUGIN_HOOKS_PATH = "hooks/hooks.json";
 
 export type ProviderDestinationFormatSnapshotId =
   | "claude-hooks"
+  | "claude-instructions"
   | "claude-plugin"
   | "claude-skill"
   | "claude-subagent"
@@ -78,6 +88,30 @@ const FETCHED_AT = "2026-06-23T09:31:27-04:00";
 const validatedDestinationSnapshotHashes = new WeakMap<ProviderDestinationFormatSnapshot, string>();
 
 const snapshots = [
+  snapshot({
+  "destination": "instructions",
+  "format": {
+    "filePattern": "CLAUDE.md",
+    "projectPaths": [
+      "CLAUDE.md",
+      ".claude/CLAUDE.md"
+    ],
+    "serialization": "markdown"
+  },
+  "id": "claude-instructions",
+  "provenance": {
+    "fetchedAt": "2026-10-31T17:38:00Z",
+    "sources": [
+      {
+        "url": "https://code.claude.com/docs/en/memory",
+        "note": "Pins the filename and both documented project placements, not an exhaustive runtime discovery policy."
+      }
+    ],
+    "contentHash": "sha256:290d2c556a57c59e9b752e9dd533f05788b9f308557bf0b4024edebf066cc2c4"
+  },
+  "target": "claude",
+  "title": "Claude Project Instructions Destination Format"
+}),
   snapshot({
     destination: "plugin",
     format: {
@@ -228,22 +262,7 @@ const snapshots = [
         { defaultPath: "bin/", kind: "bin", manifestField: null, status: "unsupported" },
       ],
       manifest: {
-        interfaceFields: [
-          "brandColor",
-          "capabilities",
-          "category",
-          "composerIcon",
-          "defaultPrompt",
-          "developerName",
-          "displayName",
-          "logo",
-          "longDescription",
-          "privacyPolicyURL",
-          "screenshots",
-          "shortDescription",
-          "termsOfServiceURL",
-          "websiteURL",
-        ],
+        interfaceFields: CODEX_LEGACY_INTERFACE_FIELDS,
         authorFields: ["name", "email", "url"],
         path: ".codex-plugin/plugin.json",
         requiredFields: ["name"],
@@ -270,7 +289,7 @@ const snapshots = [
     },
     id: "codex-plugin",
     provenance: {
-      contentHash: "sha256:a3f71fd04caea6157453b0cec7a6e6ff1e3ec51ac88a0c96409b9cee8737370b",
+      contentHash: "sha256:8df656641fdc93cff21a2395c7b893e0dc5287c571dc014ab96808e4e55bea89",
       fetchedAt: "2026-08-14T00:00:00-04:00",
       sources: [
         {
@@ -543,6 +562,19 @@ export function getProviderDestinationFormatSnapshot(
   id: ProviderDestinationFormatSnapshotId
 ): ProviderDestinationFormatSnapshot | undefined {
   return providerDestinationFormatSnapshots.find((snapshot) => snapshot.id === id);
+}
+
+/** Documented Claude filename and project placements; does not infer discovery precedence. */
+export function claudeInstructionsFormat(): {
+  readonly fileName: string;
+  readonly projectPaths: readonly string[];
+} {
+  const format = getProviderDestinationFormatSnapshot("claude-instructions")?.format;
+  if (!isFormatRecord(format) || typeof format.filePattern !== "string" ||
+      !Array.isArray(format.projectPaths) || !format.projectPaths.every((path) => typeof path === "string")) {
+    throw new Error("skillset: pinned claude-instructions format is missing its filename or project paths");
+  }
+  return { fileName: format.filePattern, projectPaths: format.projectPaths as readonly string[] };
 }
 
 /**

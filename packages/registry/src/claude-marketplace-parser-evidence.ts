@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { getProviderValidationLane, type ProviderValidationLane } from "./provider-validation";
 
-export type ClaudeMarketplaceParserPredicateId = "archive-digest" | "command-limits" | "entry-name-strict" | "entry-name-unique" | "metadata-closed-strict" | "rename-values" | "header-shape" | "header-helper-strict" | "header-source-digest" | "header-restricted";
+export type ClaudeMarketplaceParserPredicateId = "binary-input" | "entry-key-inventory" | "inline-hook-events" | "inline-hook-definitions" | "hook-reference-paths" | "hook-reference-array" | "experimental-warning-inventory" | "experimental-child-types" | "experimental-syntax" | "monitor-references" | "monitor-required" | "monitor-closed-when" | "monitor-unique" | "lsp-references" | "lsp-required" | "lsp-fields" | "lsp-values" | "component-references" | "dependency-extra-fields" | "mcp-references" | "mcp-variants" | "mcp-records" | "mcp-oauth-fields" | "mcp-oauth-values" | "channel-shape" | "user-config-types" | "user-config-closed" | "command-map-fields" | "command-map-source" | "archive-digest" | "command-limits" | "entry-name-strict" | "entry-name-unique" | "metadata-closed-strict" | "rename-values" | "header-shape" | "header-helper-strict" | "header-source-digest" | "header-restricted";
 
 export interface ClaudeMarketplaceParserEvidence {
   readonly id: "claude-marketplace-parser-2.1.269";
@@ -40,6 +40,223 @@ export const CLAUDE_MARKETPLACE_PARSER_EVIDENCE: ClaudeMarketplaceParserEvidence
     "contentHash": "sha256:25e44883f54419569a3d739f38cbbdaebe83b09895da0f343e1b003710a4775b"
   },
   "windows": [
+{
+  "id": "binary-unknown-schema",
+  "start": 181147900,
+  "end": 181148250,
+  "contentHash": "sha256:15f3fb8fc9ec5b16e095e64793f8ceecc9902a32b0b568d361103a471c800598"
+},
+{
+  "id": "binary-normalization",
+  "start": 181292300,
+  "end": 181293300,
+  "contentHash": "sha256:50f86359419882f366dd6f672645213aad5192474595ac0457b9f866fb95de40"
+},
+{
+  "id": "binary-plugin-composition",
+  "start": 181293600,
+  "end": 181294350,
+  "contentHash": "sha256:091b2f770a22ce97e8296a531c16f461c7d35e146b6f2597ca4b897fbdc319d5"
+},
+{
+  "id": "binary-marketplace-composition",
+  "start": 181308616,
+  "end": 181309750,
+  "contentHash": "sha256:5b7a6bd60549bcc58b40e84692bce235a759ae67e945eb21b52e55515f7c4f7c"
+},
+{
+  "id": "binary-standalone-warnings",
+  "start": 208258200,
+  "end": 208260300,
+  "contentHash": "sha256:7b0125bdf94bdf477b6920b92f2751e1d4302949c8926690471cfe286d8bd4da"
+},
+{
+  "id": "binary-marketplace-validator",
+  "start": 208263350,
+  "end": 208269000,
+  "contentHash": "sha256:e7033a127c38bfb2d568f7525d71372234598d27d80586e14e74a74c25701afa"
+},
+{
+  "id": "inline-hook-events",
+  "start": 181234800,
+  "end": 181235500,
+  "contentHash": "sha256:5e639d408e764ad769c0515a0eea374ceb4dda50d3bfb8f2c7ac6877dc555c06"
+},
+{
+  "id": "inline-hook-handlers",
+  "start": 181258000,
+  "end": 181264750,
+  "contentHash": "sha256:6dd0eef2ce88f7403c0b1250d0342810453d86f558b8602240e3024acfde4e45"
+},
+{
+  "id": "inline-hook-partial-record",
+  "start": 181150500,
+  "end": 181150980,
+  "contentHash": "sha256:232d970107265a6d5ae52a286014e989cb6cbc4cb77043388aeaabf61b7c041d"
+},
+{
+  "id": "inline-hook-matcher-record",
+  "start": 181264100,
+  "end": 181265100,
+  "contentHash": "sha256:d55e06a03663146a492f915dc6ef1ebbbf089687902c09fb83e12e939a0ba8e3"
+},
+{
+  "id": "inline-hook-guard-detector",
+  "start": 181265600,
+  "end": 181267900,
+  "contentHash": "sha256:4b0e0aabc0d2e460464df737b9443b51cf884a9e1528a7a22ed4352e5320c215"
+},
+{
+  "id": "inline-hook-guard-recovery",
+  "start": 181267400,
+  "end": 181271700,
+  "contentHash": "sha256:61efcb14c4b9b38413622c974fb59f68b3964480e5eaeed7d9e53593b58862ec"
+},
+{
+  "id": "inline-hook-standalone-preprocessing",
+  "start": 186902800,
+  "end": 186905550,
+  "contentHash": "sha256:c7904bb887653998c7b15535c5aaa1b893630e88556b27099f5341c0c8fac42d"
+},
+{
+  "id": "hook-reference-union",
+  "start": 181278016,
+  "end": 181281186,
+  "contentHash": "sha256:8520ce50c69a6f8c9d09f09470a2318315bfd2dfc5f191f7c9110f05ac14e4a6"
+},
+{
+  "id": "hook-json-reference",
+  "start": 181275990,
+  "end": 181276550,
+  "contentHash": "sha256:068daeff493f00ca01204887497649ad085fe16aa7195f335f9313f6dcf0e5b8"
+},
+{
+  "id": "experimental-warning-inventory",
+  "start": 208253250,
+  "end": 208253550,
+  "contentHash": "sha256:a718e83865ef41d31d73d9a1bfadbfc529c52b98e50bc05ffccaee65dd30fd07"
+},
+{
+  "id": "standalone-experimental-warning",
+  "start": 208256010,
+  "end": 208260500,
+  "contentHash": "sha256:3706d4792f9d508198e50d05ebd3a52c834c126f6bf87da0994c817522df5737"
+},
+{
+  "id": "marketplace-experimental-warning",
+  "start": 208264500,
+  "end": 208268000,
+  "contentHash": "sha256:5d5ae62960762f597ddf9cf18bfb3d285b35f8bc46e378ef80f3dd2f61fc115c"
+},
+{
+  "id": "strict-object-helper",
+  "start": 181149000,
+  "end": 181149720,
+  "contentHash": "sha256:4ba2d2b0eee9ea6c36bc78de067343acd83916b4657650755f76aff80fbb22ae"
+},
+{
+  "id": "lsp-string-predicates",
+  "start": 181285700,
+  "end": 181286050,
+  "contentHash": "sha256:fc0fc249d9e6a29fb060af43538fc0df2121aec22bc63a6f4820d6d6417955d3"
+},
+{
+  "id": "lsp-monitor-schemas",
+  "start": 181288500,
+  "end": 181293791,
+  "contentHash": "sha256:03dec0ce45f1409284fc37b0278792b131709ab93ae21e4edc34c38437da2e62"
+},
+  {
+    "id": "simple-component-paths",
+    "start": 181275990,
+    "end": 181276550,
+    "contentHash": "sha256:068daeff493f00ca01204887497649ad085fe16aa7195f335f9313f6dcf0e5b8"
+  },
+  {
+    "id": "simple-component-fields",
+    "start": 181281186,
+    "end": 181285700,
+    "contentHash": "sha256:4688c277d4c9c080d325ebc7d5f0b7374db57c7cec9e0062e21f8044ddfa4f9d"
+  }
+,
+{
+  "id": "dependency-input-schema",
+  "start": 181314000,
+  "end": 181315100,
+  "contentHash": "sha256:bcd2cd1f3213b810ef11d81e2d89024806e3abbb425402364a8565a809790070"
+},
+{
+  "id": "shared-plugin-fields",
+  "start": 181278016,
+  "end": 181281186,
+  "contentHash": "sha256:8520ce50c69a6f8c9d09f09470a2318315bfd2dfc5f191f7c9110f05ac14e4a6"
+},
+{
+  "id": "mcp-reference-forms",
+  "start": 181275990,
+  "end": 181276800,
+  "contentHash": "sha256:7452ce61ca0b51a8105d01b18a25b59b6e368ef685ab5a61f0cbdd1f87d6f039"
+},
+{
+  "id": "mcp-container-forms",
+  "start": 181285700,
+  "end": 181286370,
+  "contentHash": "sha256:b6156b87514d6f13b10bb5e86b82ea82abad0c7419fab1e4f01c280b70153506"
+},
+{
+  "id": "mcp-main-variants",
+  "start": 181222950,
+  "end": 181224900,
+  "contentHash": "sha256:ce63e3f70c42761c6b030a4bd4f190b4e5b0a07e03892636663eb5d56367f40f"
+},
+{
+  "id": "mcp-late-variants",
+  "start": 181227193,
+  "end": 181228015,
+  "contentHash": "sha256:13de2f79ed4ef1ab63ab5fbe1bb00c93938e5090113a2ef295019cbf8d0f7607"
+},
+{
+  "id": "shared-user-config-channels",
+  "start": 181286350,
+  "end": 181288550,
+  "contentHash": "sha256:83a7bd378c5cdf2f8828bac93ff7199d3635407f7d3a4d8487d14d02428f1313"
+},
+{
+  "id": "shared-command-path",
+  "start": 181275990,
+  "end": 181276550,
+  "contentHash": "sha256:068daeff493f00ca01204887497649ad085fe16aa7195f335f9313f6dcf0e5b8"
+},
+{
+  "id": "shared-command-map",
+  "start": 181281186,
+  "end": 181282512,
+  "contentHash": "sha256:be916aa965d324c9ff2f0787f361de0855c9bf7fed79f0ae322a61453eceb845"
+},
+{
+  "id": "shared-plugin-base",
+  "start": 181293791,
+  "end": 181294400,
+  "contentHash": "sha256:50afe06e4df777bc5486a5da5a4d46dfd29abe589cb4513011f3b622f09ff32c"
+},
+{
+  "id": "standalone-plugin-parser",
+  "start": 186903305,
+  "end": 186905500,
+  "contentHash": "sha256:4a26f29dd60e3f7c7e9a5b697d10a7cbb8f0cd715454956e1f9ef4d7fc32784c"
+},
+{
+  "id": "standalone-plugin-loader",
+  "start": 208256010,
+  "end": 208258650,
+  "contentHash": "sha256:95a3fc650ed46ce312ca233838779d841031621208257e844e23bec19e586cc9"
+},
+{
+  "id": "marketplace-shared-base",
+  "start": 181308616,
+  "end": 181309750,
+  "contentHash": "sha256:5b7a6bd60549bcc58b40e84692bce235a759ae67e945eb21b52e55515f7c4f7c"
+},
     {
       "id": "command-max-and-pattern",
       "start": 181272200,
@@ -180,6 +397,400 @@ export const CLAUDE_MARKETPLACE_PARSER_EVIDENCE: ClaudeMarketplaceParserEvidence
     }
   ],
   "predicates": {
+"binary-input": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.binaries.input",
+  "windows": [
+    "binary-unknown-schema",
+    "binary-normalization",
+    "binary-plugin-composition",
+    "binary-marketplace-composition",
+    "binary-standalone-warnings",
+    "binary-marketplace-validator"
+  ],
+  "claim": "ie constructs ZodUnknown; oc accepts any binaries JSON then nKe filters invalid basenames/hash objects, strips member extras and retains the first 64 valid entries. The marketplace inline validator does not run standalone He binary warnings. Core recognizes the field without mutation or a normalization/fetch-fidelity claim. Standalone support is separate."
+},
+"entry-key-inventory": {
+  "stage": "strict-warning",
+  "ruleId": "marketplace.entry.closed",
+  "windows": [
+    "binary-plugin-composition",
+    "binary-marketplace-composition",
+    "binary-marketplace-validator",
+    "strict-success-policy"
+  ],
+  "claim": "H$t composes the inspected mwe fields plus marketplace identity/source/header fields into 35 entry keys. The validator U warns on unknown entry keys and strict policy fails warnings. Core reports unknown-destination-field; key equality does not establish value-predicate, normalization or runtime parity."
+},
+"inline-hook-events": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.hooks.events",
+  "windows": [
+    "inline-hook-events",
+    "inline-hook-handlers",
+    "inline-hook-partial-record",
+    "inline-hook-matcher-record",
+    "inline-hook-guard-detector",
+    "inline-hook-guard-recovery",
+    "inline-hook-standalone-preprocessing",
+    "hook-reference-union",
+    "shared-plugin-base",
+    "standalone-experimental-warning",
+    "experimental-warning-inventory",
+    "marketplace-shared-base"
+  ],
+  "claim": "Wq uses PKe partial record of 33 exact Im events and matcher arrays; this parser inventory is distinct from compiler render capabilities."
+},
+"inline-hook-definitions": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.hooks.definition",
+  "windows": [
+    "inline-hook-events",
+    "inline-hook-handlers",
+    "inline-hook-partial-record",
+    "inline-hook-matcher-record",
+    "inline-hook-guard-detector",
+    "inline-hook-guard-recovery",
+    "inline-hook-standalone-preprocessing",
+    "hook-reference-union",
+    "shared-plugin-base",
+    "standalone-experimental-warning",
+    "experimental-warning-inventory",
+    "marketplace-shared-base"
+  ],
+  "claim": "Rt requires a hooks array and optional string matcher. Rd/PMe has five stripping handler branches with branch-owned fields, positive decimal timeout and caught command/http cloud. Raw marketplace strict parsing does not apply sQ/Tt. Standalone malformed ordinary entries can instead be recovered with strict-fatal warnings; Core reports blocking local shape issues, not claimed provider schema errors. For otherwise schema-valid standalone groups Tt Nne scans misplaced guards with depth 3, no exclusions and matchersCount false; As precedes depth and typed-handler stops. Outside-hooks sQ scans and runtime acceptance are not covered."
+},
+"hook-reference-paths": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.components.paths",
+  "windows": [
+    "hook-reference-union",
+    "hook-json-reference",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared jd accepts hook JSON references through Ke, requiring ./ prefix and .json suffix. References are lexical only; no file existence or inline handler validation claim."
+},
+"hook-reference-array": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.components.array_types",
+  "windows": [
+    "hook-reference-union",
+    "hook-json-reference",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared jd permits an array of relative JSON path strings or inline hook maps. Non-string/nonobject elements are invalid; inline map semantics and standalone recovery remain separately owned."
+},
+"experimental-warning-inventory": {
+  "stage": "strict-warning",
+  "ruleId": "marketplace.experimental",
+  "windows": [
+    "experimental-warning-inventory",
+    "standalone-experimental-warning",
+    "marketplace-experimental-warning",
+    "strict-success-policy",
+    "lsp-monitor-schemas"
+  ],
+  "claim": "Be recognizes themes/monitors/outputStyles/evals/syntaxHighlighting. Both validators warn for other keys and nonobject parent, and K8n fails warnings under strict. Base rc ignores nonobject parent and passes unknown keys through; Core preserves its existing blocking diagnostic policy, not base-parser rejection."
+},
+"experimental-child-types": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.experimental.children",
+  "windows": [
+    "simple-component-fields",
+    "simple-component-paths",
+    "lsp-monitor-schemas",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared rc validates known fields: themes/outputStyles relative ./ path strings or arrays, evals arbitrary strings or string arrays, monitors Ns and syntaxHighlighting Yd. Malformed known child values are not ignored."
+},
+"experimental-syntax": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.experimental.syntax",
+  "windows": [
+    "simple-component-fields",
+    "simple-component-paths",
+    "lsp-monitor-schemas",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Yd requires strict hljsLanguages array with at most 16 strict Gd records. Each requires Wd id, optional remote/integrity with exact regex and max string lengths 64/256/512. No uniqueness, remote resolution or digest verification claim."
+},
+"monitor-references": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.monitors.references",
+  "windows": [
+    "strict-object-helper",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared Ns input accepts a relative ./ JSON reference or an array of strict monitor records. No filesystem or runtime claim."
+},
+"monitor-required": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.monitors.required",
+  "windows": [
+    "strict-object-helper",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Strict ec requires nonempty name, command and description strings without trimming."
+},
+"monitor-closed-when": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.monitors.closed_when",
+  "windows": [
+    "strict-object-helper",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Strict ec allows only name/command/description/when. Optional when equals always or begins on-skill-invoke: with length greater than 16."
+},
+"monitor-unique": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.monitors.unique",
+  "windows": [
+    "strict-object-helper",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Tzn requires exact case-sensitive unique monitor names. Core reports duplicate string names independently of other invalid entries; provider error cardinality on malformed records is not claimed."
+},
+"lsp-references": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.lsp.references",
+  "windows": [
+    "strict-object-helper",
+    "lsp-string-predicates",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared tc input is a ./ JSON path, named server map, or array of those forms. No filesystem existence or runtime loading claim."
+},
+"lsp-required": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.lsp.required",
+  "windows": [
+    "strict-object-helper",
+    "lsp-string-predicates",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Strict tut config requires command and extensionToLanguage; map entries must be objects."
+},
+"lsp-fields": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.lsp.fields",
+  "windows": [
+    "strict-object-helper",
+    "lsp-string-predicates",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Qe uses the same never catchall as strict; tut closes known typed fields, permits arbitrary initializationOptions/settings, and transport is stdio or socket. No default is applied by conformance."
+},
+"lsp-values": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.lsp.values",
+  "windows": [
+    "strict-object-helper",
+    "lsp-string-predicates",
+    "lsp-monitor-schemas",
+    "simple-component-paths",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Command is nonempty and forbids ASCII spaces unless starting slash; extension map is nonempty with dotted keys of length at least two and nonempty language strings. Args are nonempty strings, env values strings, timeouts positive integers and restarts nonnegative integers."
+},
+"component-references": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.components.simple_paths",
+  "windows": [
+    "simple-component-paths",
+    "simple-component-fields",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared agents references start ./ and end .md; commands, outputStyles, themes and workflows references start ./; skills also allow literal dot. String and array input forms only; command maps have separate ownership. Static input predicates do not prove filesystem existence, containment or runtime loading."
+},
+"dependency-extra-fields": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.dependencies.object_extra_fields",
+  "windows": [
+    "dependency-input-schema",
+    "shared-plugin-fields",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared zd dependencies use Ec: patterned strings or objects requiring patterned nonempty name and optional patterned nonempty marketplace. Ec objects are loose and do not constrain extra values including version. The provider subsequently transforms to an identifier string; conformance validates input only and does not promise preservation or apply normalization."
+},
+"mcp-references": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.components.mcp_reference",
+  "windows": [
+    "mcp-reference-forms",
+    "mcp-container-forms",
+    "mcp-main-variants",
+    "mcp-late-variants",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "qd accepts a relative ./ JSON path, a relative or URL MCPB/DXT path, a string-keyed map of w6 configs, or an array of those forms. Bundle strings must end exactly .mcpb or .dxt; remote JSON references are not this union."
+},
+"mcp-variants": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.mcp.variants",
+  "windows": [
+    "mcp-reference-forms",
+    "mcp-container-forms",
+    "mcp-main-variants",
+    "mcp-late-variants",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "w6 accepts stdio (including absent type), sse, http/streamable-http, ws, sse-ide, ws-ide, sdk and claudeai-proxy. Required strings and optional fields are variant-specific; stdio command is nonempty, timeout is positive integer, tools and permission values use finite enums. Proxy response maps, eligible and ineligibleReason are nullish. role, request_timeout_ms and discoverSupport catch invalid values; objects strip unknown keys. Core validates inputs without reproducing transforms or promising runtime usability."
+},
+"mcp-records": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.mcp.records",
+  "windows": [
+    "mcp-reference-forms",
+    "mcp-container-forms",
+    "mcp-main-variants",
+    "mcp-late-variants",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Declared env and headers records use arbitrary string keys and string values; toolPermissions values use allow/ask/blocked. Fields not declared by the chosen w6 branch are stripped rather than validated as another branch."
+},
+"mcp-oauth-fields": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.mcp.oauth.fields",
+  "windows": [
+    "mcp-reference-forms",
+    "mcp-container-forms",
+    "mcp-main-variants",
+    "mcp-late-variants",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "HTTP/SSE xo OAuth uses optional string clientId/authServerMetadataUrl/scopes, numeric callbackPort and boolean xaa. Unknown keys are stripped. ws and other branches do not declare oauth."
+},
+"mcp-oauth-values": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.mcp.oauth.values",
+  "windows": [
+    "mcp-reference-forms",
+    "mcp-container-forms",
+    "mcp-main-variants",
+    "mcp-late-variants",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "xo callbackPort is a positive integer; authServerMetadataUrl must pass URL parsing and start with literal lowercase https://; scopes is a nonempty string. Static schema predicates only."
+},
+"channel-shape": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.channels.shape",
+  "windows": [
+    "shared-user-config-channels",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared Qd accepts arrays of strict objects with nonempty string server, optional string displayName and string-keyed userConfig records of Ls. Channel config keys have no identifier restriction; no server-reference existence check is established by this schema."
+},
+"user-config-types": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.userconfig.types",
+  "windows": [
+    "shared-user-config-channels",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared Ls requires object entries with type enum string/number/boolean/directory/file and string title/description; optional required/multiple/sensitive booleans, min/max numbers and default string/number/boolean/string-array. Empty strings and uncorrelated min/max/default are accepted. Zd applies identifier keys at root only."
+},
+"user-config-closed": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.userconfig.closed",
+  "windows": [
+    "shared-user-config-channels",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Ls is strict: only type/title/description/required/default/multiple/sensitive/min/max are accepted in the pinned 2.1.269 schema. This version-specific predicate does not resolve changes in newer provider versions."
+},
+"command-map-fields": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.commands.object",
+  "windows": [
+    "shared-command-path",
+    "shared-command-map",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Shared Kd command-map entries are objects with optional string source/content/description/argumentHint/model and string-array allowedTools. Kd uses default object stripping, not strict unknown-key rejection. He calls sQ, which parses mwe; marketplace H$t extends mwe. These static call paths establish shared field parsing, not runtime behavior."
+},
+"command-map-source": {
+  "stage": "schema-predicate",
+  "ruleId": "marketplace.commands.source",
+  "windows": [
+    "shared-command-path",
+    "shared-command-map",
+    "shared-plugin-base",
+    "standalone-plugin-parser",
+    "standalone-plugin-loader",
+    "marketplace-shared-base"
+  ],
+  "claim": "Kd requires exactly one truthy source/content value. Source uses vn (An or fe), requiring ./ prefix; an empty content alongside a valid source is accepted. This is schema input validation only."
+},
     "archive-digest": {
       "ruleId": "marketplace.source.archive.digest",
       "windows": [
@@ -342,6 +953,15 @@ export function assertClaudeMarketplaceParserEvidence(evidence: ClaudeMarketplac
     if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 || window.end <= window.start || window.end > evidence.member.bytes || !digest(window.contentHash)) invalid(`has an invalid source window ${window.id}`);
   }
   for (const [id, stage] of [
+    ["binary-input", "schema-predicate"], ["entry-key-inventory", "strict-warning"],
+    ["inline-hook-events", "schema-predicate"], ["inline-hook-definitions", "schema-predicate"],
+    ["hook-reference-paths", "schema-predicate"], ["hook-reference-array", "schema-predicate"],
+    ["experimental-warning-inventory", "strict-warning"], ["experimental-child-types", "schema-predicate"], ["experimental-syntax", "schema-predicate"],
+    ["monitor-references", "schema-predicate"], ["monitor-required", "schema-predicate"], ["monitor-closed-when", "schema-predicate"], ["monitor-unique", "schema-predicate"],
+    ["lsp-references", "schema-predicate"], ["lsp-required", "schema-predicate"], ["lsp-fields", "schema-predicate"], ["lsp-values", "schema-predicate"],
+    ["component-references", "schema-predicate"], ["dependency-extra-fields", "schema-predicate"], ["mcp-references", "schema-predicate"], ["mcp-variants", "schema-predicate"], ["mcp-records", "schema-predicate"], ["mcp-oauth-fields", "schema-predicate"], ["mcp-oauth-values", "schema-predicate"],
+    ["channel-shape", "schema-predicate"], ["user-config-types", "schema-predicate"], ["user-config-closed", "schema-predicate"],
+    ["command-map-fields", "schema-predicate"], ["command-map-source", "schema-predicate"],
     ["archive-digest", "schema-predicate"], ["command-limits", "schema-predicate"],
     ["entry-name-strict", "strict-warning"], ["entry-name-unique", "validator-error"],
     ["metadata-closed-strict", "strict-warning"], ["rename-values", "validator-error"],
@@ -351,7 +971,7 @@ export function assertClaudeMarketplaceParserEvidence(evidence: ClaudeMarketplac
     const predicate = evidence.predicates[id];
     if (predicate === undefined || predicate.stage !== stage || predicate.ruleId.trim() === "" || predicate.claim.trim() === "" || predicate.windows.length === 0 || predicate.windows.some((window) => !ids.has(window))) invalid(`has unqualified predicate ${id}`);
   }
-  if (Object.keys(evidence.predicates).length !== 10) invalid("has an unreviewed predicate");
+  if (Object.keys(evidence.predicates).length !== 39) invalid("has an unreviewed predicate");
 }
 
 export interface ClaudeMarketplaceParserPinReview {
@@ -394,3 +1014,11 @@ export function verifyClaudeMarketplaceParserMember(
 }
 
 assertClaudeMarketplaceParserEvidence(CLAUDE_MARKETPLACE_PARSER_EVIDENCE);
+
+/** Separate from marketplace raw parsing: the standalone sQ preflight emits validator errors. */
+export const CLAUDE_STANDALONE_HOOK_PREFLIGHT_EVIDENCE = {
+  parserEvidenceId: CLAUDE_MARKETPLACE_PARSER_EVIDENCE.id,
+  stage: "validator-error",
+  windows: ["inline-hook-events", "inline-hook-guard-detector", "inline-hook-guard-recovery", "inline-hook-standalone-preprocessing"],
+  claim: "Standalone sQ applies cU to the manifest and a synthetic unlifted experimental object. Nne checks immediate guards and optional matcher shapes before depth-three and typed-handler stops, excluding metadata/mcpServers/lspServers/experimental recursively. cU skips hooks; sQ separately applies Fne to nested hook arrays. Fne descends arrays only. Each aggregate is attributed to hooks. This is a read-only conformance observation, not provider execution or a marketplace raw-parser predicate.",
+} as const;

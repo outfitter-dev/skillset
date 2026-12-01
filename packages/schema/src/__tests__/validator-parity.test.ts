@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import Ajv2020 from "ajv/dist/2020";
 
 import {
+  adaptiveHookContract,
   agentFrontmatterContract,
   pluginConfigContract,
   ROOT_DRAFT_SELECTOR_PATTERN,
@@ -11,6 +12,7 @@ import {
   skillsetSchemaExamples,
   sourceMetadataContract,
   TARGET_NAMES,
+  validateAdaptiveHookUnitSource,
   validateAgentFrontmatter,
   validatePluginConfig,
   validateRootSourceManifest,
@@ -114,8 +116,132 @@ const skillsetBlockCases: Record<string, ParityCase> = {
   ),
 };
 
+const validHookContexts: readonly SchemaJsonValue[] = [
+  { strategy: "none" },
+  { strategy: "toolkit", includeRaw: true },
+  { strategy: "inline", env: ["provider", "hook.event", "session.id"], includeRaw: false },
+  { strategy: "none", env: ["provider"] },
+  { strategy: "toolkit", env: ["session.id"] },
+];
+const invalidHookContexts: readonly SchemaJsonValue[] = [
+  {},
+  { env: ["provider"] },
+  { strategy: "inline" },
+  { strategy: "inline", env: [] },
+  { strategy: "inline", env: ["provider", "provider"] },
+  { strategy: "inline", env: ["unknown"] },
+  { strategy: "inline", env: "provider" },
+  { strategy: "none", env: [] },
+  { strategy: "unknown" },
+  { strategy: "none", includeRaw: "yes" },
+  { strategy: "none", typo: true },
+  "none",
+  [],
+  false,
+];
+const hookBase = { events: ["PreToolUse"], run: { command: "echo context" } };
+const hookContextFixtures = (contexts: readonly SchemaJsonValue[]) =>
+  contexts.flatMap((context) => [
+    { ...hookBase, context },
+    ...TARGET_NAMES.map((target) => ({ ...hookBase, [target]: { context } })),
+  ]);
+
+const validHookRuns: readonly SchemaJsonValue[] = [
+  { command: "echo run" },
+  { script: "./ok.sh" },
+  // Handler ambiguity is classified by rendering; source validation permits both.
+  { command: "echo run", script: "./ok.sh" },
+  { command: "echo run", args: ["arg"], cwd: "subdir", env: { FLAG: "1" } },
+];
+const invalidHookRuns: readonly SchemaJsonValue[] = [
+  {},
+  { args: ["arg"] },
+  { env: { FLAG: "1" } },
+  { command: "" },
+  { script: "" },
+  { command: " \t\n" },
+  { command: "\uFEFF\u00A0" },
+  { script: " \t\n" },
+  { command: " ", script: "./ok.sh" },
+  { command: "echo run", script: " " },
+  { command: null },
+  { script: 1 },
+  null,
+  [],
+];
+const hookRunFixtures = (runs: readonly SchemaJsonValue[]) =>
+  runs.flatMap((run) => [
+    { ...hookBase, run },
+    ...TARGET_NAMES.map((target) => ({ ...hookBase, [target]: { run } })),
+  ]);
+
 const cases: Record<string, ParityCase> = {
   ...skillsetBlockCases,
+  "adaptive hook runtime paths": {
+    contract: adaptiveHookContract,
+    invalid: hookRunFixtures([
+      ...["scripts/ok.sh", "../ok.sh", "/bin/x", "C:/x", "C:\\x",
+        "./../x", "./a/../b", "./a\\..\\b", "./..", "{{scripts.dir}}/../x",
+        ".\\ok.sh"].map((script) => ({ script })),
+      ...[" ", "\t\n", "/tmp", "C:/x", "C:\\x", "..", "../x",
+        "a/..", "a\\..\\b"].map((cwd) => ({ command: "echo ok", cwd })),
+    ]),
+    valid: hookRunFixtures([
+      ...["./ok.sh", "{{scripts.dir}}/ok.sh", "./", "{{scripts.dir}}/",
+        "./x..", "./...", "./ok\\nested", "./..\n", "./..\r", "./..\u2028"]
+        .map((script) => ({ script })),
+      // Preserve lexical validator acceptance; these are not filesystem safety claims.
+      ...[".", "scripts/ok.sh", "C:relative", "\\\\server\\share", "\\root",
+        "...", "x..", "a\\b", "..\n", "..\r", "..\u2028"]
+        .map((cwd) => ({ command: "echo ok", cwd })),
+    ]),
+    validators: [validateAdaptiveHookUnitSource],
+  },
+  "adaptive hook provider membership": {
+    contract: adaptiveHookContract,
+    invalid: TARGET_NAMES.flatMap((target) => [
+      { ...hookBase, providers: TARGET_NAMES.filter((other) => other !== target), [target]: {} },
+      { ...hookBase, providers: [target], ...Object.fromEntries(TARGET_NAMES.map((name) => [name, {}])) },
+      { ...hookBase, providers: [], [target]: {} },
+      { ...hookBase, providers: [target, target], [target]: {} },
+      { ...hookBase, providers: ["unknown"], [target]: {} },
+      { ...hookBase, providers: target, [target]: {} },
+      { ...hookBase, providers: [target], [target]: null },
+    ]),
+    valid: [
+      ...TARGET_NAMES.flatMap((target) => [
+        { ...hookBase, [target]: {} },
+        { ...hookBase, providers: [target], [target]: {} },
+        { ...hookBase, providers: [target], [target]: { context: null } },
+        { ...hookBase, providers: TARGET_NAMES.filter((other) => other !== target) },
+      ]),
+      { ...hookBase, providers: [...TARGET_NAMES], ...Object.fromEntries(TARGET_NAMES.map((target) => [target, {}])) },
+    ],
+    validators: [validateAdaptiveHookUnitSource],
+  },
+  "adaptive hook handler": {
+    contract: adaptiveHookContract,
+    invalid: [
+      { events: hookBase.events },
+      ...hookRunFixtures(invalidHookRuns),
+    ],
+    valid: [
+      hookBase,
+      ...hookRunFixtures(validHookRuns),
+      ...TARGET_NAMES.map((target) => ({ ...hookBase, [target]: {} })),
+    ],
+    validators: [validateAdaptiveHookUnitSource],
+  },
+  "adaptive hook context": {
+    contract: adaptiveHookContract,
+    invalid: [...hookContextFixtures(invalidHookContexts), { ...hookBase, context: null }],
+    valid: [
+      hookBase,
+      ...hookContextFixtures(validHookContexts),
+      ...TARGET_NAMES.map((target) => ({ ...hookBase, [target]: { context: null } })),
+    ],
+    validators: [validateAdaptiveHookUnitSource],
+  },
   "plugin config": {
     contract: pluginConfigContract,
     invalid: configFixtures.invalid,
@@ -172,6 +298,19 @@ describe("@skillset/schema validator parity", () => {
       }
     });
   }
+
+  it("preserves distinct hook path diagnostics for base and provider runs", () => {
+    for (const [run, codes] of [
+      [{ script: "/absolute.sh" }, ["schema/adaptive-hook/path", "schema/adaptive-hook/runtime-path-proof"]],
+      [{ script: "./../escape.sh" }, ["schema/adaptive-hook/path"]],
+      [{ script: "scripts/ok.sh" }, ["schema/adaptive-hook/runtime-path-proof"]],
+      [{ command: "echo ok", cwd: "../escape" }, ["schema/adaptive-hook/path"]],
+    ] as const) {
+      for (const fixture of hookRunFixtures([run])) {
+        expect(validateAdaptiveHookUnitSource(fixture).diagnostics.map((item) => item.code)).toEqual([...codes]);
+      }
+    }
+  });
 
   it("limits selector plugin segments to Core's slug plugin ids", () => {
     const sourceUnit = new RegExp(SOURCE_UNIT_SELECTOR_PATTERN, "u");

@@ -1,3 +1,5 @@
+import { createProjectCopyPlan } from "./project-copy-plan";
+import { diagnosePreprocessSizes } from "./preprocess-size-advisories";
 import { GENERATED_LOCK_TOP_LEVEL_KEYS, GENERATED_LOCK_FEATURE_KEYS, GENERATED_LOCK_ITEM_KEYS } from "@skillset/schema";
 import { existsSync, readdir, readFile, stat } from "./workspace-fs";
 import { assertNativeRootRuleSource, type NativeRootRuleSource } from "./native-root-rules";
@@ -297,7 +299,15 @@ function diagnoseRuleScopes(graph: BuildGraph, rendered: readonly RenderedFile[]
         severity: "warning",
       }));
     }
-    if (rule.segments?.some((segment) => segment.classification !== "literal") === true) continue;
+    if (rule.segments?.some((segment) => segment.classification !== "literal") === true) {
+      if (rule.expandedScopes?.length === 0) diagnostics.push(skillsetDiagnostic({
+        code: "rule-wildcard-scope-no-match",
+        featureId: "rule-wildcard-scope-no-match",
+        message: `${sourcePath} wildcard scope ${rule.scopeDir} matched no eligible directories; no AGENTS.md or root fallback was written`,
+        path: sourcePath, severity: "warning",
+      }));
+      continue;
+    }
     if (existsSync(join(graph.rootPath, rule.scopeDir))) continue;
     diagnostics.push(skillsetDiagnostic({
       code: "rule-scope-directory-missing",
@@ -367,8 +377,10 @@ export type SkillsetBuildResult = SkillsetOperationResult<readonly RenderedFile[
 export async function renderBuildGraphWithOutcomeMetadata(
   graph: BuildGraph
 ): Promise<readonly RenderedFile[]> {
-  const rendered = await renderBuildGraph(graph);
+  const projectCopies = createProjectCopyPlan(graph);
+  const rendered = await renderBuildGraph(graph, undefined, undefined, projectCopies);
   const renderResults = collectRenderResults(graph, rendered, {
+    projectCopies,
     claudeMarketplacePlugins: await claudeMarketplaceSourcePlugins(graph),
     includedPaths: new Set(rendered.map((file) => file.path)),
     mapOutputPath: livePath,
@@ -377,7 +389,7 @@ export async function renderBuildGraphWithOutcomeMetadata(
     renderResults,
     graph.root.compile.unsupportedDestination
   );
-  const instructionDiagnostics = [...diagnoseLargeInstructionFiles(rendered), ...diagnoseRuleScopes(graph, rendered)];
+  const instructionDiagnostics = [...diagnoseLargeInstructionFiles(rendered), ...diagnoseRuleScopes(graph, rendered), ...await diagnosePreprocessSizes(graph, rendered)];
   return withPersistedRenderResults(
     rendered,
     attachDiagnosticsToRenderResults(
@@ -498,10 +510,12 @@ async function runBuildProjection(
   const resolveOutputPath = outputPathResolver(pathContext);
   const outPath = outPathMapper(options);
   const repair = normalizeRepairOptions(options.repair, outPath);
-  const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath));
+  const projectCopies = createProjectCopyPlan(graph);
+  const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath), options.scopes, projectCopies);
   await inspectionOptions.afterRender?.(graph);
   const scopedRendered = scopedRenderedFiles(graph, allRendered, options.scopes);
   const renderResults = collectRenderResults(graph, allRendered, {
+    projectCopies,
     claudeMarketplacePlugins: await claudeMarketplaceSourcePlugins(graph),
     includedPaths: new Set(scopedRendered.map((file) => file.path)),
     mapOutputPath: outPath,
@@ -514,6 +528,7 @@ async function runBuildProjection(
   const renderedWithoutOutcomeMetadata = mirroredRenderedFiles(scopedRendered, outPath);
   const instructionDiagnostics = [
     ...diagnoseLargeInstructionFiles(renderedWithoutOutcomeMetadata),
+    ...await diagnosePreprocessSizes(graph, renderedWithoutOutcomeMetadata),
     ...diagnoseRuleScopes(graph, renderedWithoutOutcomeMetadata),
   ];
   diagnostics.push(...instructionDiagnostics);
@@ -1523,9 +1538,11 @@ export async function diffSkillsetResult(
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
   const outPath = outPathMapper(options);
-  const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath));
+  const projectCopies = createProjectCopyPlan(graph);
+  const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath), options.scopes, projectCopies);
   const scopedRendered = scopedRenderedFiles(graph, allRendered, options.scopes);
   const renderResults = collectRenderResults(graph, allRendered, {
+    projectCopies,
     claudeMarketplacePlugins: await claudeMarketplaceSourcePlugins(graph),
     includedPaths: new Set(scopedRendered.map((file) => file.path)),
     mapOutputPath: outPath,
@@ -1540,6 +1557,7 @@ export async function diffSkillsetResult(
   const renderedWithoutOutcomeMetadata = mirroredRenderedFiles(scopedRendered, outPath);
   const instructionDiagnostics = [
     ...diagnoseLargeInstructionFiles(renderedWithoutOutcomeMetadata),
+    ...await diagnosePreprocessSizes(graph, renderedWithoutOutcomeMetadata),
     ...diagnoseRuleScopes(graph, renderedWithoutOutcomeMetadata),
   ];
   diagnostics.push(...instructionDiagnostics);
@@ -1624,9 +1642,11 @@ export async function verifySkillsetResult(
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
   const outPath = outPathMapper(options);
-  const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath));
+  const projectCopies = createProjectCopyPlan(graph);
+  const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath), options.scopes, projectCopies);
   const scopedRendered = scopedRenderedFiles(graph, allRendered, options.scopes);
   const renderResults = collectRenderResults(graph, allRendered, {
+    projectCopies,
     claudeMarketplacePlugins: await claudeMarketplaceSourcePlugins(graph),
     includedPaths: new Set(scopedRendered.map((file) => file.path)),
     mapOutputPath: outPath,
@@ -1639,6 +1659,7 @@ export async function verifySkillsetResult(
   const renderedWithoutOutcomeMetadata = mirroredRenderedFiles(scopedRendered, outPath);
   const instructionDiagnostics = [
     ...diagnoseLargeInstructionFiles(renderedWithoutOutcomeMetadata),
+    ...await diagnosePreprocessSizes(graph, renderedWithoutOutcomeMetadata),
     ...diagnoseRuleScopes(graph, renderedWithoutOutcomeMetadata),
   ];
   diagnostics.push(...instructionDiagnostics);
@@ -1987,10 +2008,9 @@ export function renderResultsForLock(
       if (target !== undefined && target !== "workspace" && (outcome.target ?? "workspace") !== target) return false;
       const outputPaths = outcome.outputs?.map((output) => output.path) ?? [];
       if (outputPaths.length === 0) {
+        if (outcome.outputRoot !== undefined) return outcome.outputRoot === logicalOutputRoot;
         if (logicalOutputRoot === ".") return true;
-        return outcome.outputRoot === undefined
-          ? noOutputOutcomeBelongsToLock(outcome, logicalOutputRoot, lock)
-          : outcome.outputRoot === logicalOutputRoot;
+        return noOutputOutcomeBelongsToLock(outcome, logicalOutputRoot, lock);
       }
       return outputPaths.some((path) => lockOutputs.has(path));
     })

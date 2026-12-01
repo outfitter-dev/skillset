@@ -385,7 +385,7 @@ export const assessPinnedCapabilityJudgment = (
 const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
-      "sha256:19713db35fc38ff601965fb3ad88fa98e74d9e9c3cc3bf744f48c14915046a33",
+      "sha256:63a0a441c851d09e6e8f72e40aafd2dc55605ef00d4bbbf848fd3b516febf87a",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
     fidelity: "exact",
@@ -394,6 +394,7 @@ const judgments: readonly CapabilityJudgment[] = [
       "packages/core/src/render-plugin-manifest.ts",
       "packages/core/src/plugin-manifest-identity.ts",
       "apps/skillset/src/import.ts",
+      "packages/core/src/path.ts",
       "apps/skillset/src/adopt.ts",
       "packages/core/src/build.ts",
       "packages/core/src/__tests__/import-manifest-roundtrip.test.ts",
@@ -409,7 +410,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:86162871ff9d4e0de5c9cddf498cdeb564cd5adb90018a8e60eb809a4f1bb4d7",
+      "sha256:14cf3aa7ae27a5f8feae3c23229b4067176b02410172f2afbf6e50452fc216f7",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "exact",
@@ -428,7 +429,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:8ef90765af35eee69eabc5d166e12f82afe0b6b72859a2e7d7cd2bb41b523bce",
+      "sha256:02549d43004492e4a241c2c35413b3a129c790ce05513c3ec4eda00f8381653a",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "equivalent",
@@ -447,7 +448,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:e0334f3d7d50f07395dcf19d04261e1d9e62dc4eb7785eb1688d9327f9e1c241",
+      "sha256:a478ef5538751a0ec47e226d2a0939cd3ce9487f639ae991cc741c9eb8245c3a",
     capabilityId: "project-agents",
     featureId: "project-agents",
     fidelity: "partial",
@@ -467,7 +468,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:1c7c37291996f44896222e680259fe9f9fcb196735d529d18d65fee97c42bba4",
+      "sha256:f643a3bf141790235688eb6e822345589925b15aca39bded4111b8453aec6c28",
     capabilityId: "project-rules",
     featureId: "project-instructions",
     fidelity: "synthesized",
@@ -479,7 +480,7 @@ const judgments: readonly CapabilityJudgment[] = [
       "docs/reference/features/rules.md",
     ],
     limitations: [
-      "This judgment excludes paths narrowing, which is degraded, and wildcard scopes, which are unsupported. It describes generated files only. Native context limits and AGENTS.override.md shadowing still apply.",
+      "This judgment excludes paths narrowing, which is degraded, and wildcard scopes, whose tree expansion and provider glob differences have separate render results. It describes generated files only. Native context limits and AGENTS.override.md shadowing still apply.",
     ],
     scope:
       "Generated rules with literal directory scope and no paths narrowing are combined in deterministic source-path order into the directory AGENTS.md.",
@@ -498,15 +499,15 @@ const judgments: readonly CapabilityJudgment[] = [
       "docs/reference/features/hooks.md",
     ],
     limitations: [
-      "The declaration is provider-native; identically spelled events on other providers do not establish equivalence. Use adaptive hooks for explicitly supported adaptation.",
+      "The declaration is provider-native; identically spelled events on other providers do not establish equivalence. Use adaptive hooks for explicitly supported adaptation. Explicit marked command arguments use the separately validated resource-lifting path and are outside this pass-through judgment.",
     ],
     scope:
-      "Claude-native plugin hook declarations retain Claude event and handler semantics through validated pass-through.",
+      "Claude-native plugin hook declarations without explicit marked resource arguments retain Claude event and handler semantics through validated pass-through.",
     target: "claude",
   },
   {
     authorityHash:
-      "sha256:78204cd4eeafac8f51c188cb9155d7f47e9702f4c4515224d033ed0f865f66d8",
+      "sha256:34353dcacac3fe5528d4581dfedd95eabbff76adc9f0b571b6ff3785ec42da93",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",
@@ -543,17 +544,22 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:9cd478e9b89f88ffa0a6c5c51ffc3192d01127fe482d68288ecd812dca1daeed",
+      "sha256:40902d14227987650bbb9fb594f3629e837bd5aa051c9cb582ab569d05f93364",
     path: "apps/skillset/src/import.ts",
   },
   {
     contentHash:
-      "sha256:00b7e07e5d772b9127f6abb78558bf4e427a731c9ab9df661425c96915196ac2",
+      "sha256:06af1ac4a6f93ff269d40c7c8a4cfb0785b1d475e8c43692166c74abe480e2ca",
+    path: "packages/core/src/path.ts",
+  },
+  {
+    contentHash:
+      "sha256:2576011ea07b1cfe5804a6fd28891c548adcdb7073fa2ac44f8a7c5d657acf87",
     path: "apps/skillset/src/adopt.ts",
   },
   {
     contentHash:
-      "sha256:4a7c3602cd99e9cd63c8ea03fc08d96398ddff58526f65ad11e2940cc711e178",
+      "sha256:1429285e5d1aff3a32e5b62dcca937c5c7b3f159e875547496bb9c74af583d1e",
     path: "packages/core/src/build.ts",
   },
   {
@@ -568,12 +574,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:517a8b64d0483df1283c5ad4ffb126a0e2a4ca0d52212b42d1ff1a41d3754bd4",
+      "sha256:9c26cf845810e05b38b7d4f24027d79bf9d8b8ce609819f76e26b67914fe7b40",
     path: "docs/guides/importing.md",
   },
   {
     contentHash:
-      "sha256:6e0a1024c6eefc5c2edd4ffd67cc41ee48f869d4ed0213e3075152685aaafbeb",
+      "sha256:49f70534f37a4d7413e38b87fcd42d63284fd184ec114b7060dc89fabdd4b004",
     path: "apps/skillset/src/__tests__/authoring-model-rules.test.ts",
   },
   {
@@ -583,7 +589,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:115ed0e2a435a08c81ca6b95396c586b69e24b156c5510a0e373c10e9a51189f",
+      "sha256:95a490846393c5ea136977bd16db948846bdff06a1b4689c5d0dc078f9473c6b",
     path: "packages/core/src/render.ts",
   },
   {
@@ -613,12 +619,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:a3eb58e3a089c6d02cbc2764dcef12f95d5cc92408583bfe8748840176c777c4",
+      "sha256:8f37fa0474fee1e2b2586e5bc089372c91aab38cae5abc15e985c8a46e4465cf",
     path: "packages/core/src/render-rules.ts",
   },
   {
     contentHash:
-      "sha256:608f1171d11ce31c910871a2027a2d6909a3a1106e750d5057eea46eebae33c2",
+      "sha256:9caceb36a59ab9eedf2ef63575c9b781a54c2d46b02a802321584712881a8f35",
     path: "packages/core/src/render-standard-instructions.ts",
   },
   {
@@ -633,7 +639,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:68a0eba7f8a144e4cc6da29c5435df929395aad1bb94086e88ce99e7f271cf0d",
+      "sha256:ddc33df1be7dc79555feb5087409f6e757680425d5c7ae2aae4db97bc1d5a266",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -643,22 +649,22 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:ca8a77f9780c48bbb0161194c2108ac945c0e040fefe23792dcd9ec5532eee79",
+      "sha256:3e53051dd75574b187c54d792e27be60a2f5cb2828205cacab0ec4cd872b69f4",
     path: "docs/reference/features/skills.md",
   },
   {
     contentHash:
-      "sha256:e721f30c2fdf7587f0bb7660c6e63b21500453d24b853e6a0fa7ead01d1b14fc",
+      "sha256:f16df253a459dcd50fdda23737b621ebf3d0fff38dffe53e449fb02d36228257",
     path: "docs/reference/features/agents.md",
   },
   {
     contentHash:
-      "sha256:c4c5336a510285a4489beb5b2987e96a50a6fb902584ca2205d025f5b0914aa0",
+      "sha256:1a700ec8655b57dc0d885f435d598014db0f01e08504a61f5d0d03b4d1b3c94d",
     path: "docs/reference/features/rules.md",
   },
   {
     contentHash:
-      "sha256:a8119f7c2ead5c0db569c2e0735de8628395138918676a1474366a869bfbefbc",
+      "sha256:9cf3a16b4ee2be4d5fb9f445e81691bd61c454704ab152b6feadb702fbdc43ad",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

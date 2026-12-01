@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import {
+  bindUsageCommand,
   cliExitCode,
   CliOutputError,
   CliUsageError,
@@ -72,10 +73,10 @@ const spawnedCases = [
     name: "report invalid reference",
   },
   {
-    expected: 1,
+    expected: 2,
     human: ["restore", "NOT-A-HEX"],
     json: ["restore", "NOT-A-HEX", "--json"],
-    name: "core validation error",
+    name: "malformed backup id",
   },
 ] as const;
 
@@ -230,7 +231,7 @@ describe("SET-635 shared CLI exit classes", () => {
   test("structured diagnostics match the selected exit class", async () => {
     const [usage, failure] = await Promise.all([
       runCliResult(["build", "--dry-run", "--json"]),
-      runCliResult(["restore", "NOT-A-HEX", "--json"]),
+      runCliResult(["restore", "deadbeef", "--json"]),
     ]);
     expect(JSON.parse(usage.stdout)).toMatchObject({
       diagnostics: [{ code: "cli.usage" }],
@@ -255,4 +256,16 @@ describe("SET-635 shared CLI exit classes", () => {
       expect(cliExitCode(error)).toBe(4);
     }
   });
+});
+
+
+test("usage command binding preserves specific commands and other thrown values", () => {
+  const unbound = new CliUsageError("bad option");
+  expect(bindUsageCommand(unbound, "build")).toMatchObject({
+    command: "build", message: "bad option", exitCode: 2,
+  });
+  expect(unbound.command).toBeUndefined();
+  for (const error of [new CliUsageError("bad option", "report.show"), new CliOutputError("failure"), new Error("failure"), "failure", null]) {
+    expect(bindUsageCommand(error, "report")).toBe(error);
+  }
 });

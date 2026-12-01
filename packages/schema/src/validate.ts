@@ -25,6 +25,7 @@ import {
   SOURCE_LICENSE_IDS,
   SOURCE_LICENSE_NONE,
   SOURCE_METADATA_KEYS,
+  SKILL_TOP_LEVEL_IDENTITY_FIELDS,
   SOURCE_LISTING_KEYS,
   SOURCE_UNIT_SELECTOR_PATTERN,
   TARGET_NAMES,
@@ -39,6 +40,9 @@ import type {
   SkillsetSchemaValidationResult,
 } from "./types";
 import {
+  ADAPTIVE_HOOK_SCRIPT_PREFIX_PATTERN,
+  ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN,
+  SOURCE_PRESENTATION_FIELD_TYPES,
   createSemverRegExp,
   formatList,
   isProviderNativeReferenceName,
@@ -634,8 +638,10 @@ function validateConfigContext(
       diagnostics
     );
   }
-  if (context.supportsWorkspace)
+  if (context.supportsWorkspace) {
     checkWorkspace(value.workspace, `${path}.workspace`, diagnostics);
+    checkWorkspaceChanges(value.changes, `${path}.changes`, diagnostics);
+  }
   if (context.supportsSourceMetadata)
     checkSourceMetadata(value.skillset, `${path}.skillset`, diagnostics);
   checkSupports(value.supports, `${path}.supports`, diagnostics);
@@ -1695,7 +1701,7 @@ export function validateSkillFrontmatter(
     );
   }
   checkToolsPolicy(value.tools, `${path}.tools`, diagnostics);
-  checkSourceMetadata(value.skillset, `${path}.skillset`, diagnostics);
+  checkSkillSourceMetadata(value.skillset, `${path}.skillset`, diagnostics);
   checkSupports(value.supports, `${path}.supports`, diagnostics);
   return result(diagnostics);
 }
@@ -3325,6 +3331,23 @@ function isSupportedRemoteRepository(value: string): boolean {
   }
 }
 
+/** Validate known policy fields without deciding the separate unknown-key policy. */
+function checkWorkspaceChanges(
+  value: SchemaJsonValue | undefined,
+  path: string,
+  diagnostics: SkillsetSchemaDiagnostic[]
+): void {
+  const code = "schema/workspace-config/changes";
+  checkOptionalObject(value, path, code, diagnostics);
+  if (!isSchemaRecord(value)) return;
+  checkOptionalObject(value.reason, `${path}.reason`, code, diagnostics);
+  if (!isSchemaRecord(value.reason)) return;
+  const minimum = value.reason.minLength;
+  if (minimum !== undefined && (typeof minimum !== "number" || !Number.isInteger(minimum) || minimum < 1)) {
+    diagnostics.push(diagnostic(`${path}.reason.minLength`, code, `${path}.reason.minLength must be a positive integer`));
+  }
+}
+
 function checkWorkspace(
   value: SchemaJsonValue | undefined,
   path: string,
@@ -3368,6 +3391,27 @@ function checkWorkspace(
       )
     );
   }
+}
+
+function checkSkillSourceMetadata(
+  value: SchemaJsonValue | undefined,
+  path: string,
+  diagnostics: SkillsetSchemaDiagnostic[]
+): void {
+  if (!isSchemaRecord(value)) {
+    checkSourceMetadata(value, path, diagnostics);
+    return;
+  }
+  const metadata = { ...value };
+  for (const field of SKILL_TOP_LEVEL_IDENTITY_FIELDS) {
+    if (value[field] !== undefined) diagnostics.push(diagnostic(
+      `${path}.${field}`,
+      "schema/skill-frontmatter/metadata-identity",
+      `skillset.${field} is unsupported in skills; use top-level ${field}`
+    ));
+    delete metadata[field];
+  }
+  checkSourceMetadata(metadata, path, diagnostics);
 }
 
 function checkSourceMetadata(
@@ -3447,12 +3491,7 @@ function checkSourceMetadata(
     diagnostics
   );
   checkSourceOutputs(value.outputs, `${path}.outputs`, diagnostics);
-  checkOptionalObject(
-    value.presentation,
-    `${path}.presentation`,
-    "schema/source-metadata/presentation",
-    diagnostics
-  );
+  checkSourcePresentation(value.presentation, `${path}.presentation`, diagnostics);
   if (value.preprocess !== undefined && typeof value.preprocess !== "boolean") {
     diagnostics.push(
       diagnostic(
@@ -3510,7 +3549,14 @@ function checkSourceOutputs(
 ): void {
   const code = "schema/source-metadata/outputs";
   checkOptionalObject(value, path, code, diagnostics);
-  if (!isSchemaRecord(value) || value.skills === undefined) return;
+  if (!isSchemaRecord(value)) return;
+  checkOptionalObject(value.plugins, `${path}.plugins`, code, diagnostics);
+  if (isSchemaRecord(value.plugins)) {
+    for (const target of TARGET_NAMES) {
+      checkOptionalNonEmptyString(value.plugins[target], `${path}.plugins.${target}`, code, diagnostics);
+    }
+  }
+  if (value.skills === undefined) return;
   const skillsPath = `${path}.skills`;
   if (!isSchemaRecord(value.skills)) {
     diagnostics.push(diagnostic(skillsPath, code, `${skillsPath} must be an object`));
@@ -3865,6 +3911,19 @@ function checkDependencyPlugin(
         `${path}.unversioned must be a boolean`
       )
     );
+  }
+}
+
+function checkSourcePresentation(
+  value: SchemaJsonValue | undefined,
+  path: string,
+  diagnostics: SkillsetSchemaDiagnostic[]
+): void {
+  checkOptionalObject(value, path, "schema/source-metadata/presentation", diagnostics);
+  if (!isSchemaRecord(value)) return;
+  for (const [key, type] of Object.entries(SOURCE_PRESENTATION_FIELD_TYPES)) {
+    const check = type === "string" ? checkOptionalString : checkOptionalStringArray;
+    check(value[key], `${path}.${key}`, "schema/source-metadata/presentation-field", diagnostics);
   }
 }
 
@@ -5353,7 +5412,7 @@ function checkRuntimePath(
   diagnostics: SkillsetSchemaDiagnostic[]
 ): void {
   checkSafeRelativePath(value, path, label, diagnostics);
-  if (!(value.startsWith("./") || value.startsWith("{{scripts.dir}}/"))) {
+  if (!new RegExp(ADAPTIVE_HOOK_SCRIPT_PREFIX_PATTERN, "u").test(value)) {
     diagnostics.push(
       diagnostic(
         path,
@@ -5370,11 +5429,7 @@ function checkSafeRelativePath(
   label: string,
   diagnostics: SkillsetSchemaDiagnostic[]
 ): void {
-  if (
-    value.startsWith("/") ||
-    /^[A-Za-z]:[\\/]/.test(value) ||
-    value.split(/[\\/]+/).includes("..")
-  ) {
+  if (new RegExp(ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN, "u").test(value)) {
     diagnostics.push(
       diagnostic(
         path,

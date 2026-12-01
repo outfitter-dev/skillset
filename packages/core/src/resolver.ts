@@ -1,3 +1,4 @@
+import { expandWildcardRuleScopes } from "./rule-scope-expansion";
 import { validateOpaqueIslandDirectories } from "./native-island-preprocess";
 import { createMigrationSourceReader, type MigrationSourceReader, type MigrationMarkdownParts } from "./migration-source";
 import { MIGRATION_STATE_PATH, readMigrationState } from "./migration-state";
@@ -304,7 +305,7 @@ async function loadWorkspaceGraph(
     metadataLabel
   ));
   const standaloneSkills = discoveredStandaloneSkills.filter((skill) => skill.status !== "draft");
-  const { rules, rulesDir } = await loadRules(
+  const { rules: authoredRules, rulesDir } = await loadRules(
     rootPath,
     sourceDir,
     sourceRootDir,
@@ -314,6 +315,13 @@ async function loadWorkspaceGraph(
     migration,
     nativeRootRuleSource?.sourceContent
   );
+  const rules = await expandWildcardRuleScopes(rootPath, authoredRules, [
+    sourcePath,
+    sourceRootPath,
+    join(rootPath, sourceDir, rulesDir),
+    ...configuredOutputRoots(outputs, plugins).map(output => join(rootPath, output.path)),
+    ...targetNames().map(target => join(rootPath, readString(filteredTargets[target].options, "projectRoot") ?? targetDescriptor(target).projectRoot)),
+  ]);
   const projectAgents = await loadProjectAgents(
     rootPath,
     sourceDir,
@@ -1684,15 +1692,6 @@ async function loadSkillsFromDirectory(
     await validateSupports(parts.frontmatter.supports, { externalInputPaths, label: sourceLabel, rootPath, warnings });
     const metadata = readSkillsetMetadata(parts.frontmatter, sourceLabel);
     validateVersionField(parts.frontmatter, `${sourceLabel}.version`);
-    if (metadata.name !== undefined) {
-      throw new Error(`skillset: ${sourceLabel} uses unsupported skillset.name; use top-level name`);
-    }
-    if (metadata.id !== undefined) {
-      throw new Error(`skillset: ${sourceLabel} uses unsupported skillset.id; use top-level name`);
-    }
-    if (metadata.version !== undefined) {
-      throw new Error(`skillset: ${sourceLabel} uses unsupported skillset.version; use top-level version`);
-    }
     const sourceOrigin = readSourceOrigin(metadata, sourceLabel);
     const id = validateSlug(
       readString(parts.frontmatter, "name") ?? basename(dirname(sourcePath)),
@@ -1825,6 +1824,9 @@ function sourceFrontmatterSchemaMessage(diagnostic: SkillsetSchemaDiagnostic, fr
   }
   if (diagnostic.code === "schema/skill-frontmatter/implicit-invocation-key") {
     return `target map to contain only ${TARGET_LIST_TEXT} keys`;
+  }
+  if (diagnostic.code === "schema/skill-frontmatter/metadata-identity") {
+    return diagnostic.message.replace(" is unsupported in skills", "").replace("skillset.", "uses unsupported skillset.");
   }
   if (diagnostic.code === "schema/skill-frontmatter/version") {
     return `expected ${diagnostic.path} to be a semantic version`;
