@@ -310,6 +310,29 @@ describe("generated markers", () => {
     ]);
   });
 
+  test("quoted-looking code cannot close a top-level fence", () => {
+    const source = [
+      "```text",
+      "> ```",
+      "<!-- skillset:generated:start example -->",
+      "```",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+    expect(replaceGeneratedBlock(source, "real", "\nnew\n")).toContain(
+      "<!-- skillset:generated:start example -->"
+    );
+  });
+
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
     const markers = extractGeneratedMarkers(
       [
