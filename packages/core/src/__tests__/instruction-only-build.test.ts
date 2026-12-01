@@ -75,13 +75,17 @@ describe("instruction-only standard operations", () => {
     expect(await Bun.file(join(root, "skillset.lock")).exists()).toBe(false);
   });
 
-  test("project scope rejects instructions whose only destination is a plugin root", async () => {
+  test("project scope builds workspace instructions beneath a plugin root", async () => {
     const root = await fixture({ ".skillset/rules/plugins/team/guidance.md": "# Team guidance\n" });
-    for (const operation of [buildSkillsetResult, diffSkillsetResult, verifySkillsetResult]) {
-      await expect(operation(root, { scopes: ["project"] })).rejects.toThrow("no eligible build projection");
+    for (const scopes of [["project"], ["plugins"]] as readonly BuildScope[][]) {
+      if (scopes[0] === "plugins") {
+        await expect(buildSkillsetResult(root, { scopes })).rejects.toThrow("no eligible build projection");
+        continue;
+      }
+      expect((await buildSkillsetResult(root, { scopes })).ok).toBe(true);
+      expect(await Bun.file(join(root, "plugins/team/AGENTS.md")).text()).toContain("guidance");
+      expect((await verifySkillsetResult(root, { scopes })).ok).toBe(true);
     }
-    expect(await Bun.file(join(root, "plugins/team/AGENTS.md")).exists()).toBe(false);
-    expect(await Bun.file(join(root, "skillset.lock")).exists()).toBe(false);
   });
 
   test("native-only and wildcard-only rules do not invent an emitted standard", async () => {

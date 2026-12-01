@@ -7,7 +7,7 @@ import { codexAgentsMdFormat, isCodexAgentsMdPath } from "@skillset/provider-evi
 
 import { compareStrings } from "./path";
 import { targetNames } from "./targets";
-import { mapPlannedOutputPaths, stalePlannedOutputPaths } from "./output-plan";
+import { mapPlannedOutputPaths, stalePlannedOutputPaths, type PlannedRenderedFile } from "./output-plan";
 import {
   hasLockProvenanceFields,
   hasValidLockProvenance,
@@ -21,6 +21,7 @@ import {
   supportsGeneratedFileModes,
 } from "./generated-file-mode";
 import { parseGeneratedLock } from "./generated-lock";
+import { readCurrentGeneratedLockFromDisk, WORKSPACE_LOCK_LOGICAL_PATH } from "./generated-lock-read";
 import { isInsideOutputRoot, scopeForPath } from "./output-scope";
 import {
   isLegacyCodexPluginManifestPath,
@@ -104,19 +105,24 @@ function managedOutputProvenancePolicy(
 
 async function assertBuildProjection(
   graph: BuildGraph,
-  scopes: readonly BuildScope[] | undefined
+  options: SkillsetOptions
 ): Promise<void> {
+  const { scopes } = options;
   if (graph.root.compile.targets.length > 0) return;
   if (scopedOutputRoots(graph, scopes).length > 0) return;
   // Instruction files are managed individually; the workspace is not a managed root.
-  // Count only destinations the scoped render will keep, so eligibility and
-  // rendering agree on ownership (an instruction under a plugin root is plugin output).
+  // Count only destinations the scoped render will keep, using the same owner-aware
+  // scope as rendering: workspace instructions are project output wherever they sit.
   const projections = await planRuleInstructionProjections(graph);
   if (projections.some(({ destination, outputProjection }) =>
     outputProjection.consumer.phase === "baseline" &&
     outputProjection.consumer.standardProfile === "agent-instructions" &&
-    (scopes === undefined || isPathInScopes(graph, destination, scopes))
+    (scopes === undefined ||
+      scopes.includes(scopeForPath(graph, destination, { standardProfile: "agent-instructions" })))
   )) return;
+  // A project-scoped build must still retire instructions the workspace lock owns
+  // after their final rule is removed; a clean workspace keeps the diagnostic.
+  if (includesProjectScope(scopes) && await workspaceLockOwnsInstructions(graph, options)) return;
 
   throw new SkillsetFeatureDiagnosticError({
     code: "no-projections",
@@ -126,6 +132,21 @@ async function assertBuildProjection(
       "compile.targets: [] requires at least one applicable adopted Agent standards profile; enable a provider target or add source applicable to an adopted profile",
     ].join("\n"),
   });
+}
+
+/** Read the lock this operation will inspect: the live lock, or the isolated mirror's. */
+async function workspaceLockOwnsInstructions(graph: BuildGraph, options: SkillsetOptions): Promise<boolean> {
+  const resolveOutputPath = outputPathResolver(operationalPathContextForGraph(graph.rootPath, graph, options));
+  const lockPath = resolveOutputPath(outPathMapper(options)(WORKSPACE_LOCK_LOGICAL_PATH));
+  const inspected = await readCurrentGeneratedLockFromDisk(lockPath, {
+    logicalPath: WORKSPACE_LOCK_LOGICAL_PATH,
+    expectedOutputRoot: ".",
+    missing: "absent",
+    provenance: "inspect",
+  });
+  return inspected.kind === "present" &&
+    inspected.lock.items.some(({ owner }) =>
+      owner !== undefined && "standardProfile" in owner && owner.standardProfile === "agent-instructions");
 }
 
 function outPathMapper(options: SkillsetOptions): OutPath {
@@ -514,7 +535,7 @@ async function runBuildProjection(
   collected: { repair?: SkillsetRepairPlan }
 ): Promise<SkillsetBuildResult> {
   const graph = await loadBuildGraph(rootPath, options);
-  await assertBuildProjection(graph, options.scopes);
+  await assertBuildProjection(graph, options);
   const diagnostics = [...graph.warnings.map(sourceWarningDiagnostic)];
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
@@ -1540,7 +1561,7 @@ export async function diffSkillsetResult(
   inspection: SkillsetDiffInspectionOptions = {}
 ): Promise<SkillsetDiffResult> {
   const graph = await loadBuildGraph(rootPath, options);
-  await assertBuildProjection(graph, options.scopes);
+  await assertBuildProjection(graph, options);
   const diagnostics = [...graph.warnings.map(sourceWarningDiagnostic)];
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
@@ -1641,7 +1662,7 @@ export async function verifySkillsetResult(
   options: SkillsetOptions = {}
 ): Promise<SkillsetVerifyResult> {
   const graph = await loadBuildGraph(rootPath, options);
-  await assertBuildProjection(graph, options.scopes);
+  await assertBuildProjection(graph, options);
   const diagnostics = [...graph.warnings.map(sourceWarningDiagnostic)];
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
@@ -2514,11 +2535,11 @@ function isInsideAnyOutputRoot(path: string, outputRoots: readonly string[]): bo
 
 export function scopedRenderedFiles(
   graph: BuildGraph,
-  rendered: readonly RenderedFile[],
+  rendered: readonly PlannedRenderedFile[],
   scopes: readonly BuildScope[] | undefined
 ): readonly RenderedFile[] {
   if (scopes === undefined) return rendered;
-  return rendered.filter((file) => isPathInScopes(graph, file.path, scopes));
+  return rendered.filter((file) => scopes.includes(scopeForPath(graph, file.path, file.outputPlan?.owner)));
 }
 
 export function scopedOutputRoots(
