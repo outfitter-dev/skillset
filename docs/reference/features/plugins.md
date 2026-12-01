@@ -73,13 +73,21 @@ plugins/review-tools/skills/<effective-name>/SKILL.md
 plugins/review-tools/assets/**
 ```
 
-Authored skill grouping directories organize source only. Generated package skills are immediate children named by their effective skill names. Skillset compares provider renderings before writing: provider-only frontmatter keys can coexist, while conflicting values or body bytes fail with a provider-specific diagnostic. Two sources that flatten to the same effective name also fail and name both sources.
+Authored skill grouping directories organize source only. Generated package skills are immediate children named by their effective skill names. Skillset compares provider renderings before writing: provider-only frontmatter keys can coexist, while conflicting values or body bytes fail with a provider-specific diagnostic. A provider delta cannot introduce `allowed-tools` when the shared Agent Skills baseline has no such policy. An explicitly authored baseline policy remains shared; different provider values still conflict. Two sources that flatten to the same effective name also fail and name both sources.
 
 The Agent Plugins baseline owns the portable root manifest, shared skill tree, portable `mcp.json`, and recognized neutral support files. Claude and Cursor manifests remain in their documented metadata directories. Package presentation assets are copied once to root `assets/`; skill-local assets and declared `shared:` or `plugin:` resources remain inside their skill directory. The pinned Cursor evidence documents a relative logo but does not establish arbitrary package assets as a native component, so the generated support matrix keeps Cursor asset support planned.
 
 The compiler derives component wiring from the final package inventory. Claude's `skills` field points to `./skills/` for the generated immediate-child skill tree; explicit path arrays remain available for genuinely nonstandard routing. Copied scripts preserve source executable intent and render with mode `0755` on Unix; other generated files render with mode `0644`. Any two package producers that require different bytes or modes at the same path fail with `plugin-package-path-conflict` before a write.
 
 `claude.bundle.path` cannot split the shared package. Custom package placement remains reserved for SET-561; current package planning accepts only the default `plugins/[name]` placement.
+
+## Uncovered Components
+
+The Agent Plugins baseline does not define every provider component. Commands, plugin agents, hooks, plugin rules, executables, apps, LSP configuration, settings, monitors, output styles and themes can remain provider-native. Valid supported provider output still builds under the default policy; absent baseline coverage is recorded as an `intentionally_skipped` render result with `policy: default`, a reason and evidence. The `plugin-component-uncovered` diagnostic identifies this scoped coverage decision. Codex plugin agents and Codex/Cursor executables use the same uncovered disposition for their missing provider destinations.
+
+An uncovered result claims no output for that destination. Because all providers share a package, a file can exist for another supported provider without becoming portable or supported by every consumer. No provider-only island or weakened `unsupported_destination` policy is required merely to tolerate an absent component contract.
+
+This exception does not excuse invalid manifest, skill or MCP content, unsafe paths, conflicting package bytes, unsupported hook event mappings, plugin dependency limitations or unsupported project-use hydration. Those retain their own diagnostics and policy. [ADR-0046](../../adrs/0046-provider-only-plugin-components-remain-uncovered.md) records the boundary; [render results](../../development/features/render-results.md) explain how to inspect it.
 
 ## Manifest Authority
 

@@ -504,7 +504,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:633631394b9ab42db5f94572ef0ba4d0cbcd57aa95b82d1c67abc7d718082218",
+      "sha256:32732f51273c1478291b13afdd5173b23de8ef74668dddc2b81c2f83d3cd0e60",
     path: "packages/core/src/render.ts",
   },
   {
@@ -529,7 +529,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:2148d7acb3eaf1aac275ee0af0efa89da9d106266c1f94a8cf3d4ab4df270c71",
+      "sha256:9f8bbbf41b30057d08af3ca470c95fafac309d2485770365f75febee6a6c4a48",
     path: "apps/skillset/src/__tests__/skillset.test.ts",
   },
   {
@@ -569,17 +569,17 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:7671e005dffba571ccf0e00f75f99d57a2d6086adb45c38012c0ce67e8ebab7a",
+      "sha256:838e466c12e21195998898c009a5297d6d9da4bb98c43f5b4c7ea052cf1d828d",
     path: "docs/reference/features/agents.md",
   },
   {
     contentHash:
-      "sha256:549eac42e1d529c696f1f73f68cf929e4de645d47879f88f039735d4e4a491f5",
+      "sha256:c4c5336a510285a4489beb5b2987e96a50a6fb902584ca2205d025f5b0914aa0",
     path: "docs/reference/features/rules.md",
   },
   {
     contentHash:
-      "sha256:a7f3f39b84f23fd72208da0cd2953099b75276844b1b6e99f728777e73752d05",
+      "sha256:c3d8ce8d9911ee85f66f959db20fa4a4ad22272ab6781686a9bd5fed492b3776",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

@@ -948,12 +948,29 @@ function mergePluginSkillRenderings(
   const preprocessDependencies = new Set<string>();
   const resources = new Map<string, SourceResource>();
   const transforms: AppliedTransform[] = [];
+  const standardRendering = renderings.find(
+    (rendering) => rendering.provider === "agent-plugins-1.0"
+  );
+  const standardFrontmatter = standardRendering === undefined
+    ? undefined
+    : parseMarkdown(standardRendering.markdown.content, skill.sourcePath).frontmatter;
 
   for (const rendering of renderings) {
     const parsed = parseMarkdown(
       rendering.markdown.content,
       `${relative(graph.rootPath, skill.sourcePath)} -> ${rendering.provider}`
     );
+    // allowed-tools is a standard policy field, not a provider-only extension.
+    // A native delta may not introduce policy absent from the shared baseline.
+    // An explicitly authored baseline policy remains owned by that baseline;
+    // conflicting provider values are rejected by the ordinary merge below.
+    if (standardFrontmatter !== undefined &&
+      standardFrontmatter["allowed-tools"] === undefined &&
+      parsed.frontmatter["allowed-tools"] !== undefined) {
+      throwPluginSkillProviderIncompatible(
+        graph, plugin, skill, rendering.provider, "allowed-tools"
+      );
+    }
     const normalizedBody = `${parsed.body.trimEnd()}\n`;
     if (body !== undefined && body !== normalizedBody) {
       throwPluginSkillProviderIncompatible(
@@ -2747,6 +2764,7 @@ async function lockItemForSkill(args: {
     ...(args.preprocessDependencies.length === 0 ? {} : { preprocessDependencies: args.preprocessDependencies }),
     role: "bundle",
     sourceHash: await hashSkillSource(
+      args.skill,
       args.sourceDir,
       args.resources,
       args.skill.targets,
@@ -3055,6 +3073,7 @@ async function hashPluginFeatureSource(feature: SourcePluginFeature): Promise<st
 }
 
 async function hashSkillSource(
+  skill: SourceSkill,
   sourceDir: string,
   resources: readonly SourceResource[],
   targets: SourceSkill["targets"],
@@ -3075,7 +3094,7 @@ async function hashSkillSource(
     hash.update("\0");
     hash.update(normalizeGeneratedFileMode((await stat(file)).mode).toString(8));
     hash.update("\0");
-    hash.update(await readFile(file));
+    hash.update(file === skill.sourcePath && skill.semanticSourceContent !== undefined ? skill.semanticSourceContent : await readFile(file));
     hash.update("\0");
   }
 

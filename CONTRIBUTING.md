@@ -68,6 +68,18 @@ Use plain git for a single branch. For stacked work, use [`gh stack`](https://gi
 
 Apply the [absolute-claim checklist](fixtures/README.md#absolute-acceptance-claims) to new or changed promises of exactness, completeness, required inputs, blocked states, corruption handling, idempotence, or Bun-free execution. Identify the nearby wrong state and the test that would fail if it slipped through. Check that executable examples use the real public API. This convention applies when the affected behavior or tests are next touched; it does not require a retrospective rewrite of existing tests.
 
+### Review transform recognition and output together
+
+Apply [Recognize meaning before rewriting syntax](docs/project/tenets.md#recognize-meaning-before-rewriting-syntax) when adding or widening a transform, detector, automatic dialect declaration, or provider adapter. Review the entire accepted shape, including regex captures and surrounding context, against current primary evidence for both the source meaning and each destination's representation. Evidence that merely mentions both providers is insufficient.
+
+For example, `@alice`, CSS `@media`, decorators and `@scope/package` do not establish a file-reference or invocation intent. A `.claude/` prefix does not establish a corresponding `.codex/` tree: rewriting `.claude/plugins/marketplaces` to `.codex/plugins/marketplaces` invents a destination even if reversing the replacement restores every byte. Fences, inline examples and prose comparing `CLAUDE.md` with `AGENTS.md` also need collision coverage.
+
+A positive control must define both meanings. A test-only `source-intent:demo` → `target-intent:demo` protocol can prove dispatch when its contract explicitly defines that equivalence; it cannot prove a real provider capability. Production transformation needs the actual provider contract and tests of the preserved behavior. Match supported examples with nearby negative cases and inspect the resulting bytes. One recognized span must not silently opt unrelated document content into translation.
+
+PR evidence must identify the recognized meaning, destination contract, semantic tests, negative corpus, and explicit disposition for ambiguity or loss. Unknown meaning stays preserved or provider-native; loss and unsupported destinations use the owning result contract. An exception names its owner, rationale, exact scope, evidence date, limitations and regression cases. Review recognizers, renderers and exception validators together so a scoped exception cannot become a general bypass.
+
+Automated checks can enforce entry structure and deliberate test coverage. They cannot establish that a cited provider document supports an arbitrary recognizer, that evidence remains current, or that every semantic collision is covered. Reviewers own those judgments. Follow the [fixture evidence contract](fixtures/README.md#transform-and-conformance-evidence) and rebuild any changed `.skillset/` guidance before checking generated output.
+
 ### Review agent work against an exact commit
 
 When several agents work in parallel, keep one writer per worktree. A reviewing agent edits nothing. It reads the exact commit under review (`git show <sha>`, `git diff <base-sha>..<sha>`, or a detached checkout of `<sha>` in its own worktree) and reports findings against that SHA. If the reviewer should fix something, hand the finding back to the worktree's owner, or give the reviewer its own worktree on a separate branch.

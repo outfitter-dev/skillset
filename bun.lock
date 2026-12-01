@@ -90,6 +90,7 @@
         "@skillset/provider-evidence": "workspace:*",
         "@skillset/schema": "workspace:*",
         "@skillset/transforms": "workspace:*",
+        "commonmark": "0.31.2",
         "jsonc-parser": "^3.3.1",
         "yaml": "^2.9.1",
       },

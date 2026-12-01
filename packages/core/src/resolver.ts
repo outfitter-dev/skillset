@@ -1,3 +1,5 @@
+import { createMigrationSourceReader, type MigrationSourceReader, type MigrationMarkdownParts } from "./migration-source";
+import { MIGRATION_STATE_PATH, readMigrationState } from "./migration-state";
 import { resolveNativeRootRuleSource } from "./native-root-rules";
 import { readdir, readFile, stat } from "./workspace-fs";
 import { basename, dirname, join, posix, relative } from "node:path";
@@ -102,7 +104,7 @@ import type {
 } from "./types";
 import { validateSchemaField, validateVersionField } from "./versioning";
 import { workspaceChangesDir } from "./workspace-state";
-import { isJsonRecord, parseMarkdown, parseYamlRecord } from "./yaml";
+import { isJsonRecord, parseYamlRecord } from "./yaml";
 import { readSkillsetWorkspaceConfig } from "./xdg";
 import {
   AGENT_SKILLS_OUTPUT_ROOT,
@@ -254,6 +256,9 @@ async function loadWorkspaceGraph(
     warnings.push("AGENTS.md is authored root guidance; build will record native mode in skillset.yaml without writing AGENTS.md");
   }
   const externalInputPaths = new Set<string>();
+  const migrationSnapshot = await readMigrationState(rootPath);
+  const migration = createMigrationSourceReader(migrationSnapshot.state);
+  if (migrationSnapshot.content !== undefined) externalInputPaths.add(resolveInside(rootPath, MIGRATION_STATE_PATH));
   appendSourceMetadataCompatibilityWarnings(
     warnings,
     metadata,
@@ -270,7 +275,8 @@ async function loadWorkspaceGraph(
     filteredTargets,
     warnings,
     outputs,
-    externalInputPaths
+    externalInputPaths,
+    migration
   );
   try {
     validatePluginDependencyGraph(plugins);
@@ -287,7 +293,8 @@ async function loadWorkspaceGraph(
     sourceRootDir,
     filteredTargets,
     warnings,
-    externalInputPaths
+    externalInputPaths,
+    migration
   );
   ({ plugins, standaloneSkills: discoveredStandaloneSkills } = applyRootConfiguredDrafts(
     drafts,
@@ -303,6 +310,7 @@ async function loadWorkspaceGraph(
     filteredTargets,
     warnings,
     externalInputPaths,
+    migration,
     nativeRootRuleSource?.sourceContent
   );
   const projectAgents = await loadProjectAgents(
@@ -312,6 +320,7 @@ async function loadWorkspaceGraph(
     filteredTargets,
     warnings,
     externalInputPaths,
+    migration,
     scaffold
   );
   const projectIslands = await loadProjectIslands(rootPath, sourceDir, sourceRootDir, plugins);
@@ -407,6 +416,7 @@ async function loadWorkspaceGraph(
     standaloneSkills,
     warnings,
   };
+  migration.finish();
   validateProjectAgentSkills(graph);
   return graph;
 }
@@ -653,6 +663,7 @@ async function loadProjectAgents(
   rootTargets: BuildGraph["root"]["targets"],
   warnings: string[],
   externalInputPaths: Set<string>,
+  migration: MigrationSourceReader,
   scaffold: ScaffoldDiscoveryOptions | undefined
 ): Promise<readonly SourceProjectAgent[]> {
   const agentsPath = resolveInside(rootPath, join(sourceDir, sourceRootDir, PROJECT_AGENTS_DIR));
@@ -663,7 +674,7 @@ async function loadProjectAgents(
   for (const entry of entries.sort((left, right) => compareStrings(left.name, right.name))) {
     if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
     const sourcePath = join(agentsPath, entry.name);
-    agents.push(await loadProjectAgent(rootPath, sourceDir, agentsPath, sourcePath, rootTargets, warnings, externalInputPaths, scaffold));
+    agents.push(await loadProjectAgent(rootPath, sourceDir, agentsPath, sourcePath, rootTargets, warnings, externalInputPaths, migration, scaffold));
   }
 
   validateProjectAgentCollisions(rootPath, agents);
@@ -678,10 +689,11 @@ async function loadProjectAgent(
   parentTargets: BuildGraph["root"]["targets"],
   warnings: string[],
   externalInputPaths: Set<string>,
+  migration: MigrationSourceReader,
   scaffold: ScaffoldDiscoveryOptions | undefined
 ): Promise<SourceProjectAgent> {
   const sourceLabel = logicalDiagnosticPath(rootPath, sourcePath);
-  const parts = parseMarkdown(await readFile(sourcePath, "utf8"), sourceLabel);
+  const parts = migration.read(await readFile(sourcePath, "utf8"), sourceLabel);
   const name = readString(parts.frontmatter, "name") ?? basename(sourcePath, ".md");
   const selectedHookOwner = scaffold?.selectedHookOwner;
   const requireContent = scaffold === undefined ||
@@ -719,6 +731,7 @@ async function loadProjectAgent(
   return {
     adaptiveHooks,
     body: parts.body,
+    ...(parts.bodySourceLines === undefined ? {} : { bodySourceLines: parts.bodySourceLines }),
     filename: basename(sourcePath),
     frontmatter: parts.frontmatter,
     hookAttachments,
@@ -788,6 +801,7 @@ async function loadRules(
   rootTargets: BuildGraph["root"]["targets"],
   warnings: string[],
   externalInputPaths: Set<string>,
+  migration: MigrationSourceReader,
   nativeSourceContent?: string
 ): Promise<{ readonly rules: readonly SourceRule[]; readonly rulesDir: string }> {
   const nativeAgents = nativeSourceContent !== undefined;
@@ -814,9 +828,9 @@ async function loadRules(
   for (const sourcePath of ruleFiles) {
     const sourceLabel = logicalDiagnosticPath(rootPath, sourcePath);
     const rootFrontPage = sourcePath === rootRulesPath;
-    const parts = nativeSourceContent !== undefined && rootFrontPage
+    const parts: MigrationMarkdownParts = nativeSourceContent !== undefined && rootFrontPage
       ? { body: nativeSourceContent, frontmatter: {} }
-      : parseMarkdown(await readFile(sourcePath, "utf8"), sourceLabel);
+      : migration.read(await readFile(sourcePath, "utf8"), sourceLabel);
     const relativePath = rootFrontPage ? ROOT_RULES_FILE : relative(canonicalPath, sourcePath);
     const segments = rootFrontPage
       ? []
@@ -856,6 +870,7 @@ async function loadRules(
 
     rules.push({
       body: parts.body,
+      ...(parts.bodySourceLines === undefined ? {} : { bodySourceLines: parts.bodySourceLines }),
       ...(dialect === undefined ? {} : { dialect }),
       frontmatter,
       id: relativePath.replace(/\.md$/, ""),
@@ -1169,7 +1184,8 @@ async function loadPlugins(
   rootTargets: BuildGraph["root"]["targets"],
   warnings: string[],
   outputs: BuildGraph["root"]["outputs"],
-  externalInputPaths: Set<string>
+  externalInputPaths: Set<string>,
+  migration: MigrationSourceReader
 ): Promise<readonly SourcePlugin[]> {
   const pluginsPath = resolveInside(rootPath, join(sourceDir, sourceRootDir, PLUGINS_DIR));
   if (!(await exists(pluginsPath))) return [];
@@ -1181,7 +1197,7 @@ async function loadPlugins(
     if (!entry.isDirectory()) continue;
     validatePluginOutputName(entry.name);
     const id = validateSlug(entry.name, "plugin directory");
-    plugins.push(await loadPlugin(rootPath, sourceDir, sourceRootDir, id, rootTargets, warnings, outputs, externalInputPaths));
+    plugins.push(await loadPlugin(rootPath, sourceDir, sourceRootDir, id, rootTargets, warnings, outputs, externalInputPaths, migration));
   }
 
   return plugins;
@@ -1200,7 +1216,8 @@ async function loadPlugin(
   parentTargets: BuildGraph["root"]["targets"],
   warnings: string[],
   outputs: BuildGraph["root"]["outputs"],
-  externalInputPaths: Set<string>
+  externalInputPaths: Set<string>,
+  migration: MigrationSourceReader
 ): Promise<SourcePlugin> {
   const pluginPath = resolveInside(rootPath, join(sourceDir, sourceRootDir, PLUGINS_DIR, id));
   const configPath = await resolvePluginConfigPath(pluginPath, logicalDiagnosticPath(rootPath, pluginPath));
@@ -1280,7 +1297,8 @@ async function loadPlugin(
       inheritedTargets,
       warnings,
       id,
-      externalInputPaths
+      externalInputPaths,
+      migration
     ),
     configuredDrafts,
     configRelativePath,
@@ -1631,11 +1649,12 @@ async function loadSkills(
   parentTargets: SourcePlugin["targets"],
   warnings: string[],
   pluginId: string,
-  externalInputPaths: Set<string>
+  externalInputPaths: Set<string>,
+  migration: MigrationSourceReader
 ): Promise<SourceSkill[]> {
   const skillsPath = join(pluginPath, SKILLS_DIR);
   if (!(await exists(skillsPath))) return [];
-  return loadSkillsFromDirectory(rootPath, sourceDir, sourceRootDir, skillsPath, pluginPath, parentTargets, warnings, { kind: "plugin", pluginId }, externalInputPaths, pluginPath);
+  return loadSkillsFromDirectory(rootPath, sourceDir, sourceRootDir, skillsPath, pluginPath, parentTargets, warnings, { kind: "plugin", pluginId }, externalInputPaths, migration, pluginPath);
 }
 
 async function loadSkillsFromDirectory(
@@ -1648,6 +1667,7 @@ async function loadSkillsFromDirectory(
   warnings: string[],
   parentScope: SourceAdaptiveHook["scope"],
   externalInputPaths: Set<string>,
+  migration: MigrationSourceReader,
   pluginPath?: string
 ): Promise<SourceSkill[]> {
   const skillFiles = await findSkillFiles(skillsPath);
@@ -1656,7 +1676,7 @@ async function loadSkillsFromDirectory(
   for (const sourcePath of skillFiles) {
     const content = await readFile(sourcePath, "utf8");
     const sourceLabel = logicalDiagnosticPath(rootPath, sourcePath);
-    const parts = parseMarkdown(content, sourceLabel);
+    const parts = migration.read(content, sourceLabel);
     validateSourceFrontmatter(validateSkillFrontmatter(parts.frontmatter, sourceLabel).diagnostics, sourceLabel, parts.frontmatter);
     await validateSupports(parts.frontmatter.supports, { externalInputPaths, label: sourceLabel, rootPath, warnings });
     const metadata = readSkillsetMetadata(parts.frontmatter, sourceLabel);
@@ -1711,7 +1731,9 @@ async function loadSkillsFromDirectory(
 
     skills.push({
       adaptiveHooks,
+      ...(parts.semanticSourceContent === undefined ? {} : { semanticSourceContent: parts.semanticSourceContent }),
       body: parts.body,
+      ...(parts.bodySourceLines === undefined ? {} : { bodySourceLines: parts.bodySourceLines }),
       ...(dialect === undefined ? {} : { dialect }),
       ...(evalDeclaration === undefined ? {} : { evalDeclaration }),
       frontmatter: parts.frontmatter,
@@ -1820,12 +1842,13 @@ async function loadStandaloneSkills(
   sourceRootDir: string,
   rootTargets: BuildGraph["root"]["targets"],
   warnings: string[],
-  externalInputPaths: Set<string>
+  externalInputPaths: Set<string>,
+  migration: MigrationSourceReader
 ): Promise<readonly StandaloneSkill[]> {
   const skillsPath = resolveInside(rootPath, join(sourceDir, sourceRootDir, SKILLS_DIR));
   if (!(await exists(skillsPath))) return [];
 
-  const skills = await loadSkillsFromDirectory(rootPath, sourceDir, sourceRootDir, skillsPath, skillsPath, rootTargets, warnings, { kind: "root" }, externalInputPaths);
+  const skills = await loadSkillsFromDirectory(rootPath, sourceDir, sourceRootDir, skillsPath, skillsPath, rootTargets, warnings, { kind: "root" }, externalInputPaths, migration);
   return skills;
 }
 
