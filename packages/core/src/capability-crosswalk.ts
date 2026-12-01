@@ -504,7 +504,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:2f13d867f096da4c127b08599b498618e0ef54d118d52eec634ae2437d0860e0",
+      "sha256:7f234fd613781cce56554f7db0e0eda0f92c576be806276805584bbecfa3f67f",
     path: "packages/core/src/render.ts",
   },
   {
@@ -534,7 +534,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:0d96c31d9dad2492b05629a59094b70ad7d9bb1d3263c1986c1a2ab4561a0ff6",
+      "sha256:a3eb58e3a089c6d02cbc2764dcef12f95d5cc92408583bfe8748840176c777c4",
     path: "packages/core/src/render-rules.ts",
   },
   {
@@ -574,7 +574,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:cfcdf24628abae1b78c0476f547c545f0a22220c98bdaca28eaaa8116d5f0d0b",
+      "sha256:549eac42e1d529c696f1f73f68cf929e4de645d47879f88f039735d4e4a491f5",
     path: "docs/reference/features/rules.md",
   },
   {

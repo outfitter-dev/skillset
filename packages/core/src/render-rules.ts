@@ -30,7 +30,7 @@ import { renderValidatedMarkdown } from "./structured-output";
 import { planAgentInstructionProjections } from "./render-standard-instructions";
 import { rebaseRuleLinks } from "./rule-links";
 import { selectorForRule } from "./source-unit-selector";
-import { targetDescriptor, targetNames } from "./targets";
+import { CLAUDE_RULES_OUTPUT_ROOT, targetDescriptor, targetNames } from "./targets";
 import type {
   AppliedTransform,
   BuildGraph,
@@ -43,8 +43,6 @@ import type {
 } from "./types";
 import { rootVersion } from "./versioning";
 import { stringifyJson } from "./yaml";
-
-const CLAUDE_RULES_OUTPUT_ROOT = ".claude/rules";
 
 /**
  * Claude reads project instructions from either placement and concatenates
@@ -167,14 +165,16 @@ async function renderClaudeProjectInstructions(
   return [file];
 }
 
+// Build eligibility and rendering must agree on actual instruction destinations.
+export function planRuleInstructionProjections(graph: BuildGraph) {
+  return planAgentInstructionProjections(graph, codexRuleDestinations);
+}
+
 async function renderAgentInstructionFiles(
   graph: BuildGraph,
   lockRoots: Map<string, LockRoot>
 ): Promise<readonly RenderedFile[]> {
-  const projections = await planAgentInstructionProjections(
-    graph,
-    codexRuleDestinations
-  );
+  const projections = await planRuleInstructionProjections(graph);
   const rendered: LogicalRenderedFile[] = [];
   const lockItems = new Map<
     string,
@@ -576,7 +576,7 @@ export function ruleScopeRenderResults(
     ...(rule.targets.codex.enabled ? [{ target: "codex" as const }] : []),
   ];
   for (const rule of graph.rules) {
-    if (rule.rootFrontPage) continue;
+    if (rule.rootFrontPage && graph.root.workspace.nativeAgents === true) continue;
     const sourcePath = normalizeWorkspacePath(relative(graph.rootPath, rule.sourcePath));
     const sourceUnit = selectorForRule(rule.id);
     if (hasWildcardScope(rule)) {
