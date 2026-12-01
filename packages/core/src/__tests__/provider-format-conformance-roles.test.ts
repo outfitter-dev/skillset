@@ -75,3 +75,23 @@ it("honors explicit hook roles over legacy-looking paths and keeps direct caller
   expect(report.issues).toContainEqual(expect.objectContaining({ target: "codex", code: "unknown-destination-field" }));
   expect(report.issues.every((issue) => issue.target === "codex")).toBe(true);
 });
+
+it("accepts Agent Skills fields on a standalone skill shared with a provider", async () => {
+  const root = await createTestFixtureRoot("skillset-conformance-shared-standalone-");
+  for (const [path, content] of Object.entries({
+    "skillset.yaml": "skillset:\n  name: shared-standalone\n  license: none\ncompile:\n  targets: [codex]\n",
+    ".skillset/skills/review/SKILL.md": "---\nname: review\ndescription: Review changes.\ncompatibility: Requires Git\n---\n\nReview carefully.\n",
+  })) await Bun.write(join(root, path), content);
+  const build = await buildSkillsetResult(root, { isolated: true });
+  expect(build.ok).toBe(true);
+  const files = providerFormatConformanceFiles(build.data, build.renderResults);
+  const shared = files.find((file) => file.path.endsWith("/.agents/skills/review/SKILL.md"));
+  if (shared === undefined) throw new Error("missing shared standalone skill");
+  expect(shared.roles?.map((role) => role.standardProfile ?? role.target).sort()).toEqual(["agent-skills", "codex"]);
+  expect(new TextDecoder().decode(shared.content)).toContain("compatibility: Requires Git");
+  expect(checkProviderFormatConformance(files).issues).toEqual([]);
+
+  const unknown = { ...shared, content: encoder.encode("---\nname: review\ndescription: Review.\nx-unknown: true\n---\n\nBody.\n") };
+  const report = checkProviderFormatConformance([unknown]);
+  expect(report.issues.filter((issue) => issue.code === "unknown-destination-field").map((issue) => issue.standardProfile ?? issue.target).sort()).toEqual(["agent-skills", "codex"]);
+});

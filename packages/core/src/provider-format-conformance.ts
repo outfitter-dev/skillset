@@ -62,7 +62,12 @@ export function checkProviderFormatConformance(
   const issuesByIdentity = new Map<string, ProviderFormatConformanceIssue>();
   for (const file of files) {
     for (const role of file.roles?.length ? file.roles : [file]) {
-      const roleFile = { content: file.content, path: file.path, ...role };
+      const roleFile = {
+        content: file.content,
+        path: file.path,
+        ...role,
+        ...(file.roles === undefined ? {} : { roles: file.roles }),
+      };
       for (const finding of checkProviderFormatConformanceFile(roleFile)) {
         issuesByIdentity.set(issueIdentity(finding), finding);
       }
@@ -1066,6 +1071,7 @@ function checkSkillMarkdown(
     ];
   }
 
+  const sharedStandardKeys = coalescedAgentSkillsKeys(file);
   if (target === "claude") {
     const format = skillFrontmatterFormat("claude-skill");
     return checkUnknownFields(file, frontmatter, "claude", providerRef, [
@@ -1073,6 +1079,7 @@ function checkSkillMarkdown(
       ...(format.recommendedFields ?? []),
       "metadata",
       "references",
+      ...sharedStandardKeys,
     ]);
   }
 
@@ -1084,8 +1091,21 @@ function checkSkillMarkdown(
       ...(format.optionalFields ?? []),
       "metadata",
       "references",
+      ...sharedStandardKeys,
     ]),
   ];
+}
+
+/**
+ * A provider role on bytes that are also the Agent Skills baseline must accept
+ * the baseline's supported fields: the provider renderer keeps them verbatim.
+ * The standard role still validates those same bytes strictly on its own.
+ */
+function coalescedAgentSkillsKeys(file: ProviderFormatConformanceFile): readonly string[] {
+  return file.standardProfile === undefined &&
+    file.roles?.some((role) => role.standardProfile === "agent-skills") === true
+    ? AGENT_SKILLS_FRONTMATTER_KEYS
+    : [];
 }
 
 function checkAuthorObject(

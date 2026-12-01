@@ -109,13 +109,14 @@ async function assertBuildProjection(
   if (graph.root.compile.targets.length > 0) return;
   if (scopedOutputRoots(graph, scopes).length > 0) return;
   // Instruction files are managed individually; the workspace is not a managed root.
-  if (includesProjectScope(scopes)) {
-    const projections = await planRuleInstructionProjections(graph);
-    if (projections.some(({ outputProjection }) =>
-      outputProjection.consumer.phase === "baseline" &&
-      outputProjection.consumer.standardProfile === "agent-instructions"
-    )) return;
-  }
+  // Count only destinations the scoped render will keep, so eligibility and
+  // rendering agree on ownership (an instruction under a plugin root is plugin output).
+  const projections = await planRuleInstructionProjections(graph);
+  if (projections.some(({ destination, outputProjection }) =>
+    outputProjection.consumer.phase === "baseline" &&
+    outputProjection.consumer.standardProfile === "agent-instructions" &&
+    (scopes === undefined || isPathInScopes(graph, destination, scopes))
+  )) return;
 
   throw new SkillsetFeatureDiagnosticError({
     code: "no-projections",

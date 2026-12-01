@@ -75,6 +75,15 @@ describe("instruction-only standard operations", () => {
     expect(await Bun.file(join(root, "skillset.lock")).exists()).toBe(false);
   });
 
+  test("project scope rejects instructions whose only destination is a plugin root", async () => {
+    const root = await fixture({ ".skillset/rules/plugins/team/guidance.md": "# Team guidance\n" });
+    for (const operation of [buildSkillsetResult, diffSkillsetResult, verifySkillsetResult]) {
+      await expect(operation(root, { scopes: ["project"] })).rejects.toThrow("no eligible build projection");
+    }
+    expect(await Bun.file(join(root, "plugins/team/AGENTS.md")).exists()).toBe(false);
+    expect(await Bun.file(join(root, "skillset.lock")).exists()).toBe(false);
+  });
+
   test("native-only and wildcard-only rules do not invent an emitted standard", async () => {
     for (const files of [
       { "AGENTS.md": "# Native authored guidance\n", "skillset.yaml": "compile:\n  targets: []\nworkspace:\n  nativeAgents: true\n" },

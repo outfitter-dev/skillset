@@ -77,3 +77,14 @@ test("parser recovery never turns an incomplete quoted payload into a literal pr
   expect(analysis.syntaxIssues.length).toBeGreaterThan(0);
   expect(analysis.nestedCommands).toEqual([]);
 });
+
+test("a leading Bash plus-option still reports bounded stdin analysis", () => {
+  expect(rules("bash +x <<< 'cat packages/core/input'", false)).toContain("shell-analysis");
+});
+
+test("here-string text inside an inert heredoc body is data", () => {
+  expect(rules("cat <<EOF\npython <<< 'print(1)'\nEOF", false)).toEqual([]);
+  expect(rules("cat <<EOF\n$(python <<< 'print(1)')\nEOF", false)).toContain("shell-analysis");
+  expect(rules("cat <<EOF\n`python <<< 'print(1)'`\nEOF", false)).toContain("shell-analysis");
+  expect(rules("bash <<EOF\npython <<< 'print(1)'\nEOF", false)).toContain("shell-analysis");
+});

@@ -541,11 +541,26 @@ export function analyzeShellNesting(
               source: remapBodyRange(range),
             }))
         );
+        // A heredoc body that is not executed is text: here-strings in it run
+        // only when they sit inside a real (legacy) substitution.
+        const executed = isExecutedHeredocBody(node);
+        const legacyRanges = bodyAnalysis.nestedCommands
+          .filter(({ kind }) => kind === "legacy-command")
+          .map(({ source: range }) => range);
         issues.push(
-          ...bodyAnalysis.syntaxIssues.map((issue) => ({
-            ...issue,
-            source: remapBodyRange(issue.source),
-          }))
+          ...bodyAnalysis.syntaxIssues
+            .filter((issue) =>
+              executed ||
+              issue.kind !== "unsupported-herestring" ||
+              legacyRanges.some((range) =>
+                range.start.offset <= issue.source.start.offset &&
+                issue.source.end.offset <= range.end.offset
+              )
+            )
+            .map((issue) => ({
+              ...issue,
+              source: remapBodyRange(issue.source),
+            }))
         );
       }
       return commands;

@@ -56,7 +56,8 @@ export function literalHereStringInputs(root: Parser.SyntaxNode): HereStringAnal
     }
     const args = unwrapped.slice(1);
     // -c and a script operand do not select the here-string as the shell program.
-    if (args[0] === "-c" || (args[0] !== undefined && !args[0].startsWith("-"))) continue;
+    // A leading "+" is a Bash option (such as +x), not a script operand.
+    if (args[0] === "-c" || (args[0] !== undefined && !args[0].startsWith("-") && !args[0].startsWith("+"))) continue;
     if (args.length > 0 && !(args.length === 1 && args[0] === "-s")) {
       unsupported("only a bare interpreter or its -s stdin form is supported");
       continue;
