@@ -879,17 +879,21 @@ async function fallbackBaselineInventory(
   const lockInventory = await sourceInventoryFromLock(rootPath, options);
   if (lockInventory !== undefined) return lockInventory;
   const mergeBase = await defaultMergeBase(rootPath);
-  return inventoryFromGitRef(rootPath, mergeBase, options);
+  return inventoryFromGitRef(rootPath, mergeBase, options, { allowPreAdoption: true });
 }
 
 async function inventoryFromGitRef(
   rootPath: string,
   ref: string,
-  options: SkillsetOptions
+  options: SkillsetOptions,
+  behavior: { readonly allowPreAdoption?: true } = {}
 ): Promise<BaselineInventory> {
   const snapshotPath = await snapshotGitRef(rootPath, ref);
   try {
-    const inventory = await collectGitSnapshotInventory(snapshotPath, options);
+    const inventory =
+      behavior.allowPreAdoption === true && (await snapshotPredatesAdoption(snapshotPath, options))
+        ? { hashSchema: SOURCE_HASH_SCHEMA, units: [] }
+        : await collectGitSnapshotInventory(snapshotPath, options);
     const resolvedRef = await gitRevParse(rootPath, ref);
     return {
       baseline: { kind: "git-ref", ref, ...(resolvedRef === undefined ? {} : { resolvedRef }) },
@@ -898,6 +902,26 @@ async function inventoryFromGitRef(
   } finally {
     await rm(snapshotPath, { force: true, recursive: true });
   }
+}
+
+/**
+ * An implicit Git baseline may come from a trunk commit made before the
+ * repository adopted Skillset. Such a snapshot has no workspace config and no
+ * source root, so it contributes an empty inventory that seeded release state
+ * can still overlay. A snapshot with any Skillset workspace still parses
+ * normally and keeps its errors.
+ */
+async function snapshotPredatesAdoption(snapshotPath: string, options: SkillsetOptions): Promise<boolean> {
+  const markers = [
+    ROOT_SOURCE_MANIFEST_FILE,
+    WORKSPACE_SOURCE_DIR,
+    "skillset",
+    ...(options.sourceDir === undefined ? [] : [options.sourceDir]),
+  ];
+  for (const marker of markers) {
+    if (await exists(join(snapshotPath, marker))) return false;
+  }
+  return true;
 }
 
 async function collectGitSnapshotInventory(
@@ -1196,7 +1220,7 @@ export async function snapshotGitIndex(rootPath: string): Promise<string> {
 }
 
 async function defaultMergeBase(rootPath: string): Promise<string> {
-  for (const candidate of ["origin/main", "main"]) {
+  for (const candidate of ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/heads/main"]) {
     const mergeBase = await runCommand(
       ["git", "-C", rootPath, "merge-base", "HEAD", candidate],
       rootPath,
