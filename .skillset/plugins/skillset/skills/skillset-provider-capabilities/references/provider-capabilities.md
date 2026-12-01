@@ -204,6 +204,39 @@ Agent Skills portable baseline. Family: standards. Exact aliases: `agent-skills`
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
+## claude-manifest-identity
+
+Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none recorded.
+
+### claude: plugin-manifests
+
+- Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
+- Destination: [claude-plugin](#claude-plugin). Support: `native`.
+- Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
+- Fidelity: **exact**. Scope: Selected direct Claude manifest name and description strings retain their identity and descriptive metadata meaning through canonical configuration and the actual same-provider manifest, only when all three values are equal and no overriding route participates.
+- Authority: `sha256:19713db35fc38ff601965fb3ad88fa98e74d9e9c3cc3bf744f48c14915046a33`. Standards: none recorded.
+- Limitation: Excludes name remaps, defaults, whitespace changes, listing or native overrides, absent or unselected output, all other fields and providers, and runtime activation or behavior.
+
+### codex: plugin-manifests
+
+- Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
+- Destination: none recorded. Support: `native`.
+- Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
+- Fidelity: **unknown**. Scope: No current reviewed semantic scope.
+- Authority: `sha256:4500e43d394277cbf810c2f23487f75e23c05c0d9140fc43b972e9ab41983730`. Standards: none recorded.
+- Limitation: No semantic evidence is recorded.
+- Limitation: No semantic fidelity judgment is recorded.
+
+### cursor: plugin-manifests
+
+- Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
+- Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
+- Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
+- Fidelity: **unknown**. Scope: No current reviewed semantic scope.
+- Authority: `sha256:52e4dcb0722acf4ccc4a6d2aa2f071cd05701320fa64688747b859737dd4ee96`. Standards: none recorded.
+- Limitation: No semantic evidence is recorded.
+- Limitation: No semantic fidelity judgment is recorded.
+
 ## native-hooks
 
 Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.json`.
@@ -247,7 +280,7 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 - Destination: [claude-subagent](#claude-subagent). Support: `pass_through`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:45363e2264c4868a3ec83066d32e33109ae00e7b644d3efcd6c2707541e3d3e9`. Standards: none recorded.
+- Authority: `sha256:9e145732588b0f066af0c52fe2d937c07311a39311c52a7cb7f8e78bcf562e72`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -257,7 +290,7 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 - Destination: [codex-plugin](#codex-plugin). Support: `unsupported`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unavailable**. Scope: The pinned Codex plugin contract has no plugin agents component; Skillset cannot faithfully emit plugin-packaged agents there.
-- Authority: `sha256:c6aa6e18f003b024da72ab203f8eb6f89550fa976ee9740a5edddac05c3fcaf3`. Standards: none recorded.
+- Authority: `sha256:78204cd4eeafac8f51c188cb9155d7f47e9702f4c4515224d033ed0f865f66d8`. Standards: none recorded.
 - Limitation: This is a plugin-packaging limitation. It does not mean Codex project agents are unavailable.
 - Limitation: Codex plugin documentation does not include a plugin agents component.
 
@@ -267,7 +300,7 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 - Destination: [cursor-agent](#cursor-agent). Support: `pass_through`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:4c801488464d11de732d7f223d523de742e822eaa43b51ad4818cfdf80d6bd33`. Standards: none recorded.
+- Authority: `sha256:fdd5c0cf82aa533d877277e5ce6701380eed3f2ddfede66df45e362dbe7f3d1b`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -281,7 +314,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:12c2d8b42a7fc862d5ad9d75ea8f3847ccc94940972984216de81ebb5e535359`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:7ec5ccc338a008de2bf53b9f85178aecab730378f04561003f6c5d6d2330df9b`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -291,7 +324,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Destination: none recorded. Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b9d72a38c0f514f17fed93a76a6aca6a95ec741f1f9751a0cae4d6f17796a34f`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:02eb42a7620040886d92dfffd64962a6a902b8f87119d65b73de15d22847d3bc`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -301,7 +334,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:d262a6ad1b79f1c4439f3fb0546e9488d01c21d0bdaead94481c9597a789a288`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:f17fc3f6cd47eef3a9604bf1584ecbd484596ebc99360ef72edaebe4298e9e50`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -315,7 +348,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:079942d8a5ab4afe017fb4d3dcf582745fe73e23e9c58fdc7d3685df53958d01`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:57a03cbb0e8f4066f145493c31ed50c7d40ef057947ff193d4d9a742c5c99d14`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -325,7 +358,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Destination: none recorded. Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:ddac384ad3b4733e476ad93bfd4949153d6737941feb66e4656f2a190db0f513`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:a5700c5e9c647c3ba22970fd7bab4e7c15fcc293613cd1f4fd4a8ffaabc65217`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -335,7 +368,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:c9164e0983fbfddb64145186fc7a59de2fa60865493e3bb0ed9b22a45f2be072`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:296785739b9377d5142e2c09b9b0c01ef3b56e1edb82febccdb31ca28a32cd8f`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -349,7 +382,7 @@ Project agent instructions. Family: agents. Exact aliases: `subagents`, `develop
 - Destination: [claude-subagent](#claude-subagent). Support: `native`.
 - Realization: Renders portable project agents to Claude Markdown agents and Codex TOML agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:11e115524e7218ca3075e3f117914685ca5b26c563aa8fa85104d7a3242ee36c`. Standards: none recorded.
+- Authority: `sha256:88ac71776f81b9c3e033e9d6a28ec7b4660eecbbb7ce6ac839c21fe7da3433e0`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -359,7 +392,7 @@ Project agent instructions. Family: agents. Exact aliases: `subagents`, `develop
 - Destination: [codex-subagent](#codex-subagent). Support: `transformed`.
 - Realization: Renders portable project agents to Claude Markdown agents and Codex TOML agents.
 - Fidelity: **partial**. Scope: Project-agent name, description and instructions receive native TOML fields; shared skill-loading intent is only an instruction preface.
-- Authority: `sha256:9ef3d5e5bfab312cb15b3d4455ff914c136c78223e70c0d0aa87dcc9096b5601`. Standards: none recorded.
+- Authority: `sha256:e0334f3d7d50f07395dcf19d04261e1d9e62dc4eb7785eb1688d9327f9e1c241`. Standards: none recorded.
 - Limitation: The skills preface is advisory, not target-enforced skill metadata. Provider-only fields require explicit provider configuration.
 
 ### cursor: project-agents
@@ -368,7 +401,7 @@ Project agent instructions. Family: agents. Exact aliases: `subagents`, `develop
 - Destination: [cursor-agent](#cursor-agent). Support: `native`.
 - Realization: Renders portable project agents to Claude Markdown agents and Codex TOML agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:f76028d5578e855e024ce1da8a359ae9f57a7456c038a008c13f70e3672c1b9c`. Standards: none recorded.
+- Authority: `sha256:6381e426d15b3a87912d851d94e56633b94724f34d699844dbc3e1c59c043da8`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -382,7 +415,7 @@ Scoped project instructions. Family: rules. Exact aliases: `rules`, `AGENTS.md`,
 - Destination: none recorded. Support: `transformed`.
 - Realization: Renders project instructions to Claude rules and directory-local Codex AGENTS.md files.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:4335b2b5465e69b2a3ce8ccb9e77a2282744a4bf5ce65d79e74d64f243331cf9`. Standards: `agent-instructions`.
+- Authority: `sha256:4fe43077ec8067cf6d2175bde8abfe0f1d45269c07ba5cc774209cabb647de21`. Standards: `agent-instructions`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -392,7 +425,7 @@ Scoped project instructions. Family: rules. Exact aliases: `rules`, `AGENTS.md`,
 - Destination: [codex-agents-md](#codex-agents-md). Support: `transformed`.
 - Realization: Renders project instructions to Claude rules and directory-local Codex AGENTS.md files.
 - Fidelity: **synthesized**. Scope: Generated rules with literal directory scope and no paths narrowing are combined in deterministic source-path order into the directory AGENTS.md.
-- Authority: `sha256:bbeafbbf025b130dafbeb55deeaaad150e64ed7c7e58543e4269a3de7bd9bd40`. Standards: `agent-instructions`.
+- Authority: `sha256:1c7c37291996f44896222e680259fe9f9fcb196735d529d18d65fee97c42bba4`. Standards: `agent-instructions`.
 - Limitation: This judgment excludes paths narrowing, which is degraded, and wildcard scopes, which are unsupported. It describes generated files only. Native context limits and AGENTS.override.md shadowing still apply.
 
 ### cursor: project-instructions
@@ -401,7 +434,7 @@ Scoped project instructions. Family: rules. Exact aliases: `rules`, `AGENTS.md`,
 - Destination: [cursor-rules](#cursor-rules). Support: `transformed`.
 - Realization: Renders project instructions to Claude rules and directory-local Codex AGENTS.md files.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:4634ed4caa47510ba445f81ed722d96d965fde278755b610e74d5f3ac1deeba7`. Standards: `agent-instructions`.
+- Authority: `sha256:bab163fb69f4e69511d88e69e85e513cb65dd52bc71d02e795197ba36ded1b96`. Standards: `agent-instructions`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -415,7 +448,7 @@ Implicit skill invocation. Family: skills. Exact aliases: `implicit_invocation`,
 - Destination: [claude-skill](#claude-skill). Support: `transformed`.
 - Realization: Lowers canonical skill invocation eligibility into provider-native policy.
 - Fidelity: **equivalent**. Scope: The resolved implicit_invocation boolean is inverted into disable-model-invocation; false eligibility becomes true disablement and vice versa.
-- Authority: `sha256:881316c3151aa8e4da5994858106862812011cdb4314968051d1c1f09a5adc68`. Standards: none recorded.
+- Authority: `sha256:8ef90765af35eee69eabc5d166e12f82afe0b6b72859a2e7d7cd2bb41b523bce`. Standards: none recorded.
 - Limitation: Scope is invocation eligibility only; this does not disable explicit user invocation or prove runtime enforcement. Explicit provider overrides are outside this judgment.
 
 ### codex: skill-invocation-policy
@@ -424,7 +457,7 @@ Implicit skill invocation. Family: skills. Exact aliases: `implicit_invocation`,
 - Destination: [codex-skill](#codex-skill). Support: `transformed`.
 - Realization: Lowers canonical skill invocation eligibility into provider-native policy.
 - Fidelity: **exact**. Scope: The resolved implicit_invocation boolean is represented directly as policy.allow_implicit_invocation in agents/openai.yaml.
-- Authority: `sha256:f75055451ba906f201a1000360ac42e05696f5b5e3bc547c1bac66eb26b76fa9`. Standards: none recorded.
+- Authority: `sha256:86162871ff9d4e0de5c9cddf498cdeb564cd5adb90018a8e60eb809a4f1bb4d7`. Standards: none recorded.
 - Limitation: Scope is invocation eligibility only, not model compliance or user invocation. Explicit provider overrides are outside this judgment.
 
 ### cursor: skill-invocation-policy
@@ -433,7 +466,7 @@ Implicit skill invocation. Family: skills. Exact aliases: `implicit_invocation`,
 - Destination: [cursor-skill](#cursor-skill). Support: `transformed`.
 - Realization: Lowers canonical skill invocation eligibility into provider-native policy.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:bd0386e496238da7cb03b7fcbd76f5c34693c18d1f0a06d7cbe873e1c656af09`. Standards: none recorded.
+- Authority: `sha256:61f618390d3ae32a2f3bed08a1baebadba32e289e374f21b799c7c545c5e013d`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -447,7 +480,7 @@ Reusable skill content. Family: skills. Exact aliases: `skill`, `SKILL.md`.
 - Destination: [claude-skill](#claude-skill). Support: `native`.
 - Realization: Preserves plugin-scoped skills inside each target plugin boundary.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:12210b72c186f747bce9f6e51325ce84581e4ae6207c63063674200fc1fe8b97`. Standards: `agent-skills`.
+- Authority: `sha256:f36335eb72fce6e9b9b0e3830e3d292d03fcf57f36784b003c135d43424be2c5`. Standards: `agent-skills`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -457,7 +490,7 @@ Reusable skill content. Family: skills. Exact aliases: `skill`, `SKILL.md`.
 - Destination: [codex-skill](#codex-skill). Support: `native`.
 - Realization: Preserves plugin-scoped skills inside each target plugin boundary.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:144accb9c562ddc9b9bbf86f24c4f66fab03718af36bd9ecda8c8b3ca4fb0e81`. Standards: `agent-skills`.
+- Authority: `sha256:3efa4d76dd574586e592720c347f62ca6b69f81f949bd9c93509e21c698585a4`. Standards: `agent-skills`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -467,7 +500,7 @@ Reusable skill content. Family: skills. Exact aliases: `skill`, `SKILL.md`.
 - Destination: [cursor-skill](#cursor-skill). Support: `native`.
 - Realization: Preserves plugin-scoped skills inside each target plugin boundary.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b7fd75f646eb96e4aadc273f63b0626ab450888f42e394739a08fb9c5abd22cd`. Standards: `agent-skills`.
+- Authority: `sha256:e7f8c3faab8f3252f295a8679b49681d97f33b4b78d5d1cd9d442cb62f6e731f`. Standards: `agent-skills`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -477,7 +510,7 @@ Reusable skill content. Family: skills. Exact aliases: `skill`, `SKILL.md`.
 - Destination: [claude-skill](#claude-skill). Support: `native`.
 - Realization: Projects standalone repo skills into configured target skill roots.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:fcb35966960170ef0205b0fcd7df9c158170c54a1550760df07c420ed0ff8fac`. Standards: `agent-skills`.
+- Authority: `sha256:998e75a20bc0b0cb49b42d8a392734b170e16a3d6b86b7c46285a861384e571b`. Standards: `agent-skills`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -487,7 +520,7 @@ Reusable skill content. Family: skills. Exact aliases: `skill`, `SKILL.md`.
 - Destination: [codex-skill](#codex-skill). Support: `native`.
 - Realization: Projects standalone repo skills into configured target skill roots.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:6dc2c2ff2dd32783f101c851bb8bdd393d697d2654421a99757a478b213fd0a3`. Standards: `agent-skills`.
+- Authority: `sha256:77a68bdd1c12b638b8191b2be87ab9499740b6d1d77588c2a8ee65005f8fef61`. Standards: `agent-skills`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -497,7 +530,7 @@ Reusable skill content. Family: skills. Exact aliases: `skill`, `SKILL.md`.
 - Destination: [cursor-skill](#cursor-skill). Support: `native`.
 - Realization: Projects standalone repo skills into configured target skill roots.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:47d0b3d3e3e42db88efb116935e3e3f4ae071c55ea59a0a75bdb7d84eb969aac`. Standards: `agent-skills`.
+- Authority: `sha256:ecd6b6c05ac90158682f8dba1b4f7781143a634ac93395046245cf5520299acc`. Standards: `agent-skills`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -511,7 +544,7 @@ Skill-local tool policy. Family: mcp. Exact aliases: `allowed-tools`, `disallowe
 - Destination: none recorded. Support: `transformed`.
 - Realization: Portable keys lower to allowed-tools / disallowed-tools preapproval and denial rules; native overlay strings pass through verbatim.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b046b5dd1f511e08d84e246950e721938969f199efd6ab4466a35d32da3b751e`. Standards: none recorded.
+- Authority: `sha256:b0e8bea17c44f184c41a2c729590ecc643ff56a4441396d5bef60e9e4d33b65b`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -521,7 +554,7 @@ Skill-local tool policy. Family: mcp. Exact aliases: `allowed-tools`, `disallowe
 - Destination: none recorded. Support: `metadata_only`.
 - Realization: Recorded as .skillset.tools.yaml metadata; no proven skill-local enforcement surface.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:9046faab8295e9fc769102c8fca6e0f13710b2cf376e9bf4132c109a84226057`. Standards: none recorded.
+- Authority: `sha256:8cf34131dfacb400ddc6ae86c614926c8a6a72f59e7a30f621650cd03a23aaf1`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -531,7 +564,7 @@ Skill-local tool policy. Family: mcp. Exact aliases: `allowed-tools`, `disallowe
 - Destination: none recorded. Support: `metadata_only`.
 - Realization: Recorded as .skillset.tools.yaml metadata; no proven skill-local enforcement surface.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:5382d345de6fa89469eb994267467709f2619da2b17a164ec44b8d63ea243915`. Standards: none recorded.
+- Authority: `sha256:3232ede1a19a44c31b17856cd60f974b8d1157f076def52f857a779fe20ecfb2`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 

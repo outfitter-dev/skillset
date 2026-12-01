@@ -1,3 +1,4 @@
+import { renderImportNormalizations } from "@skillset/core/internal/import-normalization-report";
 import { relative, resolve } from "node:path";
 
 import { sourceUnitDisplay } from "@skillset/core/internal/source-unit-selector";
@@ -267,6 +268,7 @@ function importWritePaths(
   return [
     ...new Set(
       imports.flatMap((entry) => [
+        ...(entry.migrationWritePaths ?? []),
         workspaceRelativePath(rootPath, entry.targetPath),
         ...(entry.baselinePath === undefined
           ? []
@@ -298,9 +300,10 @@ function printImportReport(result: ImportReport): void {
   }
   if (result.unsupportedFields.length > 0) {
     console.log(
-      `  unsupported (kept verbatim): ${result.unsupportedFields.join(", ")}`
+      `  unrecognized (preserved for review): ${result.unsupportedFields.join(", ")}`
     );
   }
+  for (const line of renderImportNormalizations(result.normalizations ?? [])) console.log(line);
   for (const baseline of result.baselines) {
     if (baseline.status === "create") {
       console.log(

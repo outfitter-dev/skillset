@@ -1,15 +1,22 @@
+import { captureMcpDependencyCandidates, type McpDependencySource } from "@skillset/core/internal/adoption-mcp-dependencies";
+import { normalizeNativePluginLicense } from "./import-native-license";
+import { incompatibleAgentSkillsMetadataKeys } from "@skillset/core/internal/agent-skills-metadata";
+import { captureManifestIdentityCandidates, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
+import { assessImportedFrontmatter, assessImportedHookRuntime, assessImportedNormalizations } from "@skillset/core/internal/import-capability-assessment";
+import { normalizeImportedAgentPluginPackage, agentPluginUnitObservation } from "./import-agent-plugin-units";
+import { importedListing, hasListingConflict } from "./import-plugin-listing";
+import { manifestIdentityObservations, manifestNormalizationObservations } from "./import-manifest-observations";
+import { recordMcpNormalizations } from "@skillset/core/internal/import-normalization-evidence";
 import { chmod, lstat, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import {
-  classifyNativeHookLiftDiagnostics,
   defineRenderResult,
   normalizeImportedMcpSource,
   parsePortableMcpSource,
   type JsonValue,
-  type NativeHookLiftDiagnostic,
   type SkillsetRenderResult,
 } from "@skillset/core";
 import {
@@ -18,6 +25,13 @@ import {
 } from "@skillset/core/internal/directory-rename-no-replace";
 import { listProviderPluginComponentManifestFields, listProviderSkillFrontmatterFields, SKILL_FILE } from "@skillset/provider-evidence";
 
+import { AGENT_SKILLS_FRONTMATTER_KEYS } from "@skillset/core/internal/render-agent-skills-standard";
+import { recordImportedFindings } from "@skillset/core/internal/adoption-findings";
+import { COMMON_FRONTMATTER_KEYS, type ImportNormalization, type ImportCapabilityAssessment, type MigrationFlag } from "@skillset/schema";
+import { importedFrontmatterFindings, type FrontmatterFindingSource } from "@skillset/core/internal/adoption-frontmatter-findings";
+import { scopeImportedSkillFrontmatter } from "@skillset/core/internal/import-skill-frontmatter";
+import { scopeImportedNativeHooks, type ImportedNativeHookBoundary } from "@skillset/core/internal/import-native-hook-boundary";
+import { classifyNativeHookSource, type NativeHookFindingSource, type NativeHookSourceDiagnostic } from "@skillset/core/internal/adoption-native-findings";
 import { seedReleaseBaselines, type ReleaseBaselineEntry } from "./adoption";
 import {
   readRecord,
@@ -32,7 +46,7 @@ import {
   normalizeGeneratedFileMode,
   supportsGeneratedFileModes,
 } from "@skillset/core/internal/generated-file-mode";
-import { detectWorkspaceSourceDir } from "@skillset/core/internal/resolver";
+import { detectWorkspaceSourceDir, findSkillFiles } from "@skillset/core/internal/resolver";
 import {
   selectorForPluginConfig,
   selectorForPluginFeature,
@@ -60,19 +74,19 @@ import {
 } from "@skillset/core/internal/yaml";
 
 import {
-  firstPortablePluginMetadataValue,
+  firstPortablePluginMetadataSource,
+  resolveNativeAuthor,
   nativeListingMetadataConflicts,
   type NativeListingMetadataConflict,
-  type NativeListingMetadataField,
   portablePluginMetadataConflicts,
   PORTABLE_PLUGIN_METADATA_FIELDS,
+  cursorKeywordBoundary,
   unreadableNativeAuthorProviders,
 } from "./plugin-manifest-authority";
 import { CliUsageError } from "./cli-output";
 import type { ImportKind, ImportProvider } from "./source-arg-values";
 import { quoteShellArgument } from "./recovery-guidance";
 import {
-  agentPluginCanonicalSkillFrontmatter,
   agentPluginIdentityWarnings,
   agentPluginSourceMetadata,
   hasAgentPluginManifest,
@@ -98,21 +112,11 @@ type SingularImportKind = "plugin" | "skill";
  * reported as inferred source fields; absent ones are classified further.
  */
 const RECOGNIZED_SOURCE_KEYS: ReadonlySet<string> = new Set([
-  "agents",
-  "allowed_tools",
-  "claude",
-  "codex",
-  "cursor",
-  "description",
-  "id",
-  "implicit_invocation",
-  "name",
-  "resources",
+  ...AGENT_SKILLS_FRONTMATTER_KEYS.filter((field) => field !== "allowed-tools"),
+  // These are explicit typed source/provider boundaries, including origin
+  // metadata stamped by import; bare Skillset vocabulary needs provenance.
   "skillset",
-  "summary",
-  "title",
-  "tools",
-  "version",
+  ...targetNames(),
 ]);
 
 /**
@@ -126,8 +130,8 @@ const KNOWN_TARGET_NATIVE_KEYS: ReadonlySet<string> = new Set([
   "color",
   "disable-model-invocation",
   "disallowed-tools",
-  "license",
-  "metadata",
+  "context",
+  "arguments",
   "model",
   "user-facing-name",
   "user-invocable",
@@ -135,6 +139,8 @@ const KNOWN_TARGET_NATIVE_KEYS: ReadonlySet<string> = new Set([
 
 /** Test-only hooks that observe or substitute the import directory claim. */
 export interface ImportTestHooks {
+  readonly afterBaselineSeed?: () => Promise<void>;
+  readonly beforeFindings?: () => Promise<void>;
   /** Fires after the import commits, before release baselines are seeded. */
   readonly beforeBaselineSeed?: () => Promise<void>;
   readonly beforeClaim?: () => Promise<void>;
@@ -170,6 +176,17 @@ export interface ImportSourcesOptions {
 }
 
 export interface ImportReport {
+  /** Ephemeral field fingerprints for adoption; excluded from persisted receipts. */
+  readonly manifestIdentityCandidates?: readonly ManifestIdentityCandidate[];
+  readonly capabilityAssessments?: readonly ImportCapabilityAssessment[];
+  readonly normalizations?: readonly ImportNormalization[];
+  readonly migrationFlags?: readonly MigrationFlag[];
+  readonly migrationWritePaths?: readonly string[];
+  /** Observations from this import; repository adoption persists them in its ledger. */
+  readonly frontmatterFindings?: readonly MigrationFlag[];
+  readonly frontmatterSources?: readonly FrontmatterFindingSource[];
+  readonly mcpDependencySources?: readonly McpDependencySource[];
+  readonly nativeHookSources?: readonly NativeHookFindingSource[];
   readonly baselinePath?: string;
   readonly baselines: readonly ReleaseBaselineEntry[];
   readonly copiedFiles: readonly string[];
@@ -187,6 +204,8 @@ export interface ImportReport {
 }
 
 export interface ImportBatchReport {
+  readonly capabilityAssessments?: readonly ImportCapabilityAssessment[];
+  readonly normalizations?: readonly ImportNormalization[];
   readonly files: number;
   readonly imports: readonly ImportReport[];
   readonly kind: ImportKind;
@@ -240,11 +259,13 @@ export async function importSources(options: ImportSourcesOptions): Promise<Impo
         })
       );
     } catch (error) {
-      throw new ImportBatchError(errorMessage(error), imports);
+      throw new ImportBatchError(errorMessage(error), [...imports, ...(error instanceof ImportBatchError ? error.imports : [])]);
     }
   }
 
   return {
+    normalizations: imports.flatMap((report) => report.normalizations ?? []),
+    capabilityAssessments: imports.flatMap((report) => report.capabilityAssessments ?? []),
     files: imports.reduce((total, report) => total + report.files, 0),
     imports,
     kind: plan.kind,
@@ -273,7 +294,8 @@ export async function importSource(options: ImportOptions): Promise<ImportReport
           ignoreSetupScaffold: await isSamePath(sourcePath, options.rootPath),
         })
       : undefined;
-  const name = await resolveImportName(sourcePath, options, agentPluginImport);
+  const identity = await resolveImportName(sourcePath, options, agentPluginImport);
+  const { name } = identity;
   const targetPath = resolveInside(
     options.rootPath,
     join(sourceRoot, options.kind === "plugin" ? PLUGINS_DIR : SKILLS_DIR, name)
@@ -290,6 +312,7 @@ export async function importSource(options: ImportOptions): Promise<ImportReport
   const stagingPath = await mkdtemp(join(targetParent, `.${basename(targetPath)}.tmp-`));
   let committed = false;
   let mergedOriginal: string | undefined;
+  let retainedReport: ImportReport | undefined;
 
   try {
     const copied = await copyImportSource({
@@ -298,36 +321,77 @@ export async function importSource(options: ImportOptions): Promise<ImportReport
       rootPath: options.rootPath,
       sourcePath,
       targetPath: stagingPath,
+      nameSource: identity.manifestSource,
+      configDestination: normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, "skillset.yaml"))),
       ...(agentPluginImport === undefined ? {} : { agentPluginImport }),
     });
-    const providers = importProviders(options);
-    const copiedFiles =
-      options.kind === "plugin"
-        ? await rewriteImportedPluginMcp(
-            stagingPath,
-            copied.files,
-            providers,
-            agentPluginImport !== undefined
-          )
-        : copied.files;
+    const declaredProviders = options.kind === "plugin" ? await declaredNativePluginTargets(stagingPath) : [];
+    const providers = importProviders(options) ?? (declaredProviders.length === 0 ? undefined : declaredProviders);
+    const mcpImport: Awaited<ReturnType<typeof rewriteImportedPluginMcp>> = options.kind === "plugin"
+      ? await rewriteImportedPluginMcp(stagingPath, copied.files, providers, agentPluginImport !== undefined, normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, ".mcp.json"))))
+      : { files: copied.files, normalizations: [] };
+    const mcpDependencySources = mcpImport.dependencyCapture === undefined ? [] : [await captureMcpDependencyCandidates(
+      sourcePath, mcpImport.dependencyCapture.parsed, mcpImport.dependencyCapture.content, {
+        path: normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, ".mcp.json"))),
+        configPath: normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, "skillset.yaml"))),
+        ...(options.sourceOrigin === undefined ? {} : { origin: options.sourceOrigin(sourcePath, mcpImport.dependencyCapture.originalPath) }),
+      }
+    )];
+    let copiedFiles = mcpImport.files;
+    const nativeHookTargets = options.kind === "plugin" ? await importedNativeHookTargets(options, stagingPath) : [];
+    const nativeHookBoundary = options.kind === "plugin"
+      ? await scopeImportedNativeHooks({ rootPath: options.rootPath, stagingPath, files: copiedFiles, targets: nativeHookTargets, synthesizedConfig: copied.synthesizedConfig })
+      : undefined;
+    if (nativeHookBoundary !== undefined) copiedFiles = nativeHookBoundary.files;
+    const hookSourceProviders = importProviders(options) === undefined
+      ? declaredProviders.length === 1 ? declaredProviders : []
+      : importFrontmatterProviders(options.provider, options.providers);
+    const nativeHookSources = nativeHookBoundary?.sources.map((source) => {
+      const origin = options.sourceOrigin?.(sourcePath, source.originalPath);
+      return {
+        path: relative(options.rootPath, join(targetPath, source.path)).replaceAll("\\", "/"),
+        targets: nativeHookTargets,
+        providers: hookSourceProviders,
+        ...(source.pointers === undefined ? {} : { pointers: source.pointers }),
+        ...(origin === undefined ? {} : { origin }),
+      };
+    });
+
     if (options.sourceOrigin !== undefined) {
-      await stampImportedOrigins(stagingPath, sourcePath, copiedFiles, options.kind, options.sourceOrigin);
+      await stampImportedOrigins(stagingPath, sourcePath, options.kind, options.sourceOrigin);
     }
+    const canonicalSource = providers?.includes("skillset") === true || agentPluginImport !== undefined;
     const frontmatter = await readImportedFrontmatter(stagingPath, options.kind);
-    const classification = classifyFrontmatter(frontmatter);
+    const classification = classifyFrontmatter(frontmatter, canonicalSource);
     const scopedPolicyProviders = importedInvocationScopeProviders(providers);
     const pluginSkillFrontmatter = await readImportedPluginSkillFrontmatter(
       stagingPath,
       options.kind,
-      copiedFiles
+      canonicalSource
     );
     await scopeImportedSkillPolicyFrontmatter(
       stagingPath,
       options.kind,
       scopedPolicyProviders,
       frontmatter,
-      pluginSkillFrontmatter
+      pluginSkillFrontmatter,
+      canonicalSource
     );
+
+    const frontmatterSources: FrontmatterFindingSource[] = (options.kind === "skill"
+      ? [{ path: SKILL_FILE, classification, frontmatter }]
+      : pluginSkillFrontmatter).flatMap((skill) => {
+        const fields = [...skill.classification.targetNative, ...skill.classification.unsupported];
+        const metadataCompatibility = incompatibleAgentSkillsMetadataKeys(readRecord(skill.frontmatter, "metadata") ?? {}).length > 0;
+        if (fields.length === 0 && !metadataCompatibility) return [];
+        const origin = options.sourceOrigin?.(sourcePath, skill.path);
+        return [{ path: relative(options.rootPath, join(targetPath, skill.path)).replaceAll("\\", "/"), providers: scopedPolicyProviders, fields, ...(metadataCompatibility ? { metadataCompatibility: true } : {}), ...(origin === undefined ? {} : { origin }) }];
+      });
+    const capabilityAssessments = [
+      ...frontmatterSources.flatMap(assessImportedFrontmatter),
+      ...(nativeHookSources ?? []).flatMap(assessImportedHookRuntime),
+      ...assessImportedNormalizations([...copied.normalizations, ...mcpImport.normalizations]),
+    ];
 
     if (mayMergeTargetNativeSkill && (await exists(targetPath))) {
       mergedOriginal = await mergeImportedProviderSkill(options.rootPath, targetPath, stagingPath);
@@ -337,6 +401,29 @@ export async function importSource(options: ImportOptions): Promise<ImportReport
       claimImportedSourceDirectory(stagingPath, targetPath, options.testHooks);
     }
     committed = true;
+    const fieldClassifications = [classification, ...pluginSkillFrontmatter.map((skill) => skill.classification)];
+    const committedReport: ImportReport = {
+      baselines: [], copiedFiles, files: copiedFiles.length,
+      inferredSourceFields: [...new Set(fieldClassifications.flatMap((item) => item.recognized))].sort(compareStrings),
+      kind: options.kind, renderResults: [], name,
+      normalizations: [...copied.normalizations, ...mcpImport.normalizations],
+      capabilityAssessments,
+      frontmatterSources,
+      manifestIdentityCandidates: copied.manifestIdentityCandidates,
+      mcpDependencySources,
+      ...(nativeHookSources === undefined ? {} : { nativeHookSources }),
+      nextChecks: importChecksAtRoot(options.rootPath),
+      preservedTargetNativeFields: [...new Set(fieldClassifications.flatMap((item) => item.targetNative))].sort(compareStrings),
+      sourcePath, targetPath,
+      unsupportedFields: [...new Set(fieldClassifications.flatMap((item) => item.unsupported))].sort(compareStrings),
+      warnings: [
+        ...importWarnings(classification, scopedPolicyProviders),
+        ...pluginSkillFrontmatter.flatMap((skill) => importWarnings(skill.classification, scopedPolicyProviders)),
+        ...frontmatterSources.filter((source) => source.metadataCompatibility === true).map((source) => `${source.path}: preserved non-string metadata; review Agent Skills standard compatibility before cutover.`),
+        ...copied.warnings,
+      ],
+    };
+    retainedReport = committedReport;
     let baselineReport: { readonly entries: readonly ReleaseBaselineEntry[]; readonly path?: string };
     try {
       await options.testHooks?.beforeBaselineSeed?.();
@@ -350,16 +437,17 @@ export async function importSource(options: ImportOptions): Promise<ImportReport
       });
     } catch (error) {
       if (mergedOriginal === undefined) {
-        throw new Error(
+        throw new ImportBatchError(
           `skillset: import baseline failed for ${targetPath}: ${errorMessage(error)}. ` +
             "Inspect the destination; after fixing the baseline error, remove it and rerun only if it is the intended import.",
-          { cause: error }
+          [committedReport]
         );
       } else {
         const targetSkillPath = join(targetPath, SKILL_FILE);
         try {
           await prepareRepositoryMutationPath(options.rootPath, targetSkillPath);
           await writeFile(targetSkillPath, mergedOriginal);
+          retainedReport = undefined;
         } catch (restoreError) {
           throw new Error(
             `skillset: import baseline failed and restoring ${targetSkillPath} failed: ${errorMessage(restoreError)}; original error: ${errorMessage(error)}`,
@@ -370,40 +458,59 @@ export async function importSource(options: ImportOptions): Promise<ImportReport
       throw error;
     }
 
+    retainedReport = {
+      ...committedReport,
+      baselines: baselineReport.entries,
+      ...(baselineReport.path === undefined ? {} : { baselinePath: baselineReport.path }),
+    };
+    await options.testHooks?.afterBaselineSeed?.();
     const renderResults = await importRenderResults({
       classification,
       copiedFiles,
       kind: options.kind,
       name,
       pluginSkillFrontmatter,
+      ...(nativeHookBoundary === undefined ? {} : { nativeHookBoundary }),
       ...(options.provider === undefined ? {} : { provider: options.provider }),
-      ...(options.providers === undefined ? {} : { providers: options.providers }),
+      ...(providers === undefined ? {} : { providers }),
       rootPath: options.rootPath,
       targetPath,
     });
 
-    return {
+    retainedReport = { ...retainedReport, renderResults };
+    const frontmatterFindings = (await Promise.all(frontmatterSources.map(async (source) =>
+      importedFrontmatterFindings(source, await readFile(join(options.rootPath, source.path), "utf8"))
+    ))).flat();
+    const unresolvedSources = frontmatterSources.filter((source) => source.providers.length === 0 && source.fields.length > 0);
+    // The marker was installed before claim, so even a failed ledger transaction
+    // leaves a preserved source that cannot be projected accidentally.
+    let persisted: { readonly flags: readonly MigrationFlag[]; readonly writtenPaths: readonly string[] } = { flags: [], writtenPaths: [] };
+    let findingError: string | undefined;
+    try {
+      if (unresolvedSources.length > 0) {
+        await options.testHooks?.beforeFindings?.();
+        persisted = await recordImportedFindings(options.rootPath, { frontmatter: unresolvedSources });
+      }
+    } catch (error) {
+      findingError = `skillset: imported source is preserved with unresolved frontmatter, but recording review findings failed: ${errorMessage(error)}`;
+    }
+    const report: ImportReport = {
+      ...committedReport,
       ...(baselineReport.path === undefined ? {} : { baselinePath: baselineReport.path }),
       baselines: baselineReport.entries,
-      copiedFiles,
-      files: copiedFiles.length,
-      inferredSourceFields: classification.recognized,
-      kind: options.kind,
       renderResults,
-      name,
-      nextChecks: importChecksAtRoot(options.rootPath),
-      preservedTargetNativeFields: classification.targetNative,
-      sourcePath,
-      targetPath,
-      unsupportedFields: classification.unsupported,
-      warnings: [
-        ...importWarnings(classification, scopedPolicyProviders),
-        ...pluginSkillFrontmatter.flatMap((skill) =>
-          importWarnings(skill.classification, scopedPolicyProviders)
-        ),
-        ...copied.warnings,
-      ],
+      frontmatterSources,
+      frontmatterFindings,
+      migrationFlags: persisted.flags,
+      migrationWritePaths: persisted.writtenPaths,
     };
+    if (findingError !== undefined) throw new ImportBatchError(findingError, [report]);
+    return report;
+  } catch (error) {
+    if (retainedReport !== undefined && !(error instanceof ImportBatchError)) {
+      throw new ImportBatchError(errorMessage(error), [retainedReport]);
+    }
+    throw error;
   } finally {
     if (!committed) {
       await rm(stagingPath, { force: true, recursive: true });
@@ -508,14 +615,15 @@ interface ImportedPluginSkillFrontmatter {
 }
 
 function classifyFrontmatter(
-  frontmatter: JsonRecord
+  frontmatter: JsonRecord,
+  canonical = false
 ): FrontmatterClassification {
   const recognized: string[] = [];
   const targetNative: string[] = [];
   const unsupported: string[] = [];
 
   for (const key of Object.keys(frontmatter).sort(compareStrings)) {
-    if (RECOGNIZED_SOURCE_KEYS.has(key)) recognized.push(key);
+    if (RECOGNIZED_SOURCE_KEYS.has(key) || (canonical && (COMMON_FRONTMATTER_KEYS as readonly string[]).includes(key))) recognized.push(key);
     else if (KNOWN_TARGET_NATIVE_KEYS.has(key)) targetNative.push(key);
     else unsupported.push(key);
   }
@@ -530,7 +638,7 @@ function importWarnings(
   const warnings: string[] = [];
   const scopedFields = new Set<string>();
   for (const provider of scopedPolicyProviders) {
-    const fields = classification.targetNative.filter((field) => importedSkillPolicyFields(provider).includes(field));
+    const fields = classification.targetNative;
     if (fields.length === 0) continue;
     for (const field of fields) scopedFields.add(field);
     warnings.push(`preserved target-native fields under ${provider}.frontmatter: ${fields.join(", ")}.`);
@@ -544,8 +652,8 @@ function importWarnings(
   }
   if (classification.unsupported.length > 0) {
     warnings.push(
-      `kept unrecognized frontmatter keys verbatim: ${classification.unsupported.join(", ")}. ` +
-        "Verify they lower correctly with skillset build, or remove them."
+      `preserved unrecognized frontmatter keys ${scopedPolicyProviders.length === 0 ? "verbatim" : `under ${scopedPolicyProviders.map((provider) => `${provider}.frontmatter`).join(", ")}`}: ${classification.unsupported.join(", ")}. ` +
+        "Meaning and cross-provider support remain unknown; review before use."
     );
   }
   return warnings;
@@ -553,6 +661,7 @@ function importWarnings(
 
 async function importRenderResults(args: {
   readonly classification: FrontmatterClassification;
+  readonly nativeHookBoundary?: ImportedNativeHookBoundary;
   readonly copiedFiles: readonly string[];
   readonly kind: SingularImportKind;
   readonly name: string;
@@ -682,34 +791,55 @@ function importFrontmatterProviders(
   provider: ImportProvider | undefined,
   providers: readonly ImportProvider[] | undefined
 ): readonly TargetName[] {
-  const candidates = providers ?? (provider === undefined ? ["claude"] : [provider]);
+  const candidates = providers ?? (provider === undefined ? [] : [provider]);
   return targetNames().filter((target) => candidates.includes(target));
 }
 
+async function importedNativeHookTargets(
+  options: { readonly provider?: ImportProvider; readonly providers?: readonly ImportProvider[] },
+  targetPath: string
+): Promise<readonly TargetName[]> {
+  const explicitProviders = options.providers ?? (options.provider === undefined ? undefined : [options.provider]);
+  return explicitProviders === undefined
+    ? importedNativePluginTargets(targetPath)
+    : targetNames().filter((target) => explicitProviders.includes(target));
+}
+
 async function importNativeHookRenderResults(args: {
+  readonly nativeHookBoundary?: ImportedNativeHookBoundary;
   readonly copiedFiles: readonly string[];
   readonly kind: SingularImportKind;
   readonly name: string;
+  readonly provider?: ImportProvider;
+  readonly providers?: readonly ImportProvider[];
   readonly rootPath: string;
   readonly targetPath: string;
 }): Promise<readonly SkillsetRenderResult[]> {
-  if (args.kind !== "plugin" || !args.copiedFiles.some((file) => normalizeCopiedImportPath(file) === "hooks/hooks.json")) return [];
-  const hookPath = join(args.targetPath, "hooks", "hooks.json");
-  const sourcePath = relative(args.rootPath, hookPath).replaceAll("\\", "/");
-  const targets = await importedNativePluginTargets(args.targetPath);
-  let parsed: JsonValue;
-  try {
-    parsed = JSON.parse(await readFile(hookPath, "utf8")) as JsonValue;
-  } catch (error) {
-    return targets.map((target) => importNativeHookParseResult(args, sourcePath, target, errorMessage(error)));
+  if (args.kind !== "plugin" || args.nativeHookBoundary === undefined) return [];
+  const targets = await importedNativeHookTargets(args, args.targetPath);
+  const results: SkillsetRenderResult[] = [];
+  for (const source of args.nativeHookBoundary.sources) {
+    const hookPath = join(args.targetPath, source.path);
+    const sourcePath = relative(args.rootPath, hookPath).replaceAll("\\", "/");
+    if (args.nativeHookBoundary.evidence !== undefined) {
+      results.push(defineRenderResult({
+        destination: "hooks", featureId: "plugin-hooks", target: "claude", status: "target_native",
+        sourcePath, sourceUnit: selectorForPluginFeature(args.name, "hooks"),
+        outputs: [{ kind: "imported-source", path: sourcePath }],
+        diagnostics: [{ code: "import-native-hook-provider-scoped", path: sourcePath,
+          message: `Preserved the Claude hook declaration and referenced hook files at their emitted paths; file bytes and inline configuration values are unchanged. Arbitrary runtime dependencies still require review. Evidence: ${args.nativeHookBoundary.evidence}` }],
+      }));
+    }
+    let content: string;
+    try { content = await readFile(hookPath, "utf8"); }
+    catch (error) {
+      results.push(...targets.map((target) => importNativeHookParseResult(args, sourcePath, target, errorMessage(error))));
+      continue;
+    }
+    const diagnostics = classifyNativeHookSource({ path: sourcePath, targets, ...(source.pointers === undefined ? {} : { pointers: source.pointers }) }, content);
+    results.push(...diagnostics.map((diagnostic) => importNativeHookRenderResult(args, sourcePath, diagnostic)));
   }
-  const diagnostics = classifyNativeHookLiftDiagnostics({
-    parsed,
-    scope: { kind: "plugin", pluginId: args.name },
-    sourcePath,
-    targets,
-  });
-  return diagnostics.map((diagnostic) => importNativeHookRenderResult(args, sourcePath, diagnostic));
+  return results;
 }
 
 function importNativeHookParseResult(
@@ -745,7 +875,7 @@ function importNativeHookRenderResult(
     readonly name: string;
   },
   sourcePath: string,
-  diagnostic: NativeHookLiftDiagnostic
+  diagnostic: NativeHookSourceDiagnostic
 ): SkillsetRenderResult {
   return defineRenderResult({
     destination: "hooks",
@@ -767,11 +897,16 @@ function importNativeHookRenderResult(
 }
 
 async function importedNativePluginTargets(targetPath: string): Promise<readonly TargetName[]> {
+  const targets = await declaredNativePluginTargets(targetPath);
+  return targets.length === 0 ? targetNames() : targets;
+}
+
+async function declaredNativePluginTargets(targetPath: string): Promise<readonly TargetName[]> {
   const targets: TargetName[] = [];
   for (const target of targetNames()) {
     if (await exists(join(targetPath, `.${target}-plugin`, "plugin.json"))) targets.push(target);
   }
-  return targets.length === 0 ? targetNames() : targets;
+  return targets;
 }
 
 function isClaudeToolPolicyField(field: string): boolean {
@@ -783,14 +918,15 @@ async function scopeImportedSkillPolicyFrontmatter(
   kind: SingularImportKind,
   providers: readonly TargetName[],
   frontmatter: JsonRecord,
-  pluginSkillFrontmatter: readonly ImportedPluginSkillFrontmatter[]
+  pluginSkillFrontmatter: readonly ImportedPluginSkillFrontmatter[],
+  canonical = false
 ): Promise<void> {
-  if (providers.length === 0) return;
   if (kind === "skill") {
     await scopeSkillPolicyFrontmatter(
       join(targetPath, SKILL_FILE),
       frontmatter,
-      providers
+      providers,
+      canonical
     );
     return;
   }
@@ -798,7 +934,8 @@ async function scopeImportedSkillPolicyFrontmatter(
     await scopeSkillPolicyFrontmatter(
       join(targetPath, skill.path),
       skill.frontmatter,
-      providers
+      providers,
+      canonical
     );
   }
 }
@@ -806,40 +943,14 @@ async function scopeImportedSkillPolicyFrontmatter(
 async function scopeSkillPolicyFrontmatter(
   skillPath: string,
   frontmatter: JsonRecord,
-  providers: readonly TargetName[]
+  providers: readonly TargetName[],
+  canonical = false
 ): Promise<void> {
-  const fields = [...new Set(providers.flatMap(importedSkillPolicyFields))]
-    .filter((field) => frontmatter[field] !== undefined);
+  const classification = classifyFrontmatter(frontmatter, canonical);
+  const fields = [...classification.targetNative, ...classification.unsupported];
   if (fields.length === 0) return;
   const source = await readFile(skillPath, "utf8");
-  const updated = updateMarkdownSourceDocument(source, skillPath, (parts) => {
-    const portable = { ...parts.frontmatter };
-    for (const field of fields) delete portable[field];
-    for (const provider of providers) {
-      const nativeFields = fields.filter((field) => importedSkillPolicyFields(provider).includes(field));
-      if (nativeFields.length === 0) continue;
-      const target = readRecord(parts.frontmatter, provider) ?? {};
-      const targetFrontmatter = { ...(readRecord(target, "frontmatter") ?? {}) };
-      for (const field of nativeFields) {
-        const value = parts.frontmatter[field]!;
-        if (targetFrontmatter[field] !== undefined && !isDeepStrictEqual(targetFrontmatter[field], value)) {
-          throw new Error(`skillset: conflicting ${field} and ${provider}.frontmatter.${field} in ${skillPath}`);
-        }
-        targetFrontmatter[field] = value;
-      }
-      portable[provider] = { ...target, frontmatter: targetFrontmatter };
-    }
-    return { ...parts, frontmatter: portable };
-  });
-  await writeFile(skillPath, updated);
-}
-
-/** Preserve native policy; this mapping makes no cross-provider equivalence claim. */
-function importedSkillPolicyFields(provider: TargetName): readonly string[] {
-  return [
-    ...(providerSupportsNativeInvocationFrontmatter(provider) ? ["disable-model-invocation"] : []),
-    ...(provider === "claude" ? ["allowed-tools", "disallowed-tools", "user-invocable"] : []),
-  ];
+  await writeFile(skillPath, scopeImportedSkillFrontmatter(source, skillPath, providers, fields));
 }
 
 async function mergeImportedProviderSkill(
@@ -949,7 +1060,7 @@ function importedInvocationScopeProviders(
   if (providers === undefined) return [];
   return targetNames().filter(
     (target) =>
-      providers.includes(target) && providerSupportsNativeInvocationFrontmatter(target)
+      providers.includes(target)
   );
 }
 
@@ -962,22 +1073,22 @@ function providerSupportsNativeInvocationFrontmatter(provider: TargetName): bool
 async function readImportedPluginSkillFrontmatter(
   targetPath: string,
   kind: SingularImportKind,
-  copiedFiles: readonly string[]
+  canonical = false
 ): Promise<readonly ImportedPluginSkillFrontmatter[]> {
-  if (kind !== "plugin") return [];
+  const skillsPath = join(targetPath, "skills");
+  if (kind !== "plugin" || !(await exists(skillsPath))) return [];
   const skills: ImportedPluginSkillFrontmatter[] = [];
-  for (const copiedFile of copiedFiles) {
-    const path = normalizeCopiedImportPath(copiedFile);
-    const match = /^skills\/([^/]+)\/SKILL\.md$/.exec(path);
-    if (match?.[1] === undefined) continue;
+  // Use compiler discovery: nested primaries count, nested companions do not.
+  for (const sourcePath of await findSkillFiles(skillsPath)) {
+    const path = normalizeCopiedImportPath(relative(targetPath, sourcePath));
     const frontmatter = parseMarkdown(
       await readFile(join(targetPath, path), "utf8"),
       join(targetPath, path)
     ).frontmatter;
     skills.push({
-      classification: classifyFrontmatter(frontmatter),
+      classification: classifyFrontmatter(frontmatter, canonical),
       frontmatter,
-      id: match[1],
+      id: readString(frontmatter, "name") ?? basename(dirname(path)),
       path,
     });
   }
@@ -1012,19 +1123,19 @@ async function resolveImportName(
   sourcePath: string,
   options: ImportOptions,
   agentPluginImport: AgentPluginImportInspection | undefined
-): Promise<string> {
+): Promise<{ readonly name: string; readonly manifestSource?: ImportNormalization["dialect"] }> {
   if (options.name !== undefined) {
-    return validateSlug(options.name, "import name");
+    return { name: validateSlug(options.name, "import name") };
   }
 
   if (options.kind === "skill") {
     const skillPath = await resolveSkillFile(sourcePath);
     const parts = parseMarkdown(await readFile(skillPath, "utf8"), skillPath);
     const metadata = readSkillsetMetadata(parts.frontmatter, skillPath);
-    return validateSlug(
+    return { name: validateSlug(
       readSkillsetName(metadata, readString(parts.frontmatter, "name") ?? basename(dirname(skillPath)), skillPath),
       `skillset.name in ${skillPath}`
-    );
+    ) };
   }
 
   if (agentPluginImport !== undefined) {
@@ -1033,26 +1144,27 @@ async function resolveImportName(
         `skillset: Agent Plugins manifest name ${JSON.stringify(agentPluginImport.manifestName)} is not a Skillset plugin id; pass --name <slug> to map it explicitly`
       );
     }
-    return validateSlug(
+    return { name: validateSlug(
       agentPluginImport.manifestName,
       "Agent Plugins manifest name"
-    );
+    ), manifestSource: "agent-plugins" };
   }
 
   const rootPluginImport = options.kind === "plugin" && await isSamePath(sourcePath, options.rootPath);
   const configPath = rootPluginImport ? undefined : await resolvePluginConfig(sourcePath);
   if (configPath === undefined) {
     const nativeManifest = await readNativePluginManifest(sourcePath);
-    const nativeName = readString(nativeManifest, "name");
-    return validateSlug(
-      nativeName !== undefined && isSlug(nativeName) ? nativeName : basename(sourcePath),
-      "plugin directory"
-    );
+    const nativeName = readString(nativeManifest.manifest, "name");
+    const selectedNativeName = nativeName !== undefined && isSlug(nativeName);
+    return {
+      name: validateSlug(selectedNativeName ? nativeName : basename(sourcePath), "plugin directory"),
+      ...(selectedNativeName ? { manifestSource: nativeManifest.provider } : {}),
+    };
   }
 
   const config = parseYamlRecord(await readFile(configPath, "utf8"), configPath);
   const metadata = readSkillsetMetadata(config, configPath);
-  return validateSlug(readSkillsetName(metadata, basename(sourcePath), configPath), `skillset.name in ${configPath}`);
+  return { name: validateSlug(readSkillsetName(metadata, basename(sourcePath), configPath), `skillset.name in ${configPath}`) };
 }
 
 async function copyImportSource(options: {
@@ -1061,10 +1173,15 @@ async function copyImportSource(options: {
   readonly rootPath: string;
   readonly sourcePath: string;
   readonly targetPath: string;
+  readonly configDestination: string;
+  readonly nameSource: ImportNormalization["dialect"] | undefined;
   readonly agentPluginImport?: AgentPluginImportInspection;
 }): Promise<{
   readonly baselineVersion?: string;
   readonly files: readonly string[];
+  readonly synthesizedConfig: boolean;
+  readonly manifestIdentityCandidates: readonly ManifestIdentityCandidate[];
+  readonly normalizations: readonly ImportNormalization[];
   readonly warnings: readonly string[];
 }> {
   const { agentPluginImport, kind, name, rootPath, sourcePath, targetPath } = options;
@@ -1079,6 +1196,9 @@ async function copyImportSource(options: {
   const rootPluginImport = kind === "plugin" && await isSamePath(copyRoot, rootPath);
   const copied: string[] = [];
   let baselineVersion: string | undefined;
+  let synthesizedConfig = false;
+  let manifestIdentityCandidates: readonly ManifestIdentityCandidate[] = [];
+  let normalizations: readonly ImportNormalization[] = [];
   let warnings: readonly string[] = [];
   const exclude =
     rootPluginImport || agentPluginImport !== undefined
@@ -1097,71 +1217,51 @@ async function copyImportSource(options: {
   }
 
   if (agentPluginImport !== undefined) {
-    await normalizeImportedAgentPluginPackage(targetPath, copied);
+    normalizations = await normalizeImportedAgentPluginPackage(targetPath, copied, dirname(options.configDestination));
   }
 
   if (kind === "plugin" && !(await exists(join(targetPath, "skillset.yaml")))) {
     const importedConfig =
       agentPluginImport === undefined
-        ? await writeImportedPluginConfig(targetPath, name)
+        ? await writeImportedPluginConfig(targetPath, name, options.configDestination, options.nameSource, { sourcePath: copyRoot, copiedFiles: copied })
         : await writeImportedAgentPluginConfig(
             targetPath,
             name,
-            agentPluginImport
+            agentPluginImport,
+            options.configDestination,
+            options.nameSource
           );
     baselineVersion = importedConfig.baselineVersion;
     warnings = importedConfig.warnings;
+    normalizations = [...normalizations, ...importedConfig.normalizations];
+    manifestIdentityCandidates = importedConfig.manifestIdentityCandidates ?? [];
     if (agentPluginImport !== undefined) {
       await rm(join(targetPath, "plugin.json"));
+      normalizations = [...normalizations, agentPluginUnitObservation("agent-plugins.manifest-to-source", { path: "plugin.json", pointer: "" }, { path: options.configDestination, pointer: "" })];
       const manifestIndex = copied.indexOf("plugin.json");
       if (manifestIndex >= 0) copied.splice(manifestIndex, 1);
     }
     copied.push("skillset.yaml");
+    synthesizedConfig = true;
   }
 
   return {
     ...(baselineVersion === undefined ? {} : { baselineVersion }),
     files: copied.sort(compareStrings),
+    synthesizedConfig,
+    manifestIdentityCandidates,
+    normalizations,
     warnings,
   };
-}
-
-async function normalizeImportedAgentPluginPackage(
-  targetPath: string,
-  copiedFiles: string[]
-): Promise<void> {
-  const licenseIndex = copiedFiles.indexOf("LICENSE");
-  if (licenseIndex !== -1) {
-    const canonicalLicense = join(targetPath, "LICENSE.txt");
-    if (await exists(canonicalLicense)) {
-      throw new Error(
-        "skillset: Agent Plugins package contains both LICENSE and LICENSE.txt; remove one before importing"
-      );
-    }
-    await rename(join(targetPath, "LICENSE"), canonicalLicense);
-    copiedFiles[licenseIndex] = "LICENSE.txt";
-  }
-
-  for (const file of copiedFiles) {
-    if (!/^skills\/[^/]+\/SKILL\.md$/u.test(file)) continue;
-    const skillPath = join(targetPath, file);
-    const source = await readFile(skillPath, "utf8");
-    await writeFile(
-      skillPath,
-      updateMarkdownSourceDocument(source, skillPath, (parts) => ({
-        ...parts,
-        frontmatter: agentPluginCanonicalSkillFrontmatter(parts.frontmatter),
-      }))
-    );
-  }
 }
 
 async function rewriteImportedPluginMcp(
   targetPath: string,
   copiedFiles: readonly string[],
   providers: readonly ImportProvider[] | undefined,
-  agentPluginImport: boolean
-): Promise<readonly string[]> {
+  agentPluginImport: boolean,
+  destinationPath: string
+): Promise<{ readonly files: readonly string[]; readonly normalizations: readonly ImportNormalization[]; readonly dependencyCapture?: { readonly parsed: JsonValue; readonly content: string; readonly originalPath: string } }> {
   const hiddenPath = join(targetPath, ".mcp.json");
   const visiblePath = join(targetPath, "mcp.json");
   const hasHidden = await exists(hiddenPath);
@@ -1171,7 +1271,7 @@ async function rewriteImportedPluginMcp(
     providers
   );
   if (manifestSource === undefined && !hasHidden && !hasVisible) {
-    return copiedFiles;
+    return { files: copiedFiles, normalizations: [] };
   }
   if (manifestSource === undefined && hasHidden && hasVisible) {
     throw new Error(
@@ -1203,23 +1303,29 @@ async function rewriteImportedPluginMcp(
     providers,
     agentPluginImport
   );
+  const original = await readFile(sourcePath, "utf8");
   let parsed: JsonValue;
   try {
-    parsed = JSON.parse(await readFile(sourcePath, "utf8")) as JsonValue;
+    parsed = JSON.parse(original) as JsonValue;
   } catch (error) {
     throw new Error(
       `skillset: imported MCP source ${sourcePath} is not valid JSON: ${errorMessage(error)}`
     );
   }
   const normalized = normalizeImportedMcpSource(parsed, dialect);
-  await writeFile(hiddenPath, stringifyJson(normalized));
+  const serialized = stringifyJson(normalized.source);
+  const changes = [...normalized.changes];
+  if (sourcePath !== hiddenPath) changes.push({ code: "mcp.source-path", sourcePointer: "", destinationPointer: "", occurrences: 1 });
+  if (stringifyJson(parsed as JsonRecord) !== original) changes.push({ code: "mcp.json-serialization", sourcePointer: "", destinationPointer: "", occurrences: 1 });
+  const normalizations = recordMcpNormalizations(changes, dialect, normalizeCopiedImportPath(relative(targetPath, sourcePath)), destinationPath);
+  await writeFile(hiddenPath, serialized);
   if (sourcePath !== hiddenPath) await rm(sourcePath);
   await parsePortableMcpSource({
     pluginRoot: targetPath,
     sourcePath: hiddenPath,
   });
 
-  return [
+  return { normalizations, ...(dialect === "cursor" ? { dependencyCapture: { parsed, content: serialized, originalPath: normalizeCopiedImportPath(relative(targetPath, sourcePath)) } } : {}), files: [
     ...copiedFiles.filter(
       (file) =>
         normalizeCopiedImportPath(file) !==
@@ -1228,7 +1334,7 @@ async function rewriteImportedPluginMcp(
         normalizeCopiedImportPath(file) !== "mcp.json"
     ),
     ".mcp.json",
-  ].sort(compareStrings);
+  ].sort(compareStrings) };
 }
 
 async function importedManifestMcpSource(
@@ -1312,7 +1418,6 @@ async function importedMcpDialect(
 async function stampImportedOrigins(
   targetPath: string,
   sourcePath: string,
-  copiedFiles: readonly string[],
   kind: SingularImportKind,
   sourceOrigin: (sourcePath: string, copiedFile?: string) => SourceOrigin
 ): Promise<void> {
@@ -1320,9 +1425,15 @@ async function stampImportedOrigins(
     await writeYamlSourceOrigin(join(targetPath, "skillset.yaml"), sourceOrigin(sourcePath));
   }
 
-  for (const file of copiedFiles) {
-    if (basename(file) !== SKILL_FILE) continue;
-    await writeMarkdownSourceOrigin(join(targetPath, file), sourceOrigin(sourcePath, file));
+  const skillsPath = join(targetPath, "skills");
+  // Only compiler-discovered primaries own source metadata. A companion named
+  // SKILL.md is runtime content, including inside an opaque provider island.
+  const primaryPaths = kind === "skill"
+    ? [join(targetPath, SKILL_FILE)]
+    : await exists(skillsPath) ? await findSkillFiles(skillsPath) : [];
+  for (const path of primaryPaths) {
+    const file = normalizeCopiedImportPath(relative(targetPath, path));
+    await writeMarkdownSourceOrigin(path, sourceOrigin(sourcePath, file));
   }
 }
 
@@ -1346,6 +1457,9 @@ async function writeMarkdownSourceOrigin(path: string, origin: SourceOrigin): Pr
 }
 
 function withSkillsetOrigin(record: JsonRecord, origin: SourceOrigin): JsonRecord {
+  if (record.skillset !== undefined && !isJsonRecord(record.skillset)) {
+    throw new Error("skillset: cannot stamp source origin over non-object skillset metadata");
+  }
   const existing = isJsonRecord(record.skillset) ? record.skillset : {};
   return {
     ...record,
@@ -1604,20 +1718,29 @@ async function importChildren(
   return items;
 }
 
-async function writeImportedPluginConfig(
-  targetPath: string,
-  name: string
-): Promise<{
+interface ImportedPluginConfig {
+  readonly manifestIdentityCandidates?: readonly ManifestIdentityCandidate[];
   readonly baselineVersion?: string;
   readonly warnings: readonly string[];
-}> {
+  readonly normalizations: readonly ImportNormalization[];
+}
+
+async function writeImportedPluginConfig(
+  targetPath: string,
+  name: string,
+  configDestination: string,
+  nameSource: ImportNormalization["dialect"] | undefined,
+  input: { readonly sourcePath: string; readonly copiedFiles: string[] }
+): Promise<ImportedPluginConfig> {
   const nativeManifests = await readNativePluginManifests(targetPath);
+  const licenseNormalizations = await normalizeNativePluginLicense({ ...input, stagingPath: targetPath, configDestination, manifests: nativeManifests });
   // `author` is source-owned, so it is stripped from provider overrides. A
   // value Skillset cannot read has no canonical form to lift, and another
   // provider's readable author would quietly stand in for it. Those providers
   // keep their raw native author on their own manifest override instead, and
   // migration warns rather than dropping it.
   const unreadableAuthors = unreadableNativeAuthorProviders(nativeManifests);
+  const keywordBoundary = cursorKeywordBoundary(nativeManifests);
   const metadataConflicts = portablePluginMetadataConflicts(nativeManifests);
   if (metadataConflicts.length > 0) {
     throw new Error(
@@ -1625,8 +1748,15 @@ async function writeImportedPluginConfig(
     );
   }
   const listingConflicts = nativeListingMetadataConflicts(nativeManifests);
-  const firstMetadataValue = (field: (typeof PORTABLE_PLUGIN_METADATA_FIELDS)[number]) =>
-    firstPortablePluginMetadataValue(nativeManifests, field);
+  const metadataNormalizations: ImportNormalization[] = [];
+  const firstMetadataValue = (field: Exclude<(typeof PORTABLE_PLUGIN_METADATA_FIELDS)[number], "author">) => {
+    const selected = firstPortablePluginMetadataSource(nativeManifests, field);
+    if (selected === undefined) return undefined;
+    metadataNormalizations.push(...manifestNormalizationObservations(selected.provider, [{
+      code: "manifest.metadata", source: `/${field}`, destination: `/skillset/${field}`,
+    }], configDestination));
+    return selected.value;
+  };
   const nativeVersions = [...nativeManifests.entries()].map(
     ([provider, manifest]) => ({
       provider,
@@ -1650,7 +1780,8 @@ async function writeImportedPluginConfig(
       "native plugin manifest version"
     );
   }
-  const manifestAuthor = firstMetadataValue("author");
+  const resolvedAuthor = resolveNativeAuthor(nativeManifests);
+  const manifestAuthor = resolvedAuthor.value;
   const codexDeveloperName = readString(
     readRecord(nativeManifests.get("codex") ?? {}, "interface") ?? {},
     "developerName"
@@ -1664,7 +1795,8 @@ async function writeImportedPluginConfig(
   // Lift every manifest field the generated projection round-trips. The
   // discovered version is migration input for release-state seeding, not a
   // second authority in newly synthesized source.
-  const description = firstMetadataValue("description");
+  const descriptionSource = [...nativeManifests.entries()].find(([, manifest]) => manifest.description !== undefined);
+  const description = descriptionSource?.[1].description;
   const nativeCodexInterface = readRecord(
     nativeManifests.get("codex") ?? {},
     "interface"
@@ -1674,11 +1806,8 @@ async function writeImportedPluginConfig(
     readString(nativeCodexInterface ?? {}, "shortDescription") ??
     readString(nativeCodexInterface ?? {}, "longDescription") ??
     name;
-  const listing = importedListing(
-    nativeManifests,
-    listingConflicts,
-    canonicalManifestDescription
-  );
+  const importedListingResult = importedListing(nativeManifests, listingConflicts, canonicalManifestDescription, configDestination);
+  const listing = importedListingResult.value;
   const metadata: JsonRecord = {
     name,
     description: canonicalManifestDescription,
@@ -1691,13 +1820,13 @@ async function writeImportedPluginConfig(
   };
   const providerOverrides = Object.fromEntries(
     [...nativeManifests.entries()].flatMap(([provider, manifest]) => {
-      const override = importedManifestOverride(
+      const override: JsonRecord = { ...importedManifestOverride(
         provider,
         manifest,
         listingConflicts,
         canonicalManifestDescription,
         unreadableAuthors.includes(provider)
-      );
+      ), ...(provider === "cursor" && keywordBoundary !== undefined ? { keywords: keywordBoundary.cursor } : {}) };
       const providerConfig: Record<string, JsonValue> = {};
       if (Object.keys(override).length > 0) providerConfig.manifest = override;
       if (provider === "codex") {
@@ -1717,9 +1846,9 @@ async function writeImportedPluginConfig(
         : [[provider, providerConfig]];
     })
   );
-  const cursorNativeDiscoveryFields = ["category", "tags"].filter(
+  const cursorNativeDiscoveryFields = [...["category", "tags"].filter(
     (field) => nativeManifests.get("cursor")?.[field] !== undefined
-  );
+  ), ...(keywordBoundary === undefined ? [] : ["keywords"])];
   await writeFile(
     join(targetPath, "skillset.yaml"),
     stringifyYamlSourceDocument({
@@ -1727,8 +1856,31 @@ async function writeImportedPluginConfig(
       ...providerOverrides,
     })
   );
+  const normalizations: readonly ImportNormalization[] = [
+      ...(keywordBoundary === undefined ? [] : manifestNormalizationObservations("cursor", [{ code: "manifest.metadata", source: "/keywords", destination: "/cursor/manifest/keywords" }], configDestination)),
+      ...licenseNormalizations,
+      ...metadataNormalizations,
+      ...importedListingResult.normalizations,
+      ...[...nativeManifests.entries()].flatMap(([provider, manifest]) => manifestIdentityObservations(
+      provider, manifest, name, provider === nameSource,
+      typeof description === "string"
+        ? (provider === descriptionSource?.[0] ? "/description" : undefined)
+        : provider === "codex"
+          ? (readString(nativeCodexInterface ?? {}, "shortDescription") !== undefined ? "/interface/shortDescription" : readString(nativeCodexInterface ?? {}, "longDescription") !== undefined ? "/interface/longDescription" : undefined)
+          : undefined,
+      configDestination
+    )),
+      ...resolvedAuthor.contributions.flatMap((entry) => manifestNormalizationObservations(entry.provider, [{
+        code: "manifest.author", source: entry.sourcePointer, destination: entry.destinationPointer,
+      }], configDestination)),
+      ...(manifestAuthor === undefined && codexDeveloperName !== undefined
+        ? manifestNormalizationObservations("codex", [{ code: "manifest.author", source: "/interface/developerName", destination: "/skillset/author" }], configDestination)
+        : []),
+    ];
   return {
     ...(version === undefined ? {} : { baselineVersion: version }),
+    normalizations,
+    manifestIdentityCandidates: captureManifestIdentityCandidates(normalizations, nativeManifests.get("claude")),
     warnings: [
       ...(unreadableAuthors.length === 0
         ? []
@@ -1756,21 +1908,21 @@ async function writeImportedPluginConfig(
 async function writeImportedAgentPluginConfig(
   targetPath: string,
   name: string,
-  inspection: AgentPluginImportInspection
-): Promise<{
-  readonly baselineVersion?: string;
-  readonly warnings: readonly string[];
-}> {
+  inspection: AgentPluginImportInspection,
+  configDestination: string,
+  nameSource: ImportNormalization["dialect"] | undefined
+): Promise<ImportedPluginConfig> {
   if (inspection.version !== undefined) {
     validateVersionField(
       { version: inspection.version },
       "Agent Plugins manifest version"
     );
   }
+  const sourceMetadata = agentPluginSourceMetadata(inspection, name);
   await writeFile(
     join(targetPath, "skillset.yaml"),
     stringifyYamlSourceDocument({
-      skillset: agentPluginSourceMetadata(inspection, name),
+      skillset: sourceMetadata.metadata,
     })
   );
   return {
@@ -1778,6 +1930,13 @@ async function writeImportedAgentPluginConfig(
       ? {}
       : { baselineVersion: inspection.version }),
     warnings: agentPluginIdentityWarnings(inspection, name),
+    normalizations: [
+      ...manifestNormalizationObservations("agent-plugins", sourceMetadata.copiedMetadataFields.map((field) => ({
+        code: "manifest.metadata", source: `/${field}`, destination: `/skillset/${field}`,
+      })), configDestination),
+      ...manifestIdentityObservations("agent-plugins", inspection.manifest, name, nameSource === "agent-plugins", typeof inspection.manifest.description === "string" ? "/description" : undefined, configDestination),
+      ...(inspection.manifest.author === undefined ? [] : manifestNormalizationObservations("agent-plugins", [{ code: "manifest.author", source: "/author", destination: "/skillset/author" }], configDestination)),
+    ],
   };
 }
 
@@ -1800,6 +1959,9 @@ function importedManifestOverride(
     override.author = manifest.author;
   }
   for (const field of listProviderPluginComponentManifestFields(provider)) {
+    // Claude's declaration supplements default discovery. The staging boundary
+    // inventories it before claim and keeps native files at their emitted paths.
+    if (provider === "claude" && field === "hooks") continue;
     removeManifestField(override, field.split("."));
   }
   if (provider === "codex") delete override.interface;
@@ -1896,85 +2058,6 @@ function shouldKeepCodexInterfaceField(
   return false;
 }
 
-function importedListing(
-  manifests: ReadonlyMap<TargetName, JsonRecord>,
-  conflicts: readonly NativeListingMetadataConflict[],
-  canonicalManifestDescription: string
-): JsonRecord | undefined {
-  const codexInterface = readRecord(manifests.get("codex") ?? {}, "interface");
-  const claudeManifest = manifests.get("claude");
-  const cursorManifest = manifests.get("cursor");
-  const nativeShortDescription = readString(codexInterface ?? {}, "shortDescription");
-  const nativeLongDescription = readString(codexInterface ?? {}, "longDescription");
-  const summary =
-    nativeShortDescription === canonicalManifestDescription
-      ? nativeShortDescription
-      : undefined;
-  const description =
-    summary !== undefined || nativeLongDescription === canonicalManifestDescription
-      ? nativeLongDescription
-      : undefined;
-  const listing: JsonRecord = {
-    display_name:
-      hasListingConflict(conflicts, "listing.display_name")
-        ? undefined
-        : readString(codexInterface ?? {}, "displayName") ??
-          readString(claudeManifest ?? {}, "displayName") ??
-          readString(cursorManifest ?? {}, "displayName"),
-    summary,
-    description,
-    category:
-      hasListingConflict(conflicts, "listing.category")
-        ? undefined
-        : readString(codexInterface ?? {}, "category"),
-    capabilities: copyJsonStringArray(
-      (codexInterface ?? {}).capabilities
-    ),
-    color: readString(codexInterface ?? {}, "brandColor"),
-    website_url: readString(codexInterface ?? {}, "websiteURL"),
-    privacy_policy_url: readString(
-      codexInterface ?? {},
-      "privacyPolicyURL"
-    ),
-    terms_of_service_url: readString(
-      codexInterface ?? {},
-      "termsOfServiceURL"
-    ),
-    default_prompt: copyJsonStringArray(
-      (codexInterface ?? {}).defaultPrompt
-    ),
-    composer_icon: readString(codexInterface ?? {}, "composerIcon"),
-    logo:
-      hasListingConflict(conflicts, "listing.logo")
-        ? undefined
-        : readString(codexInterface ?? {}, "logo") ??
-          readString(cursorManifest ?? {}, "logo"),
-    screenshots: copyJsonStringArray(
-      (codexInterface ?? {}).screenshots
-    ),
-    keywords: copyJsonStringArray(
-      firstPortablePluginMetadataValue(manifests, "keywords")
-    ),
-  };
-  return Object.values(listing).some((value) => value !== undefined)
-    ? listing
-    : undefined;
-}
-
-function hasListingConflict(
-  conflicts: readonly NativeListingMetadataConflict[],
-  field: NativeListingMetadataField
-): boolean {
-  return conflicts.some((conflict) => conflict.field === field);
-}
-
-function copyJsonStringArray(value: JsonValue | undefined): string[] | undefined {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
-    return undefined;
-  }
-  return [...value];
-}
-
 function removeManifestField(record: Record<string, JsonValue>, path: readonly string[]): void {
   const [key, ...rest] = path;
   if (key === undefined) return;
@@ -1997,14 +2080,15 @@ function removeManifestField(record: Record<string, JsonValue>, path: readonly s
   }
 }
 
-async function readNativePluginManifest(targetPath: string): Promise<JsonRecord> {
-  const candidate = await nativePluginManifestPath(targetPath);
-  if (candidate !== undefined) {
+async function readNativePluginManifest(targetPath: string): Promise<{ readonly manifest: JsonRecord; readonly provider?: TargetName }> {
+  for (const provider of targetNames()) {
+    const candidate = join(targetPath, `.${provider}-plugin`, "plugin.json");
+    if (!(await exists(candidate))) continue;
     const parsed = JSON.parse(await readFile(candidate, "utf8")) as unknown;
-    if (isJsonRecord(parsed)) return parsed;
+    if (isJsonRecord(parsed)) return { manifest: parsed, provider };
     throw new Error(`skillset: expected native plugin manifest ${candidate} to contain a JSON object`);
   }
-  return {};
+  return { manifest: {} };
 }
 
 async function readNativePluginManifests(

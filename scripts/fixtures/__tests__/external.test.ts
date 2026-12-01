@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import * as adoptionFindings from "../../../packages/core/src/adoption-findings";
+import { expect, spyOn, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../test-helpers/skillset-config";
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -256,7 +257,7 @@ test("runExternalRepo fails the run when no import candidates are detected", asy
 
 test("SET-378: runExternalRepo preserves reports after a graph-load build failure", async () => {
   const clone = await gitFixture({
-    ".claude/skills/invalid/SKILL.md": "---\nname: invalid\ndescription: Invalid dialect.\ndialect: 1\n---\n\nImported skill.\n",
+    ".claude/skills/invalid/SKILL.md": "---\nname: invalid\ndescription: Invalid compatibility.\ncompatibility: 1\n---\n\nImported skill.\n",
   });
 
   const report = await runExternalRepo("invalid-instructions", clone, ["claude"]);
@@ -264,7 +265,7 @@ test("SET-378: runExternalRepo preserves reports after a graph-load build failur
   expect(report.ok).toBe(false);
   expect(report.stages).toContainEqual(
     expect.objectContaining({
-      detail: expect.stringContaining("dialect must be claude"),
+      detail: expect.stringContaining("compatibility"),
       ok: false,
       stage: "build",
     })
@@ -290,7 +291,7 @@ test("SET-378: runExternalRepo preserves reports after a graph-load build failur
   const markdown = await readFile(join(reportDir, "report.md"), "utf8");
   expect(markdown).toContain("- result: fail");
   expect(markdown).toContain("- build: failed (command-failure)");
-  expect(markdown).not.toContain("dialect must be claude");
+  expect(markdown).not.toContain("compatibility");
   const json = JSON.parse(await readFile(join(reportDir, "report.json"), "utf8")) as {
     readonly phases: { readonly build: { readonly status: string } };
     readonly pipelinePassed: boolean;
@@ -806,3 +807,30 @@ async function namedGitFixture(
   await initializeTestGitRepository(root, { disposableRoot });
   return root;
 }
+
+
+test("external adoption summaries count durable findings rather than dialect opt-ins", async () => {
+  const clone = await gitFixture({
+    ".claude/skills/demo/SKILL.md": "---\nname: demo\ndescription: Review.\n---\n\nAsk @alice about CLAUDE.md.\n",
+  });
+  const report = await runExternalRepo("review-findings", clone, ["claude"]);
+  expect(report.ok).toBe(true);
+  expect(report.summary.migrationFlags).toBe(2);
+  expect(report.stages).toContainEqual(expect.objectContaining({ stage: "purity", ok: true }));
+});
+
+test("external adoption preserves a failed report when finding recording blocks validation", async () => {
+  const clone = await gitFixture({
+    ".claude/skills/demo/SKILL.md": "---\nname: demo\ndescription: Review.\n---\n\nAsk @alice.\n",
+  });
+  const record = spyOn(adoptionFindings, "recordImportedFindings").mockRejectedValueOnce(new Error("Finding write failed."));
+  try {
+    const report = await runExternalRepo("failed-findings", clone, ["claude"]);
+    expect(report.ok).toBe(false);
+    for (const stage of ["lint", "build"]) {
+      expect(report.stages).toContainEqual(expect.objectContaining({ stage, ok: false, detail: expect.stringContaining("not run") }));
+    }
+    expect(report.roundTrips).toEqual([]);
+    expect(report.stages).toContainEqual(expect.objectContaining({ stage: "purity", ok: true }));
+  } finally { record.mockRestore(); }
+});

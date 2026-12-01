@@ -43,7 +43,7 @@ test("SET-445: direct import stores one globally addressable receipt", async () 
   expect(imported).toMatchObject({ exitCode: 0, stderr: "" });
   const result = cliResult(imported.stdout);
   const receipt = receiptFrom(result);
-  expect(result.data.writes).toEqual([".skillset/skills/one"]);
+  expect(result.data.writes).toEqual([".skillset/adopt/state.json", ".skillset/skills/one"]);
   expect(result.data.writes).not.toContain(receipt.path);
   expect(await addedReportIds(fixture)).toEqual([receipt.id]);
 
@@ -98,7 +98,7 @@ test("SET-445: partial import failure retains bounded completion truth", async (
     result: { command: "import", exitCode: 1, ok: false },
   });
   expectNoSentinels(shown.data.report);
-  expect(result.data.writes).toEqual([".skillset/skills/a"]);
+  expect(result.data.writes).toEqual([".skillset/adopt/state.json", ".skillset/skills/a"]);
   expect(await addedReportIds(fixture)).toEqual([receipt.id]);
 });
 
@@ -297,6 +297,26 @@ test("a capped adoption receipt keeps the manifest and the uncapped destination 
   if (report.kind !== "adoption") throw new Error("expected adoption receipt");
   expect(report.payload.destinations).toHaveLength(200);
   expect(report.payload.destinations.filter((path) => path === "skillset.yaml")).toEqual(["skillset.yaml"]);
+});
+
+test("adoption receipts retain actual migration codes without copying authored prose", async () => {
+  const fixture = await receiptFixture();
+  await writeFiles({
+    [join(fixture.workspace, ".claude/skills/demo/SKILL.md")]:
+      `---\nname: demo\ndescription: Demo.\n---\n\nAsk @alice about ${PRIVATE_SENTINELS.body}.\n`,
+  });
+  const adopted = await runCli(fixture, "init", "--root", fixture.workspace, "--adopt", "all", "--yes", "--json");
+  expect(adopted.exitCode, adopted.stderr).toBe(0);
+  const result = cliResult(adopted.stdout);
+  expect(result.data.writes).toContain(".skillset/adopt/state.json");
+  const receipt = receiptFrom(result);
+  const shown = cliResult((await runCli(fixture, "report", "show", receipt.id, "--json")).stdout);
+  expect(shown.data.report).toMatchObject({
+    kind: "adoption",
+    payload: { migrationFlagCodes: ["adopt.ambiguous-invoke-subagent"] },
+  });
+  expectNoSentinels(shown.data.report);
+  expect(JSON.stringify(shown.data.report)).not.toContain("@alice");
 });
 
 test("SET-445: blocked guided adoption stores one failure receipt", async () => {

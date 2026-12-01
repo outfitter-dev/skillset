@@ -1,3 +1,6 @@
+import { IMPORT_CAPABILITY_CONSTRUCTS, IMPORT_CAPABILITY_ELIGIBILITIES, importCapabilityAssessmentSchema } from "./import-capability-assessment";
+import { IMPORT_NORMALIZATION_CODES, IMPORT_NORMALIZATION_POINTER_PATTERN, importNormalizationSchema, importManifestRoundTripSchema } from "./import-normalization";
+import { MIGRATION_LOCATION_PATTERN } from "./migration-state-contract";
 import {
   REPORT_EXTERNAL_FIXTURE_PHASES,
   REPORT_KINDS,
@@ -445,9 +448,13 @@ function checkAdoptionPayload(
   diagnostics: SkillsetSchemaDiagnostic[]
 ): void {
   if (!checkRecord(value, path, diagnostics)) return;
+  if (value.capabilityAssessments !== undefined) checkImportCapabilityAssessments(value.capabilityAssessments, `${path}.capabilityAssessments`, diagnostics);
+  if (value.normalizations !== undefined) checkImportNormalizations(value.normalizations, `${path}.normalizations`, diagnostics);
   checkShape(
     value,
     [
+      "capabilityAssessments",
+      "normalizations",
       "alreadyAdopted",
       "candidateIds",
       "cutover",
@@ -541,9 +548,13 @@ function checkImportPayload(
   diagnostics: SkillsetSchemaDiagnostic[]
 ): void {
   if (!checkRecord(value, path, diagnostics)) return;
+  if (value.capabilityAssessments !== undefined) checkImportCapabilityAssessments(value.capabilityAssessments, `${path}.capabilityAssessments`, diagnostics);
+  if (value.normalizations !== undefined) checkImportNormalizations(value.normalizations, `${path}.normalizations`, diagnostics);
   checkShape(
     value,
     [
+      "capabilityAssessments",
+      "normalizations",
       "destinations",
       "diagnosticCodes",
       "fields",
@@ -1286,4 +1297,93 @@ function validation(
   diagnostics: readonly SkillsetSchemaDiagnostic[]
 ): SkillsetSchemaValidationResult {
   return { diagnostics, ok: diagnostics.length === 0 };
+}
+
+export function validateImportNormalizations(value: unknown, root = "$"): SkillsetSchemaValidationResult {
+  const diagnostics: SkillsetSchemaDiagnostic[] = [];
+  checkImportNormalizations(value, root, diagnostics);
+  return validation(diagnostics);
+}
+
+function checkImportNormalizations(value: unknown, path: string, diagnostics: SkillsetSchemaDiagnostic[]): void {
+  if (!Array.isArray(value)) {
+    diagnostics.push(diagnostic(path, "schema/report/normalizations", "normalizations must be an array"));
+    return;
+  }
+  const schema = importNormalizationSchema(TARGET_NAMES);
+  for (const [index, entry] of value.entries()) {
+    const at = `${path}[${index}]`;
+    if (!checkRecord(entry, at, diagnostics)) continue;
+    checkShape(entry, Object.keys(schema.properties as SchemaJsonRecord), schema.required as string[], at, diagnostics);
+    checkEnum(entry.code, IMPORT_NORMALIZATION_CODES, `${at}.code`, diagnostics);
+    checkEnum(entry.dialect, [...TARGET_NAMES, "agent-plugins"], `${at}.dialect`, diagnostics);
+    checkEnum(entry.fidelity, ["unknown"], `${at}.fidelity`, diagnostics);
+    if (!Number.isSafeInteger(entry.occurrences) || Number(entry.occurrences) < 1) diagnostics.push(diagnostic(`${at}.occurrences`, "schema/report/normalization-count", "occurrences must be a positive safe integer"));
+    for (const key of ["source", "destination"]) {
+      const location = entry[key];
+      if (!checkRecord(location, `${at}.${key}`, diagnostics)) continue;
+      checkShape(location, ["path", "pointer"], ["path", "pointer"], `${at}.${key}`, diagnostics);
+      checkPattern(location.path, new RegExp(MIGRATION_LOCATION_PATTERN, "u"), `${at}.${key}.path`, "normalization path", diagnostics);
+      checkPattern(location.pointer, new RegExp(IMPORT_NORMALIZATION_POINTER_PATTERN, "u"), `${at}.${key}.pointer`, "normalization pointer", diagnostics);
+    }
+    if (!Array.isArray(entry.evidence) || entry.evidence.length === 0 || entry.evidence.some((item) => typeof item !== "string" || item.length === 0)) diagnostics.push(diagnostic(`${at}.evidence`, "schema/report/normalization-evidence", "evidence must be a nonempty array of nonempty strings"));
+    if (entry.roundTrip !== undefined) checkManifestRoundTrip(entry, at, diagnostics);
+    if (entry.providerVersion !== undefined) checkPattern(entry.providerVersion, /[\s\S]+/u, `${at}.providerVersion`, "provider version", diagnostics);
+    if (entry.observedAt !== undefined) checkPattern(entry.observedAt, /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u, `${at}.observedAt`, "observed date", diagnostics);
+  }
+}
+
+
+function checkManifestRoundTrip(entry: SchemaJsonRecord, path: string, diagnostics: SkillsetSchemaDiagnostic[]): void {
+  const at = `${path}.roundTrip`;
+  const proof = entry.roundTrip;
+  if (!checkRecord(proof, at, diagnostics)) return;
+  checkShape(proof, Object.keys(importManifestRoundTripSchema.properties as SchemaJsonRecord), importManifestRoundTripSchema.required as string[], at, diagnostics);
+  checkEnum(proof.scope, ["claude-manifest-identity"], `${at}.scope`, diagnostics);
+  checkEnum(proof.target, ["claude"], `${at}.target`, diagnostics);
+  checkEnum(proof.fidelity, ["exact"], `${at}.fidelity`, diagnostics);
+  for (const key of ["outputHash", "authorityHash"]) checkPattern(proof[key], /^sha256:[a-f0-9]{64}$/u, `${at}.${key}`, "evidence hash", diagnostics);
+  if (!Array.isArray(proof.evidence) || proof.evidence.length === 0 || proof.evidence.some((item) => typeof item !== "string" || item.length === 0)) diagnostics.push(diagnostic(`${at}.evidence`, "schema/report/normalization-evidence", "evidence must be a nonempty array of nonempty strings"));
+  if (!checkRecord(proof.output, `${at}.output`, diagnostics)) return;
+  checkShape(proof.output, ["path", "pointer"], ["path", "pointer"], `${at}.output`, diagnostics);
+  checkPattern(proof.output.path, new RegExp(MIGRATION_LOCATION_PATTERN, "u"), `${at}.output.path`, "output path", diagnostics);
+  checkEnum(proof.output.pointer, ["/name", "/description"], `${at}.output.pointer`, diagnostics);
+  const field = proof.output.pointer === "/name" ? "name" : "description";
+  const source = entry.source as SchemaJsonRecord | undefined;
+  const destination = entry.destination as SchemaJsonRecord | undefined;
+  if (entry.code !== `manifest.${field}` || entry.dialect !== "claude" || entry.occurrences !== 1 || source?.path !== ".claude-plugin/plugin.json" || source?.pointer !== `/${field}` || destination?.pointer !== `/skillset/${field}`) {
+    diagnostics.push(diagnostic(at, "schema/report/normalization-roundtrip", "exact metadata proof requires the matching direct Claude identity observation"));
+  }
+}
+
+export function validateImportCapabilityAssessments(value: unknown, root = "$"): SkillsetSchemaValidationResult {
+  const diagnostics: SkillsetSchemaDiagnostic[] = [];
+  checkImportCapabilityAssessments(value, root, diagnostics);
+  return validation(diagnostics);
+}
+
+function checkImportCapabilityAssessments(value: unknown, path: string, diagnostics: SkillsetSchemaDiagnostic[]): void {
+  if (!Array.isArray(value)) {
+    diagnostics.push(diagnostic(path, "schema/report/capability-assessments", "capabilityAssessments must be an array"));
+    return;
+  }
+  const schema = importCapabilityAssessmentSchema(TARGET_NAMES);
+  for (const [index, entry] of value.entries()) {
+    const at = `${path}[${index}]`;
+    if (!checkRecord(entry, at, diagnostics)) continue;
+    checkShape(entry, Object.keys(schema.properties as SchemaJsonRecord), schema.required as string[], at, diagnostics);
+    checkEnum(entry.construct, IMPORT_CAPABILITY_CONSTRUCTS, `${at}.construct`, diagnostics);
+    checkEnum(entry.eligibility, IMPORT_CAPABILITY_ELIGIBILITIES, `${at}.eligibility`, diagnostics);
+    checkEnum(entry.fidelity, ["unknown"], `${at}.fidelity`, diagnostics);
+    checkEnum(entry.candidateTarget, TARGET_NAMES, `${at}.candidateTarget`, diagnostics);
+    if (entry.sourceProvider !== undefined) checkEnum(entry.sourceProvider, [...TARGET_NAMES, "agent-plugins"], `${at}.sourceProvider`, diagnostics);
+    if (checkRecord(entry.source, `${at}.source`, diagnostics)) {
+      checkShape(entry.source, ["path", "pointer"], ["path", "pointer"], `${at}.source`, diagnostics);
+      checkPattern(entry.source.path, new RegExp(MIGRATION_LOCATION_PATTERN, "u"), `${at}.source.path`, "capability source path", diagnostics);
+      checkPattern(entry.source.pointer, new RegExp(IMPORT_NORMALIZATION_POINTER_PATTERN, "u"), `${at}.source.pointer`, "capability source pointer", diagnostics);
+    }
+    for (const key of ["capabilityId", "featureId", "judgmentScope"]) if (entry[key] !== undefined) checkPattern(entry[key], /[\s\S]+/u, `${at}.${key}`, key, diagnostics);
+    if (entry.authorityHash !== undefined) checkPattern(entry.authorityHash, /^sha256:[a-f0-9]{64}$/u, `${at}.authorityHash`, "authority hash", diagnostics);
+    for (const key of ["reasons", "evidence"]) if (!Array.isArray(entry[key]) || entry[key].length === 0 || entry[key].some((item: unknown) => typeof item !== "string" || item.length === 0)) diagnostics.push(diagnostic(`${at}.${key}`, "schema/report/capability-evidence", `${key} must be a nonempty array of nonempty strings`));
+  }
 }

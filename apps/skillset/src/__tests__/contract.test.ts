@@ -1394,15 +1394,7 @@ test("SET-10: skill import reports copied files and classifies frontmatter", asy
   expect(report.unsupportedFields).toEqual(["frobnicate"]);
   expect(report.warnings.join("\n")).toContain("target-native");
   expect(report.warnings.join("\n")).toContain("unrecognized");
-  expect(report.renderResults).toContainEqual(
-    expect.objectContaining({
-      featureId: "tools-policy",
-      sourcePath: ".skillset/skills/myskill/SKILL.md",
-      sourceUnit: "skill:myskill",
-      status: "target_native",
-      target: "claude",
-    })
-  );
+  expect(report.renderResults).toEqual([]);
   expect(report.nextChecks).toEqual([
     `skillset build --root ${root}`,
     `skillset build --yes --root ${root}`,
@@ -1560,9 +1552,9 @@ test("SET-10: plugin import reports native hook lift diagnostics without rewriti
   expect(report.renderResults).toContainEqual(expect.objectContaining({
     diagnostics: expect.arrayContaining([
       expect.objectContaining({
-        code: "import-native-hook-lift-candidate",
-        message: expect.stringContaining("provider-scoped-adaptive for claude"),
-        path: ".skillset/plugins/native-hooks/hooks/hooks.json#/Notification/0",
+        code: "import-native-hook-runtime-unverified",
+        message: expect.stringContaining("supported event/handler structure for claude"),
+        path: ".skillset/plugins/native-hooks/hooks/hooks.json#/hooks/Notification/0",
       }),
     ]),
     featureId: "plugin-hooks",
@@ -1575,7 +1567,7 @@ test("SET-10: plugin import reports native hook lift diagnostics without rewriti
       expect.objectContaining({
         code: "import-native-hook-unsupported",
         message: "Codex does not support adaptive hook event Notification.",
-        path: ".skillset/plugins/native-hooks/hooks/hooks.json#/Notification/0",
+        path: ".skillset/plugins/native-hooks/hooks/hooks.json#/hooks/Notification/0",
       }),
     ]),
     featureId: "plugin-hooks",
@@ -1616,9 +1608,9 @@ test("SET-250: plugin import detects Cursor manifests and native hook lift diagn
   expect(report.renderResults).toContainEqual(expect.objectContaining({
     diagnostics: expect.arrayContaining([
       expect.objectContaining({
-        code: "import-native-hook-lift-candidate",
-        message: expect.stringContaining("provider-scoped-adaptive for cursor"),
-        path: ".skillset/plugins/cursor-hooks/hooks/hooks.json#/sessionStart/0",
+        code: "import-native-hook-runtime-unverified",
+        message: expect.stringContaining("supported event/handler structure for cursor"),
+        path: ".skillset/plugins/cursor-hooks/hooks/hooks.json#/hooks/sessionStart/0",
       }),
     ]),
     featureId: "plugin-hooks",
@@ -1719,6 +1711,7 @@ test("SET-10: inferred plugin-root import writes source config for native plugin
   );
 
   const report = await importSources({
+    provider: "skillset",
     rootPath: root,
     sourcePath: external,
   });

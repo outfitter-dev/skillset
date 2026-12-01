@@ -54,9 +54,11 @@ The Agent Plugins baseline records plugin hooks as [uncovered](plugins.md#uncove
 
 ## Adaptive Hook Units
 
-Adaptive hook units are Skillset-authored source. They let authors define hook behavior once, attach it to the source unit where it belongs, and have Skillset render only provider/destination combinations that preserve the intended scope and runtime behavior.
+Adaptive hook units are Skillset-authored source. They let authors define a hook, attach it to its source unit, and render provider-supported event, handler, and scope combinations. These structural checks do not establish equivalent command behavior across providers: authors must account for each host's input, output, environment, and runtime contract.
 
 Adaptive hooks are separate from workflow hook guardrails. Guardrails such as `skillset hooks print` and `skillset hooks run stop` help local Git hooks or reviewed agent-runtime snippets call Skillset checks. Adaptive hooks compile source-authored runtime hook definitions into provider-native hook surfaces.
+
+Plugin hook `status` is presentation text. Claude and Codex output retain it as `statusMessage`; Cursor output omits it while retaining the command. Build, lock, and explain results record that weaker presentation as `degraded` with a `hook-status-omitted` diagnostic at the definition or overriding attachment. The diagnostic does not copy the authored text.
 
 ### Source Model
 
@@ -82,7 +84,7 @@ Adaptive hook `run.script` references have two source-backed forms:
 
 Flat hook units such as `hooks/<name>.json` cannot use `./...` hook-local scripts because they do not own a private sidecar directory. Use a directory hook unit for colocated sidecars or `{{scripts.dir}}/...` for owner-level shared scripts.
 
-Plugin-level adaptive hook rendering copies referenced scripts into the generated plugin root and rewrites commands to provider runtime roots: `$CLAUDE_PLUGIN_ROOT` for Claude plugin hooks and `$PLUGIN_ROOT` for Codex and Cursor plugin hooks.
+Plugin-level adaptive hook rendering copies referenced scripts into the generated plugin root and quotes their runtime paths. Claude and Codex use `$CLAUDE_PLUGIN_ROOT`, which Codex documents as a compatibility alias for its installed plugin root; this keeps their shared hook file identical. Cursor uses its documented `$CURSOR_PLUGIN_ROOT`. These environment contracts are recorded in the provider hook registry from the [Claude plugin reference](https://code.claude.com/docs/en/plugins-reference#where-each-variable-resolves), [Codex plugin hook documentation](https://developers.openai.com/plugins/build/plugins#bundled-mcp-servers-and-lifecycle-hooks), and [Cursor hook environment reference](https://cursor.com/docs/hooks#environment-variables). This adaptation applies to source-backed `run.script`; authored `run.command` strings remain unchanged and require their own runtime review.
 
 ### Runtime Context
 
@@ -208,6 +210,8 @@ Resolution is nearest-first for named hook references:
 4. Workspace hooks.
 
 Nearest-first resolution only chooses named source definitions. It does not override provider runtime behavior.
+
+Source `move` and `rename` preview compares resolved adaptive hook identities before and after the planned edits. It rejects a change that would make an attachment select a different definition, including shadowing in an untouched skill or draft. Reconcile hook names and scopes explicitly before retrying. A definition rename with its attachment rewrite and a carried skill-local definition preserve identity. Provider filters do not exempt source bindings from this check. An already unresolved draft can remain untouched by an unrelated edit, but moving it fails until its hook reference is resolved.
 
 ### Current Render Support
 

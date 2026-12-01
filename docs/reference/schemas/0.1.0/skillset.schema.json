@@ -418,6 +418,11 @@
             },
             {
               "additionalProperties": true,
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "properties": {
                 "skills": {
                   "items": {
@@ -455,6 +460,11 @@
             },
             {
               "additionalProperties": true,
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "properties": {
                 "skills": {
                   "items": {
@@ -492,6 +502,11 @@
             },
             {
               "additionalProperties": true,
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "properties": {
                 "skills": {
                   "items": {
@@ -933,6 +948,15 @@
               "minLength": 1,
               "type": "string"
             },
+            "unresolved_frontmatter": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
             "version": {
               "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
               "type": "string"
@@ -1329,6 +1353,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -1357,6 +1386,15 @@
                     "path"
                   ],
                   "type": "object"
+                },
+                "opaque": {
+                  "items": {
+                    "description": "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
+                    "pattern": "^(?!\\s)(?![\\s\\S]*\\s$)(?!/)(?![A-Za-z]:)(?!.*[\\\\\\u0000-\\u001f\\u007f])(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))[^/]+(?:/[^/]+)*$",
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
                 },
                 "skills": {
                   "anyOf": [
@@ -1409,6 +1447,15 @@
                 ]
               },
               "properties": {
+                "opaque": {
+                  "items": {
+                    "description": "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
+                    "pattern": "^(?!\\s)(?![\\s\\S]*\\s$)(?!/)(?![A-Za-z]:)(?!.*[\\\\\\u0000-\\u001f\\u007f])(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))[^/]+(?:/[^/]+)*$",
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                },
                 "skills": {
                   "anyOf": [
                     {
@@ -1460,6 +1507,15 @@
                 ]
               },
               "properties": {
+                "opaque": {
+                  "items": {
+                    "description": "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
+                    "pattern": "^(?!\\s)(?![\\s\\S]*\\s$)(?!/)(?![A-Za-z]:)(?!.*[\\\\\\u0000-\\u001f\\u007f])(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))[^/]+(?:/[^/]+)*$",
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                },
                 "skills": {
                   "anyOf": [
                     {
@@ -1656,6 +1712,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -1941,6 +2002,15 @@
               "minLength": 1,
               "type": "string"
             },
+            "unresolved_frontmatter": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
             "version": {
               "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
               "type": "string"
@@ -2041,6 +2111,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -2052,13 +2127,22 @@
             },
             {
               "not": {
-                "properties": {
-                  "mode": {
-                    "const": "symlink"
+                "anyOf": [
+                  {
+                    "properties": {
+                      "mode": {
+                        "const": "symlink"
+                      }
+                    },
+                    "required": [
+                      "mode"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "opaque"
+                    ]
                   }
-                },
-                "required": [
-                  "mode"
                 ]
               },
               "type": "object"
@@ -2071,6 +2155,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -2381,6 +2470,15 @@
               "minLength": 1,
               "type": "string"
             },
+            "unresolved_frontmatter": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
             "version": {
               "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
               "type": "string"
@@ -2677,6 +2775,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -2687,6 +2790,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -2702,6 +2810,11 @@
               "type": "boolean"
             },
             {
+              "not": {
+                "required": [
+                  "opaque"
+                ]
+              },
               "type": "object"
             }
           ]
@@ -3272,6 +3385,15 @@
               "minLength": 1,
               "type": "string"
             },
+            "unresolved_frontmatter": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
             "version": {
               "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
               "type": "string"
@@ -3665,6 +3787,15 @@
         "title": {
           "minLength": 1,
           "type": "string"
+        },
+        "unresolved_frontmatter": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
         },
         "version": {
           "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
@@ -4115,8 +4246,17 @@
             {
               "additionalProperties": true,
               "not": {
-                "required": [
-                  "bundle"
+                "anyOf": [
+                  {
+                    "required": [
+                      "bundle"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "opaque"
+                    ]
+                  }
                 ]
               },
               "properties": {
@@ -4166,8 +4306,17 @@
             {
               "additionalProperties": true,
               "not": {
-                "required": [
-                  "bundle"
+                "anyOf": [
+                  {
+                    "required": [
+                      "bundle"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "opaque"
+                    ]
+                  }
                 ]
               },
               "properties": {
@@ -4284,8 +4433,17 @@
             {
               "additionalProperties": true,
               "not": {
-                "required": [
-                  "bundle"
+                "anyOf": [
+                  {
+                    "required": [
+                      "bundle"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "opaque"
+                    ]
+                  }
                 ]
               },
               "properties": {
@@ -5318,6 +5476,15 @@
             "title": {
               "minLength": 1,
               "type": "string"
+            },
+            "unresolved_frontmatter": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
             },
             "version": {
               "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",

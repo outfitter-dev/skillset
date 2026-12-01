@@ -6687,7 +6687,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:c7febd8cd17478b16f5e4ba086152f764b95b14ee64382bdd068aae5035dd02c"
+      "contentHash": "sha256:b255741db0e8253afaad9843cff999c35105491e77db04d0522ed7f36f153bc9"
     },
     "codex:PermissionRequest": {
       "basis": "provider-schema",
@@ -6817,7 +6817,7 @@
         "https://developers.openai.com/codex/hooks",
         "https://json.schemastore.org/codex-hooks.json"
       ],
-      "contentHash": "sha256:f8310b673668180118e9bc1897c2565d005795e69088f34dd6f69f6ba4876442"
+      "contentHash": "sha256:647324aee800a3292304756e076c6e28725ff1cd668f56416b2626cddfcac1cd"
     },
     "cursor:AfterAgentResponse": {
       "basis": "provider-docs",
@@ -7070,7 +7070,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:5c03b72360704b8a2a911f5a9283d9a2cf534c5eadc3c4990c6d79a9b2584307"
+      "contentHash": "sha256:1e31cd66d3af24d8bc13cf151c77993957112cd1c39ec3eb917ffcc9905b5d56"
     }
   }
 }

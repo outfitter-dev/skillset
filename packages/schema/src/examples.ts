@@ -19,6 +19,96 @@ export interface SkillsetExampleArtifact {
 
 export const skillsetSchemaExamples: readonly SkillsetSchemaExample[] = [
   {
+    description: "Adoption receipt with manifest round-trip proof and marketplace assignment evidence.",
+    format: "json", id: "report", path: "report-adoption-manifest-roundtrip.json",
+    value: {
+      createdAt: "2026-10-30T00:00:00.000Z", id: "6ba7b810-9dad-4c8e-8a46-7e8dd6f4e6d6",
+      kind: "adoption", schemaVersion: "skillset.report@1", skillset: { version: "0.1.1" },
+      workspace: { id: "workspace--local-12abcdef3456" }, result: { command: "init.adopt", exitCode: 0, ok: true },
+      payload: {
+        alreadyAdopted: false, candidateIds: ["plugin:."], destinations: [], diagnosticCodes: [], importedUnitIds: ["plugin:demo"],
+        listCounts: { candidateIds: 1, destinations: 0, importedUnitIds: 1 }, migrationFlagCodes: [],
+        phases: { build: { count: 3, status: "passed" }, import: { count: 1, status: "passed" }, lint: { count: 0, status: "passed" }, setup: { count: 2, status: "passed" } },
+        renderResults: { failed: 0, rendered: 1, skipped: 0, unsupported: 0 },
+        normalizations: [{
+          code: "manifest.name", dialect: "claude", occurrences: 1, fidelity: "unknown",
+          source: { path: ".claude-plugin/plugin.json", pointer: "/name" },
+          destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/name" },
+          roundTrip: {
+            scope: "claude-manifest-identity", target: "claude", fidelity: "exact",
+            output: { path: ".skillset/cache/latest/plugins/demo/.claude-plugin/plugin.json", pointer: "/name" },
+            outputHash: "sha256:" + "a".repeat(64), authorityHash: "sha256:" + "b".repeat(64),
+            evidence: ["docs/adrs/0048-adoption-is-a-reviewable-migration.md", "Selected direct metadata equality in the same successful isolated build."],
+          },
+          evidence: ["https://code.claude.com/docs/en/plugins/manifest-reference#fields", "Selected direct name assignment."],
+        }, {
+          code: "marketplace.plugin", dialect: "claude", occurrences: 1, fidelity: "unknown",
+          source: { path: ".claude-plugin/marketplace.json", pointer: "/plugins/2/name" },
+          destination: { path: "skillset.yaml", pointer: "/marketplaces/community/plugins/0/plugin" },
+          evidence: ["https://code.claude.com/docs/en/plugins/marketplace-reference", "Observed selected membership assignment; complete curated scope and runtime fidelity are not established."],
+        }],
+      },
+    },
+  },
+  {
+    description: "Import receipt retaining value-free MCP, manifest and Agent Plugins normalization observations.",
+    format: "json", id: "report", path: "report-import-normalizations.json",
+    value: {
+      createdAt: "2026-10-30T00:00:00.000Z", id: "6ba7b810-9dad-4c8e-8a46-7e8dd6f4e6d5",
+      kind: "import", schemaVersion: "skillset.report@1", skillset: { version: "0.1.1" },
+      workspace: { id: "workspace--local-12abcdef3456" }, result: { command: "import", exitCode: 0, ok: true },
+      payload: {
+        destinations: [".skillset/plugins/demo"], diagnosticCodes: [], fields: { inferred: 0, preserved: 0, unsupported: 0 },
+        fileCount: 2, importedUnitIds: ["plugin:demo"], listCounts: { destinations: 1, importedUnitIds: 1 },
+        partial: false, requestedKind: "plugin", requestedProvider: "claude", warningCodes: [],
+        renderResults: { failed: 0, rendered: 0, skipped: 0, unsupported: 0 },
+        capabilityAssessments: [{
+          construct: "native-skill-frontmatter", source: { path: ".skillset/skills/demo/SKILL.md", pointer: "/claude/frontmatter/allowed-tools" },
+          sourceProvider: "claude", candidateTarget: "codex", fidelity: "unknown", eligibility: "no-capability",
+          reasons: ["No matching semantic capability judgment."], evidence: ["docs/adrs/0048-adoption-is-a-reviewable-migration.md"],
+        }],
+        normalizations: [{
+          code: "mcp.claude-http-transport", dialect: "claude",
+          source: { path: ".mcp.json", pointer: "/mcpServers/demo/type" },
+          destination: { path: ".skillset/plugins/demo/.mcp.json", pointer: "/mcpServers/demo/type" },
+          occurrences: 1, fidelity: "unknown", providerVersion: "2.1.269", observedAt: "2026-09-12",
+          evidence: ["https://code.claude.com/docs/en/mcp", "Observed source conversion; runtime fidelity is not established."],
+        }, {
+          code: "agent-plugins.allowed-tools", dialect: "agent-plugins",
+          source: { path: "skills/review/SKILL.md", pointer: "/allowed-tools" },
+          destination: { path: ".skillset/plugins/demo/skills/review/SKILL.md", pointer: "/allowed_tools/agents" },
+          occurrences: 1, fidelity: "unknown",
+          evidence: ["https://agentskills.io/specification", "Observed source conversion; tool enforcement is not established."],
+        }, {
+          code: "manifest.name", dialect: "claude",
+          source: { path: ".claude-plugin/plugin.json", pointer: "/name" },
+          destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/name" },
+          occurrences: 1, fidelity: "unknown", observedAt: "2026-09-11",
+
+          evidence: ["https://code.claude.com/docs/en/plugins-reference#metadata-fields", "Observed manifest assignment; runtime fidelity is not established."],
+        }, {
+          code: "manifest.author", dialect: "claude",
+          source: { path: ".claude-plugin/plugin.json", pointer: "/author" },
+          destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/author/name" },
+          occurrences: 1, fidelity: "unknown",
+          evidence: ["https://code.claude.com/docs/en/plugins-reference#metadata-fields", "Observed author contribution; runtime fidelity is not established."],
+        }, {
+          code: "manifest.metadata", dialect: "claude",
+          source: { path: ".claude-plugin/plugin.json", pointer: "/keywords" },
+          destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/keywords" },
+          occurrences: 1, fidelity: "unknown",
+          evidence: ["https://code.claude.com/docs/en/plugins-reference#metadata-fields", "Observed selected metadata assignment; runtime fidelity is not established."],
+        }, {
+          code: "manifest.listing", dialect: "claude",
+          source: { path: ".claude-plugin/plugin.json", pointer: "/keywords" },
+          destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/listing/keywords" },
+          occurrences: 1, fidelity: "unknown",
+          evidence: ["https://code.claude.com/docs/en/plugins-reference#metadata-fields", "Observed selected listing assignment; runtime fidelity is not established."],
+        }],
+      },
+    },
+  },
+  {
     description: "Workspace migration ledger with inline and sidecar review flags.",
     format: "json", id: "migration-state", path: "migration-state.json",
     value: {
@@ -339,6 +429,7 @@ export const skillsetSchemaExamples: readonly SkillsetSchemaExample[] = [
         bundle: {
           path: "dist/example-plugin",
         },
+        opaque: ["config"],
       },
       codex: true,
       cursor: true,
@@ -400,6 +491,7 @@ export const skillsetSchemaExamples: readonly SkillsetSchemaExample[] = [
         codex: "plugins",
       },
       preprocess: false,
+      unresolved_frontmatter: ["unknown-provider-field"],
       repository: "https://github.com/example/team-skillset",
       schema: 1,
       strict: true,

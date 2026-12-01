@@ -217,6 +217,8 @@ describe("@skillset/schema contracts", () => {
   it("derives maximal examples that validate against structural contracts", () => {
     const examples = deriveSkillsetExampleArtifacts();
     expect(examples.map((example) => example.path)).toEqual([
+      "docs/reference/examples/report-adoption-manifest-roundtrip.json",
+      "docs/reference/examples/report-import-normalizations.json",
       "docs/reference/examples/migration-state.json",
       "docs/reference/examples/report.json",
       "docs/reference/examples/workspace-config.yaml",
@@ -449,7 +451,7 @@ describe("@skillset/schema contracts", () => {
         { type: "boolean" },
         {
           additionalProperties: true,
-          not: { required: ["bundle"] },
+          not: { anyOf: [{ required: ["bundle"] }, { required: ["opaque"] }] },
           properties: { skills: fixedSkillOutputSelection },
           type: "object",
         },
@@ -497,6 +499,7 @@ describe("@skillset/schema contracts", () => {
       "strict",
       "summary",
       "title",
+      "unresolved_frontmatter",
       "version",
     ]);
     const listing = sourceMetadataProperties.listing as {

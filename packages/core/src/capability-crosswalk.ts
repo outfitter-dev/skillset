@@ -146,6 +146,15 @@ const definitions = [
     title: "Provider-native hook declarations",
   },
   {
+    aliases: [],
+    family: "plugins",
+    featureIds: ["plugin-manifests"],
+    id: "claude-manifest-identity",
+    sourceContractIds: ["plugin-config", "source-metadata"],
+    standardProfileIds: [],
+    title: "Direct Claude manifest identity round trip",
+  },
+  {
     aliases: ["plugins", "plugin.json"],
     family: "plugins",
     featureIds: ["plugin-manifests"],
@@ -284,6 +293,7 @@ export interface CapabilityComparison {
   readonly fidelity: CapabilityFidelity;
   readonly semanticScope?: string;
   readonly authorityHash: string;
+  readonly evidenceStatus: "current" | "stale" | "missing";
   readonly implementationEvidence: readonly {
     readonly path: string;
     readonly contentHash: string;
@@ -375,7 +385,31 @@ export const assessPinnedCapabilityJudgment = (
 const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
-      "sha256:f75055451ba906f201a1000360ac42e05696f5b5e3bc547c1bac66eb26b76fa9",
+      "sha256:19713db35fc38ff601965fb3ad88fa98e74d9e9c3cc3bf744f48c14915046a33",
+    capabilityId: "claude-manifest-identity",
+    featureId: "plugin-manifests",
+    fidelity: "exact",
+    implementationPaths: [
+      "packages/core/src/import-manifest-roundtrip.ts",
+      "packages/core/src/render-plugin-manifest.ts",
+      "packages/core/src/plugin-manifest-identity.ts",
+      "apps/skillset/src/import.ts",
+      "apps/skillset/src/adopt.ts",
+      "packages/core/src/build.ts",
+      "packages/core/src/__tests__/import-manifest-roundtrip.test.ts",
+      "apps/skillset/src/__tests__/adopt-manifest-roundtrip.test.ts",
+      "docs/guides/importing.md",
+    ],
+    limitations: [
+      "Excludes name remaps, defaults, whitespace changes, listing or native overrides, absent or unselected output, all other fields and providers, and runtime activation or behavior.",
+    ],
+    scope:
+      "Selected direct Claude manifest name and description strings retain their identity and descriptive metadata meaning through canonical configuration and the actual same-provider manifest, only when all three values are equal and no overriding route participates.",
+    target: "claude",
+  },
+  {
+    authorityHash:
+      "sha256:86162871ff9d4e0de5c9cddf498cdeb564cd5adb90018a8e60eb809a4f1bb4d7",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "exact",
@@ -394,7 +428,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:881316c3151aa8e4da5994858106862812011cdb4314968051d1c1f09a5adc68",
+      "sha256:8ef90765af35eee69eabc5d166e12f82afe0b6b72859a2e7d7cd2bb41b523bce",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "equivalent",
@@ -413,7 +447,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:9ef3d5e5bfab312cb15b3d4455ff914c136c78223e70c0d0aa87dcc9096b5601",
+      "sha256:e0334f3d7d50f07395dcf19d04261e1d9e62dc4eb7785eb1688d9327f9e1c241",
     capabilityId: "project-agents",
     featureId: "project-agents",
     fidelity: "partial",
@@ -433,7 +467,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:bbeafbbf025b130dafbeb55deeaaad150e64ed7c7e58543e4269a3de7bd9bd40",
+      "sha256:1c7c37291996f44896222e680259fe9f9fcb196735d529d18d65fee97c42bba4",
     capabilityId: "project-rules",
     featureId: "project-instructions",
     fidelity: "synthesized",
@@ -472,7 +506,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:c6aa6e18f003b024da72ab203f8eb6f89550fa976ee9740a5edddac05c3fcaf3",
+      "sha256:78204cd4eeafac8f51c188cb9155d7f47e9702f4c4515224d033ed0f865f66d8",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",
@@ -494,6 +528,51 @@ const judgments: readonly CapabilityJudgment[] = [
 export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
+      "sha256:d10cb0004cb89c6c70ee5bc3e1ae91c15a52618cf9acece984bcc991195d61bd",
+    path: "packages/core/src/plugin-manifest-identity.ts",
+  },
+  {
+    contentHash:
+      "sha256:ef066fa15c81e4702d6479f2bf7296b8836374bdc6a18a592630cb7d8dcd762f",
+    path: "packages/core/src/import-manifest-roundtrip.ts",
+  },
+  {
+    contentHash:
+      "sha256:9aae325c89c69850911d3a5b4566132b21aae5f2c5a9b9977ae106639505ce87",
+    path: "packages/core/src/render-plugin-manifest.ts",
+  },
+  {
+    contentHash:
+      "sha256:9cd478e9b89f88ffa0a6c5c51ffc3192d01127fe482d68288ecd812dca1daeed",
+    path: "apps/skillset/src/import.ts",
+  },
+  {
+    contentHash:
+      "sha256:00b7e07e5d772b9127f6abb78558bf4e427a731c9ab9df661425c96915196ac2",
+    path: "apps/skillset/src/adopt.ts",
+  },
+  {
+    contentHash:
+      "sha256:4a7c3602cd99e9cd63c8ea03fc08d96398ddff58526f65ad11e2940cc711e178",
+    path: "packages/core/src/build.ts",
+  },
+  {
+    contentHash:
+      "sha256:e7be2ba62a564c10f5fd37ea4106b776d84de25695a0e740716bbccf55a8ea46",
+    path: "packages/core/src/__tests__/import-manifest-roundtrip.test.ts",
+  },
+  {
+    contentHash:
+      "sha256:1b15aefb0d36f4e8352c978e30219fff4ea6ba6c094aa41e007ede6cfc9f3f6c",
+    path: "apps/skillset/src/__tests__/adopt-manifest-roundtrip.test.ts",
+  },
+  {
+    contentHash:
+      "sha256:517a8b64d0483df1283c5ad4ffb126a0e2a4ca0d52212b42d1ff1a41d3754bd4",
+    path: "docs/guides/importing.md",
+  },
+  {
+    contentHash:
       "sha256:6e0a1024c6eefc5c2edd4ffd67cc41ee48f869d4ed0213e3075152685aaafbeb",
     path: "apps/skillset/src/__tests__/authoring-model-rules.test.ts",
   },
@@ -504,32 +583,32 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:32732f51273c1478291b13afdd5173b23de8ef74668dddc2b81c2f83d3cd0e60",
+      "sha256:115ed0e2a435a08c81ca6b95396c586b69e24b156c5510a0e373c10e9a51189f",
     path: "packages/core/src/render.ts",
   },
   {
     contentHash:
-      "sha256:a3de6ef0d5e691ec12f53d5f7d66965b38c25d54e79ace39c500e7c3072f7715",
+      "sha256:28cbfca4c3383b136c4bb27bd6bcbdc1144c5d0aba95f71704a2c2c34478689a",
     path: "packages/core/src/skill-policy.ts",
   },
   {
     contentHash:
-      "sha256:3cd2a7199c8e64f49162939376a017052aa011404455482adda7e3b3f6240561",
+      "sha256:c1efd8f659af4b136d97994960cf3512ba40164bb9cde5e47f8be06ae7af7d41",
     path: "packages/core/src/__tests__/skill-invocation-policy.test.ts",
   },
   {
     contentHash:
-      "sha256:61ec143b8422d29aa96334d1ece03d4d12c7d874087a95f2762595644980a281",
+      "sha256:55e9dd9ee368a1153e2cf9262f98ea3cee428884e884ab680efd443e64d69085",
     path: "packages/core/src/project-agent-skills.ts",
   },
   {
     contentHash:
-      "sha256:e491ac044e0b72d701ff3cf6dc2d5ebc5c69cd87ee8212ae433534118f6336e0",
+      "sha256:38865be157c31c3be4de6b3a12a027946cf0e9d6847faed38e24dcc50c4c6105",
     path: "packages/core/src/__tests__/project-agent-skills.test.ts",
   },
   {
     contentHash:
-      "sha256:9f8bbbf41b30057d08af3ca470c95fafac309d2485770365f75febee6a6c4a48",
+      "sha256:98db4ceaabaa00aa6cbcf63a6e1224d526186d2fee6f0e05fe52d5ad9d855ac2",
     path: "apps/skillset/src/__tests__/skillset.test.ts",
   },
   {
@@ -554,7 +633,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:7de77d57cb51d0fc2f53b45df74d55245cd0c20cef9ed0cb9bcf8c04af76e585",
+      "sha256:68a0eba7f8a144e4cc6da29c5435df929395aad1bb94086e88ce99e7f271cf0d",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -564,12 +643,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:5ac78a6a9907b6528aa04e5450e852791fccd3e201798ffa500e8e7fc3d8bf27",
+      "sha256:ca8a77f9780c48bbb0161194c2108ac945c0e040fefe23792dcd9ec5532eee79",
     path: "docs/reference/features/skills.md",
   },
   {
     contentHash:
-      "sha256:838e466c12e21195998898c009a5297d6d9da4bb98c43f5b4c7ea052cf1d828d",
+      "sha256:e721f30c2fdf7587f0bb7660c6e63b21500453d24b853e6a0fa7ead01d1b14fc",
     path: "docs/reference/features/agents.md",
   },
   {
@@ -579,7 +658,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:c3d8ce8d9911ee85f66f959db20fa4a4ad22272ab6781686a9bd5fed492b3776",
+      "sha256:1f36bb40067c729a759adf41095b7bd066835fd8136f03d8e12e4e02f283d6dc",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;
@@ -641,6 +720,12 @@ export const compareCapability = (
         );
         return {
           authorityHash,
+          evidenceStatus:
+            judgment === undefined
+              ? "missing"
+              : judgment.authorityHash === authorityHash
+                ? "current"
+                : "stale",
           canonical: {
             contracts: definition.sourceContractIds,
             shape: feature.sourceShape,

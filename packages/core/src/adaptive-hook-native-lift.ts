@@ -1,6 +1,5 @@
 import {
   classifyAdaptiveHookIntent,
-  type AdaptiveHookIntentStatus,
   type AdaptiveHookRenderSurface,
 } from "./adaptive-hook-classifier";
 import type { ResolvedAdaptiveHookAttachment } from "./adaptive-hook-attachments";
@@ -8,7 +7,7 @@ import type { AdaptiveHookScope, JsonRecord, JsonValue, TargetName } from "./typ
 import { isJsonRecord } from "./yaml";
 
 export type NativeHookLiftDiagnosticCode =
-  | "native-hook-lift-candidate"
+  | "native-hook-runtime-unverified"
   | "native-hook-native-only"
   | "native-hook-unsupported";
 
@@ -21,7 +20,7 @@ export interface NativeHookLiftDiagnostic {
   readonly message: string;
   readonly path: string;
   readonly providerRef?: string;
-  readonly status: AdaptiveHookIntentStatus;
+  readonly status: "native-only" | "unsupported" | "unknown";
   readonly target: TargetName;
 }
 
@@ -36,16 +35,25 @@ export interface NativeHookLiftDiagnosticsOptions {
 export function classifyNativeHookLiftDiagnostics(
   options: NativeHookLiftDiagnosticsOptions
 ): readonly NativeHookLiftDiagnostic[] {
-  if (!isJsonRecord(options.parsed)) return [];
+  if (!isJsonRecord(options.parsed)) {
+    return unsupportedNativeStructure(options, "Native hook source must be a JSON object.");
+  }
+  if (options.parsed.hooks !== undefined && !isJsonRecord(options.parsed.hooks)) {
+    return unsupportedNativeStructure(options, "Native hook hooks field must be an event map.", "unclassified", "/hooks");
+  }
   const events = isJsonRecord(options.parsed.hooks) ? options.parsed.hooks : options.parsed;
+  const pointerRoot = events === options.parsed ? "" : "/hooks";
   const surface = options.surface ?? "plugin";
   const diagnostics: NativeHookLiftDiagnostic[] = [];
 
   for (const [event, groups] of Object.entries(events)) {
     if (events === options.parsed && event === "hooks") continue;
-    if (!Array.isArray(groups)) continue;
+    if (!Array.isArray(groups)) {
+      diagnostics.push(...unsupportedNativeStructure(options, `Native hook ${event} must map to an array of handler groups.`, event, `${pointerRoot}/${pointerSegment(event)}`));
+      continue;
+    }
     groups.forEach((group, groupIndex) => {
-      const path = `${options.sourcePath}#/${event}/${groupIndex}`;
+      const path = `${options.sourcePath}#${pointerRoot}/${pointerSegment(event)}/${groupIndex}`;
       const candidate = nativeHookGroupCandidate({
         event,
         group,
@@ -67,16 +75,21 @@ export function classifyNativeHookLiftDiagnostics(
           continue;
         }
         const classification = classifyAdaptiveHookIntent(candidate.item, target, surface);
+        // Event/handler compatibility cannot establish the semantics of an
+        // arbitrary command, its environment, or provider payload consumption.
+        const status = classification.status === "lossless-adaptive" || classification.status === "provider-scoped-adaptive"
+          ? "unknown"
+          : classification.status;
         diagnostics.push({
-          code: codeForStatus(classification.status),
+          code: codeForStatus(status),
           event,
           groupIndex,
           matcherEvaluation: classification.matcherEvaluation,
           matcherKind: classification.matcherKind,
-          message: messageForClassification(classification.status, event, groupIndex, target, classification.reason),
+          message: messageForClassification(status, event, groupIndex, target, classification.reason),
           path,
           providerRef: classification.providerRef,
-          status: classification.status,
+          status,
           target,
         });
       }
@@ -84,6 +97,22 @@ export function classifyNativeHookLiftDiagnostics(
   }
 
   return diagnostics;
+}
+
+function pointerSegment(value: string): string {
+  return value.replaceAll("~", "~0").replaceAll("/", "~1");
+}
+
+function unsupportedNativeStructure(
+  options: NativeHookLiftDiagnosticsOptions,
+  message: string,
+  event = "unclassified",
+  pointer = ""
+): readonly NativeHookLiftDiagnostic[] {
+  return options.targets.map((target) => ({
+    code: "native-hook-unsupported", status: "unsupported", target, message,
+    event, groupIndex: 0, path: `${options.sourcePath}#${pointer}`,
+  }));
 }
 
 function nativeHookGroupCandidate(options: {
@@ -165,21 +194,21 @@ function nativeHookGroupCandidate(options: {
   };
 }
 
-function codeForStatus(status: AdaptiveHookIntentStatus): NativeHookLiftDiagnosticCode {
+function codeForStatus(status: NativeHookLiftDiagnostic["status"]): NativeHookLiftDiagnosticCode {
   if (status === "native-only") return "native-hook-native-only";
   if (status === "unsupported") return "native-hook-unsupported";
-  return "native-hook-lift-candidate";
+  return "native-hook-runtime-unverified";
 }
 
 function messageForClassification(
-  status: AdaptiveHookIntentStatus,
+  status: NativeHookLiftDiagnostic["status"],
   event: string,
   groupIndex: number,
   target: TargetName,
   reason: string | undefined
 ): string {
-  if (status === "lossless-adaptive" || status === "provider-scoped-adaptive") {
-    return `Native hook ${event} group ${groupIndex} can be represented as ${status} for ${target}; import preserves hooks/hooks.json until lift is explicit.`;
+  if (status === "unknown") {
+    return `Native hook ${event} group ${groupIndex} has a supported event/handler structure for ${target}, but command runtime semantics have not been verified; preserve native source and review its environment and payload contract before adaptation.`;
   }
   return reason ?? `Native hook ${event} group ${groupIndex} cannot be lifted adaptively for ${target}.`;
 }

@@ -9,6 +9,11 @@
           "type": "boolean"
         },
         {
+          "not": {
+            "required": [
+              "opaque"
+            ]
+          },
           "type": "object"
         }
       ]
@@ -20,13 +25,22 @@
         },
         {
           "not": {
-            "properties": {
-              "mode": {
-                "const": "symlink"
+            "anyOf": [
+              {
+                "properties": {
+                  "mode": {
+                    "const": "symlink"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              {
+                "required": [
+                  "opaque"
+                ]
               }
-            },
-            "required": [
-              "mode"
             ]
           },
           "type": "object"
@@ -39,6 +53,11 @@
           "type": "boolean"
         },
         {
+          "not": {
+            "required": [
+              "opaque"
+            ]
+          },
           "type": "object"
         }
       ]
@@ -348,6 +367,15 @@
         "title": {
           "minLength": 1,
           "type": "string"
+        },
+        "unresolved_frontmatter": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
         },
         "version": {
           "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",

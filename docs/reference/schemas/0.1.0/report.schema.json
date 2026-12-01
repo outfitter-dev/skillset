@@ -42,6 +42,109 @@
               "type": "array",
               "uniqueItems": true
             },
+            "capabilityAssessments": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "authorityHash": {
+                    "pattern": "^sha256:[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "candidateTarget": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "cursor"
+                    ]
+                  },
+                  "capabilityId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "construct": {
+                    "enum": [
+                      "native-skill-frontmatter",
+                      "native-hook-runtime",
+                      "mcp-conversion",
+                      "manifest-conversion"
+                    ]
+                  },
+                  "eligibility": {
+                    "enum": [
+                      "unknown-source",
+                      "no-capability",
+                      "no-judgment",
+                      "stale-evidence",
+                      "scope-mismatch"
+                    ]
+                  },
+                  "evidence": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "featureId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "fidelity": {
+                    "const": "unknown"
+                  },
+                  "judgmentScope": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reasons": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "pattern": "^(?:/(?:[^~]|~[01])*)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "pointer"
+                    ],
+                    "type": "object"
+                  },
+                  "sourceProvider": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "cursor",
+                      "agent-plugins"
+                    ]
+                  }
+                },
+                "required": [
+                  "construct",
+                  "source",
+                  "candidateTarget",
+                  "fidelity",
+                  "eligibility",
+                  "reasons",
+                  "evidence"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "cutover": {
               "additionalProperties": false,
               "properties": {
@@ -177,6 +280,282 @@
               "maxItems": 200,
               "type": "array",
               "uniqueItems": true
+            },
+            "normalizations": {
+              "items": {
+                "additionalProperties": false,
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "roundTrip": {
+                          "properties": {
+                            "output": {
+                              "properties": {
+                                "pointer": {
+                                  "const": "/name"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "roundTrip"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "code": {
+                          "const": "manifest.name"
+                        },
+                        "destination": {
+                          "properties": {
+                            "pointer": {
+                              "const": "/skillset/name"
+                            }
+                          }
+                        },
+                        "dialect": {
+                          "const": "claude"
+                        },
+                        "occurrences": {
+                          "const": 1
+                        },
+                        "source": {
+                          "properties": {
+                            "path": {
+                              "const": ".claude-plugin/plugin.json"
+                            },
+                            "pointer": {
+                              "const": "/name"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "roundTrip": {
+                          "properties": {
+                            "output": {
+                              "properties": {
+                                "pointer": {
+                                  "const": "/description"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "roundTrip"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "code": {
+                          "const": "manifest.description"
+                        },
+                        "destination": {
+                          "properties": {
+                            "pointer": {
+                              "const": "/skillset/description"
+                            }
+                          }
+                        },
+                        "dialect": {
+                          "const": "claude"
+                        },
+                        "occurrences": {
+                          "const": 1
+                        },
+                        "source": {
+                          "properties": {
+                            "path": {
+                              "const": ".claude-plugin/plugin.json"
+                            },
+                            "pointer": {
+                              "const": "/description"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "native.license-path",
+                      "agent-plugins.allowed-tools",
+                      "agent-plugins.license-metadata",
+                      "agent-plugins.license-file",
+                      "agent-plugins.license-path",
+                      "agent-plugins.manifest-to-source",
+                      "marketplace.name",
+                      "marketplace.target",
+                      "marketplace.description",
+                      "marketplace.owner",
+                      "marketplace.plugin",
+                      "manifest.name",
+                      "manifest.name-remap",
+                      "manifest.description",
+                      "manifest.author",
+                      "manifest.metadata",
+                      "manifest.listing",
+                      "mcp.claude-http-transport",
+                      "mcp.codex-url-transport",
+                      "mcp.codex-header-field",
+                      "mcp.claude-root-token",
+                      "mcp.claude-data-token",
+                      "mcp.source-path",
+                      "mcp.json-serialization"
+                    ]
+                  },
+                  "destination": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "pattern": "^(?:/(?:[^~]|~[01])*)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "pointer"
+                    ],
+                    "type": "object"
+                  },
+                  "dialect": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "cursor",
+                      "agent-plugins"
+                    ]
+                  },
+                  "evidence": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "fidelity": {
+                    "const": "unknown"
+                  },
+                  "observedAt": {
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                    "type": "string"
+                  },
+                  "occurrences": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "providerVersion": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "roundTrip": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "authorityHash": {
+                        "pattern": "^sha256:[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "fidelity": {
+                        "const": "exact"
+                      },
+                      "output": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                            "type": "string"
+                          },
+                          "pointer": {
+                            "enum": [
+                              "/name",
+                              "/description"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "pointer"
+                        ],
+                        "type": "object"
+                      },
+                      "outputHash": {
+                        "pattern": "^sha256:[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "const": "claude-manifest-identity"
+                      },
+                      "target": {
+                        "const": "claude"
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "target",
+                      "fidelity",
+                      "output",
+                      "outputHash",
+                      "authorityHash",
+                      "evidence"
+                    ],
+                    "type": "object"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "pattern": "^(?:/(?:[^~]|~[01])*)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "pointer"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "code",
+                  "dialect",
+                  "source",
+                  "destination",
+                  "occurrences",
+                  "fidelity",
+                  "evidence"
+                ],
+                "type": "object"
+              },
+              "type": "array"
             },
             "phases": {
               "additionalProperties": false,
@@ -361,6 +740,109 @@
         "payload": {
           "additionalProperties": false,
           "properties": {
+            "capabilityAssessments": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "authorityHash": {
+                    "pattern": "^sha256:[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "candidateTarget": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "cursor"
+                    ]
+                  },
+                  "capabilityId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "construct": {
+                    "enum": [
+                      "native-skill-frontmatter",
+                      "native-hook-runtime",
+                      "mcp-conversion",
+                      "manifest-conversion"
+                    ]
+                  },
+                  "eligibility": {
+                    "enum": [
+                      "unknown-source",
+                      "no-capability",
+                      "no-judgment",
+                      "stale-evidence",
+                      "scope-mismatch"
+                    ]
+                  },
+                  "evidence": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "featureId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "fidelity": {
+                    "const": "unknown"
+                  },
+                  "judgmentScope": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reasons": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "pattern": "^(?:/(?:[^~]|~[01])*)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "pointer"
+                    ],
+                    "type": "object"
+                  },
+                  "sourceProvider": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "cursor",
+                      "agent-plugins"
+                    ]
+                  }
+                },
+                "required": [
+                  "construct",
+                  "source",
+                  "candidateTarget",
+                  "fidelity",
+                  "eligibility",
+                  "reasons",
+                  "evidence"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "destinations": {
               "items": {
                 "maxLength": 256,
@@ -441,6 +923,282 @@
                 "importedUnitIds"
               ],
               "type": "object"
+            },
+            "normalizations": {
+              "items": {
+                "additionalProperties": false,
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "roundTrip": {
+                          "properties": {
+                            "output": {
+                              "properties": {
+                                "pointer": {
+                                  "const": "/name"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "roundTrip"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "code": {
+                          "const": "manifest.name"
+                        },
+                        "destination": {
+                          "properties": {
+                            "pointer": {
+                              "const": "/skillset/name"
+                            }
+                          }
+                        },
+                        "dialect": {
+                          "const": "claude"
+                        },
+                        "occurrences": {
+                          "const": 1
+                        },
+                        "source": {
+                          "properties": {
+                            "path": {
+                              "const": ".claude-plugin/plugin.json"
+                            },
+                            "pointer": {
+                              "const": "/name"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "roundTrip": {
+                          "properties": {
+                            "output": {
+                              "properties": {
+                                "pointer": {
+                                  "const": "/description"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "roundTrip"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "code": {
+                          "const": "manifest.description"
+                        },
+                        "destination": {
+                          "properties": {
+                            "pointer": {
+                              "const": "/skillset/description"
+                            }
+                          }
+                        },
+                        "dialect": {
+                          "const": "claude"
+                        },
+                        "occurrences": {
+                          "const": 1
+                        },
+                        "source": {
+                          "properties": {
+                            "path": {
+                              "const": ".claude-plugin/plugin.json"
+                            },
+                            "pointer": {
+                              "const": "/description"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "native.license-path",
+                      "agent-plugins.allowed-tools",
+                      "agent-plugins.license-metadata",
+                      "agent-plugins.license-file",
+                      "agent-plugins.license-path",
+                      "agent-plugins.manifest-to-source",
+                      "marketplace.name",
+                      "marketplace.target",
+                      "marketplace.description",
+                      "marketplace.owner",
+                      "marketplace.plugin",
+                      "manifest.name",
+                      "manifest.name-remap",
+                      "manifest.description",
+                      "manifest.author",
+                      "manifest.metadata",
+                      "manifest.listing",
+                      "mcp.claude-http-transport",
+                      "mcp.codex-url-transport",
+                      "mcp.codex-header-field",
+                      "mcp.claude-root-token",
+                      "mcp.claude-data-token",
+                      "mcp.source-path",
+                      "mcp.json-serialization"
+                    ]
+                  },
+                  "destination": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "pattern": "^(?:/(?:[^~]|~[01])*)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "pointer"
+                    ],
+                    "type": "object"
+                  },
+                  "dialect": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "cursor",
+                      "agent-plugins"
+                    ]
+                  },
+                  "evidence": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "fidelity": {
+                    "const": "unknown"
+                  },
+                  "observedAt": {
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                    "type": "string"
+                  },
+                  "occurrences": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "providerVersion": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "roundTrip": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "authorityHash": {
+                        "pattern": "^sha256:[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "fidelity": {
+                        "const": "exact"
+                      },
+                      "output": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                            "type": "string"
+                          },
+                          "pointer": {
+                            "enum": [
+                              "/name",
+                              "/description"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "pointer"
+                        ],
+                        "type": "object"
+                      },
+                      "outputHash": {
+                        "pattern": "^sha256:[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "const": "claude-manifest-identity"
+                      },
+                      "target": {
+                        "const": "claude"
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "target",
+                      "fidelity",
+                      "output",
+                      "outputHash",
+                      "authorityHash",
+                      "evidence"
+                    ],
+                    "type": "object"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f/]+(?:/[^\\u0000-\\u001f/]+)*$",
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "pattern": "^(?:/(?:[^~]|~[01])*)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "pointer"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "code",
+                  "dialect",
+                  "source",
+                  "destination",
+                  "occurrences",
+                  "fidelity",
+                  "evidence"
+                ],
+                "type": "object"
+              },
+              "type": "array"
             },
             "partial": {
               "type": "boolean"
