@@ -191,7 +191,9 @@ export function maskGeneratedMarkdown(source: string): string {
   const markers = extractGeneratedMarkerLocations(source);
   const issues = validateGeneratedMarkers(markers);
   if (issues.length > 0) {
-    throw new Error(`Invalid generated Markdown markers: ${issues.map(issue => `${issue.kind} at line ${issue.line}`).join(", ")}`);
+    throw new Error(
+      `Invalid generated Markdown markers: ${issues.map((issue) => `${issue.kind} at line ${issue.line}`).join(", ")}`
+    );
   }
   let visible = source;
   let start: number | undefined;
@@ -367,7 +369,12 @@ function maskMarkdownCode(source: string, inlineCode = true): string {
     | undefined;
 
   for (const line of source.split("\n")) {
-    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    // Fences may sit inside blockquote or list-item containers; the
+    // container prefix is not part of the fence.
+    const fenceMatch =
+      /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:>[ \t]*)*(`{3,}|~{3,})/.exec(
+        line
+      );
     const run = fenceMatch?.[1];
     const validOpeningRun =
       run !== undefined &&

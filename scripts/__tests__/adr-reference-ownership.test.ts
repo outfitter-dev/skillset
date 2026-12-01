@@ -224,6 +224,23 @@ test("documentation-only repositories keep authored root guidance in the invento
   );
 });
 
+test("draft promotion leaves marked resource references to copied files alone", async () => {
+  const root = await fixture();
+  const path = join(root, ".skillset/skills/author/SKILL.md");
+  await Bun.write(
+    join(root, `.skillset/shared/references/${oldName}`),
+    "# Bundled copy\n"
+  );
+  await Bun.write(
+    path,
+    `---\nname: author\ndescription: Authored references.\n---\n\nSee docs/adrs/drafts/${oldName}.\nBundle @{{shared:references/${oldName}}}.\n`
+  );
+  await helper(root, "rewrite");
+  const after = await readFile(path, "utf8");
+  expect(after).toContain(`See docs/adrs/${newName}.`);
+  expect(after).toContain(`Bundle @{{shared:references/${oldName}}}.`);
+});
+
 test("a symlinked docs root cannot authorize writes outside the repository", async () => {
   const root = await fixture();
   await rm(join(root, "docs"), { recursive: true });
