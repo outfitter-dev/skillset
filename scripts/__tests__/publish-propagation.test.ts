@@ -73,6 +73,16 @@ describe("npm propagation and immutable retry", () => {
     expect(Math.max(...probe.sleeps)).toBe(30_000);
   });
 
+  test("publication visible after seventeen minutes still verifies without republishing", async () => {
+    const seventeenMinutes = 17 * 60_000;
+    const probe = harness([...Array(45).fill(null), visible()]);
+    expect(await publishAndVerify(publication, probe.io)).toBe(true);
+    expect(probe.publishes()).toBe(1);
+    const waited = probe.sleeps.reduce((sum, ms) => sum + ms, 0);
+    expect(waited).toBeGreaterThan(seventeenMinutes);
+    expect(waited).toBeLessThan(PROPAGATION_WINDOW_MS);
+  });
+
   test("a freshly visible occupied version is verified without a publish call", async () => {
     const probe = harness([visible()]);
     expect(await publishAndVerify(publication, probe.io)).toBe(false);
