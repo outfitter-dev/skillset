@@ -104,6 +104,15 @@ test("standards-only instruction beneath a conventional package root needs no di
   expect(await Bun.file(join(root, "AGENTS.md")).text()).toBe(native);
   expect((await verifySkillsetResult(root, { scopes: ["project"] })).ok).toBe(true);
   expect(await Bun.file(join(root, "plugins/skillset.lock")).exists()).toBe(false);
+
+  // Removing the final rule still retires its managed output under project scope.
+  await rm(join(root, ".skillset/rules/plugins/acme/guidance.md"));
+  const cleanup = await buildSkillsetResult(root, { scopes: ["project"] });
+  expect(cleanup.ok).toBe(true);
+  expect(await Bun.file(join(root, "plugins/acme/AGENTS.md")).exists()).toBe(false);
+  expect(await Bun.file(join(root, "AGENTS.md")).text()).toBe(native);
+  // With nothing left to own, the no-projection diagnostic returns.
+  await expect(buildSkillsetResult(root, { scopes: ["project"] })).rejects.toThrow("no eligible build projection");
 });
 
 test("rule ownership cannot override a conflicting package asset", async () => {

@@ -21,6 +21,7 @@ import {
   supportsGeneratedFileModes,
 } from "./generated-file-mode";
 import { parseGeneratedLock } from "./generated-lock";
+import { readCurrentGeneratedLockFromDisk, WORKSPACE_LOCK_LOGICAL_PATH } from "./generated-lock-read";
 import { isInsideOutputRoot, scopeForPath } from "./output-scope";
 import {
   isLegacyCodexPluginManifestPath,
@@ -118,6 +119,9 @@ async function assertBuildProjection(
     (scopes === undefined ||
       scopes.includes(scopeForPath(graph, destination, { standardProfile: "agent-instructions" })))
   )) return;
+  // A project-scoped build must still retire instructions the workspace lock owns
+  // after their final rule is removed; a clean workspace keeps the diagnostic.
+  if (includesProjectScope(scopes) && await workspaceLockOwnsInstructions(graph.rootPath)) return;
 
   throw new SkillsetFeatureDiagnosticError({
     code: "no-projections",
@@ -127,6 +131,18 @@ async function assertBuildProjection(
       "compile.targets: [] requires at least one applicable adopted Agent standards profile; enable a provider target or add source applicable to an adopted profile",
     ].join("\n"),
   });
+}
+
+async function workspaceLockOwnsInstructions(rootPath: string): Promise<boolean> {
+  const inspected = await readCurrentGeneratedLockFromDisk(join(rootPath, WORKSPACE_LOCK_LOGICAL_PATH), {
+    logicalPath: WORKSPACE_LOCK_LOGICAL_PATH,
+    expectedOutputRoot: ".",
+    missing: "absent",
+    provenance: "inspect",
+  });
+  return inspected.kind === "present" &&
+    inspected.lock.items.some(({ owner }) =>
+      owner !== undefined && "standardProfile" in owner && owner.standardProfile === "agent-instructions");
 }
 
 function outPathMapper(options: SkillsetOptions): OutPath {
