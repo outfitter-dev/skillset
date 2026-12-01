@@ -5,6 +5,7 @@ import {
   decideNextPublish,
   isNextVersion,
   nextPrereleaseVersion,
+  supersededSourceReason,
 } from "../next-release";
 import { distTagForVersion } from "../publish";
 import { RELEASE_PACKAGE_SPECS } from "../release-packages";
@@ -130,5 +131,28 @@ describe("next prerelease channel", () => {
     expect(
       decideNextPublish({ ...base, force: true, changedFiles: [] }).publish
     ).toBe(true);
+  });
+});
+
+describe("next channel source freshness", () => {
+  const older = "a".repeat(40);
+  const newer = "b".repeat(40);
+
+  test("publishes only the commit that is main right now", () => {
+    expect(
+      supersededSourceReason({ mainHeadSha: newer, sourceSha: newer })
+    ).toBeUndefined();
+  });
+
+  test("refuses a rerun of an older SHA after main has moved", () => {
+    expect(
+      supersededSourceReason({ mainHeadSha: newer, sourceSha: older })
+    ).toContain("no longer main");
+  });
+
+  test("fails closed when the main head cannot be read", () => {
+    expect(
+      supersededSourceReason({ mainHeadSha: undefined, sourceSha: older })
+    ).toContain("could not read the current main head");
   });
 });

@@ -34,6 +34,25 @@ export type NextPublishDecision = {
   readonly reason: string;
 };
 
+/**
+ * A next run may only publish the commit that is `main` right now. A rerun of
+ * an older dispatch keeps its original SHA, cannot see prerelease tags on
+ * later commits, and would otherwise allocate a fresh `next.<n>` for older
+ * code, moving `skillset@next` backwards.
+ */
+export function supersededSourceReason(input: {
+  readonly mainHeadSha: string | undefined;
+  readonly sourceSha: string;
+}): string | undefined {
+  if (!input.mainHeadSha) {
+    return "could not read the current main head; refusing to publish an unverified source";
+  }
+  if (input.mainHeadSha !== input.sourceSha) {
+    return `source ${input.sourceSha} is no longer main (now ${input.mainHeadSha}); a newer run owns the next channel`;
+  }
+  return undefined;
+}
+
 export function isNextVersion(version: string): boolean {
   return nextVersionPattern.test(version);
 }
@@ -242,6 +261,29 @@ async function readRegistryVersions(): Promise<string[]> {
   return versions;
 }
 
+async function readMainHeadSha(): Promise<string | undefined> {
+  const subprocess = Bun.spawn(
+    ["git", "ls-remote", "--exit-code", "origin", "refs/heads/main"],
+    { cwd: rootDir, env: gitSafeEnv(), stderr: "pipe", stdout: "pipe" }
+  );
+  const [exitCode, stdout] = await Promise.all([
+    subprocess.exited,
+    new Response(subprocess.stdout).text(),
+  ]);
+  const sha = stdout.trim().split(/\s+/)[0];
+  return exitCode === 0 && sha && /^[0-9a-f]{40}$/.test(sha) ? sha : undefined;
+}
+
+async function commandGuard(sourceSha: string | undefined) {
+  if (!sourceSha) throw new Error("guard requires --source-sha");
+  const reason = supersededSourceReason({
+    mainHeadSha: await readMainHeadSha(),
+    sourceSha,
+  });
+  if (reason) throw new Error(`skillset: next channel: ${reason}`);
+  console.error(`skillset: next channel: ${sourceSha} is still the main head`);
+}
+
 async function commandPlan() {
   const sourceSha = process.env.GITHUB_SHA;
   const repository = process.env.GITHUB_REPOSITORY;
@@ -261,6 +303,16 @@ async function commandPlan() {
   });
   console.error(`skillset: next channel: ${decision.reason}`);
   if (!decision.publish || !pendingVersion) {
+    await writeGitHubOutput({ should_publish: false });
+    return;
+  }
+
+  const superseded = supersededSourceReason({
+    mainHeadSha: await readMainHeadSha(),
+    sourceSha,
+  });
+  if (superseded) {
+    console.error(`skillset: next channel: ${superseded}`);
     await writeGitHubOutput({ should_publish: false });
     return;
   }
@@ -299,6 +351,9 @@ if (import.meta.main) {
     switch (command) {
       case "plan":
         await commandPlan();
+        break;
+      case "guard":
+        await commandGuard(readFlagValue(args, "--source-sha"));
         break;
       case "apply":
         await commandApply(readFlagValue(args, "--version"));
