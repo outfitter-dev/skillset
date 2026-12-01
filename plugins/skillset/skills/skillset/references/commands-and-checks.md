@@ -16,7 +16,9 @@
 | Distribute | `skillset distribute plan`, `skillset marketplace check\|update` |
 | Hooks | `skillset hooks print\|run\|context` |
 
-Every command that writes previews first and writes only with `--yes`. Run `skillset <command> --help` for the exact flags.
+Write authority is command-specific. `skillset build` previews without `--yes`, including in a terminal; `skillset build --yes` computes and applies the current build; it is not bound to an earlier preview. Review again if the inputs or destinations changed. `skillset dev` watches in preview mode and uses `--write` to write output; it rejects `--yes`. `skillset eval run` starts provider execution and writes run artifacts without a `--yes` gate; it is not a preview and requires authority for that execution and possible external effects. Other interactive routes can ask for confirmation. Read `skillset <command> --help` for the route's exact behavior.
+
+A successful build preview can register the workspace in Skillset's user-global XDG operational index while leaving generated output untouched. Preview-only output is not a promise of zero filesystem writes. Workspace registration does not install, trust, activate or change provider configuration.
 
 ## Repair Generated Output
 
@@ -34,7 +36,9 @@ Generated files are derived from source. Never hand-edit or hand-merge them; fix
 ## Build And Check
 
 ```bash
-skillset build --root .
+skillset build --root .          # preview
+# After reviewing the plan and confirming write authority:
+skillset build --yes --root .
 skillset check --root .
 skillset check --only outputs --root .
 skillset diff --root .            # pending generated changes, no writes
@@ -53,7 +57,7 @@ skillset hooks run post-tool-use  # advisory runtime guardrail, source-gated
 skillset hooks run stop           # blocking runtime guardrail, source-gated
 ```
 
-`skillset check` is the comprehensive readiness command. Run it before writing generated output when you changed skills, hooks, resources, tool policy, or portability-sensitive content. Use `skillset change check` for focused pending-entry coverage and `skillset status` for a broader human health view.
+`skillset check` is the comprehensive readiness command. Without a baseline it reports that a first build is needed; it never creates one. Review a build preview, apply the authorized build, then check. With an established baseline, use it to inspect changed skills, hooks, resources, tool policy, or portability-sensitive content. Use `skillset change check` for focused pending-entry coverage and `skillset status` for a broader human health view.
 
 When `skillset change check --since <ref>` reports stale or missing evidence, preview `skillset change refresh --since <ref>` with the exact same baseline, then rerun it with `--yes` to append the planned evidence. Reusing the baseline matters for removed scopes and renames; the default release-state or trunk baseline can select a different historical source hash.
 
@@ -63,7 +67,7 @@ Skillset diagnostics carry a stable scope, severity, and rule id. Scopes are `so
 
 `diff`, `explain`, `lookup`, and `status` are read-only authoring aids. They never write generated outputs, install, trust, publish, or mutate user-level config. Bare `status` and `explain` launch no provider process; `--activation` explicitly adds bounded, sanitized local observations and never changes the ordinary status exit contract. `explain <path> --activation` filters requirements and observations by source provenance. `lookup activation` remains static and Core-derived from Skillset policy joined to Registry provider evidence. Bare `skillset lookup` guides TTY users through canonical subjects, applicable views, compatibility targets, and searchable schema fields, then renders one ordinary report. Explicit lookup arguments, JSON, pipes, and non-TTY execution remain prompt-free. `explain --json` and `status --json` include full render-result records for agents and automation. `status` is informational: a completed observation exits zero even when source issues, drift, or blockers make the workspace not ready, and reports readiness in its conclusion with one next action. It exits non-zero only when inspection itself could not complete, and summarizes notable rendering advisories such as degraded or unsupported render results. Use `skillset check` as the readiness gate.
 
-Use `skillset report show <id-or-path>` to inspect a completed immutable operational report from Skillset's user-global XDG state store. Prefer the full report UUID; an owned completed bundle directory or its exact `report.json` or `report.md` path is also accepted. The reader validates the closed `skillset.report@1` envelope and its deterministic Markdown view, rejects paths outside the store, and emits the shared finite result envelope with `--json`. Existing test, eval, CI, adoption, and fixture reports keep their producer-specific cache paths and readers until explicitly migrated; `report show` is not an arbitrary-file or legacy-report viewer.
+Use `skillset report show <id-or-path>` to inspect a completed immutable operational report from Skillset's user-global XDG state store. Prefer the full report UUID; an owned completed bundle directory or its exact `report.json` or `report.md` path is also accepted. The reader validates the closed `skillset.report@1` envelope and its deterministic Markdown view, rejects paths outside the store, and emits the shared finite result envelope with `--json`. Current applying adoption, direct import, and external-fixture runs produce typed global receipts, including supported failure outcomes. Inspect the receipt's recorded outcome; successful retrieval is not operation success, cutover approval, or provider-runtime verification. Adoption previews and usage failures do not publish receipts. Detailed fixture evidence, test/eval caches, and caller-selected CI reports keep their own locations and readers. Older adoption/import/fixture files remain legacy evidence; `report show` does not convert them or read arbitrary files.
 
 Use `skillset reconcile [generated-path]` for an intentional managed-output conflict. In a TTY, a missing path is collected before the canonical report is rendered; source-wins and output-wins availability comes directly from that report, refused directions stay disabled with their existing reason, and confirmation defaults to No before the same operation writes. `--use source` or `--use output` skips direction selection but still previews and confirms in a TTY unless paired with `--yes`. JSON, pipes, and non-TTY execution never prompt. Decline and cancellation leave source and generated bytes unchanged; confirmed source-wins retains output backup/restore guidance, and output-wins retains source rollback.
 
