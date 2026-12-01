@@ -22,6 +22,7 @@
         "skillset-adrs/scripts/lib/git.ts": "0644",
         "skillset-adrs/scripts/lib/index.ts": "0644",
         "skillset-adrs/scripts/lib/paths.ts": "0644",
+        "skillset-adrs/scripts/lib/reference-inventory.ts": "0644",
         "skillset-adrs/scripts/lib/references.ts": "0644"
       },
       "files": [
@@ -39,15 +40,16 @@
         "skillset-adrs/scripts/lib/git.ts",
         "skillset-adrs/scripts/lib/index.ts",
         "skillset-adrs/scripts/lib/paths.ts",
+        "skillset-adrs/scripts/lib/reference-inventory.ts",
         "skillset-adrs/scripts/lib/references.ts"
       ],
       "kind": "standalone-skill",
       "name": "skillset-adrs",
-      "outputHash": "sha256:a65ae781cc461e9a0a5fa019407517cb59cf842ed592a65019f496512a4e0404",
+      "outputHash": "sha256:a2920ab221341b15b660320778fc63b4e5bb4a19e15d6c14bcb63e83d6c95601",
       "outputPath": "skillset-adrs/SKILL.md",
-      "provenanceHash": "sha256:cad52501b5f98e3c7e8a76931dc8c84575d1222c3f0996aedbc7975667e32c50",
+      "provenanceHash": "sha256:5d858b8d6ddf11e5a22bba6778f2b29c15a093608d45c4c0d43a5439be7287e0",
       "role": "bundle",
-      "sourceHash": "sha256:d069f59beaa3f7b074767ede0bb57cbd0cba845b519f8bdb286eaf11e0b82042",
+      "sourceHash": "sha256:cc85fdce3cf103670c0868d24bc481f535c0da59d5914d4d9466f0209aca96e9",
       "sourcePath": ".skillset/skills/skillset-adrs/SKILL.md",
       "version": "0.1.0"
     },
@@ -216,6 +218,10 @@
         {
           "kind": "standalone-skill",
           "path": ".cursor/skills/skillset-adrs/scripts/lib/paths.ts"
+        },
+        {
+          "kind": "standalone-skill",
+          "path": ".cursor/skills/skillset-adrs/scripts/lib/reference-inventory.ts"
         },
         {
           "kind": "standalone-skill",

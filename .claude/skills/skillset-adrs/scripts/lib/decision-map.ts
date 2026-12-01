@@ -1,10 +1,8 @@
 /* oxlint-disable max-statements, no-negated-condition -- decision map assembly from multiple sources */
 
 import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
   readFileSync,
+  mkdirSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
@@ -16,6 +14,7 @@ import {
   ROOT,
 } from './paths.ts';
 import type { AdrFile } from './frontmatter.ts';
+import { referenceText, type ReferenceDocument } from './reference-inventory.ts';
 import { buildAmendedBy, validateAmendments } from './amendments.ts';
 import {
   listNumberedAdrs,
@@ -51,37 +50,6 @@ export interface DecisionMap {
   entries: DecisionMapEntry[];
 }
 
-/** List non-ADR markdown files that may reference ADR filenames. */
-const listDocFiles = (): { path: string; filename: string }[] => {
-  const files: { path: string; filename: string }[] = [];
-
-  const docsDir = join(ROOT, 'docs');
-  const visitDocs = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (path === ADR_DIR) {
-          continue;
-        }
-        visitDocs(path);
-        continue;
-      }
-      if (entry.isFile() && entry.name.endsWith('.md')) {
-        files.push({ filename: entry.name, path });
-      }
-    }
-  };
-  visitDocs(docsDir);
-
-  // AGENTS.md at repo root
-  const agentsPath = join(ROOT, 'AGENTS.md');
-  if (existsSync(agentsPath)) {
-    files.push({ filename: 'AGENTS.md', path: agentsPath });
-  }
-
-  return files;
-};
-
 /**
  * Express a filesystem path as a repository-relative path with `/`
  * separators, so decision maps are identical on every platform.
@@ -92,7 +60,8 @@ export const toRepoPath = (path: string, root: string = ROOT): string =>
 /** Scan all ADR files and non-ADR docs for references to a given filename. */
 export const findInboundRefs = (
   targetFilename: string,
-  allFiles: AdrFile[]
+  allFiles: AdrFile[],
+  documents: readonly ReferenceDocument[]
 ): InboundRef[] => {
   const refs: InboundRef[] = [];
 
@@ -101,7 +70,7 @@ export const findInboundRefs = (
     if (file.filename === targetFilename) {
       continue;
     }
-    const content = readFileSync(file.path, 'utf8');
+    const content = referenceText(file.path);
     for (const line of content.split('\n')) {
       if (line.includes(targetFilename)) {
         const fromSlug = file.filename
@@ -119,8 +88,8 @@ export const findInboundRefs = (
   }
 
   // Scan non-ADR docs
-  for (const doc of listDocFiles()) {
-    const content = readFileSync(doc.path, 'utf8');
+  for (const doc of documents) {
+    const content = referenceText(doc.path);
     for (const line of content.split('\n')) {
       if (line.includes(targetFilename)) {
         refs.push({
@@ -157,7 +126,8 @@ const monthFromFilename = (filename: string): string | null => {
 
 const buildNumberedEntries = (
   allFiles: AdrFile[],
-  amendedBy: Map<number, string[]>
+  amendedBy: Map<number, string[]>,
+  documents: readonly ReferenceDocument[]
 ): DecisionMapEntry[] =>
   listNumberedAdrs().map((adr): DecisionMapEntry => {
     const num = parseAdrNumber(adr.filename);
@@ -167,7 +137,7 @@ const buildNumberedEntries = (
       amends: adr.frontmatter.amends ?? [],
       created: String(adr.frontmatter.created ?? ''),
       depends_on: (adr.frontmatter.depends_on as string[]) ?? [],
-      inbound: findInboundRefs(adr.filename, allFiles),
+      inbound: findInboundRefs(adr.filename, allFiles, documents),
       number: num !== null ? padNumber(num) : null,
       owners: (adr.frontmatter.owners as string[]) ?? [],
       path: `docs/adrs/${adr.filename}`,
@@ -179,7 +149,7 @@ const buildNumberedEntries = (
     };
   });
 
-const buildDraftEntries = (allFiles: AdrFile[]): DecisionMapEntry[] =>
+const buildDraftEntries = (allFiles: AdrFile[], documents: readonly ReferenceDocument[]): DecisionMapEntry[] =>
   listDrafts().map((adr): DecisionMapEntry => {
     const slug = adr.filename.replace(/^\d+-/, '').replace(/\.md$/, '');
     const created = String(
@@ -190,7 +160,7 @@ const buildDraftEntries = (allFiles: AdrFile[]): DecisionMapEntry[] =>
       amends: adr.frontmatter.amends ?? [],
       created,
       depends_on: (adr.frontmatter.depends_on as string[]) ?? [],
-      inbound: findInboundRefs(adr.filename, allFiles),
+      inbound: findInboundRefs(adr.filename, allFiles, documents),
       number: null,
       owners: (adr.frontmatter.owners as string[]) ?? [],
       path: `docs/adrs/drafts/${adr.filename}`,
@@ -392,7 +362,9 @@ interface DecisionMapArtifact {
  * - docs/adrs/drafts/decision-map.json (drafts only — changes with drafts)
  * - docs/adrs/drafts/README.md (generated index)
  */
-const decisionMapArtifacts = (): readonly DecisionMapArtifact[] => {
+const decisionMapArtifacts = (
+  documents: readonly ReferenceDocument[]
+): readonly DecisionMapArtifact[] => {
   const numbered = listNumberedAdrs();
   const drafts = listDrafts();
   const allFiles = [...numbered, ...drafts];
@@ -406,9 +378,10 @@ const decisionMapArtifacts = (): readonly DecisionMapArtifact[] => {
   }
   const numberedEntries = buildNumberedEntries(
     allFiles,
-    buildAmendedBy(numbered)
+    buildAmendedBy(numbered),
+    documents
   );
-  const draftEntries = buildDraftEntries(allFiles);
+  const draftEntries = buildDraftEntries(allFiles, documents);
 
   const acceptedMap: DecisionMap = { entries: numberedEntries, version: 1 };
   const draftsMap: DecisionMap = { entries: draftEntries, version: 1 };
@@ -423,8 +396,8 @@ const decisionMapArtifacts = (): readonly DecisionMapArtifact[] => {
 };
 
 /** Write all generated ADR artifacts. */
-export const writeDecisionMap = (): void => {
-  for (const { content, path } of decisionMapArtifacts()) {
+export const writeDecisionMap = (documents: readonly ReferenceDocument[]): void => {
+  for (const { content, path } of decisionMapArtifacts(documents)) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, 'utf8');
     console.log(`Updated ${path}`);
@@ -432,9 +405,9 @@ export const writeDecisionMap = (): void => {
 };
 
 /** Compare every artifact without creating directories or repairing output. */
-export const checkDecisionMap = (): void => {
+export const checkDecisionMap = (documents: readonly ReferenceDocument[]): void => {
   const stale: string[] = [];
-  for (const { content, path } of decisionMapArtifacts()) {
+  for (const { content, path } of decisionMapArtifacts(documents)) {
     let current: string | undefined;
     try {
       current = readFileSync(path, 'utf8');
