@@ -8,7 +8,7 @@ import { getProviderHookEvidence, getProviderRuntimeHookDestination } from "@ski
 
 import { liveRenderDestination, type RenderDestination } from "./build-destination";
 import { gitSafeEnv } from "./git-env";
-import { hasWorkspaceReadBoundary, WorkspaceReadBoundaryError } from "./workspace-read-boundary";
+import { hasWorkspaceReadBoundary } from "./workspace-read-boundary";
 import { readString } from "./config";
 import type { ParsedGeneratedLockItem } from "./generated-lock";
 import { readCurrentGeneratedLockFromDisk } from "./generated-lock-read";
@@ -129,14 +129,8 @@ async function renderCurrentHooks(
 ): Promise<readonly RenderedProjectHook[]> {
   if (placements.length === 0) return [];
   if (graph.root.compile.sessionStartHook === "off") return renderRemoveOnly(graph, placements, context);
-  if (graph.root.compile.sessionStartHook === "auto") {
-    const skillRoots = targetNames()
-      .filter((target) => graph.root.targets[target].enabled)
-      .map((target) => graph.root.outputs.skills[target]);
-    const enabled = await Promise.all(
-      skillRoots.map((path) => outputRootIsIgnored(graph, path))
-    );
-    if (enabled.some((ignored) => !ignored)) return renderRemoveOnly(graph, placements, context);
+  if (graph.root.compile.sessionStartHook === "auto" && !(await automaticPlacementEnabled(graph, placements, context))) {
+    return renderRemoveOnly(graph, placements, context);
   }
   const results = await Promise.all(placements.map((placement) => renderProjectHook(graph, placement, false, context)));
   return results.filter((result): result is RenderedProjectHook => result !== undefined);
@@ -343,14 +337,33 @@ async function assertNoLegacyClaudeSessionStart(rootPath: string, projectRoot: s
   }
 }
 
+async function automaticPlacementEnabled(
+  graph: BuildGraph,
+  placements: readonly HookPlacement[],
+  context: ProjectHookContext
+): Promise<boolean> {
+  // Git can follow global excludes and config includes outside the workspace,
+  // so a bounded inspection replays the last build's recorded decision instead
+  // of asking Git or inventing one: placed only when every current placement
+  // still has its owned settings entry in the committed lock.
+  if (hasWorkspaceReadBoundary()) return lockRecordsPlacements(placements, context.previousLock);
+  const skillRoots = targetNames()
+    .filter((target) => graph.root.targets[target].enabled)
+    .map((target) => graph.root.outputs.skills[target]);
+  const ignored = await Promise.all(skillRoots.map((path) => outputRootIsIgnored(graph, path)));
+  return ignored.every(Boolean);
+}
+
+function lockRecordsPlacements(placements: readonly HookPlacement[], previousLock: PreviousLockItems): boolean {
+  const recorded = new Set(
+    previousLock
+      .filter((item) => item.kind === "settings-entry" && item.outputPath !== undefined)
+      .map((item) => item.outputPath)
+  );
+  return placements.every((placement) => recorded.has(placement.outputPath));
+}
+
 async function outputRootIsIgnored(graph: BuildGraph, path: string): Promise<boolean> {
-  // Git can follow global excludes and config includes outside the workspace.
-  // Preserve an unknown output observation instead of inventing a render choice.
-  if (hasWorkspaceReadBoundary()) {
-    throw new WorkspaceReadBoundaryError(
-      "cannot observe output: automatic session hook placement requires Git ignore evidence outside the workspace read boundary"
-    );
-  }
   try {
     await execFile("git", ["check-ignore", "-q", "--no-index", "--", `${path.replace(/\/$/, "")}/`], {
       cwd: graph.rootPath,
