@@ -11,6 +11,7 @@
         "skillset-adrs/SKILL.md": "0644",
         "skillset-adrs/assets/adr-management.md": "0644",
         "skillset-adrs/scripts/__tests__/amendments.test.ts": "0644",
+        "skillset-adrs/scripts/__tests__/decision-map-paths.test.ts": "0644",
         "skillset-adrs/scripts/__tests__/promote-rewrite.test.ts": "0644",
         "skillset-adrs/scripts/adr.ts": "0644",
         "skillset-adrs/scripts/lib/amendments.ts": "0644",
@@ -27,6 +28,7 @@
         "skillset-adrs/SKILL.md",
         "skillset-adrs/assets/adr-management.md",
         "skillset-adrs/scripts/__tests__/amendments.test.ts",
+        "skillset-adrs/scripts/__tests__/decision-map-paths.test.ts",
         "skillset-adrs/scripts/__tests__/promote-rewrite.test.ts",
         "skillset-adrs/scripts/adr.ts",
         "skillset-adrs/scripts/lib/amendments.ts",
@@ -41,11 +43,11 @@
       ],
       "kind": "standalone-skill",
       "name": "skillset-adrs",
-      "outputHash": "sha256:fdde4042c06e38a09ce0f61dbd2447c8240282e95ea397aea26a0c7b11304e18",
+      "outputHash": "sha256:a65ae781cc461e9a0a5fa019407517cb59cf842ed592a65019f496512a4e0404",
       "outputPath": "skillset-adrs/SKILL.md",
-      "provenanceHash": "sha256:9a450cc98951a2a7829473c76216230c86df5414ecd7719d9a04d9c5ed297825",
+      "provenanceHash": "sha256:cad52501b5f98e3c7e8a76931dc8c84575d1222c3f0996aedbc7975667e32c50",
       "role": "bundle",
-      "sourceHash": "sha256:95730df9286010535e57195dad5a9979395cce1cfa1aa15593a04287504d6b1b",
+      "sourceHash": "sha256:d069f59beaa3f7b074767ede0bb57cbd0cba845b519f8bdb286eaf11e0b82042",
       "sourcePath": ".skillset/skills/skillset-adrs/SKILL.md",
       "version": "0.1.0"
     },
@@ -170,6 +172,10 @@
         {
           "kind": "standalone-skill",
           "path": ".cursor/skills/skillset-adrs/scripts/__tests__/amendments.test.ts"
+        },
+        {
+          "kind": "standalone-skill",
+          "path": ".cursor/skills/skillset-adrs/scripts/__tests__/decision-map-paths.test.ts"
         },
         {
           "kind": "standalone-skill",

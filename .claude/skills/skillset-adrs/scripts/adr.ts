@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 import { parseArgs, shouldApply, previewBanner, printHelp } from './lib/cli.ts';
 import type { Args } from './lib/cli.ts';
-import { writeDecisionMap } from './lib/decision-map.ts';
+import { checkDecisionMap, writeDecisionMap } from './lib/decision-map.ts';
 import {
   listNumberedAdrs,
   listDrafts,
@@ -569,8 +569,9 @@ const cmdCheck = (args: Args): void => {
   }
 };
 
-const cmdMap = (): void => {
-  writeDecisionMap();
+const cmdMap = (args: Args): void => {
+  if (args.check) checkDecisionMap();
+  else writeDecisionMap();
 };
 
 const cmdUpdate = (args: Args): void => {
@@ -795,7 +796,7 @@ const main = (): void => {
       break;
     }
     case 'map': {
-      cmdMap();
+      cmdMap(args);
       break;
     }
     default: {
