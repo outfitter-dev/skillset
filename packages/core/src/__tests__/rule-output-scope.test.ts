@@ -82,11 +82,10 @@ for (const example of cases) for (const isolated of [false, true]) for (const pr
     await rm(join(root, ruleSource));
     expect((await buildSkillsetResult(root, packageScope)).ok).toBe(true);
     expect(await Bun.file(output(ruleOutput)).text()).toBe(before);
-    if (providers) {
-      expect((await buildSkillsetResult(root, project)).ok).toBe(true);
-      expect(await Bun.file(output(ruleOutput)).exists()).toBe(false);
-      expect(await Bun.file(output(example.asset)).exists()).toBe(true);
-    }
+    // Removing the final rule retires its output, with or without provider targets.
+    expect((await buildSkillsetResult(root, project)).ok).toBe(true);
+    expect(await Bun.file(output(ruleOutput)).exists()).toBe(false);
+    expect(await Bun.file(output(example.asset)).exists()).toBe(true);
   });
 }
 

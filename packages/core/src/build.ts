@@ -105,8 +105,9 @@ function managedOutputProvenancePolicy(
 
 async function assertBuildProjection(
   graph: BuildGraph,
-  scopes: readonly BuildScope[] | undefined
+  options: SkillsetOptions
 ): Promise<void> {
+  const { scopes } = options;
   if (graph.root.compile.targets.length > 0) return;
   if (scopedOutputRoots(graph, scopes).length > 0) return;
   // Instruction files are managed individually; the workspace is not a managed root.
@@ -121,7 +122,7 @@ async function assertBuildProjection(
   )) return;
   // A project-scoped build must still retire instructions the workspace lock owns
   // after their final rule is removed; a clean workspace keeps the diagnostic.
-  if (includesProjectScope(scopes) && await workspaceLockOwnsInstructions(graph.rootPath)) return;
+  if (includesProjectScope(scopes) && await workspaceLockOwnsInstructions(graph, options)) return;
 
   throw new SkillsetFeatureDiagnosticError({
     code: "no-projections",
@@ -133,8 +134,11 @@ async function assertBuildProjection(
   });
 }
 
-async function workspaceLockOwnsInstructions(rootPath: string): Promise<boolean> {
-  const inspected = await readCurrentGeneratedLockFromDisk(join(rootPath, WORKSPACE_LOCK_LOGICAL_PATH), {
+/** Read the lock this operation will inspect: the live lock, or the isolated mirror's. */
+async function workspaceLockOwnsInstructions(graph: BuildGraph, options: SkillsetOptions): Promise<boolean> {
+  const resolveOutputPath = outputPathResolver(operationalPathContextForGraph(graph.rootPath, graph, options));
+  const lockPath = resolveOutputPath(outPathMapper(options)(WORKSPACE_LOCK_LOGICAL_PATH));
+  const inspected = await readCurrentGeneratedLockFromDisk(lockPath, {
     logicalPath: WORKSPACE_LOCK_LOGICAL_PATH,
     expectedOutputRoot: ".",
     missing: "absent",
@@ -531,7 +535,7 @@ async function runBuildProjection(
   collected: { repair?: SkillsetRepairPlan }
 ): Promise<SkillsetBuildResult> {
   const graph = await loadBuildGraph(rootPath, options);
-  await assertBuildProjection(graph, options.scopes);
+  await assertBuildProjection(graph, options);
   const diagnostics = [...graph.warnings.map(sourceWarningDiagnostic)];
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
@@ -1557,7 +1561,7 @@ export async function diffSkillsetResult(
   inspection: SkillsetDiffInspectionOptions = {}
 ): Promise<SkillsetDiffResult> {
   const graph = await loadBuildGraph(rootPath, options);
-  await assertBuildProjection(graph, options.scopes);
+  await assertBuildProjection(graph, options);
   const diagnostics = [...graph.warnings.map(sourceWarningDiagnostic)];
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
@@ -1658,7 +1662,7 @@ export async function verifySkillsetResult(
   options: SkillsetOptions = {}
 ): Promise<SkillsetVerifyResult> {
   const graph = await loadBuildGraph(rootPath, options);
-  await assertBuildProjection(graph, options.scopes);
+  await assertBuildProjection(graph, options);
   const diagnostics = [...graph.warnings.map(sourceWarningDiagnostic)];
   const pathContext = operationalPathContextForGraph(rootPath, graph, options);
   const resolveOutputPath = outputPathResolver(pathContext);
