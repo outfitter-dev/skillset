@@ -145,7 +145,7 @@ describe("npm propagation and immutable retry", () => {
       read: async (_name: string, signal?: AbortSignal) => {
         if (reads++ > 0) {
           expect(signal).toBeDefined();
-          now += 100_000;
+          now += PROPAGATION_WINDOW_MS / 9;
         }
         return null;
       },
@@ -156,7 +156,7 @@ describe("npm propagation and immutable retry", () => {
     await expect(publishAndVerify(publication, io)).rejects.toThrow(
       `within ${PROPAGATION_WINDOW_MS / 1000}s`
     );
-    expect(reads).toBe(9);
+    expect(reads).toBe(10);
     expect(probe.publishes()).toBe(1);
   });
   test("preflight waits for occupied-version metadata before strict release planning", async () => {
