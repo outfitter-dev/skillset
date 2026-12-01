@@ -183,25 +183,39 @@
         "skillset/skills/skillset/LICENSE.txt": "0644",
         "skillset/skills/skillset/SKILL.md": "0644",
         "skillset/skills/skillset/evals/evals.json": "0644",
-        "skillset/skills/skillset/references/root-guidance-adoption.md": "0644"
+        "skillset/skills/skillset/references/commands-and-checks.md": "0644",
+        "skillset/skills/skillset/references/import-and-rules.md": "0644",
+        "skillset/skills/skillset/references/preflight-and-recovery.md": "0644",
+        "skillset/skills/skillset/references/root-guidance-adoption.md": "0644",
+        "skillset/skills/skillset/references/source-authoring.md": "0644",
+        "skillset/skills/skillset/scripts/compatibility.env": "0644",
+        "skillset/skills/skillset/scripts/preflight.ps1": "0644",
+        "skillset/skills/skillset/scripts/preflight.sh": "0644"
       },
       "files": [
         "skillset/skills/skillset/LICENSE.txt",
         "skillset/skills/skillset/SKILL.md",
         "skillset/skills/skillset/evals/evals.json",
-        "skillset/skills/skillset/references/root-guidance-adoption.md"
+        "skillset/skills/skillset/references/commands-and-checks.md",
+        "skillset/skills/skillset/references/import-and-rules.md",
+        "skillset/skills/skillset/references/preflight-and-recovery.md",
+        "skillset/skills/skillset/references/root-guidance-adoption.md",
+        "skillset/skills/skillset/references/source-authoring.md",
+        "skillset/skills/skillset/scripts/compatibility.env",
+        "skillset/skills/skillset/scripts/preflight.ps1",
+        "skillset/skills/skillset/scripts/preflight.sh"
       ],
       "kind": "plugin-skill",
       "name": "skillset",
-      "outputHash": "sha256:b91f01531e758f33b727fd2f5a9a1812ffdec6bdda481940aaa8e77b77dbea15",
+      "outputHash": "sha256:ac7947d7fd2c4425a635564322512cf6b56f5f0e9d7c87353c3f1353ae70de8c",
       "outputPath": "skillset/skills/skillset/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:fbf8b835896d84aa44b20308243542a79bfaf5ff91144d7d8375f732027087aa",
+      "provenanceHash": "sha256:70405d2f140dd52f64052b6163a6f1670a5d1b4ab077a8d769dd3125c19fdb0e",
       "role": "standard",
-      "sourceHash": "sha256:da9e4d09c7a626a1b0b5a3091fca5d28edbe4c14a5a72f2519f2d66b801235cc",
+      "sourceHash": "sha256:3f1659b4ba044382652fe519088658308b197c0025d67c3b606be643fbbdb600",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
       "version": "0.1.1"
     }
@@ -449,7 +463,35 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/commands-and-checks.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/import-and-rules.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/preflight-and-recovery.md"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/source-authoring.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.ps1"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.sh"
         }
       ],
       "schema": "skillset-render-result@2",
@@ -493,7 +535,35 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/commands-and-checks.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/import-and-rules.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/preflight-and-recovery.md"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/source-authoring.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.ps1"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.sh"
         }
       ],
       "schema": "skillset-render-result@2",
@@ -538,7 +608,35 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/commands-and-checks.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/import-and-rules.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/preflight-and-recovery.md"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/source-authoring.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.ps1"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.sh"
         }
       ],
       "schema": "skillset-render-result@2",
@@ -577,7 +675,35 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/commands-and-checks.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/import-and-rules.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/preflight-and-recovery.md"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/source-authoring.md"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.ps1"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/scripts/preflight.sh"
         }
       ],
       "schema": "skillset-render-result@2",
