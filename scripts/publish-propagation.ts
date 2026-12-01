@@ -34,9 +34,11 @@ export interface PublicationIO {
   readonly log: (message: string) => void;
 }
 
-// A successful publish can precede registry visibility by several minutes;
-// 0.28.0 exceeded a five-minute window on its first native package.
-export const PROPAGATION_WINDOW_MS = 900_000;
+// A successful publish can precede registry visibility by many minutes:
+// 0.28.0 exceeded a five-minute window on its first native package, and
+// 0.32.1's win32 native package took about seventeen minutes. A timeout forces
+// a workflow re-run, and the Homebrew tap only lands first-attempt releases.
+export const PROPAGATION_WINDOW_MS = 1_800_000;
 const propagationWindowSeconds = PROPAGATION_WINDOW_MS / 1000;
 
 export function isImmutableVersionConflict(
