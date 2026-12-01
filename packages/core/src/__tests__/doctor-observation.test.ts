@@ -80,3 +80,12 @@ test("public doctor keeps an early baseline witness when a later output is unrea
   expect(new TextDecoder().decode(child.stderr)).toBe("");
   expect(child.exitCode).toBe(0);
 });
+
+test("unreadable workspace config stays a doctor build error", async () => {
+  const root = await createTestFixtureRoot("doctor-observation-unreadable-");
+  await Bun.write(join(root, "skillset.yaml/.keep"), "");
+  await Bun.write(join(root, ".skillset/skills/demo/SKILL.md"), "---\nname: demo\ndescription: Demo skill\n---\n\nBody.\n");
+  const report = await doctorSkillset(root);
+  expect(report.ok).toBe(false);
+  expect(report.buildError).toContain("EISDIR");
+});

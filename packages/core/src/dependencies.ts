@@ -177,7 +177,7 @@ function readPluginDependency(value: JsonValue, label: string): SourcePluginDepe
   if (range === undefined && !unversioned) {
     throw new InputValidationError(`skillset: external plugin dependency ${name} in ${label} requires range or unversioned: true`);
   }
-  if (range !== undefined) validateSemverRange(range, `${label} dependency ${name}`);
+  if (range !== undefined) validateSemverRange(range, `${label} dependency ${name}`, { allowPrerelease: true });
   const marketplace = readString(value, "marketplace");
   return {
     kind: "external",

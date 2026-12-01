@@ -7,6 +7,7 @@ import {
 import { EmptySourceGraphError } from "@skillset/core/internal/empty-source-graph";
 import { independentlyObserveOutputBaseline } from "@skillset/core/internal/output-safety";
 import { GeneratedLockReadError } from "@skillset/core/internal/generated-lock-read";
+import { SkillsetRenderResultError } from "@skillset/core/internal/render-result";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 import { quoteShellArgument } from "./recovery-guidance";
 import { readPendingChangeEntries, type PendingChangeEntry } from "./change-entries";
@@ -81,7 +82,7 @@ async function inspectScopedWorkspaceStatus(
     : state === "blocked" || state === "inspection-failed"
       ? { kind: "diagnose", message: "Resolve the reported diagnostics before changing output.", command: `skillset check${rootArgument}` }
       : state === "output-diverged"
-        ? { kind: "reconcile", message: "Preview reconciliation of the managed output changes.", command: `skillset reconcile${rootArgument}` }
+        ? reconcileNextAction(details.outputState.outputChanges, rootArgument)
         : state === "current"
           ? { kind: "check", message: "Run the workspace readiness check.", command: `skillset check${rootArgument}` }
           : { kind: "build", message: "Preview the generated output plan.", command: `skillset build${rootArgument}` };
@@ -97,10 +98,29 @@ async function inspectScopedWorkspaceStatus(
   };
 }
 
+/** Reconcile previews one managed path; name it so the command runs as shown. */
+function reconcileNextAction(outputChanges: readonly string[], rootArgument: string): StatusNextAction {
+  const [path] = outputChanges;
+  if (path === undefined) {
+    return { kind: "diagnose", message: "Inspect the managed output changes before choosing an authority.", command: `skillset check${rootArgument}` };
+  }
+  const remaining = outputChanges.length - 1;
+  return {
+    kind: "reconcile",
+    message: remaining === 0
+      ? "Preview reconciliation of the managed output change."
+      : `Preview reconciliation of the managed output changes, starting with ${path} (${remaining} more).`,
+    command: `skillset reconcile ${quoteShellArgument(path)}${rootArgument}`,
+  };
+}
+
 function isCompletedObservation(observation: DoctorObservation): boolean {
   if (observation.failure === undefined) return true;
   const { error, phase } = observation.failure;
   if (phase === "graph" && error instanceof EmptySourceGraphError) return true;
+  // Destination policy blockers are typed render evidence that the output
+  // classifier already reports; inspection itself completed.
+  if (phase === "output" && error instanceof SkillsetRenderResultError) return true;
   // A validated corrupt lock is an observed blocker; unreadable locks and
   // unknown source/render failures do not establish completed inspection.
   return error instanceof GeneratedLockReadError && (error.kind === "invalid-json" || error.kind === "schema");

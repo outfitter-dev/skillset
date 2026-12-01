@@ -144,3 +144,15 @@ test.each([
   expect((error as Error).message).toContain(message);
   expect((error as Error).cause).toBeInstanceOf(InputValidationError);
 });
+
+test("plugin dependency ranges keep accepting prerelease suffixes", () => {
+  expect(readPluginDependencies({ plugins: [{ name: "external-tools", range: "^1.0.0-beta.1" }] }, "fixture")).toEqual([
+    expect.objectContaining({ name: "external-tools", range: "^1.0.0-beta.1" }),
+  ]);
+  expect(() => readPluginDependencies({ plugins: [{ name: "external-tools", range: "^1.0.0-beta!" }] }, "fixture")).toThrow(InputValidationError);
+});
+
+test("supports constraints still reject prerelease ranges", async () => {
+  const error = await caught(() => validateSupports({ packages: [{ name: "demo", range: "^1.0.0-beta.1" }] }, { rootPath: ".", label: "fixture", warnings: [] }));
+  expect(error).toBeInstanceOf(InputValidationError);
+});

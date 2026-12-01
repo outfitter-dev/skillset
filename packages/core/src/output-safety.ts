@@ -22,7 +22,6 @@ import {
 } from "./generated-lock-read";
 import { hasValidLockProvenance } from "./lock-provenance";
 import { compareStrings, PathContainmentError, resolveInside } from "./path";
-import { isMissingPathError, MISSING_PATH_ENOENT } from "./fs-existence";
 import { InputValidationError } from "./input-validation-error";
 import { prepareRepositoryMutationPath } from "./repository-mutation";
 import {
@@ -45,6 +44,8 @@ import type { GeneratedFileMode, JsonRecord, RenderedFile, SkillsetOptions } fro
 import { isJsonRecord, parseYamlRecord } from "./yaml";
 import { gitSafeEnv } from "./git-env";
 import { readSkillsetWorkspaceConfig } from "./xdg";
+import { CLAUDE_RULES_OUTPUT_ROOT } from "./targets";
+import { WorkspaceReadBoundaryError } from "./workspace-read-boundary";
 
 export const WORKSPACE_LOCK_FILE = "skillset.lock";
 export const OUTPUT_BACKUP_ROOT = ".skillset/snapshots";
@@ -282,8 +283,9 @@ async function inspectIndependentOutputBaseline(
   try {
     configText = await readFile(configPath, "utf8");
   } catch (error) {
-    if (!isMissingPathError(error, MISSING_PATH_ENOENT)) throw error;
-    // Fixed default roots remain independently observable without config.
+    if (error instanceof WorkspaceReadBoundaryError) throw error;
+    // Fixed default roots remain independently observable without readable
+    // config; the caller already reports why the config could not be read.
   }
   let config: JsonRecord = {};
   if (configText !== undefined) {
@@ -347,6 +349,11 @@ async function inspectIndependentOutputBaseline(
       rootPath,
       includedTargets
     );
+  }
+
+  if (includesScope("project") && includedTargets.has("claude")) {
+    // Scoped Claude rules keep their own lock beside the projected rule files.
+    outputRoots.add(CLAUDE_RULES_OUTPUT_ROOT);
   }
 
   const outPath = options.isolated === true
