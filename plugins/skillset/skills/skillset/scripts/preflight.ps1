@@ -13,9 +13,18 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'compatibili
 if (-not $contract.cli -or $contract.scope -ne 'entry-preview') { throw 'invalid compatibility contract' }
 $cli = 'missing'
 $version = 'unknown'
-$command = Get-Command skillset -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+# Qualify only what a bare `skillset` invocation resolves to; an alias or function that shadows it is not the CLI.
+$resolved = Get-Command skillset -ErrorAction SilentlyContinue | Select-Object -First 1
+$command = $null
+if ($resolved -and $resolved.CommandType -eq 'Application') { $command = $resolved }
+elseif ($resolved) { $cli = 'unknown' }
 if ($command) {
   $cli = 'unknown'
+  # A batch shim run by cmd.exe searches the current directory for its runtime first.
+  # Probe from this skill's directory and disable current-directory lookup so repository files are never executed.
+  $previousLookup = $env:NoDefaultCurrentDirectoryInExePath
+  $env:NoDefaultCurrentDirectoryInExePath = '1'
+  Push-Location -LiteralPath $PSScriptRoot
   try {
     $observed = @(& $command.Source --version 2>$null)
     if ($LASTEXITCODE -eq 0 -and $observed.Count -eq 1 -and $observed[0] -cmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
@@ -24,6 +33,10 @@ if ($command) {
       if ($version -ceq $contract.cli) { $cli = 'compatible' }
     }
   } catch { $cli = 'unknown' }
+  finally {
+    Pop-Location
+    $env:NoDefaultCurrentDirectoryInExePath = $previousLookup
+  }
 }
 'platform=windows'
 'shell=powershell'

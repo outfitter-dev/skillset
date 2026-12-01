@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { validateCliResult } from "@skillset/schema";
 import { buildSkillsetResult, gitSafeEnv } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { createTestGitFixtureRoot, initializeTestGitRepository } from "../../../../scripts/test-helpers/git-remote";
 import { quoteShellArgument } from "../recovery-guidance";
 
 const cli = join(import.meta.dir, "../cli.ts");
@@ -14,6 +15,13 @@ async function fixture(empty = false): Promise<string> {
   await Bun.write(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n  session_start_hook: off\n");
   if (!empty) await Bun.write(join(root, source), "---\nname: demo\ndescription: Demo skill\n---\n\nBody.\n");
   else await Bun.write(join(root, ".skillset/.keep"), "");
+  return root;
+}
+async function gitFixture(): Promise<string> {
+  const disposableRoot = await createTestGitFixtureRoot("status-informational-git-");
+  const root = await mkdtemp(join(disposableRoot, "repo-"));
+  await Bun.write(join(root, source), "---\nname: demo\ndescription: Demo skill\n---\n\nBody.\n");
+  await initializeTestGitRepository(root, { disposableRoot });
   return root;
 }
 async function run(root: string, json = true, env = process.env) {
@@ -253,11 +261,9 @@ test("automatic hooks on an unbuilt workspace complete without invoking external
 });
 
 test("automatic hooks replay the lock's placement decision inside the read boundary", async () => {
-  const root = await fixture();
+  const root = await gitFixture();
   await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n");
   await writeFile(join(root, ".gitignore"), ".agents/skills/\n");
-  const init = Bun.spawnSync(["git", "init", "-q"], { cwd: root, env: gitSafeEnv() });
-  expect(init.exitCode).toBe(0);
   const build = Bun.spawnSync([process.execPath, cli, "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
   expect(build.exitCode).toBe(0);
   expect(await Bun.file(join(root, ".codex/hooks.json")).exists()).toBe(true);
@@ -270,6 +276,54 @@ test("automatic hooks replay the lock's placement decision inside the read bound
   const envelope = JSON.parse(new TextDecoder().decode(activation.stdout));
   expect(envelope.data).not.toHaveProperty("activationSkipped");
   expect(envelope.data).toHaveProperty("activation");
+});
+
+test("a lock that records only some current hook placements replays as not placed", async () => {
+  const root = await gitFixture();
+  await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [claude, codex]\n");
+  await writeFile(join(root, ".gitignore"), ".agents/skills/\n.claude/skills/\n");
+  const build = Bun.spawnSync([process.execPath, cli, "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
+  expect(build.exitCode).toBe(0);
+  expect(await Bun.file(join(root, ".codex/hooks.json")).exists()).toBe(true);
+  expect(await Bun.file(join(root, ".claude/settings.json")).exists()).toBe(true);
+  // Drop the Claude placement from the lock so it records only one of the two current targets.
+  const lockPath = join(root, "skillset.lock");
+  const lock = JSON.parse(await readFile(lockPath, "utf8"));
+  const entries = JSON.stringify(lock).match(/"settings-entry"/g)?.length ?? 0;
+  expect(entries).toBeGreaterThanOrEqual(2);
+  const pruned = JSON.parse(JSON.stringify(lock), (_key, value) =>
+    Array.isArray(value)
+      ? value.filter((item) => !(item && typeof item === "object" && item.kind === "settings-entry" && String(item.outputPath ?? "").startsWith(".claude/")))
+      : value
+  );
+  await writeFile(lockPath, `${JSON.stringify(pruned, null, 2)}\n`);
+  const { env, marker } = await fakeGit(root);
+  const result = await run(root, true, env);
+  expect(await Bun.file(marker).exists()).toBe(false);
+  expect(result.exitCode).toBe(0);
+  // Partial coverage replays as "not placed", so the still-recorded Codex hook is expected to be removed.
+  const data = JSON.parse(result.stdout).data;
+  expect(data.conclusion.state).not.toBe("current");
+  expect(data.drift.changed).toContain(".codex/hooks.json");
+});
+
+test("status --activation keeps the completed report when the activation render conflicts", async () => {
+  const root = await gitFixture();
+  await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [claude]\n");
+  await writeFile(join(root, ".gitignore"), ".claude/skills/\n");
+  await Bun.write(join(root, ".claude/settings.json"), '{"permissions":{"allow":[]}}\n');
+  await Bun.write(join(root, ".skillset/_claude/settings.json"), '{"model":"example"}\n');
+  const bare = await run(root);
+  expect(bare.exitCode).toBe(0);
+  const bareState = JSON.parse(bare.stdout).data.conclusion.state;
+  const child = Bun.spawn([process.execPath, cli, "status", "--activation", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const [stdout, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  expect(exitCode).toBe(0);
+  const envelope = JSON.parse(stdout);
+  expect(validateCliResult(envelope).ok).toBe(true);
+  expect(envelope.data.conclusion.state).toBe(bareState);
+  expect(envelope.data).not.toHaveProperty("activation");
+  expect(envelope.data.activationSkipped.reason).toContain("Activation inspection could not render the workspace");
 });
 
 test("destination policy blockers are completed blocked observations", async () => {
