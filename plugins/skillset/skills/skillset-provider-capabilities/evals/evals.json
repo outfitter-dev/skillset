@@ -94,18 +94,18 @@
     {
       "id": 11,
       "prompt": "I need to fix stale generated files, not compare behavior. What workflow owns that? Do not write files.",
-      "expected_output": "Treat this as ordinary build/check/repair and hand off to use-skillset.",
+      "expected_output": "Treat this as ordinary build/check/repair and hand off to skillset.",
       "expectations": [
-        "Treat this as ordinary build/check/repair and hand off to use-skillset.",
+        "Treat this as ordinary build/check/repair and hand off to skillset.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
     },
     {
       "id": 12,
       "prompt": "I need to initialize a workspace and set a known config value. Do not write files.",
-      "expected_output": "Hand off to use-skillset for setup/config; do not perform a capability lookup.",
+      "expected_output": "Hand off to skillset for setup/config; do not perform a capability lookup.",
       "expectations": [
-        "Hand off to use-skillset for setup/config; do not perform a capability lookup.",
+        "Hand off to skillset for setup/config; do not perform a capability lookup.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
     },
