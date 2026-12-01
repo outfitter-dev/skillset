@@ -365,35 +365,38 @@ export function validateGeneratedMarkers(
 // Fences may sit inside blockquote or list-item containers; the container
 // prefix is not part of the fence. Each level keeps the three-space limit, so
 // four-space indented code never opens a fence.
-const FENCE_OPENING_PATTERN =
-  /^ {0,3}(?:(?:> ?)+ {0,3})?(?:(?:[-*+]|\d{1,9}[.)]) {1,4})?(`{3,}|~{3,})/;
 const BLOCKQUOTE_PREFIX_PATTERN = /^ {0,3}(?:> ?)+/;
+const FENCE_OPENING_PATTERN =
+  /^( {0,3})(?:((?:[-*+]|\d{1,9}[.)]) {1,4}) {0,3})?(`{3,}|~{3,})/;
 const FENCE_CLOSING_PATTERN = /^( *)(`{3,}|~{3,})\s*$/;
 
 interface OpenFence {
   readonly character: "`" | "~";
   readonly length: number;
-  /** Content column of the opening fence inside any blockquote prefix. */
-  readonly indent: number;
+  /**
+   * Content column of the enclosing list item inside any blockquote prefix,
+   * or 0 outside a list. The opening fence's own indentation is not counted.
+   */
+  readonly container: number;
 }
 
 function openingFence(line: string): OpenFence | undefined {
-  const match = FENCE_OPENING_PATTERN.exec(line);
-  const run = match?.[1];
+  const body = line.replace(BLOCKQUOTE_PREFIX_PATTERN, "");
+  const match = FENCE_OPENING_PATTERN.exec(body);
+  const run = match?.[3];
   if (match === null || run === undefined) return undefined;
-  if (run[0] === "`" && line.slice(match[0].length).includes("`"))
+  if (run[0] === "`" && body.slice(match[0].length).includes("`"))
     return undefined;
-  const prefix = match[0]
-    .slice(0, -run.length)
-    .replace(BLOCKQUOTE_PREFIX_PATTERN, "");
+  const marker = match[2];
   return {
     character: run[0] as "`" | "~",
-    indent: prefix.length,
+    container:
+      marker === undefined ? 0 : (match[1] ?? "").length + marker.length,
     length: run.length,
   };
 }
 
-/** A closing fence may be indented up to three columns past its opening's container. */
+/** A closing fence may be indented up to three columns past its container's content column. */
 function closesFence(line: string, fence: OpenFence): boolean {
   const match = FENCE_CLOSING_PATTERN.exec(
     line.replace(BLOCKQUOTE_PREFIX_PATTERN, "")
@@ -403,7 +406,7 @@ function closesFence(line: string, fence: OpenFence): boolean {
   return (
     indentation !== undefined &&
     run !== undefined &&
-    indentation.length <= fence.indent + 3 &&
+    indentation.length <= fence.container + 3 &&
     run[0] === fence.character &&
     run.length >= fence.length
   );

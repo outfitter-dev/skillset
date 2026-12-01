@@ -269,6 +269,26 @@ describe("generated markers", () => {
     ]);
   });
 
+  test("an indented opening fence does not widen its closing indentation", () => {
+    const source = [
+      "   ```md",
+      "    ```",
+      "<!-- skillset:generated:start example -->",
+      "   ```",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
     const markers = extractGeneratedMarkers(
       [
