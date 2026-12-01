@@ -445,23 +445,36 @@ export async function runStatusCommand(
           },
         };
       }
+      const activationResult = await withActivationSignal(context, async (signal) => {
+        try {
+          return {
+            activation: await inspectWorkspaceActivation({
+              options,
+              renderResults: report.renderResults,
+              rootPath,
+              signal,
+              untrustedOutputPaths: outputDriftPaths(report.drift),
+              ...(context.runCommand === undefined
+                ? {}
+                : { runCommand: context.runCommand }),
+            }),
+          };
+        } catch (error) {
+          // The status observation already completed; an activation render
+          // that cannot finish is reported as skipped evidence, not as a
+          // failed status command. Cancellation still ends the command.
+          if (signal.aborted) throw error;
+          const message = error instanceof Error ? error.message : String(error);
+          return {
+            activationSkipped: {
+              reason: `Activation inspection could not render the workspace: ${message.replace(/^skillset: /, "")}`,
+            },
+          };
+        }
+      });
       return {
         ...observation,
-        report: {
-          ...report,
-          activation: await withActivationSignal(context, (signal) =>
-            inspectWorkspaceActivation({
-            options,
-            renderResults: report.renderResults,
-            rootPath,
-            signal,
-            untrustedOutputPaths: outputDriftPaths(report.drift),
-            ...(context.runCommand === undefined
-              ? {}
-              : { runCommand: context.runCommand }),
-            })
-          ),
-        },
+        report: { ...report, ...activationResult },
       };
     },
     exitCode: ({ completed }) => (completed ? 0 : 1),
