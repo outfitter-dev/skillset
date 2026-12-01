@@ -46,13 +46,16 @@ it("retains ordinary collision filenames and counts unrepresentable ones", async
   expect(report.ok).toBe(true);
   const spaced = ".claude/references/Getting Started.md";
   const control = ".claude/references/bad\u0007name.md";
-  const receipt = await persistAdoptionReceipt({ ...report, cutover: [...report.cutover, spaced, control] });
+  const redacted = [".claude/references/Token: Refresh.md", ".claude/references/Token: Rotate.md"];
+  const extra = [spaced, control, ...redacted];
+  const receipt = await persistAdoptionReceipt({ ...report, cutover: [...report.cutover, ...extra] });
   const bundle = await readReportBundle(receipt.path);
-  const total = new Set([...report.cutover, spaced, control]).size;
+  const total = new Set([...report.cutover, ...extra]).size;
   expect(bundle.report.payload).toMatchObject({ cutover: { total } });
   expect(bundle.markdown).toContain(spaced);
   expect(bundle.markdown).not.toContain(control);
-  expect(bundle.markdown).toContain(`Collision paths retained: ${total - 1}/${total}`);
+  expect(bundle.markdown).not.toContain("[REDACTED]");
+  expect(bundle.markdown).toContain(`Collision paths retained: ${total - 3}/${total}`);
   expect(bundle.markdown).toContain("The retained list is incomplete.");
 });
 

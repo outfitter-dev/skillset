@@ -281,7 +281,7 @@ function workspacePath(rootPath: string, path: string): string {
 const reportRelativePathPattern = new RegExp(REPORT_RELATIVE_PATH_PATTERN, "u");
 
 function isRetainableReportPath(path: string): boolean {
-  return path.length <= 512 && reportRelativePathPattern.test(path);
+  return [...path].length <= 512 && reportRelativePathPattern.test(path);
 }
 
 function boundedUniqueSorted(values: Iterable<string>, requiredValue?: string): {

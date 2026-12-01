@@ -1049,7 +1049,8 @@ function checkRelativePathList(
   }
   const seen = new Set<string>();
   value.forEach((item, index) => {
-    if (typeof item !== "string" || item.length > 512 || !reportRelativePathPattern.test(item)) {
+    // Count code points to match JSON Schema `maxLength`.
+    if (typeof item !== "string" || [...item].length > 512 || !reportRelativePathPattern.test(item)) {
       diagnostics.push(diagnostic(`${path}[${index}]`, "schema/report/relative-path", "relative path is invalid"));
     }
     checkUniqueString(item, seen, `${path}[${index}]`, diagnostics);

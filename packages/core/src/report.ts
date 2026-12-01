@@ -209,11 +209,35 @@ function createStructuredReport(
     skillset: { version: input.skillsetVersion },
     workspace: input.workspace,
   } as const;
-  const report = { ...common, kind, payload: input.payload };
+  const report = {
+    ...common,
+    kind,
+    payload: withoutRedactableCutoverPaths(input.payload, input.sentinels ?? []),
+  };
   return sanitizeAndValidateSkillsetReport(report, input.sentinels) as
     | SkillsetAdoptionReport
     | SkillsetExternalFixtureReport
     | SkillsetImportReport;
+}
+
+/**
+ * Collision paths are retained verbatim or not at all. A path that redaction
+ * would rewrite (a filename such as `Token: Refresh.md`) is dropped before
+ * scrubbing so the receipt never lists a placeholder as a real path or fails
+ * uniqueness when two paths collapse to the same placeholder. `total` still
+ * counts it, and the receipt marks the list incomplete.
+ */
+function withoutRedactableCutoverPaths<T>(payload: T, sentinels: readonly string[]): T {
+  if (typeof payload !== "object" || payload === null || !("cutover" in payload)) return payload;
+  const cutover = (payload as { cutover?: unknown }).cutover;
+  if (typeof cutover !== "object" || cutover === null || !("paths" in cutover)) return payload;
+  const paths = (cutover as { paths: unknown }).paths;
+  if (!Array.isArray(paths)) return payload;
+  const retained = paths.filter(
+    (path) => typeof path !== "string" || scrubString(path, sentinels) === path
+  );
+  if (retained.length === paths.length) return payload;
+  return { ...payload, cutover: { ...cutover, paths: retained } };
 }
 
 export function sanitizeAndValidateSkillsetReport(
