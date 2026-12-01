@@ -60,7 +60,7 @@
     },
     {
       "name": "function:checkClaudeMarketplacePlugin",
-      "hash": "sha256:8674d7c816d5c4f4056665a72c524fb7376cbbce64fd011d482cbfcb72463144",
+      "hash": "sha256:0c1dac323ecee79569edeaa653e5448775f7be9e4003b4e836c467d7e2eb26b9",
       "ruleIds": [
         "marketplace.entry.required",
         "marketplace.entry.name.minimum",
@@ -108,7 +108,7 @@
     },
     {
       "name": "function:checkClaudeMarketplacePluginArrays",
-      "hash": "sha256:c85cc16aa0ae2484c3a779dad7099fab7f081bfbdd05e749dad16a28ecef50a2",
+      "hash": "sha256:92db6976ab892821a4a7fccb9b8e1632ad87eca91edd9cd0a33680f3f56ec12d",
       "ruleIds": [
         "marketplace.components.paths",
         "marketplace.components.mcp_reference",
@@ -321,7 +321,7 @@
     {
       "path": "packages/core/src/provider-format-conformance-validation.ts",
       "declarations": [],
-      "hash": "sha256:214ce69507d3f661cffc7ca6cc5150419a94756517abc34f1285742d647e5c13",
+      "hash": "sha256:7885a44e8379929259a3343a34eda68147fe776bac258ed43f9fec253fc70c0d",
       "ruleIds": [
         "marketplace.shared.validation"
       ],

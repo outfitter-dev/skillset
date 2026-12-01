@@ -46,6 +46,10 @@ Registry support is a static capability claim; a [render result](render-results.
 
 Feature ids may appear in locks, structured diagnostics, operation reports, `status`, `explain`, and conformance fixtures. They do not belong in ordinary provider artifacts unless a target contract explicitly requires them.
 
+The internal output conformance report counts distinct file paths. Shared files retain every applicable render-result role and validate each role independently; outcome order does not select a winning provider. Identical diagnostics are deduplicated, while distinct provider or standard findings remain attributable. Direct single-role inputs remain supported. Shared plugin skills retain the compatible frontmatter envelope; these structural checks do not establish provider recognition or runtime behavior.
+
+When conformance receives current generated locks, it uses their primary skill anchors and matching rendered source identity to exclude copied resources from skill validation. Lock paths are resolved beside the supplied lock, including isolated output prefixes. Malformed or inconsistent supplied ownership fails extraction explicitly; missing primary files cannot be substituted by resources. Auxiliary-only Codex entries are not primary skill entries. Callers without locks retain classification for conventional provider paths. A SKILL.md without a resolved provider or standard role and without a recognized conventional path produces an unclassified-skill diagnostic. That diagnostic names the output and available source path without inventing a provider reference; callers can supply resolved role metadata to select validation.
+
 ## Changing the Registry
 
 When adding or changing an entry:

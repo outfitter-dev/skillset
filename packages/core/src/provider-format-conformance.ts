@@ -31,8 +31,10 @@ import {
   parseTomlRecord,
   type ProviderFormatConformanceFile,
   type ProviderFormatConformanceIssue,
+  type ProviderFormatConformanceRole,
 } from "./provider-format-conformance-validation";
 import { compareStrings } from "./path";
+import { skillConformanceAncillaryPaths } from "./skill-conformance-ownership";
 import { pluginComponentPath } from "./plugin-component-paths";
 import { AGENT_SKILLS_FRONTMATTER_KEYS } from "./render-agent-skills-standard";
 import type { SkillsetRenderResult } from "./render-result";
@@ -57,9 +59,23 @@ export interface ProviderFormatConformanceReport {
 export function checkProviderFormatConformance(
   files: readonly ProviderFormatConformanceFile[]
 ): ProviderFormatConformanceReport {
-  const issues = files.flatMap(checkProviderFormatConformanceFile);
+  const issuesByIdentity = new Map<string, ProviderFormatConformanceIssue>();
+  for (const file of files) {
+    for (const role of file.roles?.length ? file.roles : [file]) {
+      const roleFile = {
+        content: file.content,
+        path: file.path,
+        ...role,
+        ...(file.roles === undefined ? {} : { roles: file.roles }),
+      };
+      for (const finding of checkProviderFormatConformanceFile(roleFile)) {
+        issuesByIdentity.set(issueIdentity(finding), finding);
+      }
+    }
+  }
+  const issues = [...issuesByIdentity.values()];
   return {
-    checkedFiles: files.length,
+    checkedFiles: new Set(files.map((file) => file.path)).size,
     issues: issues.sort(compareIssues),
     ok: issues.length === 0,
   };
@@ -74,7 +90,7 @@ export function formatProviderFormatConformanceReport(
   return [
     `skillset: provider format conformance failed with ${report.issues.length} ${report.issues.length === 1 ? "issue" : "issues"}`,
     ...report.issues.map((issue) =>
-      `- ${issue.outputPath} ${issue.providerRef}: ${issue.message}`
+      `- ${issue.outputPath} ${issue.code === "unclassified-skill" ? "compiler ownership" : issue.providerRef}: ${issue.message}`
     ),
   ].join("\n");
 }
@@ -83,8 +99,12 @@ export function providerFormatConformanceFiles(
   rendered: readonly RenderedFile[],
   renderResults: readonly SkillsetRenderResult[] = []
 ): readonly ProviderFormatConformanceFile[] {
+  const ancillaryPaths = skillConformanceAncillaryPaths(rendered);
   const renderedByPath = new Map(rendered.map((file) => [file.path, file]));
   const selected = new Map<string, ProviderFormatConformanceFile>();
+  const nonSkillOutputs = new Set(renderResults
+    .filter((outcome) => outcome.destination !== undefined && outcome.destination !== "skill" && !isProviderFormatConformanceOutcome(outcome))
+    .flatMap((outcome) => (outcome.outputs ?? []).map((output) => output.path)));
 
   for (const outcome of renderResults) {
     if (outcome.outputs === undefined) continue;
@@ -92,33 +112,36 @@ export function providerFormatConformanceFiles(
     for (const output of outcome.outputs) {
       const file = renderedByPath.get(output.path);
       if (file === undefined) continue;
-      const existing = selected.get(file.path);
-      if (
-        existing !== undefined &&
-        (existing.standardProfile !== undefined ||
-          outcome.standardProfile === undefined)
-      ) {
-        continue;
-      }
-      selected.set(file.path, {
-        ...file,
+      if ((outcome.featureId === "standalone-skills" || outcome.featureId === "plugin-skills") && ancillaryPaths.has(file.path)) continue;
+      const sourcePath = outcome.sourcePath ?? file.sourcePath;
+      const role: ProviderFormatConformanceRole = {
         ...(outcome.destination === undefined ? {} : { destination: outcome.destination }),
         featureId: outcome.featureId,
-        ...(outcome.sourcePath === undefined ? {} : { sourcePath: outcome.sourcePath }),
-        ...(outcome.standardProfile === undefined
-          ? {}
-          : { standardProfile: outcome.standardProfile }),
+        ...(sourcePath === undefined ? {} : { sourcePath }),
+        ...(outcome.standardProfile === undefined ? {} : { standardProfile: outcome.standardProfile }),
         ...(outcome.target === undefined ? {} : { target: outcome.target }),
+      };
+      const roles = [...(selected.get(file.path)?.roles ?? [])];
+      if (!roles.some((existing) => roleIdentity(existing) === roleIdentity(role))) roles.push(role);
+      roles.sort((left, right) => {
+        // Retain the historical standard-first summary fields for callers.
+        const standardOrder = Number(right.standardProfile !== undefined) - Number(left.standardProfile !== undefined);
+        return standardOrder || compareStrings(roleIdentity(left), roleIdentity(right));
       });
+      selected.set(file.path, { ...file, ...roles[0], roles });
     }
   }
 
   for (const file of rendered) {
-    if (selected.has(file.path)) continue;
+    if (selected.has(file.path) || ancillaryPaths.has(file.path) || (isSkillMarkdownPath(file.path) && nonSkillOutputs.has(file.path))) continue;
     if (isProviderFormatConformanceFile(file)) selected.set(file.path, file);
   }
 
-  return [...selected.values()];
+  return [...selected.values()].sort((left, right) => compareStrings(left.path, right.path));
+}
+
+function roleIdentity(role: ProviderFormatConformanceRole): string {
+  return JSON.stringify([role.standardProfile, role.target, role.featureId, role.destination, role.sourcePath]);
 }
 
 function isProviderFormatConformanceOutcome(outcome: SkillsetRenderResult): boolean {
@@ -154,7 +177,7 @@ function isProviderFormatConformanceFile(file: RenderedFile): boolean {
   if (isCodexHookPath(file.path)) return true;
   if (isCursorHookPath(file.path)) return true;
   if (isCodexAgentsMdPath(file.path)) return true;
-  if (file.path.endsWith("/SKILL.md") && skillTarget(file.path) !== undefined) return true;
+  if (isSkillMarkdownPath(file.path)) return true;
   if (isClaudeSubagentPath(file.path)) return true;
   if (isCodexSubagentPath(file.path)) return true;
   if (isCursorAgentPath(file.path)) return true;
@@ -189,7 +212,12 @@ function checkProviderFormatConformanceFile(
   if (
     isChatGptFixedComponent(file.path) &&
     file.standardProfile !== "agent-skills"
-  ) return [];
+  ) {
+    if (isSkillMarkdownPath(file.path) && file.target === undefined && file.standardProfile === undefined) {
+      return checkSkillMarkdown(file);
+    }
+    return [];
+  }
   if (isTargetPluginManifestPath(file.path, "cursor")) {
     return checkCursorPluginManifest(file);
   }
@@ -217,7 +245,7 @@ function checkProviderFormatConformanceFile(
   if (isCursorRuleFile(file)) {
     return checkCursorRule(file);
   }
-  if (file.path.endsWith("/SKILL.md")) {
+  if (isSkillMarkdownPath(file.path)) {
     return checkSkillMarkdown(file);
   }
   return [];
@@ -706,7 +734,7 @@ function checkCursorPluginManifest(
 function checkCursorMinClientVersions(
   file: ProviderFormatConformanceFile,
   value: JsonValue | undefined,
-  providerRef: ProviderFormatConformanceIssue["providerRef"],
+  providerRef: NonNullable<ProviderFormatConformanceIssue["providerRef"]>,
   prefix: string
 ): readonly ProviderFormatConformanceIssue[] {
   if (value === undefined) return [];
@@ -741,7 +769,7 @@ function checkCursorMinClientVersions(
 function checkCursorVariables(
   file: ProviderFormatConformanceFile,
   value: JsonValue | undefined,
-  providerRef: ProviderFormatConformanceIssue["providerRef"],
+  providerRef: NonNullable<ProviderFormatConformanceIssue["providerRef"]>,
   prefix: string
 ): readonly ProviderFormatConformanceIssue[] {
   if (value === undefined) return [];
@@ -1000,7 +1028,17 @@ function checkCursorRule(
 function checkSkillMarkdown(
   file: ProviderFormatConformanceFile
 ): readonly ProviderFormatConformanceIssue[] {
-  const target = file.target ?? skillTarget(file.path) ?? "claude";
+  const inferredTarget = file.target ?? skillTarget(file.path);
+  if (inferredTarget === undefined && file.standardProfile === undefined) {
+    return [{
+      code: "unclassified-skill",
+      message: "cannot classify skill output; supply the skill's resolved provider or standard role",
+      outputPath: file.path,
+      ...(file.sourcePath === undefined ? {} : { sourcePath: file.sourcePath }),
+    }];
+  }
+  // Standard-only findings are attributed to the standard by issue(), never to this fallback.
+  const target = inferredTarget ?? "claude";
   const providerRef =
     target === "codex" ? "codex-skill" : target === "cursor" ? "cursor-skill" : "claude-skill-frontmatter-overlay";
   const issueRef =
@@ -1023,16 +1061,17 @@ function checkSkillMarkdown(
     // Their recognition is unverified; a closed key list here would contradict
     // the compiler's supported package projection. Standalone skills remain strict.
     return [
-      ...checkRequiredFields(file, frontmatter, "codex", issueRef, [
+      ...checkRequiredFields(file, frontmatter, target, issueRef, [
         "name",
         "description",
       ]),
       ...(file.featureId === "plugin-skills" ? [] : checkUnknownFields(
-        file, frontmatter, "codex", issueRef, AGENT_SKILLS_FRONTMATTER_KEYS
+        file, frontmatter, target, issueRef, AGENT_SKILLS_FRONTMATTER_KEYS
       )),
     ];
   }
 
+  const sharedStandardKeys = coalescedAgentSkillsKeys(file);
   if (target === "claude") {
     const format = skillFrontmatterFormat("claude-skill");
     return checkUnknownFields(file, frontmatter, "claude", providerRef, [
@@ -1040,6 +1079,7 @@ function checkSkillMarkdown(
       ...(format.recommendedFields ?? []),
       "metadata",
       "references",
+      ...sharedStandardKeys,
     ]);
   }
 
@@ -1051,15 +1091,28 @@ function checkSkillMarkdown(
       ...(format.optionalFields ?? []),
       "metadata",
       "references",
+      ...sharedStandardKeys,
     ]),
   ];
+}
+
+/**
+ * A provider role on bytes that are also the Agent Skills baseline must accept
+ * the baseline's supported fields: the provider renderer keeps them verbatim.
+ * The standard role still validates those same bytes strictly on its own.
+ */
+function coalescedAgentSkillsKeys(file: ProviderFormatConformanceFile): readonly string[] {
+  return file.standardProfile === undefined &&
+    file.roles?.some((role) => role.standardProfile === "agent-skills") === true
+    ? AGENT_SKILLS_FRONTMATTER_KEYS
+    : [];
 }
 
 function checkAuthorObject(
   file: ProviderFormatConformanceFile,
   author: JsonRecord,
   target: TargetName,
-  providerRef: ProviderFormatConformanceIssue["providerRef"],
+  providerRef: NonNullable<ProviderFormatConformanceIssue["providerRef"]>,
   prefix: string,
   allowedFields: readonly string[]
 ): readonly ProviderFormatConformanceIssue[] {
@@ -1225,7 +1278,9 @@ function isClaudeHookPath(path: string): boolean {
 }
 
 function isClaudeHookFile(file: ProviderFormatConformanceFile): boolean {
-  return (file.target === "claude" && file.destination === "hooks") || isClaudeHookPath(file.path);
+  return file.destination === "hooks" && file.target !== undefined
+    ? file.target === "claude"
+    : isClaudeHookPath(file.path);
 }
 
 function isCodexHookPath(path: string): boolean {
@@ -1249,7 +1304,9 @@ function hasChatGptPluginSegment(path: string): boolean {
 }
 
 function isCodexHookFile(file: ProviderFormatConformanceFile): boolean {
-  return (file.target === "codex" && file.destination === "hooks") || isCodexHookPath(file.path);
+  return file.destination === "hooks" && file.target !== undefined
+    ? file.target === "codex"
+    : isCodexHookPath(file.path);
 }
 
 function isCursorHookPath(path: string): boolean {
@@ -1257,7 +1314,9 @@ function isCursorHookPath(path: string): boolean {
 }
 
 function isCursorHookFile(file: ProviderFormatConformanceFile): boolean {
-  return (file.target === "cursor" && file.destination === "hooks") || isCursorHookPath(file.path);
+  return file.destination === "hooks" && file.target !== undefined
+    ? file.target === "cursor"
+    : isCursorHookPath(file.path);
 }
 
 function isClaudeSubagentPath(path: string): boolean {
@@ -1307,6 +1366,10 @@ function isCursorRuleFile(file: ProviderFormatConformanceFile): boolean {
   return (file.target === "cursor" && file.destination === "rule") || isCursorRulePath(file.path);
 }
 
+function isSkillMarkdownPath(path: string): boolean {
+  return path === "SKILL.md" || path.endsWith("/SKILL.md");
+}
+
 function skillTarget(path: string): TargetName | undefined {
   if (!path.endsWith("/SKILL.md")) return undefined;
   if (hasSegmentSequence(path, ".agents", "skills") || hasPluginTargetSegment(path, "codex")) return "codex";
@@ -1335,14 +1398,18 @@ function hasSegmentSequence(path: string, ...sequence: readonly string[]): boole
   );
 }
 
+function issueIdentity(finding: ProviderFormatConformanceIssue): string {
+  return JSON.stringify([
+    finding.outputPath, finding.providerRef, finding.code, finding.message,
+    finding.standardProfile, finding.target, finding.sourcePath,
+  ]);
+}
+
 function compareIssues(
   left: ProviderFormatConformanceIssue,
   right: ProviderFormatConformanceIssue
 ): number {
-  return compareStrings(
-    `${left.outputPath}\0${left.providerRef}\0${left.code}\0${left.message}`,
-    `${right.outputPath}\0${right.providerRef}\0${right.code}\0${right.message}`
-  );
+  return compareStrings(issueIdentity(left), issueIdentity(right));
 }
 
 function includesString(values: readonly string[], value: string): boolean {
