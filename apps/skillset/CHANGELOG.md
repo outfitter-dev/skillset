@@ -1,5 +1,186 @@
 # skillset
 
+## 0.32.0
+
+### Minor Changes
+
+- 4a635c0: Show formatter ignore suggestions in init and adoption plans without modifying formatter configuration.
+- c28cc63: Retain unmanaged root AGENTS.md as literal authored guidance during setup and first build, persist workspace.nativeAgents, and derive other guidance without claiming or writing the authored root. Reject competing root sources, preserve managed ownership and unrelated collisions, and bind native discovery inputs to transactional writes.
+- 4a635c0: Preprocess emitted nested skill Markdown and copied Markdown resources with per-file byte-preserving opt-outs, shared copy planning, relative links, cycle detection, and a four-hop limit. Lift explicit plugin subagent, hook-command, and script references into package-local shared files, reject authored/lifted collisions, and report advisory copied-resource and shared rule-import sizes.
+- 462eb70: Define the shared versioned workspace migration-state contract, with typed inline and sidecar flags, stable identity reconciliation, explicit review decisions, and guarded ledger persistence. Keep review-state hashes independent of package-facing source inventory and share structural diagnostics with Workbench. This foundation does not yet add migration CLI commands or inline marker processing.
+- 4a635c0: Expand wildcard rule directory scopes into concrete instruction destinations and mirrored provider globs, with explicit no-match and scope-fidelity diagnostics.
+
+### Patch Changes
+
+- 4a635c0: Make generated adaptive-hook schemas require a strategy for present context objects and a non-empty environment list for inline context, matching existing runtime validation. Apply the same contract to nullable provider overrides.
+- 4a635c0: Require a non-blank command or script in generated adaptive-hook run schemas, including complete provider run overrides, matching existing source validation. Preserve source-level acceptance of both handlers for later render-policy diagnostics.
+- 4a635c0: Align adaptive-hook JSON Schema with existing validation: a provider override must belong to an explicitly supplied providers list.
+- 4a635c0: Align generated hook script and working-directory schemas with existing lexical path validation, sharing the grammar with runtime diagnostics.
+- 462eb70: Preserve additional Claude plugin hook files, inline declarations, and mixed arrays during native import. Keep emitted paths and source provenance, record per-location review findings, and reject unsafe ownership or path collisions before claiming the destination.
+- 462eb70: Record ambiguous imported skill-body constructs as durable migration findings, add safe ledger-owned source locators transactionally, and expose review codes and recording failures in adoption reports without changing generated body text.
+- 3693968: Report every live unmanaged collision during adoption and retain cutover steps in stored reports. Count actual isolated build writes and preserve root and project Claude guidance for agent-guided synthesis instead of importing it as an ordinary rule.
+- 462eb70: Reject native Claude plugin imports whose additional hook declarations would be dropped while synthesizing source configuration, preserving original files and leaving the destination unclaimed.
+- 462eb70: Preserve raw imported argument tokens instead of silently wrapping them as Skillset placeholders. Record recognized tokens as durable review findings and retain explicit authored placeholder syntax without inferring provider runtime equivalence.
+- 415a8e3: Describe report-only adoption preview matches as preserved for review, retaining each construct's explanation without implying every match is an unsupported Codex feature.
+- 0737058: Keep adoption receipts saved by earlier releases readable in `report show`, recommend live writes only after every adoption phase succeeds, and retain collision filenames that contain spaces instead of failing the receipt.
+- 462eb70: Prevent adoption previews from granting whole-document dialect opt-in, and reject native tool policies that would silently add allowed-tools to the shared Agent Skills baseline.
+- 80037cb: Reject malformed and unknown Agent Plugins author members during output conformance while preserving optional author names.
+- 462eb70: Record Agent Plugins skill-field and package-file normalization evidence in import/adoption reports and immutable receipts without storing source values or claiming provider runtime fidelity.
+- 462eb70: Correct public guidance for native root AGENTS ownership, preprocessing in Markdown code, uncovered plugin components, Claude MCP policy limits, and effective manifest identity.
+- 462eb70: Record actual author contributions during plugin import, including native shorthand conversion, complementary provider fields, Codex developer-name fallback, and Agent Plugins author copying. Retain value-free observations in adoption and immutable receipts without inventing assignments for malformed or unselected inputs.
+- 4a635c0: Keep backticks inside URI and email autolinks from opening false code spans that suppress subsequent shared references, while preserving code-span delimiter precedence.
+- 880bb08: Preserve operational failures during independent output-baseline inspection. Continue recovering baseline evidence from malformed configuration and corrupt locks, but report unreadable config, locks, and managed output instead of silently treating them as absent evidence.
+- e463a39: Give the Bun distribution its own install and runtime guidance, and add native package project links and consistent npm platform labels.
+- 4a635c0: Verify complete generated plugin package ownership during adoption while retaining unowned sibling candidates and canonical source explanations.
+- 4a635c0: Use shared Markdown code boundaries for Workbench template-placeholder diagnostics, avoiding false warnings inside nested fences and multiline code spans while preserving source positions.
+
+  Reject backticks in backtick-fence info strings so active content is not incorrectly hidden as code.
+
+- 462eb70: Validate managed Claude agent skill references against effective invocation policy and reject preloads that Claude cannot load. Derive plugin skill reference namespaces from the effective emitted Claude manifest name, preserving explicit native references and other-provider behavior.
+- 4a635c0: Validate inline Claude hook event maps and all five native handler schemas in standalone manifests and marketplace entries. Preserve standalone misplaced-guard observations while keeping compiler render-capability rules separate from native input validation.
+- 4a635c0: Pin Claude project instruction locations in the provider registry and consume them in conservative filename recognition and init guidance surveys.
+- 4a635c0: Recognize the pinned Claude marketplace binaries field without imposing unsupported input-type restrictions or claiming normalization fidelity.
+- 462eb70: Reject unbound portable per-server MCP policy when rendering Claude instead of emitting rules whose native server identity or matching scope may differ. Preserve global MCP denial, explicitly authored native rules and other providers' metadata. Empty MCP maps now produce no realization entry.
+- 4a635c0: Report misplaced guarding hooks in standalone Claude manifests using the pinned preflight scan boundaries, while preserving marketplace and inline-hook validation behavior.
+- 462eb70: Reject canonical named prompt-argument markers when rendering Claude output instead of emitting an unqualified `$ARGUMENTS.name` spelling. Keep whole and indexed Claude substitutions, portable markers, literal escapes and preprocessing opt-out behavior unchanged.
+- 462eb70: Keep eligible Claude-native plugin hooks inside their provider source island while preserving emitted hook and script paths. Prevent Cursor fallback discovery from loading another provider's native hook file, and report scoping evidence without claiming arbitrary command portability.
+
+  Honor the existing plugin preprocessing opt-out for structured native files, including baseline inventory and provenance hashes, so imported runtime literals remain unchanged. Provider ownership checks inspect all copied native manifests independently of diagnostic selection.
+
+- 6b0a69a: Report Claude's `notification_type` payload field in `skillset lookup hooks` instead of the incorrect `type` field.
+- 4a635c0: Validate relative JSON hook references and indexed hook array elements consistently in standalone Claude plugin manifests and marketplace entries.
+- af06ba9: Exclude every registered provider runtime root from deterministic projection copies, including stale Cursor state when Cursor is disabled.
+- 4a635c0: Document the explicit Claude pre-edit command and its ownership, warning, and installation boundaries in the public skill command reference.
+- abfe213: Report formatter-only generated differences separately in check summaries and CI reports, without counting them as target-side edits or provider-format updates. Preserve semantic edit diagnostics and existing repair safeguards.
+- 4a635c0: Classify malformed restore backup IDs, explicit import names, and normalized create names as CLI usage errors before performing operations.
+- 4a635c0: Include companion contents and executable modes in the source hash of their coalesced Agent Plugins and Codex package owner.
+- 4a635c0: Support Codex apply_patch PreToolUse inputs in the generated-edit guard, using the same verified ownership and block-default/warn policy as Claude. Check all local patch paths and both rename endpoints without executing the patch.
+- 4a635c0: Validate legacy Codex interface member types and URL alias conflicts while preserving nullable strings and tolerant default prompts.
+- f762164: Suggest a valid non-empty compile.targets array for unsupported target entries while retaining boolean/object guidance for provider overrides.
+- 4a635c0: Report source guidance for every managed output in Codex patch warning mode, while retaining whole-patch denial as soon as one managed edit is verified.
+- 4759987: Use current generated lock ownership to keep copied skill resources out of primary-skill conformance checks, preserving shared roles and failing explicitly on inconsistent supplied ownership.
+- 462eb70: Preserve differing Cursor discovery keywords in a native manifest boundary when explicit Claude and Codex keyword lists agree. Keep the shared list unchanged, retain ordered native values and report the scoped assignment without claiming equivalent discovery semantics.
+- 4a635c0: Validate Cursor marketplace metadata descriptions while preserving arbitrary metadata extensions.
+- 4a635c0: Require a planned descendant for directory-shaped Markdown links, so an emitted file cannot satisfy a link with a trailing slash or directory dot segment.
+- 880bb08: Retain original graph and output inspection failures in an internal doctor observation result so status can distinguish command failure from workspace findings. Keep the public doctor report unchanged.
+- 4a635c0: Respect configured marketplace output metadata when suggesting formatter exclusions and inspecting generated locks.
+- 4759987: Report paths narrowing loss for adaptive RULES.md front pages rendered as repository-wide AGENTS.md, while preserving literal native root guidance.
+- 4a635c0: Add explicit preview/apply/remove setup for Claude and local Codex generated-edit hooks in project or user configuration, preserving unrelated settings and verifying recorded ownership.
+- 3693968: Explain native root guidance and reviewed Claude-to-RULES adoption in onboarding and the generated public skill. Correct provider coverage guidance and distinguish isolated review from live collision cutover.
+- 4a635c0: Validate new hook event names before resolving the attachment owner, so invalid events consistently report a usage error even when the owner is missing.
+- 880bb08: Preserve hook source I/O failures instead of reporting them as invalid JSON or missing scripts, and retain causes on deliberate hook diagnostics.
+- 855efa9: Report hook spawn ENOENT as a missing executable, interpreter, or working-directory possibility rather than always claiming the command is absent. Preserve exit 127 and advisory-hook handling.
+- 462eb70: Record scoped capability-crosswalk candidate assessments in import/adoption reports, immutable receipts and durable native-field/hook findings. Distinguish unknown source, absent capabilities/judgments, stale authority and out-of-scope judgments without promoting native input to canonical or runtime equivalence.
+- 462eb70: Preserve imported skill frontmatter within its declared provider boundary and record per-field review evidence without claiming unknown semantics are portable. Reject incompatible provider fields in shared plugin output.
+
+  Imports without field ownership retain their values with a source-only `skillset.unresolved_frontmatter` marker and durable sidecar findings. Projection remains blocked until ownership and review are resolved, even under permissive destination policies. Report preserved partial imports when finding persistence fails.
+
+- 462eb70: Record MCP import normalizations with precise locations, operation codes, and pinned evidence references. Carry the complete value-free observations through adoption and immutable receipts, including committed partial imports, without claiming runtime equivalence. Existing report receipts remain valid without the optional observations field.
+- 462eb70: Report imported non-string metadata as an Agent Skills compatibility finding while preserving canonical metadata and original files. Repository adoption records field-specific sidecar evidence before building, including on partial imports, without inferring provider ownership or output success.
+- 462eb70: Restrict imported origin metadata to primary skills discovered by the compiler. Preserve opaque hook templates and nested resource companions named SKILL.md without parsing or rewriting their bytes, while retaining provenance for real skills and native hook findings.
+- 4a635c0: Reuse the Core slug predicate for import native-name selection so it stays aligned with explicit import name validation.
+- 880bb08: Make completed workspace status inspections informational: show a conclusion and safe next action first, return zero for observed drift and blockers, and report readiness in `data.conclusion`. Unknown inspection failures remain nonzero. Remove global registry counts from status and show repository-local pending change-entry facts without claiming release readiness. The legacy status `data.ok` field is replaced by `data.conclusion.ready`; the public Core doctor report is unchanged.
+
+  Preserve corrupt output-lock diagnostics when source is empty and scope suggested commands to the inspected workspace with shell-safe root arguments.
+
+- 4759987: Allow standards-only workspaces containing root or scoped Agent Instructions to build, diff, and verify without enabling a provider. Respect project scope and keep workspace ownership limited to generated files.
+- 462eb70: Recognize valid draft, internal-use, settings ownership and legacy source-inventory fields when checking lock provenance. Source-driven rebuilds no longer misclassify untouched locks as edits or create unnecessary backups; unknown fields and invalid provenance retain recovery protection.
+- 4a635c0: Avoid an argument-limit crash when scanning Markdown lines with many backtick runs.
+- 4a635c0: Explain the configured wait and long-running release/lifecycle operations when a change-ledger lock times out, with guidance to rerun after the ongoing operation finishes.
+- 4a635c0: Validate known legacy skillset.presentation field types in shared schemas and source checks, including malformed aliases shadowed by canonical listing or earlier aliases. Preserve unknown extension keys, valid alias precedence, and accepted blank strings and empty string arrays.
+- 4a635c0: Recheck the owned change-ledger lease immediately before draft, move, and promote create their pending event file, rolling back the operation if ownership was lost.
+- 462eb70: Remove unsupported remote acquisition from internal adoption entry points. Missing sources and non-directory inputs now fail before cloning; existing local adoption and destination-copy workflows retain local provenance.
+- 462eb70: Retain manifest name, identity remapping, and description assignments as value-free import and adoption observations. Include provider and Agent Plugins source pointers in immutable receipts without claiming runtime fidelity; existing canonical configurations do not produce synthesized-manifest observations.
+- 462eb70: Qualify direct Claude manifest name and description normalization only after a successful same-provider isolated build proves exact source, canonical and output equality under current scoped evidence. Retain field-level output and authority evidence in adoption receipts while leaving unrelated conversions and runtime fidelity unknown.
+- 462eb70: Record selected portable manifest metadata and provider listing assignments in import/adoption evidence and immutable receipts. Preserve current precedence, conflicts, fallbacks, and Agent Plugins behavior while excluding raw values and recording distinct output pointers for repeated use of one input.
+- 462eb70: Record marketplace adoption assignments in structured reports and immutable receipts, including selected description and ownership fields, catalog identity, derived target selection and plugin-entry membership. Preserve existing selection behavior and source values while avoiding claims that absent or ignored fields were copied.
+- 4a635c0: Refuse marketplace update transactions through symlinked output parents or leaves before staging or changing catalog and lock files. Preserve guarded installation and rollback within the workspace.
+- 462eb70: Report omitted remote marketplace interface assets as lossy render results instead of claiming an unqualified native projection. Default builds block before writes; explicit soft policies retain warnings and lock provenance. Inherited plugin interface values and catalog overrides retain source attribution, while local assets and unselected output remain unaffected.
+- 462eb70: Record review findings when an imported native Cursor MCP declaration references a verified original local Node script candidate that is absent from the selected generated package. Preserve runtime uncertainty, original files, and truthful phase reporting if post-render finding persistence fails.
+- 880bb08: Distinguish malformed MCP source and missing declared support paths from operational failures. Preserve filesystem and unexpected parser failures and retain typed source-validation causes through existing MCP diagnostics.
+- 462eb70: Reject impossible calendar dates and times in migration review decisions while retaining canonical UTC millisecond timestamps.
+- 897c25c: Create identity-minimal source scaffolds without invented trigger or workflow prose, and direct authors to complete content before building. Keep unfinished project agents from blocking unrelated skill, rule, and hook scaffolding. The guided hook picker lists only project agents with a description and body.
+- 462eb70: Persist native hook review findings alongside Markdown findings in one preimage-bound adoption transaction, preserve native JSON bytes, and show review requirements in reports and receipts.
+- 462eb70: Stop claiming lossless native-hook adaptation from structural compatibility alone, and honor explicitly selected providers in hook import diagnostics. Preserve native hook bytes while reporting unverified command semantics.
+- f762164: Include declared native root AGENTS.md edits, additions, and deletions in runtime hook source gates, and report ownership configuration inspection failures rather than silently skipping checks.
+- 462eb70: Preserve lone native plugin license notices through canonical file naming and record the conversion. Reject ambiguous filename, nonregular-file, and metadata-plus-notice inputs before claiming synthesized source rather than silently dropping or replacing authored text. Existing canonical license precedence remains unchanged.
+- f762164: Warn about unmarked rename references in authored native root AGENTS.md while preserving its bytes and excluding generated root guidance from authored-source warnings.
+- 462eb70: Fence authored root AGENTS.md throughout source rename and move transactions. Concurrent guidance edits now refuse or roll back generated and source writes while preserving the author's edit.
+- 462eb70: Resolve native configuration transaction preconditions relative to the workspace so directory aliases remain valid during builds and source mutation previews.
+- 462eb70: Inspect nested primary plugin skills during import, preserve effective skill identities and field summaries, and avoid invented provider attribution. Reject shared invocation policies that would change another provider's default behavior.
+- 4a635c0: Declare Agent Plugins conformance expectations for authored neutral README, assets, scripts, and source companions without claiming client discovery or execution.
+- 80037cb: Return the normal unsupported-source diagnostic for inherited Claude marketplace source discriminator names such as constructor and **proto**, instead of throwing during conformance validation.
+- 880bb08: Preserve operational package-support read failures instead of reducing them to mismatch warnings. Retain typed validation causes for support constraints, plugin dependencies, and source-origin diagnostics while keeping missing or malformed package JSON under the existing mismatch policy.
+- 880bb08: Retain typed validation causes for invalid plugin feature sources and repository pointers, while preserving operational path and filesystem failures. Distinguish deliberate lexical containment rejection from unexpected path-helper errors without changing containment rules.
+- 462eb70: Render source-backed plugin hook scripts with documented provider root variables and shell-safe paths, including shared Claude/Codex hook output and Cursor plugin roots.
+- 4a635c0: Validate consumed skillset.outputs.plugins maps and provider path strings instead of silently using default paths for malformed values. Preserve existing extension keys and fixed shared-package placement restrictions.
+- 80037cb: Qualify Claude marketplace archive-digest and command-source limits with versioned static parser evidence. Detect drift from the pinned validation artifact and keep static inspection distinct from runtime acceptance.
+- 880bb08: Preserve the exact failure thrown by preprocessing callbacks through nested partial expansion, rather than relabeling callback failures as authored reference errors.
+- 4a635c0: Avoid rescanning earlier Markdown code ranges for every preprocessing reference by advancing one source-ordered cursor. Preserve protected references, callback ordering, and existing Markdown parsing behavior.
+- 880bb08: Distinguish deliberate preprocessing source rejections from filesystem and internal failures. Preserve nested source diagnostic causes, propagate operational failures unchanged, and retain serialization failure causes without treating arbitrary serializer exceptions as invalid source.
+- 462eb70: Preserve custom Claude hook resource directories and opaque Markdown companions during import. Reject automatic relocation of plugin roots and managed component trees.
+
+  Plugin provider blocks now accept an explicit `opaque` directory list for byte-for-byte native resource copies. Existing authored Markdown behavior is unchanged unless opted in; missing or invalid copy directories fail validation.
+
+- 462eb70: Preserve an existing workspace marketplace catalog when an adopted Claude catalog has the same name, and report the conflict without recording assignments that were not made.
+- 462eb70: Preserve a native marketplace owner whose attribution differs from the workspace author, report explicit owner conflicts and malformed ignored entries, and retain a value-free marketplace-warning code in adoption receipts.
+- 462eb70: Preserve resource-link examples inside code, HTML comments and escaped brackets, and keep undeclared-resource and plugin-script diagnostics aligned with those literal contexts.
+- 462eb70: Reject source moves and renames before writing when they would rebind an adaptive hook attachment to a different definition, including carried or unmoved drafts and provider-filtered attachments.
+- 4759987: Record each rendered skill primary path explicitly in generated lock provenance so nested SKILL.md resources cannot replace it. Preserve auxiliary-only Codex lock anchors.
+- 4a635c0: Persist omitted project-copy and unhydrated hook/component results only in their owning skill-root lock, avoiding duplicate provenance in workspace and plugin locks.
+- 4a635c0: Share project-copy allocation and support classification across rendering and provenance, and omit unsupported Codex copies from status inventory. Clarify collision diagnostics and draft naming and soft-policy documentation.
+- dcfb926: Rename the public skill to `skillset`, clarify reusable-artifact and cross-provider trigger boundaries, and update generated-output repair guidance to the new identity.
+- 80037cb: Qualify the pinned marketplace metadata-key and rename-value validator evidence while retaining unmatched entry-field authority as unresolved.
+- 80037cb: Qualify marketplace entry-name evidence against the pinned static strict-validator warning path, keeping it distinct from schema predicates and runtime acceptance.
+- 4a635c0: Inspect empty generated skill roots before adoption, preserving missing-claim refusal while allowing unrelated skills to import. Clarify canonical adoption guidance.
+- 4a635c0: Correct the public skill reference for status exit behavior and incomplete automatic hook observations.
+- 4a635c0: Keep explicit references active inside raw HTML blocks instead of misclassifying their backticks or apparent fences as Markdown code. Preserve actual code spans and fences, including raw newline offsets.
+- 4a635c0: Verify current managed skill copies per unit during adoption, preserving their authored source and retaining unmanaged siblings as import candidates. Refuse incomplete or changed ownership before writes.
+- 4a635c0: Add an explicit Claude pre-tool-use command that denies verified generated-file Edit/Write requests by default and supports advisory warning mode. Unknown or incomplete ownership yields no decision; hook installation remains explicit.
+- 880bb08: Recover release state from the ledger only for detected cache corruption. Preserve cache-read failures and unexpected internal errors instead of silently discarding them when ledger-derived state is available.
+- 4a635c0: Reject explicit blank release amend reasons as CLI usage errors before reading release state. Empty file or stdin content retains its existing operation-failure classification.
+- f762164: Use the locally recorded origin/HEAD merge base before main fallbacks so implicit change status detects committed source changes on repositories with other default branch names.
+- af06ba9: Resolve skill activation and eval output probes from completed build evidence instead of source directory names, preserving target and source ownership for flattened skills and project-use copies.
+- 4a635c0: Requalify Claude manifest identity evidence after import naming adopted the shared Core slug predicate, and track that predicate as an explicit evidence dependency.
+- af06ba9: Preserve selected test source units by resolved source path, including grouped and name-mismatched skills. Prune canonical subagents and every provider source island after managed-file staging.
+- a3bfb44: Select rule-owned Agent Instructions by project ownership even beneath plugin or skill output roots, keeping scoped files and their workspace lock together across build, diff, verification, and authoring inspection.
+- 880bb08: Identify explicit native guidance, rule declaration, dialect, and source-frontmatter schema rejections as input validation errors. Preserve existing diagnostics and keep filesystem and schema-engine failures distinct.
+- b379686: Prevent Claude and Cursor prompt runs from reporting a broken pipe when the provider closes stdin early. Send their prompts only as command-line arguments and keep sending Codex prompts on stdin.
+- 462eb70: Apply existing credential and sentinel redaction to decoded JSON Pointer segments in normalization receipts, and reject saved bundles whose encoded pointers conceal recognized sensitive content. Preserve ordinary locator precision. Report MCP JSON formatting changes separately from transport or placeholder conversions.
+- 4a635c0: Validate Claude command-map entries consistently in standalone plugin manifests and marketplace entries against the pinned shared parser schema, including source/content selection and known field types.
+- 4a635c0: Validate shared Claude component references consistently in standalone manifests and marketplace entries, including root skill references.
+- 4a635c0: Validate Claude dependency entries consistently in standalone and marketplace manifests. Follow the pinned input grammar and accept extra object fields without inventing version restrictions.
+- 4a635c0: Validate all five Claude experimental manifest fields in standalone and marketplace manifests, including syntax-highlighting language declarations.
+- 4a635c0: Validate Claude LSP declarations consistently in standalone and marketplace manifests, including strict nested fields and pinned command and extension constraints.
+- 4a635c0: Validate Claude MCP references and inline transport fields consistently across standalone and marketplace manifests using the pinned parser forms. Correct marketplace restrictions on supported variants, unknown fields, and OAuth URL syntax.
+- 4a635c0: Validate Claude monitor records consistently in standalone and marketplace manifests, including experimental monitors, unique names and nonempty invocation suffixes.
+- 4a635c0: Validate Claude user configuration and channels consistently in standalone and marketplace manifests, preserving the pinned distinction between root identifier keys and arbitrary channel configuration keys.
+- 4a635c0: Share parser usage-error command binding while preserving specific report command diagnostics and existing error classification.
+- 4759987: Use shared fixed output-root declarations for Claude rules and standard skill/plugin projections so graph ownership, rendering and locks stay aligned without changing generated paths.
+- 4759987: Validate every applicable role of shared generated output, preserving provider diagnostics independently of render-result order and counting each checked file once.
+- af06ba9: Audit current shared plugin manifests and match generated skill versions to their canonical source scope, preserving plugin child release authority for grouped skills and project-use copies.
+- 4a635c0: Align skill frontmatter schemas and shared validation with the existing top-level name/version contract, preserving editor guidance and removing duplicate consumer checks.
+- e0795ea: `skillset status --activation` keeps the completed status report when the activation render cannot finish, such as an authored settings island that conflicts with an unmanaged live file, and records the activation as skipped with the reason instead of failing the command. The bundled public skill again documents that completed status observations exit zero, and its Windows preflight no longer qualifies a shadowing alias or lets a batch shim resolve a runtime from the inspected repository.
+- 880bb08: Keep status from launching Git outside its workspace read boundary. Automatic session-hook placement is reported as an incomplete output observation instead of guessing its ignore decision; explicit on/off behavior is unchanged.
+- 6af06a0: `skillset status` no longer fails its inspection on workspaces that use automatic session-hook placement. Inside the workspace read boundary it replays the placement the last build recorded in the lock instead of asking Git, so default workspaces get a completed observation and `status --activation` runs.
+- 276f37b: `skillset status` now reports destination-policy render blockers as completed blocked observations (exit 0) and says when a requested `--activation` inspection was skipped, names a shell-quoted managed path in its reconcile next action only when one path changed (otherwise it recommends `skillset check`), and still surfaces a corrupt scoped Claude rules lock when no source remains. `doctorSkillset` keeps an unreadable workspace config as a build error in its report instead of rejecting. Plugin dependency ranges accept prerelease versions again; `supports` constraints still reject them.
+- c878c79: `skillset status --activation` now gives a skip reason that covers any failure to gather activation evidence, not only a render failure. The bundled Windows preflight qualifies the PowerShell script shim that bare `skillset` resolves to, so a package-manager install is no longer reported as unknown.
+- 880bb08: Guard status's workspace file reads before following symbolic links, including source/config, release entries, licenses, and generated outputs. A symlink may select the workspace root; links beneath it are not followed during status inspection. Preserve ordinary reader behavior for other commands and retain a rejected read as command failure even when an intermediate optional reader catches it.
+- 4a635c0: Keep expanded object and array JSON inside list and blockquote fenced code bodies, preserving continuation prefixes without copying literal code text or letting unclosed container fences mask later prose.
+- 4a635c0: Fingerprint selected skill units during adoption instead of unrelated files in their collection root, while rechecking unit membership before writes.
+- 4a635c0: Preserve explicit references inside fenced code nested in lists and blockquotes, without masking references after the container ends.
+- 4a635c0: Discover the nearest bounded workspace from pre-edit hook event cwd when --root is omitted; preserve explicit root selection and fail open on uncertain discovery.
+- 80037cb: Record Claude marketplace conformance inventories and qualified nested schema evidence in the provider registry. Detect evidence drift independently from schema refreshes while preserving existing conformance diagnostics and generated output.
+- 880bb08: Distinguish deliberate config, YAML, and repository-reference validation failures from unexpected parser and dependency faults, preserving their causes.
+- 880bb08: Preserve managed-lock failure kinds and causes, and propagate unexpected parser errors without labeling them corrupt lock data.
+- 4759987: Report unclassified SKILL.md outputs explicitly instead of silently skipping them or inferring Claude validation. Classification issues carry no provider or standard attribution; known owned resources remain excluded.
+- 80037cb: Reject duplicate Claude marketplace plugin names with diagnostics identifying the repeated entry and its first occurrence. Record the pinned static validator evidence separately from runtime acceptance.
+- 4a635c0: Reject unresolved ordinary Markdown links and images in emitted skill primaries and deterministic plugin README/subagent files before writing outputs. Validate against each distribution's planned files rather than the source filesystem.
+- 80037cb: Validate Claude marketplace archive headers and helper text/conditions using pinned static validator evidence, without expanding standalone plugin manifests or executing helpers. Binary-field fidelity remains unresolved.
+- 462eb70: Reject unsupported prerelease support constraints and malformed build metadata instead of silently truncating version suffixes. Report unsupported or malformed observed package versions through the configured mismatch policy.
+- c28cc63: Warn when a Codex override shadows authored native root guidance.
+- 4a635c0: Reject malformed workspace changes.reason.minLength values instead of silently falling back to the default, and align generated schemas and editor diagnostics with the positive-integer policy.
+
 ## 0.31.1
 
 ### Patch Changes
