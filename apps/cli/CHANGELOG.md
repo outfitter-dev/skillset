@@ -1,5 +1,12 @@
 # @skillset/cli
 
+## 0.32.1
+
+### Patch Changes
+
+- 3853789: Build Skillset with patched Bun 1.4.5. The JavaScript CLI still supports Bun 1.4.0 and newer.
+- eb38417: Update the interactive CLI prompt library to Clack 1.9.0.
+
 ## 0.32.0
 
 ### Minor Changes
