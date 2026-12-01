@@ -531,8 +531,8 @@ describe("bootstrap repo policy", () => {
 
   test("Bun pin stays aligned across repo metadata", () => {
     const range = packageJson.engines?.bun;
-    expect(readPinnedBunVersion(repoRoot)).toBe("1.4.4");
-    expect(readPackageManagerBunVersion(repoRoot)).toBe("1.4.4");
+    expect(readPinnedBunVersion(repoRoot)).toBe("1.4.5");
+    expect(readPackageManagerBunVersion(repoRoot)).toBe("1.4.5");
     expect(supportedBunRangeProblem(range)).toBeUndefined();
     expect(satisfiesSupportedBunRange(readPinnedBunVersion(repoRoot), range ?? "")).toBe(true);
   });
