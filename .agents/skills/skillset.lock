@@ -32,6 +32,7 @@
         "skillset-adrs/scripts/lib/git.ts": "0644",
         "skillset-adrs/scripts/lib/index.ts": "0644",
         "skillset-adrs/scripts/lib/paths.ts": "0644",
+        "skillset-adrs/scripts/lib/reference-inventory.ts": "0644",
         "skillset-adrs/scripts/lib/references.ts": "0644"
       },
       "files": [
@@ -49,18 +50,19 @@
         "skillset-adrs/scripts/lib/git.ts",
         "skillset-adrs/scripts/lib/index.ts",
         "skillset-adrs/scripts/lib/paths.ts",
+        "skillset-adrs/scripts/lib/reference-inventory.ts",
         "skillset-adrs/scripts/lib/references.ts"
       ],
       "kind": "standalone-skill",
       "name": "skillset-adrs",
-      "outputHash": "sha256:a65ae781cc461e9a0a5fa019407517cb59cf842ed592a65019f496512a4e0404",
+      "outputHash": "sha256:ec17d71d7002c033811971b6bbb5229606d839bc1e322df86f0cc46bfe04f00a",
       "outputPath": "skillset-adrs/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "provenanceHash": "sha256:02a62571f619d5c61f79fe332b656e5ae1e74d4981117d662dfac625769beb26",
+      "provenanceHash": "sha256:42ec57566c0a4a080b6c1933bd843db70ae07573f2772e0380b3cbeb7131436f",
       "role": "standard",
-      "sourceHash": "sha256:d069f59beaa3f7b074767ede0bb57cbd0cba845b519f8bdb286eaf11e0b82042",
+      "sourceHash": "sha256:c702a8bc19c8f47adb8d9d5cc9849d2f07381970908dc7e7392b6776dffdc28f",
       "sourcePath": ".skillset/skills/skillset-adrs/SKILL.md",
       "version": "0.1.0"
     },
@@ -293,6 +295,10 @@
         },
         {
           "kind": "standalone-skill",
+          "path": ".agents/skills/skillset-adrs/scripts/lib/reference-inventory.ts"
+        },
+        {
+          "kind": "standalone-skill",
           "path": ".agents/skills/skillset-adrs/scripts/lib/references.ts"
         }
       ],
@@ -379,6 +385,10 @@
         {
           "kind": "standalone-skill",
           "path": ".agents/skills/skillset-adrs/scripts/lib/paths.ts"
+        },
+        {
+          "kind": "standalone-skill",
+          "path": ".agents/skills/skillset-adrs/scripts/lib/reference-inventory.ts"
         },
         {
           "kind": "standalone-skill",

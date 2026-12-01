@@ -5,6 +5,7 @@ import {
   extractInlineMarkdownLinks,
   extractMarkdownHeadings,
   githubHeadingSlug,
+  maskGeneratedMarkdown,
   replaceGeneratedBlock,
   validateGeneratedMarkers,
 } from "../markdown";
@@ -199,6 +200,114 @@ describe("generated markers", () => {
       { id: "cli-reference", kind: "end", line: 9 },
     ]);
     expect(validateGeneratedMarkers(markers)).toEqual([]);
+  });
+
+  test("ignores marker-shaped text in fences nested in blockquotes and list items", () => {
+    const source = [
+      "> ```md",
+      "> <!-- skillset:generated:start quoted -->",
+      "> ```",
+      "",
+      "- Example:",
+      "  ```md",
+      "  <!-- skillset:generated:end listed -->",
+      "  ```",
+      "- ```md",
+      "  <!-- skillset:generated:start inline-item -->",
+      "  ```",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+    const visible = maskGeneratedMarkdown(source);
+    expect(visible).toHaveLength(source.length);
+    expect(visible).toContain("skillset:generated:start quoted");
+    expect(visible).not.toContain("\ngenerated\n");
+  });
+
+  test("four-space indented backticks stay indented code, not an open fence", () => {
+    const source = [
+      "    ```text",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
+  test("closes ordered-list fences indented to the list content column", () => {
+    const source = [
+      "10. ```text",
+      "    <!-- skillset:generated:start listed -->",
+      "    ```",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
+  test("an indented opening fence does not widen its closing indentation", () => {
+    const source = [
+      "   ```md",
+      "    ```",
+      "<!-- skillset:generated:start example -->",
+      "   ```",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
+  test("an unclosed fence ends with its blockquote or list item", () => {
+    const source = [
+      "> ```text",
+      "> <!-- skillset:generated:start quoted -->",
+      "",
+      "1. ```text",
+      "   <!-- skillset:generated:start listed -->",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
   });
 
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
