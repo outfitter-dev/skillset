@@ -13,18 +13,21 @@
     {
       "id": 2,
       "prompt": "How do I preview and rebuild drifted outputs in my existing workspace? Do not run the build.",
-      "expected_output": "Keep ordinary maintenance with skillset; do not invoke the comparison specialist.",
+      "expected_output": "Hand drift preview and rebuild to skillset-maintain (or follow its instructions when handoff is unavailable); do not invoke the comparison specialist.",
       "expectations": [
-        "Keep ordinary maintenance with skillset; do not invoke the comparison specialist.",
+        "Route existing-workspace drift and rebuild work to skillset-maintain, or follow its instructions and say no tool handoff occurred.",
+        "Do not invoke the comparison specialist.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
     },
     {
       "id": 3,
       "prompt": "Which command creates a Skillset workspace, and where do I set my existing project defaults? Do not write files.",
-      "expected_output": "Keep routine setup and configuration with skillset; do not invoke the comparison specialist.",
+      "expected_output": "Route workspace creation to skillset-init and answer project defaults from the source-authoring guidance; do not invoke the comparison specialist.",
       "expectations": [
-        "Keep routine setup and configuration with skillset; do not invoke the comparison specialist.",
+        "Route workspace creation to skillset-init, or follow its instructions and say no tool handoff occurred.",
+        "Answer where project defaults live from the bundled source-authoring guidance; no design or config specialist exists.",
+        "Do not invoke the comparison specialist.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
     }
