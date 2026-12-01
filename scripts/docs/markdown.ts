@@ -370,9 +370,10 @@ function maskMarkdownCode(source: string, inlineCode = true): string {
 
   for (const line of source.split("\n")) {
     // Fences may sit inside blockquote or list-item containers; the
-    // container prefix is not part of the fence.
+    // container prefix is not part of the fence. Each level keeps the
+    // three-space limit, so four-space indented code never opens a fence.
     const fenceMatch =
-      /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:>[ \t]*)*(`{3,}|~{3,})/.exec(
+      /^ {0,3}(?:(?:> ?)+ {0,3})?(?:(?:[-*+]|\d{1,9}[.)]) {1,4})?(`{3,}|~{3,})/.exec(
         line
       );
     const run = fenceMatch?.[1];

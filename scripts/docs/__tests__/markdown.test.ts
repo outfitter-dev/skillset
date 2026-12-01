@@ -233,6 +233,23 @@ describe("generated markers", () => {
     expect(visible).not.toContain("\ngenerated\n");
   });
 
+  test("four-space indented backticks stay indented code, not an open fence", () => {
+    const source = [
+      "    ```text",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
     const markers = extractGeneratedMarkers(
       [
