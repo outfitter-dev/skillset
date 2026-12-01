@@ -34,16 +34,16 @@ it("init records native mode in an existing config while retaining comments", as
   expect(await Bun.file(join(root, ".skillset/RULES.md")).exists()).toBe(false);
 });
 
-it("blocks adoption of competing root guidance before writing either source or config", async () => {
+it("preserves competing root Claude guidance for guided synthesis during adoption", async () => {
   const root = await contractFixture({
     "AGENTS.md": "# Authored guidance\n",
     "CLAUDE.md": "# Other guidance\n",
   });
   const result = await runSkillsetCli("init", "--root", root, "--adopt", "all", "--yes");
-  expect(result.exitCode).toBe(1);
-  expect(await Bun.file(join(root, "skillset.yaml")).exists()).toBe(false);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain("skipped guided-root-guidance CLAUDE.md");
   expect(await Bun.file(join(root, ".skillset/rules/claude.md")).exists()).toBe(false);
-  expect(result.stderr).toContain("reconcile CLAUDE.md with AGENTS.md before adopting");
+  expect(await readFile(join(root, "skillset.yaml"), "utf8")).toContain("nativeAgents: true");
   expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe("# Authored guidance\n");
   expect(await readFile(join(root, "CLAUDE.md"), "utf8")).toBe("# Other guidance\n");
 });
@@ -57,14 +57,14 @@ it("surveys handwritten root Claude guidance even with an existing workspace man
   });
   const preview = await initSkillset({ rootPath: root, useGitRoot: false });
   expect(preview.nativeAgents).toBe(true);
-  expect(preview.importCandidates).toContainEqual({ kind: "rules", path: "CLAUDE.md" });
-  expect(preview.importCandidates.map((candidate) => candidate.path)).not.toContain("AGENTS.md");
+  expect(preview.importCandidates).toEqual([]);
+  expect(preview.surveySkips).toContainEqual(
+    expect.objectContaining({ path: "CLAUDE.md", surface: "guided-root-guidance" })
+  );
   const result = await runSkillsetCli("init", "--root", root, "--adopt", "all", "--yes");
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("reconcile CLAUDE.md with AGENTS.md before adopting");
+  expect(result.stdout).toContain("skipped guided-root-guidance CLAUDE.md");
   expect(await Bun.file(join(root, ".skillset/rules/claude.md")).exists()).toBe(false);
   expect(await readFile(join(root, "CLAUDE.md"), "utf8")).toBe("# Other guidance\n");
-  expect(await readFile(join(root, "skillset.yaml"), "utf8")).toBe(config);
 });
 
 it("classifies lock-owned root Claude guidance as generated regardless of its current text", async () => {
@@ -192,13 +192,13 @@ it("first build names native guidance and blocked status does not recommend ordi
   expect(preview.stderr).not.toContain("will be backed up");
 });
 
-it("recommends reconciling competing root guidance instead of a blocked adoption", async () => {
+it("never recommends adopting competing root Claude guidance as a rule", async () => {
   const root = await contractFixture({
     "AGENTS.md": "# Authored guidance\n",
     "CLAUDE.md": "# Other guidance\n",
   });
   const preview = await initSkillset({ rootPath: root, useGitRoot: false });
   expect(preview.nativeAgents).toBe(true);
-  expect(preview.nextSteps[0]).toBe("reconcile CLAUDE.md into AGENTS.md, then remove it");
+  expect(preview.importCandidates).toEqual([]);
   expect(preview.nextSteps.join("\n")).not.toContain("--adopt all");
 });
