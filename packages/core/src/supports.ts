@@ -185,9 +185,18 @@ function warnOrThrow(
   context.warnings.push(fullMessage);
 }
 
-export function validateSemverRange(range: string, label: string): void {
+/**
+ * Validate a v1 range. Supports constraints are evaluated and reject
+ * prerelease versions; plugin dependency ranges are forwarded to provider
+ * manifests, so they keep accepting prerelease suffixes.
+ */
+export function validateSemverRange(
+  range: string,
+  label: string,
+  options: { readonly allowPrerelease?: boolean } = {}
+): void {
   try {
-    rangeComparators(range, label);
+    rangeComparators(range, label, options.allowPrerelease === true);
   } catch (error) {
     if (!(error instanceof InputValidationError)) throw error;
     throw new InputValidationError(`skillset: invalid ${label} range ${JSON.stringify(range)}: ${error.message}`, { cause: error });
@@ -199,26 +208,26 @@ function satisfiesRange(version: string, range: string): boolean {
   return rangeComparators(range, "range").every((comparator) => comparator(parsedVersion));
 }
 
-function rangeComparators(range: string, label: string): readonly Comparator[] {
+function rangeComparators(range: string, label: string, allowPrerelease = false): readonly Comparator[] {
   const trimmed = range.trim();
   if (trimmed === "*" || trimmed === "x") return [() => true];
   if (trimmed.includes("||")) throw new InputValidationError("OR ranges are not supported in v1");
 
   const comparators = trimmed.split(/\s+/).filter((token) => token.length > 0).map((token) =>
-    comparatorForToken(token, label)
+    comparatorForToken(token, label, allowPrerelease)
   );
   if (comparators.length === 0) throw new InputValidationError("range is empty");
   return comparators;
 }
 
-function comparatorForToken(token: string, label: string): Comparator {
-  if (token.startsWith("^")) return caretComparator(parseVersion(token.slice(1), label));
-  if (token.startsWith("~")) return tildeComparator(parseVersion(token.slice(1), label));
+function comparatorForToken(token: string, label: string, allowPrerelease: boolean): Comparator {
+  if (token.startsWith("^")) return caretComparator(parseVersion(token.slice(1), label, allowPrerelease));
+  if (token.startsWith("~")) return tildeComparator(parseVersion(token.slice(1), label, allowPrerelease));
 
   const match = token.match(COMPARATOR_PATTERN);
   if (match === null) throw new InputValidationError(`unsupported comparator ${token}`);
   const operator = match[1] ?? "=";
-  const version = parseVersion(match[2] ?? "", label);
+  const version = parseVersion(match[2] ?? "", label, allowPrerelease);
   return (actual) => compareVersions(actual, version, operator);
 }
 
@@ -236,8 +245,11 @@ function tildeComparator(version: Semver): Comparator {
   return (actual) => compareSemver(actual, version) >= 0 && compareSemver(actual, upper) < 0;
 }
 
-function parseVersion(value: string, label: string): Semver {
-  const normalized = value.trim();
+function parseVersion(value: string, label: string, allowPrerelease = false): Semver {
+  const trimmed = value.trim();
+  const prerelease = trimmed.match(/^(\d+(?:\.\d+){0,2})-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*((?:\+.*)?)$/);
+  // Dependency ranges compare on the release core, as before v1 validation.
+  const normalized = allowPrerelease && prerelease !== null ? `${prerelease[1]}${prerelease[2] ?? ""}` : trimmed;
   if (normalized.split("+", 1)[0]?.includes("-")) {
     throw new InputValidationError(`${label} version ${value}: prerelease versions are not supported in v1 supports constraints`);
   }

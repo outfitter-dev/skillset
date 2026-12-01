@@ -45,6 +45,7 @@ import type { GeneratedFileMode, JsonRecord, RenderedFile, SkillsetOptions } fro
 import { isJsonRecord, parseYamlRecord } from "./yaml";
 import { gitSafeEnv } from "./git-env";
 import { readSkillsetWorkspaceConfig } from "./xdg";
+import { CLAUDE_RULES_OUTPUT_ROOT } from "./targets";
 
 export const WORKSPACE_LOCK_FILE = "skillset.lock";
 export const OUTPUT_BACKUP_ROOT = ".skillset/snapshots";
@@ -347,6 +348,11 @@ async function inspectIndependentOutputBaseline(
       rootPath,
       includedTargets
     );
+  }
+
+  if (includesScope("project") && includedTargets.has("claude")) {
+    // Scoped Claude rules keep their own lock beside the projected rule files.
+    outputRoots.add(CLAUDE_RULES_OUTPUT_ROOT);
   }
 
   const outPath = options.isolated === true
