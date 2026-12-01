@@ -43,7 +43,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import { gitSafeEnv } from "../apps/skillset/src/git-env";
 import { TEST_SANDBOX_ENV } from "../apps/skillset/src/verification-sandbox";
-import { prependExecutablePath, resolvePinnedBun } from "./pinned-bun";
+import { prependExecutablePathInEnv, resolvePinnedBun } from "./pinned-bun";
 
 export const VERIFY_RECEIPT_SCHEMA_VERSION = 1;
 
@@ -348,7 +348,7 @@ async function git(
 function gateEnv(binDir: string): Record<string, string> {
   const { [TEST_SANDBOX_ENV]: _inherited, ...env } = gitSafeEnv();
   env.GIT_PAGER = "cat";
-  env.PATH = prependExecutablePath(binDir, env.PATH);
+  prependExecutablePathInEnv(env, binDir);
   return env;
 }
 

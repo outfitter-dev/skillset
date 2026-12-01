@@ -254,6 +254,31 @@ export function prependExecutablePath(
   return [binDir, currentPath].filter(Boolean).join(separator);
 }
 
+/**
+ * Prepend `binDir` to an environment's search path in place.
+ *
+ * A Windows environment copied out of `process.env` keeps the system's own
+ * spelling of the key, usually `Path`. Writing `PATH` beside it would leave two
+ * competing keys, and the child would search only `binDir`. On win32 every
+ * case variant is folded into one `PATH` entry that keeps the existing value.
+ */
+export function prependExecutablePathInEnv(
+  env: Record<string, string | undefined>,
+  binDir: string,
+  platform: NodeJS.Platform = process.platform
+): void {
+  if (platform !== "win32") {
+    env.PATH = prependExecutablePath(binDir, env.PATH);
+    return;
+  }
+  const keys = Object.keys(env).filter((key) => key.toUpperCase() === "PATH");
+  const current = keys
+    .map((key) => env[key])
+    .find((value) => value !== undefined && value !== "");
+  for (const key of keys) delete env[key];
+  env.PATH = prependExecutablePath(binDir, current, ";");
+}
+
 async function isExecutable(path: string): Promise<boolean> {
   try {
     const info = await stat(path);

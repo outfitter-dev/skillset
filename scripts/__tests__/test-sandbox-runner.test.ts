@@ -20,6 +20,7 @@ import {
   pinnedBunInstallCommand,
   pinnedBunRoot,
   prependExecutablePath,
+  prependExecutablePathInEnv,
   publishPinnedBunCache,
 } from "../pinned-bun";
 import { resolveTestRepoIdentity, TEST_SANDBOX_LEASE } from "../test-sandbox-retention";
@@ -66,6 +67,21 @@ test("SET-604: pinned runtime PATH precedence uses the host delimiter", () => {
   expect(prependExecutablePath("/cache/bun", undefined, ":")).toBe(
     "/cache/bun"
   );
+});
+
+test("Windows search path keeps its existing value under one PATH key", () => {
+  const env: Record<string, string | undefined> = {
+    Path: "C:\\Windows;C:\\Git\\cmd",
+    TEMP: "D:\\a\\_temp",
+  };
+  prependExecutablePathInEnv(env, "C:\\cache\\bun", "win32");
+  expect(env).toEqual({
+    PATH: "C:\\cache\\bun;C:\\Windows;C:\\Git\\cmd",
+    TEMP: "D:\\a\\_temp",
+  });
+  const posix: Record<string, string | undefined> = { PATH: "/usr/bin" };
+  prependExecutablePathInEnv(posix, "/cache/bun", "linux");
+  expect(posix.PATH).toBe(`/cache/bun${delimiter}/usr/bin`);
 });
 
 for (const staleKind of [
