@@ -1685,7 +1685,7 @@
       "depends_on": ["9", "33"],
       "inbound": [
         {
-          "context": "- [ADR-0034: Exact Shared References](0034-exact-shared-references.md) -",
+          "context": "[ADR-0034's exact shared-reference decision](0034-exact-shared-references.md#decision), implemented by SET-556, owns the current grammar. Its implementation was already settled when this record was ac",
           "from": "0040",
           "fromPath": "docs/adrs/0040-path-references-resolve-and-rename-together.md"
         }
@@ -1839,7 +1839,7 @@
           "fromPath": "docs/adrs/0045-generated-state-merges-as-plain-text.md"
         },
         {
-          "context": "Union is line-level and cannot validate the result. Two invariants still need checking after a merge: record ids stay unique, and trunk's records keep their order. File order is the only fold order fo",
+          "context": "Union is line-level and cannot validate the result. Two invariants still need checking after a merge: non-amendment record IDs stay unique within each stream, and trunk's records keep their order. Ame",
           "from": "changes",
           "fromPath": "docs/reference/features/changes.md"
         }
@@ -1907,7 +1907,7 @@
       "status": "accepted",
       "superseded_by": null,
       "title": "Source References Resolve And Rename Together",
-      "updated": "2026-10-22"
+      "updated": "2026-10-30"
     },
     {
       "amended_by": [],
@@ -2014,7 +2014,7 @@
           "fromPath": "docs/guides/generated-state-rebuild.md"
         },
         {
-          "context": "Union is line-level and cannot validate the result. Two invariants still need checking after a merge: record ids stay unique, and trunk's records keep their order. File order is the only fold order fo",
+          "context": "Union is line-level and cannot validate the result. Two invariants still need checking after a merge: non-amendment record IDs stay unique within each stream, and trunk's records keep their order. Ame",
           "from": "changes",
           "fromPath": "docs/reference/features/changes.md"
         },
