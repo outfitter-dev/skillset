@@ -20,6 +20,7 @@ type Workflow = {
         if?: string;
         name?: string;
         run?: string;
+        shell?: string;
         uses?: string;
         with?: Record<string, unknown>;
       }>;
@@ -73,6 +74,16 @@ describe("SET-419 native workflow contract", () => {
         (step) => step.name === "Prove workspace transaction directory race"
       )?.run
     ).toContain("workspace-transaction.test.ts");
+    expect(
+      smoke?.steps?.find(
+        (step) => step.name === "Prove literal rule path portability"
+      )?.shell
+    ).toBe("bash");
+    expect(
+      smoke?.steps?.find(
+        (step) => step.name === "Prove structured diagnostic paths on Windows"
+      )?.shell
+    ).toBe("bash");
     for (const step of smoke?.steps ?? []) {
       if (
         !step.run?.includes("scripts/test-sandbox.ts") &&
