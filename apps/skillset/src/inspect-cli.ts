@@ -431,7 +431,20 @@ export async function runStatusCommand(
     execute: async () => {
       const observation = await inspectWorkspaceStatus(rootPath, options);
       const { report } = observation;
-      if (!activation || report.buildError !== undefined) return observation;
+      if (!activation) return observation;
+      if (report.buildError !== undefined) {
+        // Activation needs a completed render; say it was skipped rather than
+        // silently omitting the requested evidence.
+        return {
+          ...observation,
+          report: {
+            ...report,
+            activationSkipped: {
+              reason: "Activation inspection needs a completed render; resolve the build error first.",
+            },
+          },
+        };
+      }
       return {
         ...observation,
         report: {
@@ -483,6 +496,7 @@ function printStatusReport(
     readonly activation?: Awaited<
       ReturnType<typeof inspectWorkspaceActivation>
     >;
+    readonly activationSkipped?: { readonly reason: string };
   },
   writer: FiniteCommandWriter
 ): void {
@@ -545,6 +559,9 @@ function printStatusReport(
   }
   if (report.buildError !== undefined) {
     writeLine(writer, `  build error: ${report.buildError}`);
+  }
+  if (report.activationSkipped !== undefined) {
+    writeLine(writer, `  activation: skipped; ${report.activationSkipped.reason}`);
   }
   const { added, changed, removed } = report.drift;
   const { missing } = report.drift;

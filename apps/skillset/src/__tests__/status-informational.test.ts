@@ -271,3 +271,36 @@ test("empty source retains a corrupt scoped Claude rules lock blocker", async ()
   expect(JSON.parse(result.stdout).data).toMatchObject({ source: { state: "empty" }, conclusion: { state: "blocked", nextAction: { kind: "diagnose" } } });
   expect(result.stdout).toContain(".claude/rules/skillset.lock");
 });
+
+test("explicit activation reports why it was skipped for render blockers", async () => {
+  const root = await createTestFixtureRoot("status-render-blocker-activation-");
+  await Bun.write(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n  session_start_hook: off\n  unsupportedDestination: error\n");
+  await Bun.write(join(root, ".skillset/plugins/tools/skillset.yaml"), "skillset:\n  name: tools\ndependencies:\n  plugins:\n    - name: external-tools\n      range: ^1.0.0\n");
+  await Bun.write(join(root, ".skillset/plugins/tools/skills/helper/SKILL.md"), "---\ndescription: Help with repository tasks.\n---\n\nHelp.\n");
+  for (const json of [true, false]) {
+    const child = Bun.spawnSync([process.execPath, cli, "status", "--activation", "--root", root, ...(json ? ["--json"] : [])], { stdout: "pipe", stderr: "pipe" });
+    expect(child.exitCode).toBe(0);
+    const stdout = child.stdout.toString();
+    if (json) {
+      const envelope = JSON.parse(stdout);
+      expect(validateCliResult(envelope).ok).toBe(true);
+      expect(envelope.data).not.toHaveProperty("activation");
+      expect(envelope.data.activationSkipped.reason).toContain("build error");
+    } else {
+      expect(stdout).toContain("activation: skipped;");
+    }
+  }
+});
+
+test("several output changes recommend diagnosis instead of one-path reconcile", async () => {
+  const root = await fixture();
+  const second = ".skillset/skills/other/SKILL.md";
+  await Bun.write(join(root, second), "---\nname: other\ndescription: Other skill\n---\n\nBody.\n");
+  expect((await buildSkillsetResult(root)).ok).toBe(true);
+  for (const path of [output, ".agents/skills/other/SKILL.md"]) {
+    await writeFile(join(root, path), (await readFile(join(root, path), "utf8")) + "Output edit.\n");
+  }
+  const result = await run(root);
+  expect(result.exitCode).toBe(0);
+  expect(JSON.parse(result.stdout).data.conclusion).toMatchObject({ state: "output-diverged", nextAction: { kind: "diagnose", command: `skillset check --root ${quoteShellArgument(root)}` } });
+});

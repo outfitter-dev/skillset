@@ -98,18 +98,24 @@ async function inspectScopedWorkspaceStatus(
   };
 }
 
-/** Reconcile previews one managed path; name it so the command runs as shown. */
+/**
+ * Reconcile previews one managed path and rejects drift outside that path's
+ * source, so only name it when it is the sole change and parses as a path.
+ */
 function reconcileNextAction(outputChanges: readonly string[], rootArgument: string): StatusNextAction {
   const [path] = outputChanges;
-  if (path === undefined) {
-    return { kind: "diagnose", message: "Inspect the managed output changes before choosing an authority.", command: `skillset check${rootArgument}` };
+  if (path === undefined || outputChanges.length > 1 || path.startsWith("-")) {
+    return {
+      kind: "diagnose",
+      message: outputChanges.length > 1
+        ? `Inspect the ${outputChanges.length} managed output changes before choosing an authority for each.`
+        : "Inspect the managed output changes before choosing an authority.",
+      command: `skillset check${rootArgument}`,
+    };
   }
-  const remaining = outputChanges.length - 1;
   return {
     kind: "reconcile",
-    message: remaining === 0
-      ? "Preview reconciliation of the managed output change."
-      : `Preview reconciliation of the managed output changes, starting with ${path} (${remaining} more).`,
+    message: "Preview reconciliation of the managed output change.",
     command: `skillset reconcile ${quoteShellArgument(path)}${rootArgument}`,
   };
 }
