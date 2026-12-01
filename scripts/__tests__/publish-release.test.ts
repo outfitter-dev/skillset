@@ -184,6 +184,7 @@ test("a persistent canonical gap times out before any npm publication", async ()
 
 test("an invisible Windows version leaves a prefix the protected release can resume", async () => {
   const windows = "@skillset/native-win32-x64";
+  const previousVersion = "0.24.0";
   const windowsIndex = RELEASE_PACKAGE_SPECS.findIndex(
     ({ name }) => name === windows
   );
@@ -196,7 +197,12 @@ test("an invisible Windows version leaves a prefix the protected release can res
       elapsed += ms;
     },
     read: async (name: string) =>
-      name === windows ? null : probe.io.read(name),
+      name === windows
+        ? {
+            "dist-tags": { [tag]: previousVersion },
+            versions: { [previousVersion]: { dist: { integrity } } },
+          }
+        : probe.io.read(name),
   };
 
   await expect(
