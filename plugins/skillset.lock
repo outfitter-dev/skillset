@@ -183,6 +183,7 @@
         "skillset/skills/skillset/LICENSE.txt": "0644",
         "skillset/skills/skillset/SKILL.md": "0644",
         "skillset/skills/skillset/evals/evals.json": "0644",
+        "skillset/skills/skillset/references/capability-design.md": "0644",
         "skillset/skills/skillset/references/commands-and-checks.md": "0644",
         "skillset/skills/skillset/references/import-and-rules.md": "0644",
         "skillset/skills/skillset/references/preflight-and-recovery.md": "0644",
@@ -196,6 +197,7 @@
         "skillset/skills/skillset/LICENSE.txt",
         "skillset/skills/skillset/SKILL.md",
         "skillset/skills/skillset/evals/evals.json",
+        "skillset/skills/skillset/references/capability-design.md",
         "skillset/skills/skillset/references/commands-and-checks.md",
         "skillset/skills/skillset/references/import-and-rules.md",
         "skillset/skills/skillset/references/preflight-and-recovery.md",
@@ -207,15 +209,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset",
-      "outputHash": "sha256:ace368ccca446b6874d19e600ed521b9891a52974779ccb6ffc0dfa97517601a",
+      "outputHash": "sha256:382b7b319a1bc2d823994d1612be12933ba30ff24a9776febbc63c49554aa4a6",
       "outputPath": "skillset/skills/skillset/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:29ac163970421f586c3cc5f26883bb0c616e0fd209efec4d606537d0b6d1655a",
+      "provenanceHash": "sha256:52624885e48a48bc7cd7ac7a305745801073633d66452d66ae5c47517d99ddfb",
       "role": "standard",
-      "sourceHash": "sha256:aba330b1ee1a8cafb03e7a95bdcbd0cffa1e3b474266e1621ebc6c49c708cd07",
+      "sourceHash": "sha256:3f2ff5734eb5d495a664416726a942da80d60bffb36356d10af0d1628e8853a2",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
       "version": "0.1.1"
     }
@@ -463,6 +465,10 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/capability-design.md"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/references/commands-and-checks.md"
         },
         {
@@ -532,6 +538,10 @@
         {
           "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/evals/evals.json"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/capability-design.md"
         },
         {
           "kind": "plugin-skill",
@@ -608,6 +618,10 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/capability-design.md"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/references/commands-and-checks.md"
         },
         {
@@ -672,6 +686,10 @@
         {
           "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset/evals/evals.json"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset/references/capability-design.md"
         },
         {
           "kind": "plugin-skill",
