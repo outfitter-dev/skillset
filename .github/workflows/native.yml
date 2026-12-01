@@ -76,13 +76,17 @@ jobs:
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '/tmp' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '/tmp' }}
         run: bun scripts/test-sandbox.ts bun test packages/core/src/__tests__/workspace-transaction.test.ts --test-name-pattern "allows exactly one competing directory transaction"
+      # Git Bash exports PATH on Windows. Older pinned release sources read
+      # that spelling from a plain environment copy when prepending Bun.
       - name: Prove literal rule path portability
+        shell: bash
         env:
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '/tmp' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '/tmp' }}
         run: bun scripts/test-sandbox.ts bun test scripts/__tests__/rule-path-portability.test.ts
       - name: Prove structured diagnostic paths on Windows
         if: runner.os == 'Windows'
+        shell: bash
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
