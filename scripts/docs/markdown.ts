@@ -369,7 +369,6 @@ export function validateGeneratedMarkers(
  * stay visible, matching the earlier line-based scanner.
  */
 function maskMarkdownCode(source: string, inlineCode = true): string {
-  const lines = source.split("\n");
   const fenced = new Set<number>();
   const walker = new Parser().parse(source).walker();
   let event = walker.next();
@@ -382,12 +381,27 @@ function maskMarkdownCode(source: string, inlineCode = true): string {
     }
     event = walker.next();
   }
-  return lines
-    .map((line, index) => {
-      if (fenced.has(index)) return maskLine(line);
-      return inlineCode ? maskInlineCode(line) : line;
-    })
-    .join("\n");
+  return mapSourceLines(source, (line, index) => {
+    if (fenced.has(index)) return maskLine(line);
+    return inlineCode ? maskInlineCode(line) : line;
+  });
+}
+
+/**
+ * Rewrite each line in place. Lines split on LF, CRLF and a lone CR, the same
+ * line endings CommonMark counts in `sourcepos`, and every original line
+ * ending is kept so offsets still index the source.
+ */
+function mapSourceLines(
+  source: string,
+  transform: (line: string, index: number) => string
+): string {
+  const parts = source.split(/(\r\n|\r|\n)/u);
+  let result = "";
+  for (let index = 0; index < parts.length; index += 2) {
+    result += transform(parts[index] ?? "", index / 2) + (parts[index + 1] ?? "");
+  }
+  return result;
 }
 
 function maskInlineCode(line: string): string {
@@ -412,21 +426,20 @@ function maskInlineCode(line: string): string {
 }
 
 function maskHtmlComments(source: string): string {
-  const lines = source.split("\n");
+  const htmlLines = new Set<number>();
   const walker = new Parser().parse(source).walker();
   let event = walker.next();
   while (event !== null) {
     if (event.entering && event.node.type === "html_block") {
       const [[startLine], [endLine]] = event.node.sourcepos;
-      for (let line = startLine - 1; line < endLine; line += 1) {
-        lines[line] = maskLine(lines[line] ?? "");
-      }
+      for (let line = startLine - 1; line < endLine; line += 1)
+        htmlLines.add(line);
     }
     event = walker.next();
   }
-  return lines
-    .join("\n")
-    .replace(/<!--[\s\S]*?(?:-->|$)/gu, (comment) =>
+  return mapSourceLines(source, (line, index) =>
+    htmlLines.has(index) ? maskLine(line) : line
+  ).replace(/<!--[\s\S]*?(?:-->|$)/gu, (comment) =>
       comment.replace(/[^\n]/gu, " ")
     );
 }

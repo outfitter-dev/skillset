@@ -333,6 +333,26 @@ describe("generated markers", () => {
     );
   });
 
+  test("lone carriage returns do not shift fenced examples", () => {
+    const source = [
+      "Intro\rOne\rTwo\rThree\rFour",
+      "",
+      "```markdown",
+      "<!-- skillset:generated:start feature-support -->",
+      "example",
+      "<!-- skillset:generated:end feature-support -->",
+      "```",
+      "<!-- skillset:generated:start feature-support -->",
+      "stale",
+      "<!-- skillset:generated:end feature-support -->",
+    ].join("\n");
+
+    const replaced = replaceGeneratedBlock(source, "feature-support", "\nfresh\n");
+    expect(replaced).toContain("start feature-support -->\nexample\n");
+    expect(replaced).toContain("start feature-support -->\nfresh\n");
+    expect(replaced).not.toContain("stale");
+  });
+
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
     const markers = extractGeneratedMarkers(
       [
