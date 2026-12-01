@@ -1,6 +1,7 @@
 import { relative, resolve } from "node:path";
 
 import { resolveRepoCacheKey, type SkillsetRenderResult } from "@skillset/core";
+import { REPORT_RELATIVE_PATH_PATTERN } from "@skillset/schema";
 import { createReportBundle } from "@skillset/core/internal/report-store";
 import type {
   SkillsetAdoptionReportPayload,
@@ -108,10 +109,15 @@ function adoptionPayload(report: AdoptReport): SkillsetAdoptionReportPayload {
     )
   );
 
-  const cutover = boundedUniqueSorted(report.cutover);
+  // Receipts retain only paths that fit the bounded report path contract. The
+  // total still counts every collision, so an unrepresentable path (a control
+  // character, say) leaves the list visibly incomplete and the receipt points
+  // at `skillset diff` instead of failing after the mirror was written.
+  const cutoverTotal = new Set(report.cutover).size;
+  const cutover = boundedUniqueSorted(report.cutover.filter(isRetainableReportPath));
   return {
     ...(report.cutoverError === undefined
-      ? { cutover: { paths: cutover.items, total: cutover.total } }
+      ? { cutover: { paths: cutover.items, total: cutoverTotal } }
       : {}),
     guidancePaths: report.surveySkips.filter((skip) => skip.surface === "guided-root-guidance").map((skip) => skip.path),
     alreadyAdopted: report.alreadyAdopted,
@@ -270,6 +276,12 @@ function workspacePath(rootPath: string, path: string): string {
     "\\",
     "/"
   );
+}
+
+const reportRelativePathPattern = new RegExp(REPORT_RELATIVE_PATH_PATTERN, "u");
+
+function isRetainableReportPath(path: string): boolean {
+  return path.length <= 512 && reportRelativePathPattern.test(path);
 }
 
 function boundedUniqueSorted(values: Iterable<string>, requiredValue?: string): {

@@ -31,11 +31,45 @@ it("reports every live collision and retains cutover steps in report show", asyn
   const bundle = await readReportBundle(receipt.path);
   expect(bundle.markdown).toContain("## Cutover");
   expect(bundle.markdown).toContain(".claude/skills/helper/SKILL.md");
-  expect(bundle.markdown).toContain("Build (isolated)");
+  expect(bundle.markdown).toContain("- Build: `passed`");
   const shown = await runSkillsetCli("report", "show", receipt.path);
   expect(shown.exitCode).toBe(0);
   expect(shown.stdout).toContain("## Cutover");
   expect(shown.stdout).toContain("skillset build --yes");
+});
+
+it("retains ordinary collision filenames and counts unrepresentable ones", async () => {
+  const root = await contractFixture({
+    ".claude/skills/helper/SKILL.md": "---\nname: helper\ndescription: Help.\n---\n\nHelp.\n",
+  });
+  const report = await adoptSkillset(root, { targets: ["claude"], write: true });
+  expect(report.ok).toBe(true);
+  const spaced = ".claude/references/Getting Started.md";
+  const control = ".claude/references/bad\u0007name.md";
+  const receipt = await persistAdoptionReceipt({ ...report, cutover: [...report.cutover, spaced, control] });
+  const bundle = await readReportBundle(receipt.path);
+  const total = new Set([...report.cutover, spaced, control]).size;
+  expect(bundle.report.payload).toMatchObject({ cutover: { total } });
+  expect(bundle.markdown).toContain(spaced);
+  expect(bundle.markdown).not.toContain(control);
+  expect(bundle.markdown).toContain(`Collision paths retained: ${total - 1}/${total}`);
+  expect(bundle.markdown).toContain("The retained list is incomplete.");
+});
+
+it("withholds live-write advice when a phase other than the isolated build failed", async () => {
+  const root = await contractFixture({
+    ".claude/skills/helper/SKILL.md": "---\nname: helper\ndescription: Help.\n---\n\nHelp.\n",
+  });
+  const report = await adoptSkillset(root, { targets: ["claude"], write: true });
+  expect(report.buildError).toBeUndefined();
+  expect(report.cutover.length).toBeGreaterThan(0);
+  const lintFailure = { ...report, lintIssues: [{ code: "test/failed", message: "Failed.", path: "SKILL.md", severity: "error" as const }] };
+  const receipt = await persistAdoptionReceipt(lintFailure as typeof report);
+  const bundle = await readReportBundle(receipt.path);
+  expect(bundle.report.payload).toMatchObject({ phases: { build: { status: "passed" }, lint: { status: "failed" } } });
+  expect(bundle.markdown).toContain("## Cutover");
+  expect(bundle.markdown).not.toContain("run `skillset build --yes`");
+  expect(bundle.markdown).toContain("Resolve the reported failures");
 });
 
 for (const native of [false, true]) {

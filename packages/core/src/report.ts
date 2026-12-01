@@ -520,6 +520,16 @@ function cloneExternalFixturePhase(
   return { exitClass: value.exitClass, status: value.status };
 }
 
+function adoptionReadyForCutover(payload: SkillsetAdoptionReportPayload): boolean {
+  const { build, import: importPhase, lint, setup } = payload.phases;
+  return (
+    setup.status === "passed" &&
+    (importPhase.status === "passed" || importPhase.status === "skipped") &&
+    lint.status === "passed" &&
+    build.status === "passed"
+  );
+}
+
 function renderAdoptionPayload(
   payload: SkillsetAdoptionReportPayload
 ): readonly string[] {
@@ -531,7 +541,7 @@ function renderAdoptionPayload(
     ...renderPhaseSummary("Setup", payload.phases.setup),
     ...renderPhaseSummary("Import", payload.phases.import),
     ...renderPhaseSummary("Lint", payload.phases.lint),
-    ...renderPhaseSummary("Build (isolated)", payload.phases.build),
+    ...renderPhaseSummary("Build", payload.phases.build),
     ...renderRenderResultCounts(payload.renderResults),
     `- Candidate IDs retained: ${payload.candidateIds.length}/${payload.listCounts.candidateIds}`,
     `- Imported units retained: ${payload.importedUnitIds.length}/${payload.listCounts.importedUnitIds}`,
@@ -556,7 +566,7 @@ function renderAdoptionPayload(
       "", "## Next steps", "",
       "Review the isolated output against the originals. Preserve or relocate the listed originals only after reviewing the replacement; live builds refuse to overwrite unmanaged files.",
       ...(payload.cutover.total > payload.cutover.paths.length ? ["The retained list is incomplete. Run `skillset diff` to inspect all live collisions before cutover."] : []),
-      payload.phases.build.status === "passed"
+      adoptionReadyForCutover(payload)
         ? "After resolving the collisions, run `skillset build --yes` to write live output."
         : "Resolve the reported failures and complete an isolated build before cutting over to live output.",
     ]),
