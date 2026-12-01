@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { validateCliResult } from "@skillset/schema";
-import { buildSkillsetResult } from "@skillset/core";
+import { buildSkillsetResult, gitSafeEnv } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { quoteShellArgument } from "../recovery-guidance";
 
@@ -231,24 +231,45 @@ test("suggested commands preserve roots containing spaces and apostrophes", asyn
 });
 
 
-test("automatic hooks leave output unobserved without invoking external Git", async () => {
-  const root = await fixture();
-  await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n");
+async function fakeGit(root: string) {
   const bin = join(root, "fake-bin");
   await mkdir(bin);
   const marker = join(root, "git-was-called");
   await writeFile(join(bin, "git"), '#!/bin/sh\nprintf invoked > "$GIT_PROBE_MARKER"\nexit 0\n');
   await chmod(join(bin, "git"), 0o755);
-  const result = await run(root, true, { ...process.env, PATH: bin, GIT_PROBE_MARKER: marker });
+  return { env: { ...process.env, PATH: bin, GIT_PROBE_MARKER: marker }, marker };
+}
+
+test("automatic hooks on an unbuilt workspace complete without invoking external Git", async () => {
+  const root = await fixture();
+  await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n");
+  const { env, marker } = await fakeGit(root);
+  const result = await run(root, true, env);
   expect(await Bun.file(marker).exists()).toBe(false);
-  expect(result.exitCode).not.toBe(0);
   const envelope = JSON.parse(result.stdout);
-  expect(envelope.data).toMatchObject({
-    conclusion: { state: "inspection-failed", ready: false },
-    source: { state: "observed" },
-    release: { pendingEntries: 0 },
-  });
-  expect(result.stdout).toContain("automatic session hook placement requires Git ignore evidence");
+  expect(envelope.data.conclusion.state).not.toBe("inspection-failed");
+  expect(envelope.data).toMatchObject({ source: { state: "observed" }, release: { pendingEntries: 0 } });
+  expect(envelope.data).not.toHaveProperty("buildError");
+});
+
+test("automatic hooks replay the lock's placement decision inside the read boundary", async () => {
+  const root = await fixture();
+  await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n");
+  await writeFile(join(root, ".gitignore"), ".agents/skills/\n");
+  const init = Bun.spawnSync(["git", "init", "-q"], { cwd: root, env: gitSafeEnv() });
+  expect(init.exitCode).toBe(0);
+  const build = Bun.spawnSync([process.execPath, cli, "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
+  expect(build.exitCode).toBe(0);
+  expect(await Bun.file(join(root, ".codex/hooks.json")).exists()).toBe(true);
+  const { env, marker } = await fakeGit(root);
+  const result = await run(root, true, env);
+  expect(await Bun.file(marker).exists()).toBe(false);
+  expect(JSON.parse(result.stdout).data.conclusion).toMatchObject({ state: "current", ready: true });
+  expect(result.exitCode).toBe(0);
+  const activation = Bun.spawnSync([process.execPath, cli, "status", "--activation", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const envelope = JSON.parse(new TextDecoder().decode(activation.stdout));
+  expect(envelope.data).not.toHaveProperty("activationSkipped");
+  expect(envelope.data).toHaveProperty("activation");
 });
 
 test("destination policy blockers are completed blocked observations", async () => {
