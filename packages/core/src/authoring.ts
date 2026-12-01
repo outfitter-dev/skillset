@@ -39,6 +39,7 @@ import {
   readManagedOutputState,
 } from "./output-safety";
 import { classifySkillsetOutputFailure, classifySkillsetOutputState, type SkillsetOutputStateEvidence } from "./output-state";
+import { WorkspaceReadBoundaryError } from "./workspace-read-boundary";
 import { compareStrings, resolveInside } from "./path";
 import {
   projectUseStatusEntries,
@@ -632,10 +633,20 @@ export async function observeDoctorSkillset(
   } catch (error) {
     const buildDiagnostics = diagnosticsFromError(error);
     const renderResults = renderResultsFromError(error);
-    const hasBaseline = await independentlyObservedOutputBaseline(
-      rootPath,
-      options
-    );
+    let hasBaseline = false;
+    try {
+      hasBaseline = await independentlyObservedOutputBaseline(
+        rootPath,
+        options
+      );
+    } catch (baselineError) {
+      // Boundary violations stay command failures. Any other recovery read
+      // failure leaves the original graph diagnostic as the report's cause;
+      // the retained graph failure still makes status exit nonzero.
+      if (baselineError instanceof WorkspaceReadBoundaryError) {
+        throw baselineError;
+      }
+    }
     const report: DoctorReport = {
       buildError: errorMessage(error),
       buildDiagnostics,

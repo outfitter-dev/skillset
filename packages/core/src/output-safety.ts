@@ -22,6 +22,7 @@ import {
 } from "./generated-lock-read";
 import { hasValidLockProvenance } from "./lock-provenance";
 import { compareStrings, PathContainmentError, resolveInside } from "./path";
+import { isMissingPathError, MISSING_PATH_ENOENT } from "./fs-existence";
 import { InputValidationError } from "./input-validation-error";
 import { prepareRepositoryMutationPath } from "./repository-mutation";
 import {
@@ -45,7 +46,6 @@ import { isJsonRecord, parseYamlRecord } from "./yaml";
 import { gitSafeEnv } from "./git-env";
 import { readSkillsetWorkspaceConfig } from "./xdg";
 import { CLAUDE_RULES_OUTPUT_ROOT } from "./targets";
-import { WorkspaceReadBoundaryError } from "./workspace-read-boundary";
 
 export const WORKSPACE_LOCK_FILE = "skillset.lock";
 export const OUTPUT_BACKUP_ROOT = ".skillset/snapshots";
@@ -283,9 +283,8 @@ async function inspectIndependentOutputBaseline(
   try {
     configText = await readFile(configPath, "utf8");
   } catch (error) {
-    if (error instanceof WorkspaceReadBoundaryError) throw error;
-    // Fixed default roots remain independently observable without readable
-    // config; the caller already reports why the config could not be read.
+    if (!isMissingPathError(error, MISSING_PATH_ENOENT)) throw error;
+    // Fixed default roots remain independently observable without config.
   }
   let config: JsonRecord = {};
   if (configText !== undefined) {
