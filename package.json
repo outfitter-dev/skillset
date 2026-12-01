@@ -115,7 +115,7 @@
     "oxlint": "1.86.0",
     "tree-sitter": "0.25.1",
     "tree-sitter-bash": "0.25.1",
-    "typescript": "^5.8.3",
+    "typescript": "^6.0.3",
     "ultracite": "7.12.4",
     "yaml": "^2.8.1"
   },
