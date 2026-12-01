@@ -1,5 +1,5 @@
 import { resolveNativeRootRuleSource } from "./native-root-rules";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "./workspace-fs";
 import { basename, dirname, join, posix, relative } from "node:path";
 
 import { InputValidationError } from "./input-validation-error";

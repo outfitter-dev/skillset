@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, readFileSync } from "./workspace-fs";
 import { join, relative } from "node:path";
 
 import {
