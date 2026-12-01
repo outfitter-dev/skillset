@@ -99,7 +99,20 @@ export interface SkillsetReportRenderResultCounts {
   readonly unsupported: number;
 }
 
+export interface SkillCoalescingDecision {
+  readonly destination: string;
+  readonly sources: readonly string[];
+  readonly selectedSource?: string;
+  readonly status: "compatible" | "conflict";
+  readonly reason: string;
+}
+
+/** A verified shared package retains its canonical authored plugin. */
+export type PluginCoalescingDecision = SkillCoalescingDecision;
+
 export interface SkillsetAdoptionReportPayload {
+  readonly pluginCoalescing?: readonly PluginCoalescingDecision[];
+  readonly skillCoalescing?: readonly SkillCoalescingDecision[];
   readonly capabilityAssessments?: readonly ImportCapabilityAssessment[];
   readonly normalizations?: readonly ImportNormalization[];
   readonly guidancePaths?: readonly string[];

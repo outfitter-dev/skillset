@@ -455,6 +455,8 @@ function checkAdoptionPayload(
     [
       "capabilityAssessments",
       "normalizations",
+      "skillCoalescing",
+      "pluginCoalescing",
       "alreadyAdopted",
       "candidateIds",
       "cutover",
@@ -495,6 +497,21 @@ function checkAdoptionPayload(
     ) {
       diagnostics.push(diagnostic(`${path}.cutover.total`, "schema/report/list-count", "total cannot be smaller than the retained paths"));
     }
+  }
+  for (const key of ["skillCoalescing", "pluginCoalescing"] as const) {
+    const decisions = value[key];
+    if (decisions === undefined) continue;
+    if (!Array.isArray(decisions)) diagnostics.push(diagnostic(`${path}.${key}`, "schema/report/list", `${key} must be an array`));
+    else decisions.forEach((entry, index) => {
+      const itemPath = `${path}.${key}[${index}]`;
+      if (!checkRecord(entry, itemPath, diagnostics)) return;
+      checkShape(entry, ["destination", "sources", "selectedSource", "status", "reason"], ["destination", "sources", "status", "reason"], itemPath, diagnostics);
+      checkPattern(entry.destination, new RegExp(MIGRATION_LOCATION_PATTERN, "u"), `${itemPath}.destination`, "source path", diagnostics, 256);
+      checkStringList(entry.sources, `${itemPath}.sources`, new RegExp(MIGRATION_LOCATION_PATTERN, "u"), 256, diagnostics);
+      if (entry.selectedSource !== undefined) checkPattern(entry.selectedSource, new RegExp(MIGRATION_LOCATION_PATTERN, "u"), `${itemPath}.selectedSource`, "source path", diagnostics, 256);
+      checkEnum(entry.status, ["compatible", "conflict"], `${itemPath}.status`, diagnostics);
+      checkBoundedString(entry.reason, `${itemPath}.reason`, "reason", diagnostics, 1024);
+    });
   }
   checkBoolean(value.alreadyAdopted, `${path}.alreadyAdopted`, diagnostics);
   checkRelativeIdList(value.candidateIds, `${path}.candidateIds`, diagnostics);

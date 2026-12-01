@@ -170,6 +170,8 @@ export type {
   SkillsetSchemaContractId,
   SkillsetAdoptionReport,
   SkillsetAdoptionReportPayload,
+  SkillCoalescingDecision,
+  PluginCoalescingDecision,
   SkillsetExternalFixtureReport,
   SkillsetExternalFixturePhase,
   SkillsetExternalFixtureReportPayload,

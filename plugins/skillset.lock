@@ -107,12 +107,12 @@
       ],
       "kind": "plugin",
       "name": "skillset",
-      "outputHash": "sha256:a6401d1711c198465fc59ab7d46aa3264b104236e3e7e807f9c8e76f247efc27",
+      "outputHash": "sha256:7f480911ef9c8be04f7e975aa092f0e381fa831d43b1f5238b397b01dd1756f1",
       "outputPath": "skillset/plugin.json",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
-      "provenanceHash": "sha256:633bb0a0c780f2d1e4de40ddc2e2b3595842368de75365edafd5b443436fa8b3",
+      "provenanceHash": "sha256:2b2284235d0f8ae687330fb59cd42d2d9c33e22ef04042a0e04c3aeb202ef43e",
       "renderInputsHash": "sha256:989e69e13561e51e0484e046235fd6cae925cd9525e09694982c958206192eed",
       "role": "standard",
       "skippedSkills": [],
@@ -170,15 +170,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset-init",
-      "outputHash": "sha256:6c0f1bfafb2fe47791eeb6af8549a5ce1eb4626a2bb06bff0dbdf9e871fc1c1e",
+      "outputHash": "sha256:7937a1e859944541cdf89a111cd8ece26c3602283d96681e14f84e5d1e3506f3",
       "outputPath": "skillset/skills/skillset-init/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:331e0d6a68dc16e3bec12a1e5cf2809f340baddb6d89ea4904737adf9fec7bb1",
+      "provenanceHash": "sha256:fe5b4f3a9fe28b140a973c7a0ee51fbafbb6c1b6b5bb131adacef5b950de8ddb",
       "role": "standard",
-      "sourceHash": "sha256:32e27a17e0da4dec929c99d95c7fec0c8c5b0d3895b2b605acf4aa7866f4b2fc",
+      "sourceHash": "sha256:5b36d763920b7bfdeb5ced086bcb97bf5236373e4fc8f16ef407761e96110fb6",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset-init/SKILL.md",
       "version": "0.1.1"
     },
@@ -231,15 +231,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset-maintain",
-      "outputHash": "sha256:037cbdc13b34ece80d5190957a69df7e6a8ff386e56763f2b2c782968341f686",
+      "outputHash": "sha256:d67cdcdf009a0879a63612b3875fddd52c235d00863d3b7400498a03995c4c51",
       "outputPath": "skillset/skills/skillset-maintain/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:358994b1602d850ab486faa92e2740c59baafad74a671cd9169601c1fabb574e",
+      "provenanceHash": "sha256:20f4b043d35fd08c0a76043dbd2b8439950fd6c20fa494027529d60d09a6a4f5",
       "role": "standard",
-      "sourceHash": "sha256:effccb02630aecabe545e9640163604b886f3da8f354819a04b391d4de1510cd",
+      "sourceHash": "sha256:f2b7082edb5d43ed0cb9e2b726df5f2572f30b35f6688fc89a15feda8d8ca32a",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset-maintain/SKILL.md",
       "version": "0.1.1"
     },
@@ -339,15 +339,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset",
-      "outputHash": "sha256:8c8e1ef15e6d8222d1fb49475c026c31c80323cc9922f2c47f8703c830d67a16",
+      "outputHash": "sha256:4ce7bc87f2e3dd6a704b40d83aa815254f082c2cb40c75a622e1850c5c237538",
       "outputPath": "skillset/skills/skillset/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:22dbbb9d5f46fb88ccbe1b21123bab7976181ac4a32235da401ce441af10b810",
+      "provenanceHash": "sha256:fa16f1e0e3a9f1db838061844034ae9841667f22105095d5d9cf5ce1727666dd",
       "role": "standard",
-      "sourceHash": "sha256:69b00ec40667e09d97172a840bca781d52de37f819fddc6755f9eae9371329a0",
+      "sourceHash": "sha256:136f15efef63bd1212ab06af665190b4ac1c995e982e2b9c3684de40d5f88ec8",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
       "version": "0.1.1"
     }

@@ -1,3 +1,5 @@
+import { inspectAdoptionPluginPackages } from "@skillset/core/internal/adoption-managed-plugins";
+import type { PluginCoalescingDecision } from "@skillset/schema";
 import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
 import { readCurrentGeneratedLockFromDisk, WORKSPACE_LOCK_LOGICAL_PATH } from "@skillset/core/internal/generated-lock-read";
 import { hasGeneratedInstructionMarker, readWorkspaceOutputOwnership, resolveNativeRootRuleSource } from "@skillset/core/internal/native-root-rules";
@@ -33,6 +35,7 @@ import {
   inspectAgentPluginImport,
 } from "./agent-plugin-import";
 import {
+  claudeInstructionsFormat,
   LEGACY_CODEX_SKILLS_DIRECTORY,
   providerSkillsDirectory,
   SKILL_FILE,
@@ -84,6 +87,7 @@ export interface SetupGit {
 }
 
 export interface SetupReport {
+  readonly pluginCoalescing?: readonly PluginCoalescingDecision[];
   readonly nativeAgents?: true;
   readonly baselinePath?: string;
   readonly baselines: readonly ReleaseBaselineEntry[];
@@ -290,7 +294,7 @@ async function applySetupPlan(
   const baselines = baselineReport?.entries ?? [];
   const importSurvey = kind === "init"
     ? await detectImportCandidates(rootPath)
-    : { candidates: [], diagnostics: [] };
+    : { candidates: [], diagnostics: [], pluginCoalescing: [] };
   const surveySkips = kind === "init" ? await detectSurveySkips(rootPath, guidedRootGuidance) : [];
   const nextSteps = await setupNextSteps(
     rootPath,
@@ -309,6 +313,7 @@ async function applySetupPlan(
     nextSteps,
     rootPath,
     sourceDir: ORDINARY_WORKSPACE_DIR,
+    pluginCoalescing: importSurvey.pluginCoalescing,
     surveyDiagnostics: importSurvey.diagnostics,
     surveySkips,
     write: options.write === true,
@@ -464,6 +469,7 @@ async function detectImportCandidates(
 ): Promise<{
   readonly candidates: readonly SetupImportCandidate[];
   readonly diagnostics: readonly PluginAdoptionDiagnostic[];
+  readonly pluginCoalescing: readonly PluginCoalescingDecision[];
 }> {
   const candidates: SetupImportCandidate[] = [];
   const pluginPaths: string[] = [];
@@ -490,7 +496,17 @@ async function detectImportCandidates(
       agentPluginPaths.push(path);
     }
   }
-  const pluginClassification = await classifyPluginAdoptionCandidates(rootPath, pluginPaths);
+  const ownership = await inspectAdoptionPluginPackages(rootPath, [...new Set([...pluginPaths, ...agentPluginPaths])]);
+  const excluded = new Set(ownership.filter((entry) => entry.kind !== "unmanaged").map((entry) => entry.path));
+  const pluginCoalescing: PluginCoalescingDecision[] = ownership.flatMap((entry) => entry.kind !== "managed" ? [] : [{
+    destination: entry.sourcePath, sources: [entry.path], selectedSource: entry.sourcePath, status: "compatible" as const,
+    reason: `Retained authored plugin after verified current ownership of the complete package via ${entry.lockPaths.join(", ")}.`,
+  }]);
+  const ownershipDiagnostics: PluginAdoptionDiagnostic[] = ownership.flatMap((entry) => entry.kind !== "unknown" ? [] : [{
+    code: "managed-plugin-ownership-unknown" as const, evidence: [entry.reason], message: `Cannot establish generated package ownership at ${entry.path}: ${entry.reason}`,
+    paths: [entry.path], providers: [], severity: "error" as const, recommendation: "Repair generated output and its provenance, or isolate unowned package material before adoption.",
+  }]);
+  const pluginClassification = await classifyPluginAdoptionCandidates(rootPath, pluginPaths.filter((path) => !excluded.has(path)));
   const nativeGroups = pluginClassification.groups.map((group) => ({
     ...group,
     identity: nativePluginImportIdentity(rootPath, group.identity, group.primaryPath),
@@ -513,7 +529,7 @@ async function detectImportCandidates(
   }
   const agentPluginClassification = await classifyAgentPluginImportCandidates(
     rootPath,
-    agentPluginPaths
+    agentPluginPaths.filter((path) => !excluded.has(path))
   );
   candidates.push(...agentPluginClassification.candidates);
   const crossSourceDiagnostics = competingAgentPluginIdentityDiagnostics(
@@ -521,8 +537,10 @@ async function detectImportCandidates(
     agentPluginClassification.declaredIdentities
   );
   return {
+    pluginCoalescing,
     candidates: candidates.sort((left, right) => compareCandidate(left, right)),
     diagnostics: [
+      ...ownershipDiagnostics,
       ...pluginClassification.diagnostics,
       ...agentPluginClassification.diagnostics,
       ...crossSourceDiagnostics,
@@ -700,7 +718,6 @@ async function nestedPluginSources(rootPath: string): Promise<readonly string[]>
     if (!(await hasNativePluginManifest(absolutePath))) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    if (await isManagedCandidate(absolutePath)) continue;
     const path = relative(realRoot, realSource).replaceAll("\\", "/");
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
@@ -723,7 +740,6 @@ async function nestedAgentPluginSources(
     if (!(await hasAgentPluginManifest(absolutePath))) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    if (await isManagedCandidate(absolutePath)) continue;
     const path = relative(realRoot, realSource).replaceAll("\\", "/");
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
@@ -760,7 +776,7 @@ async function isImportableInstructionFile(rootPath: string, path: string): Prom
  */
 async function detectGuidedRootGuidance(rootPath: string): Promise<readonly SurveySkip[]> {
   const skips: SurveySkip[] = [];
-  for (const path of ["CLAUDE.md", ".claude/CLAUDE.md"]) {
+  for (const path of claudeInstructionsFormat().projectPaths) {
     if (await isImportableInstructionFile(rootPath, path)) {
       skips.push({
         path,
@@ -973,10 +989,8 @@ async function marketplacePluginSources(rootPath: string): Promise<readonly stri
     if (absolutePath === resolve(rootPath)) continue;
     if (!(await pathExists(absolutePath))) continue;
     if (!(await stat(absolutePath)).isDirectory()) continue;
-    if (await isManagedPluginOutputCandidate(rootPath, absolutePath)) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    if (await isManagedCandidate(absolutePath)) continue;
     const path = relative(realRoot, realSource).replaceAll("\\", "/");
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
@@ -994,7 +1008,6 @@ async function maybeCandidate(
   if (!(await pathExists(absolutePath))) return;
   const stats = await stat(absolutePath);
   if (!stats.isDirectory()) return;
-  if (await isManagedCandidate(absolutePath)) return;
   const entries = await readdir(absolutePath);
   if (entries.filter((entry) => entry !== ".DS_Store").length === 0) return;
   candidates.push({ kind, path: relative(rootPath, absolutePath).replaceAll("\\", "/") });
@@ -1014,7 +1027,6 @@ async function maybeRootSkillsCandidate(
   const absolutePath = join(rootPath, path);
   if (!(await pathExists(absolutePath))) return;
   if (!(await stat(absolutePath)).isDirectory()) return;
-  if (await isManagedCandidate(absolutePath)) return;
   for (const entry of (await readdir(absolutePath)).sort()) {
     if (entry === ".DS_Store") continue;
     const skillPath = join(absolutePath, entry);
@@ -1029,18 +1041,6 @@ async function maybeRootSkillsCandidate(
 async function isManagedCandidate(path: string): Promise<boolean> {
   if (await pathExists(join(path, "skillset.lock"))) return true;
   return basename(path) === "plugins" && (await pathExists(join(dirname(path), "skillset.lock")));
-}
-
-async function isManagedPluginOutputCandidate(rootPath: string, absolutePath: string): Promise<boolean> {
-  const outputRoot = join(rootPath, "plugins");
-  const resolvedOutputRoot = resolve(outputRoot);
-  const resolvedPath = resolve(absolutePath);
-  if (!isPathInside(resolvedOutputRoot, resolvedPath, { allowEqual: true })) return false;
-  if (!(await pathExists(join(outputRoot, "skillset.lock")))) return false;
-  const relativePath = relative(resolvedOutputRoot, resolvedPath).replaceAll("\\", "/");
-  if (relativePath.length === 0) return true;
-  const parts = relativePath.split("/");
-  return parts.length >= 2 && isTargetName(parts[1]);
 }
 
 function compareCandidate(left: SetupImportCandidate, right: SetupImportCandidate): number {

@@ -132,6 +132,7 @@ describe("SET-275 final CLI contract", () => {
       "eval tail": "skillset eval tail ",
       "distribute plan": "skillset distribute plan ",
       explain: "skillset explain ",
+      "hooks setup": "skillset hooks setup ",
       import: "skillset import <path> ",
       init: "skillset init ",
       list: "skillset list ",
@@ -181,6 +182,7 @@ describe("SET-275 final CLI contract", () => {
 
   test("hard-cuts try environment overrides to the test family", () => {
     expect(Object.keys(CLI_ENVIRONMENT).toSorted()).toEqual([
+      "SKILLSET_GENERATED_EDIT_POLICY",
       "SKILLSET_HOOK_COMMAND",
       "SKILLSET_HOOK_EVENT",
       "SKILLSET_PROVIDER",

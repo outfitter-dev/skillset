@@ -11,6 +11,7 @@ These pages explain how to change and verify the compiler itself.
 - [Package ownership](package-ownership.md) defines package boundaries and the app-facade guard.
 - [Public plugin closure](public-closure.md) defines guard ownership and bounded shell interpretation.
 - [Package releases](package-releases.md) defines Changesets, package preflight, and GitHub Actions-owned publishing.
+- [Claude marketplace evidence](claude-marketplace-evidence.md) defines ownership, qualification, and drift checks for offline Claude marketplace conformance evidence.
 - [Feature-system internals](features/README.md) cover registries, render reports, adapters, test machinery, and maintainer guardrails.
 - Evidence retains dated implementation receipts under `evidence/`, newest first:
   - [SET-433 transform inventory](evidence/2026-10-30-set-433-transform-inventory.md) (2026-10-30; open evidence review)

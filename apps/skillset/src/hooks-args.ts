@@ -4,6 +4,7 @@ import type {
   TargetName,
 } from "@skillset/core/internal/types";
 
+import { parseHooksSetupRequest } from "./hooks-setup-args";
 import { readChangeBump, setChangeReason } from "./change-args";
 import type { ChangeReasonInput } from "./change-workflow";
 import { assertBooleanOption, CliArgReader } from "./cli-arg-reader";
@@ -39,6 +40,7 @@ export const parseHooksCommandRequest = (
   args: readonly string[],
   context: CliParseContext
 ): HooksCommandRequest => {
+  if (args[1] === "setup") return parseHooksSetupRequest(args, context);
   const hookSubcommand = readHookSubcommand(args[1]);
   let index = 2;
   let hookRunEvent: HookRunEvent | undefined;
@@ -46,7 +48,7 @@ export const parseHooksCommandRequest = (
     const event = args[index];
     if (!isHookRunEvent(event)) {
       throw new CliUsageError(
-        "skillset: expected hooks run event post-tool-use, session-start, or stop"
+        "skillset: expected hooks run event pre-tool-use, post-tool-use, session-start, or stop"
       );
     }
     hookRunEvent = event;
@@ -410,6 +412,7 @@ export const parseHooksCommandRequest = (
     throw new CliUsageError("skillset: new options are only supported with new");
   }
   return {
+    ...(hookRunEvent === "pre-tool-use" && !rootExplicit ? { hookDiscoverWorkspace: true as const } : {}),
     hookAgentRuntime,
     hookContextEvent,
     hookContextFields,

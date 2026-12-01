@@ -4,12 +4,16 @@ import {
   type SkillsetWriteSummary,
 } from "@skillset/core";
 
+import { getGeneratedEditHookProtocol } from "@skillset/provider-evidence";
+import { discoverHookWorkspace } from "./workspace-root";
+import { preToolOutput } from "./pre-tool";
 import { readHookRuntimeContext, type HookRuntimeContext } from "./context";
 import { readHookRunEvent, type HookRunEvent } from "./events";
 import { readHookSourceGate, type HookSourceGateResult } from "./source-gate";
 import { runSkillsetCommand, type RunSkillsetCommand } from "./commands";
 
 export interface HookRunOptions {
+  readonly discoverWorkspace?: boolean;
   readonly commandRunner?: RunSkillsetCommand;
   readonly env?: Record<string, string | undefined>;
   readonly rootPath?: string;
@@ -58,13 +62,27 @@ export async function runHookEvent(
   event: HookRunEvent,
   options: HookRunOptions = {}
 ): Promise<HookRunResult> {
-  const rootPath = options.rootPath ?? process.cwd();
+  const shouldDiscover = event === "pre-tool-use" && options.discoverWorkspace === true;
+  const discovered = shouldDiscover && getGeneratedEditHookProtocol((options.env ?? process.env).SKILLSET_PROVIDER)
+    ? await discoverHookWorkspace(options.stdinText) : undefined;
+  const rootPath = discovered ?? options.rootPath ?? process.cwd();
   const context = await readHookRuntimeContext({
     event,
     ...(options.env === undefined ? {} : { env: options.env }),
     rootPath,
     ...(options.stdinText === undefined ? {} : { stdinText: options.stdinText }),
   });
+  if (event === "pre-tool-use") {
+    return result({
+      context, event, exitCode: 0, ranCommands: [],
+      gate: { changed: false, exitCode: 0, ok: true, paths: [], stdout: "" },
+      output: shouldDiscover && discovered === undefined ? "" : await preToolOutput({
+        rootPath, env: options.env ?? process.env,
+        ...(options.stdinText === undefined ? {} : { stdinText: options.stdinText }),
+        ...(options.stderr === undefined ? {} : { stderr: options.stderr }),
+      }),
+    });
+  }
   if (event === "session-start") {
     return runSessionStart(context, rootPath, options);
   }

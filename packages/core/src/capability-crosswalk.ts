@@ -543,17 +543,17 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:9cd478e9b89f88ffa0a6c5c51ffc3192d01127fe482d68288ecd812dca1daeed",
+      "sha256:15202f1df9b1110ef430e6cf7e5fb51fea2f660e380ea48376b33bcbde0e10fa",
     path: "apps/skillset/src/import.ts",
   },
   {
     contentHash:
-      "sha256:00b7e07e5d772b9127f6abb78558bf4e427a731c9ab9df661425c96915196ac2",
+      "sha256:dd8de49cb722b452190ec31543781abb8f6272711b3960deea7f7bf17a374e00",
     path: "apps/skillset/src/adopt.ts",
   },
   {
     contentHash:
-      "sha256:4a7c3602cd99e9cd63c8ea03fc08d96398ddff58526f65ad11e2940cc711e178",
+      "sha256:72533296cfbbd54a40dd7910d00c174239a9184d84bfe1323ddff80049da7d78",
     path: "packages/core/src/build.ts",
   },
   {
@@ -568,7 +568,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:517a8b64d0483df1283c5ad4ffb126a0e2a4ca0d52212b42d1ff1a41d3754bd4",
+      "sha256:9c26cf845810e05b38b7d4f24027d79bf9d8b8ce609819f76e26b67914fe7b40",
     path: "docs/guides/importing.md",
   },
   {
@@ -583,7 +583,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:115ed0e2a435a08c81ca6b95396c586b69e24b156c5510a0e373c10e9a51189f",
+      "sha256:a3cd690ca95a2b4ea42e18bfee256c31cb222ec5a2923b74a86b528f6336c505",
     path: "packages/core/src/render.ts",
   },
   {
@@ -658,7 +658,11 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
+<<<<<<< HEAD
       "sha256:a8119f7c2ead5c0db569c2e0735de8628395138918676a1474366a869bfbefbc",
+=======
+      "sha256:0b5043c3669064e80731c47148a9f9653249ed9d505ca9db54f9c8d9efb091ef",
+>>>>>>> bf7c7ce7 (feat: port backlog batch 858-877)
     path: "docs/reference/features/hooks.md",
   },
 ] as const;
