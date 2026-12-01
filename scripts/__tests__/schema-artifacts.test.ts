@@ -42,7 +42,7 @@ test("SET-182: generated example files validate against generated schemas", asyn
 });
 
 test("SET-445: report artifacts enforce discriminants, bounds, and pipeline state", () => {
-  const example = skillsetSchemaExamples.find((candidate) => candidate.id === "report")?.value;
+  const example = skillsetSchemaExamples.find((candidate) => candidate.id === "report" && candidate.value.kind === "external-fixture")?.value;
   if (example === undefined) throw new Error("missing report example");
   expect(validateAgainstSchema(example, reportContract.schema)).toEqual([]);
 
@@ -117,7 +117,7 @@ test("SET-445: report artifacts enforce discriminants, bounds, and pipeline stat
 });
 
 test("SET-445: external fixture repository identity has runtime and schema parity", () => {
-  const example = skillsetSchemaExamples.find((candidate) => candidate.id === "report")?.value;
+  const example = skillsetSchemaExamples.find((candidate) => candidate.id === "report" && candidate.value.kind === "external-fixture")?.value;
   if (example === undefined) throw new Error("missing report example");
   const invalidIdentity = structuredClone(example);
   const payload = invalidIdentity.payload as Record<string, unknown>;
@@ -146,4 +146,65 @@ test("SET-182: schema freshness rejects stale generated artifacts", () => {
     join("docs", "reference", "examples", "retired.yaml"),
     join("docs", "reference", "schemas", "0.1.0", "retired.schema.json"),
   ]);
+});
+
+
+test("Normalization receipt examples have runtime and generated-schema parity", () => {
+  const example = skillsetSchemaExamples.find((candidate) => candidate.path === "report-import-normalizations.json")?.value;
+  if (example === undefined) throw new Error("missing normalization report example");
+  expect(validateSkillsetReport(example).ok).toBe(true);
+  expect(validateAgainstSchema(example, reportContract.schema)).toEqual([]);
+  for (const code of ["agent-plugins.allowed-tools", "agent-plugins.license-metadata", "agent-plugins.license-file", "agent-plugins.license-path", "agent-plugins.manifest-to-source", "manifest.name", "manifest.name-remap", "manifest.description", "manifest.author", "manifest.metadata", "manifest.listing"]) {
+    const manifest = structuredClone(example);
+    const entries = (manifest.payload as Record<string, unknown>).normalizations as Record<string, unknown>[];
+    entries[0] = { ...entries[0], code, source: { path: ".claude-plugin/plugin.json", pointer: "/name" }, destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/name" } };
+    expect(validateSkillsetReport(manifest).ok).toBe(true);
+    expect(validateAgainstSchema(manifest, reportContract.schema)).toEqual([]);
+  }
+  for (const patch of [{ code: "unknown" }, { fidelity: "exact" }, { evidence: [] }, { rawValue: "private" }, { source: { path: "../outside", pointer: "" } }]) {
+    const invalid = structuredClone(example);
+    const payload = invalid.payload as Record<string, unknown>;
+    const entries = payload.normalizations as Record<string, unknown>[];
+    entries[0] = { ...entries[0], ...patch };
+    expect(validateSkillsetReport(invalid).ok).toBe(false);
+    expect(validateAgainstSchema(invalid, reportContract.schema)).not.toEqual([]);
+  }
+});
+
+
+test("Capability candidate receipt evidence has runtime and generated schema parity", () => {
+  const example = skillsetSchemaExamples.find((candidate) => candidate.path === "report-import-normalizations.json")?.value;
+  if (example === undefined) throw new Error("missing report example");
+  expect(validateSkillsetReport(example).ok).toBe(true);
+  expect(validateAgainstSchema(example, reportContract.schema)).toEqual([]);
+  for (const patch of [{ fidelity: "exact" }, { eligibility: "eligible" }, { candidateTarget: "invented" }, { source: { path: "../escape", pointer: "" } }, { evidence: [] }, { rawValue: "private" }]) {
+    const invalid = structuredClone(example);
+    const entries = (invalid.payload as Record<string, unknown>).capabilityAssessments as Record<string, unknown>[];
+    entries[0] = { ...entries[0], ...patch };
+    expect(validateSkillsetReport(invalid).ok).toBe(false);
+    expect(validateAgainstSchema(invalid, reportContract.schema).length).toBeGreaterThan(0);
+  }
+});
+
+test("manifest round-trip proof is constrained to the matching direct Claude field in both validators", () => {
+  const example = skillsetSchemaExamples.find((candidate) => candidate.path === "report-adoption-manifest-roundtrip.json")!.value;
+  const report = structuredClone(example);
+  const payload = report.payload as Record<string, unknown>;
+  const entries = payload.normalizations as Record<string, unknown>[];
+  const proofEntry = entries.find((entry) => entry.roundTrip !== undefined)!;
+  expect(proofEntry).toBeDefined();
+  for (const patch of [
+    { code: "manifest.name-remap" }, { dialect: "cursor" }, { occurrences: 2 },
+    { source: { path: ".codex-plugin/plugin.json", pointer: "/name" } },
+    { source: { path: ".claude-plugin/plugin.json", pointer: "/description" } },
+    { destination: { path: ".skillset/plugins/demo/skillset.yaml", pointer: "/skillset/description" } },
+    { roundTrip: { ...(proofEntry.roundTrip as object), target: "cursor" } },
+    { roundTrip: { ...(proofEntry.roundTrip as object), authorityHash: "unreviewed" } },
+    { roundTrip: { ...(proofEntry.roundTrip as object), evidence: [] } },
+    { roundTrip: { ...(proofEntry.roundTrip as object), output: { path: "../outside", pointer: "/name" } } },
+  ]) {
+    const invalid = { ...report, payload: { ...payload, normalizations: [{ ...proofEntry, ...patch }] } };
+    expect(validateSkillsetReport(invalid).ok).toBe(false);
+    expect(validateAgainstSchema(invalid, reportContract.schema)).not.toEqual([]);
+  }
 });

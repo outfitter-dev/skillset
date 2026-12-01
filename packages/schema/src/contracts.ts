@@ -1,3 +1,7 @@
+import { importCapabilityAssessmentSchema } from "./import-capability-assessment";
+import { importNormalizationSchema } from "./import-normalization";
+import { migrationStateSchema } from "./migration-state-contract";
+export { MIGRATION_STATE_SCHEMA_VERSION, MIGRATION_FLAG_STATES, MIGRATION_FLAG_SEVERITIES, MIGRATION_FLAG_DISPOSITIONS, MIGRATION_MARKER_LABELS } from "./migration-state-contract";
 import { sortSchemaRecord } from "./json";
 import { RETIRED_RULE_IMPORT_KIND } from "./retired-vocabulary";
 import type { SchemaJsonRecord, SkillsetSchemaContract } from "./types";
@@ -196,6 +200,7 @@ export const SOURCE_METADATA_KEYS = [
   "strict",
   "summary",
   "title",
+  "unresolved_frontmatter",
   "version",
 ] as const;
 
@@ -813,6 +818,13 @@ export const cliResultContract = contract(
   }
 );
 
+export const migrationStateContract = contract(
+  "migration-state",
+  "Skillset Migration State",
+  "Workspace migration flags, stable identity evidence, and explicit review decisions.",
+  migrationStateSchema
+);
+
 export const reportContract = contract(
   "report",
   "Skillset Operational Report",
@@ -1195,6 +1207,7 @@ function sourceMetadataSchema(): SchemaJsonRecord {
     strict: { type: "boolean" },
     summary: nonEmptyStringSchema(),
     title: nonEmptyStringSchema(),
+    unresolved_frontmatter: arraySchema(nonEmptyStringSchema(), { minItems: 1, uniqueItems: true }),
     version: semverStringSchema(),
   });
 }
@@ -1716,7 +1729,7 @@ function targetFeatureSchema(): SchemaJsonRecord {
 
 function targetOverrideSchema(): SchemaJsonRecord {
   return {
-    anyOf: [{ type: "boolean" }, { type: "object" }],
+    anyOf: [{ type: "boolean" }, { type: "object", not: { required: ["opaque"] } }],
   };
 }
 
@@ -1726,7 +1739,7 @@ function workspaceTargetOverrideSchema(): SchemaJsonRecord {
       { type: "boolean" },
       {
         additionalProperties: true,
-        not: { required: ["bundle"] },
+        not: { anyOf: [{ required: ["bundle"] }, { required: ["opaque"] }] },
         properties: {
           skills: fixedSkillOutputSelectionSchema(),
         },
@@ -1753,6 +1766,7 @@ function pluginTargetOverrideSchema(target: (typeof TARGET_NAMES)[number]): Sche
             }),
             required: ["path"],
           },
+          opaque: opaqueIslandDirectoriesSchema(),
           skills: fixedSkillOutputSelectionSchema(),
         },
         type: "object",
@@ -1761,6 +1775,7 @@ function pluginTargetOverrideSchema(target: (typeof TARGET_NAMES)[number]): Sche
         additionalProperties: true,
         not: { required: ["bundle"] },
         properties: {
+          opaque: opaqueIslandDirectoriesSchema(),
           skills: fixedSkillOutputSelectionSchema(),
         },
         type: "object",
@@ -1768,6 +1783,14 @@ function pluginTargetOverrideSchema(target: (typeof TARGET_NAMES)[number]): Sche
   return {
     anyOf: [{ type: "boolean" }, objectSchema],
   };
+}
+
+function opaqueIslandDirectoriesSchema(): SchemaJsonRecord {
+  return arraySchema({
+    description: "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
+    pattern: "^(?!\\s)(?![\\s\\S]*\\s$)(?!/)(?![A-Za-z]:)(?!.*[\\\\\\u0000-\\u001f\\u007f])(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))[^/]+(?:/[^/]+)*$",
+    type: "string",
+  }, { uniqueItems: true });
 }
 
 function fixedSkillOutputSelectionSchema(): SchemaJsonRecord {
@@ -1895,6 +1918,7 @@ function agentTargetOverrideSchema(): SchemaJsonRecord {
       { type: "boolean" },
       {
         additionalProperties: true,
+        not: { required: ["opaque"] },
         properties: {
           skills: arraySchema({
             anyOf: [
@@ -1923,8 +1947,10 @@ function ruleCodexOverrideSchema(): SchemaJsonRecord {
       { type: "boolean" },
       {
         not: {
-          properties: { mode: { const: "symlink" } },
-          required: ["mode"],
+          anyOf: [
+            { properties: { mode: { const: "symlink" } }, required: ["mode"] },
+            { required: ["opaque"] },
+          ],
         },
         type: "object",
       },
@@ -2072,6 +2098,8 @@ function reportListCountsSchema(keys: readonly string[]): SchemaJsonRecord {
 function reportAdoptionPayloadSchema(): SchemaJsonRecord {
   return requiredObjectSchema(
     {
+      capabilityAssessments: arraySchema(importCapabilityAssessmentSchema(TARGET_NAMES)),
+      normalizations: arraySchema(importNormalizationSchema(TARGET_NAMES)),
       alreadyAdopted: { type: "boolean" },
       candidateIds: reportIdListSchema(),
       cutover: requiredObjectSchema({ paths: reportRelativePathListSchema(), total: reportBoundedCountSchema() }, ["paths", "total"]),
@@ -2114,6 +2142,8 @@ function reportAdoptionPayloadSchema(): SchemaJsonRecord {
 function reportImportPayloadSchema(): SchemaJsonRecord {
   return requiredObjectSchema(
     {
+      capabilityAssessments: arraySchema(importCapabilityAssessmentSchema(TARGET_NAMES)),
+      normalizations: arraySchema(importNormalizationSchema(TARGET_NAMES)),
       destinations: reportIdListSchema(),
       diagnosticCodes: reportCodeListSchema(),
       fields: requiredObjectSchema(

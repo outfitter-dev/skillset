@@ -53,6 +53,8 @@ claude:
 
 Native references preserve the authored name and order but are not validated, installed, or claimed by Skillset.
 
+Managed Claude references must also be eligible for [skill preloading](https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents). Skillset rejects a reference when the skill's effective `disable-model-invocation` is true, including native frontmatter overrides; it does not change the skill's policy or silently drop the reference. Plugin references use the effective Claude manifest name and generated skill directory ID, including portable and native manifest-name overrides. A skill's display name does not replace that directory identity. These checks cover generated configuration; plugin installation, organization policy and runtime discovery remain outside the build's authority.
+
 ## Provider Output
 
 | Source | Claude | Codex | Cursor |
@@ -68,7 +70,7 @@ Claude and Cursor receive native project-agent fields. Codex receives TOML with 
 
 Skillset rejects missing descriptions, empty bodies, duplicate or invalid resolved names, unresolved or target-disabled managed skills, invalid qualified references, and unsafe initial-prompt content. A top-level `model` warns unless every enabled [target](../../glossary.md#target) resolves an explicit provider model.
 
-Plugin agents remain uncovered in Codex and Agent Plugins results without blocking supported Claude or Cursor output. The shared package does not imply those consumers support its agents. Move a portable project role to `.skillset/subagents/` when project-agent rendering is intended. Skillset never writes user-global agent directories during build.
+Plugin agents remain [uncovered](plugins.md#uncovered-components) in Codex and Agent Plugins results without blocking supported Claude or Cursor output. The shared package does not imply those consumers support its agents. Move a portable project role to `.skillset/subagents/` when project-agent rendering is intended. Skillset never writes user-global agent directories during build.
 
 ## Provenance
 

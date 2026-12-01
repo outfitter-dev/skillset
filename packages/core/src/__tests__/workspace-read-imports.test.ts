@@ -8,7 +8,7 @@ import ts from "typescript";
 // proof of call-graph closure or of subprocess isolation.
 const coreReaders = [
   "authoring", "build", "fs-existence", "generated-file-mode", "licenses", "lint",
-  "native-root-rules", "on-disk-json",
+  "migration-state", "native-root-rules", "on-disk-json",
   "openai-marketplace", "output-safety", "path", "pending-ledger-events", "portable-mcp",
   "preprocess", "release-state", "render", "render-agent-plugins-standard", "render-agent-skills",
   "render-codex-skill-sidecars", "render-hooks", "render-plugin-manifest", "render-project-hooks",

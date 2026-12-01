@@ -311,7 +311,7 @@
     {
       "path": "packages/registry/src/hook-evidence.ts",
       "declarations": [],
-      "hash": "sha256:42eb17ae27eda0b3d0c292a3ab845cbbfc402eac1ec337cb8417e1f1c6f37d2b",
+      "hash": "sha256:89177bd7712d9219c4927d82bf3c0a600f3cedc93d20a87c0da5ad8fe299ad08",
       "ruleIds": [
         "marketplace.hooks.events",
         "marketplace.hooks.definition"

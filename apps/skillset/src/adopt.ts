@@ -1,25 +1,34 @@
-import { cp, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { qualifyMcpDependencySources, type McpDependencySource } from "@skillset/core/internal/adoption-mcp-dependencies";
+import { manifestIdentityComparison, qualifyManifestIdentityRoundTrips, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
+import { buildSkillsetResultWithAuthority } from "@skillset/core/internal/build";
+import type { BuildGraph } from "@skillset/core/internal/types";
+import { renderImportCapabilityAssessments } from "@skillset/core/internal/import-capability-report";
+import type { ImportNormalization, ImportCapabilityAssessment } from "@skillset/schema";
+import { renderImportNormalizations } from "@skillset/core/internal/import-normalization-report";
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import {
   lowerTransform,
-  recognizeTransforms,
   type TransformMatch,
 } from "@skillset/transforms";
 import {
   type SkillsetRenderResult,
 } from "@skillset/core";
 
+import type { MigrationFlag } from "@skillset/schema";
+import { recognizeAdoptionBody } from "@skillset/core/internal/adoption-body-findings";
+import { recordImportedFindings } from "@skillset/core/internal/adoption-findings";
+import type { FrontmatterFindingSource } from "@skillset/core/internal/adoption-frontmatter-findings";
+import type { NativeHookFindingSource } from "@skillset/core/internal/adoption-native-findings";
 import type { ReleaseBaselineEntry } from "./adoption";
 import {
-  buildSkillsetResult,
   diffSkillsetResult,
   ISOLATED_OUT_ROOT,
   SkillsetBuildBlockedError,
 } from "@skillset/core";
 import { gitSafeEnv } from "./git-env";
-import { removeTemporaryRootBestEffort } from "./temporary-root";
 import { ImportBatchError, type ImportReport, importSources } from "./import";
 import { inspectSkillset } from "@skillset/core";
 import { targetNames } from "@skillset/core/internal/config";
@@ -40,8 +49,7 @@ import {
   preparedPluginOriginPath,
   removePreparedPluginAdoptionSource,
 } from "./plugin-adoption-source";
-import type { LintIssue, SkillsetOptions, SourceOrigin, TargetName } from "@skillset/core/internal/types";
-import { updateMarkdownSourceDocument } from "@skillset/core/internal/source-document";
+import type { LintIssue, SkillsetOptions, TargetName } from "@skillset/core/internal/types";
 import { parseMarkdown } from "@skillset/core/internal/yaml";
 import type { ImportProvider } from "./source-arg-values";
 import { LEGACY_CODEX_SKILLS_DIRECTORY, providerSkillsDirectory, SKILL_FILE } from "@skillset/provider-evidence";
@@ -56,19 +64,11 @@ export interface AdoptOptions extends SkillsetOptions {
   readonly write?: boolean;
 }
 
-export type AdoptAcquisition =
-  | {
-      readonly input: string;
-      readonly kind: "path";
-      readonly rootPath: string;
-    }
-  | {
-      readonly input: string;
-      readonly kind: "git";
-      readonly ref: string;
-      readonly repo: string;
-      readonly rootPath: string;
-    };
+export interface AdoptAcquisition {
+  readonly input: string;
+  readonly kind: "path";
+  readonly rootPath: string;
+}
 
 /** A plugin or skill landed in `.skillset/` by one candidate import. */
 export interface AdoptImportedUnit {
@@ -79,6 +79,14 @@ export interface AdoptImportedUnit {
 }
 
 export interface AdoptImportResult {
+  readonly manifestIdentityCandidates?: readonly ManifestIdentityCandidate[];
+  readonly capabilityAssessments?: readonly ImportCapabilityAssessment[];
+  readonly normalizations?: readonly ImportNormalization[];
+  readonly migrationFlags?: readonly MigrationFlag[];
+  readonly migrationWritePaths?: readonly string[];
+  readonly frontmatterSources?: readonly FrontmatterFindingSource[];
+  readonly mcpDependencySources?: readonly McpDependencySource[];
+  readonly nativeHookSources?: readonly NativeHookFindingSource[];
   readonly baselinePaths: readonly string[];
   readonly candidate: SetupImportCandidate;
   /** Rule destination relative to the root (e.g. `.skillset/rules/agents.md`). */
@@ -103,12 +111,7 @@ export interface TransformPreviewMatch {
 
 /** Per-file transform recognition over content the import just landed. */
 export interface TransformPreview {
-  /**
-   * Whether adopt declared `dialect: claude` in the imported file's
-   * frontmatter. Set when at least one match has a faithful Codex lowering;
-   * files with only no-lowering matches stay unmarked (nothing would
-   * translate).
-   */
+  /** Compatibility field: adoption never grants a whole-document dialect opt-in. */
   readonly dialectDeclared: boolean;
   readonly matches: readonly TransformPreviewMatch[];
   /** Repo-relative path of the imported file that was scanned. */
@@ -136,19 +139,16 @@ export interface AdoptReport {
   readonly lintIssues: readonly LintIssue[];
   /** The repo's existing Claude catalog, and what adoption kept of it. */
   readonly marketplace?: AdoptedMarketplace;
+  readonly migrationFlags?: readonly MigrationFlag[];
+  readonly migrationError?: string;
+  readonly migrationErrorPhase?: "before-build" | "after-build";
   readonly renderResults: readonly SkillsetRenderResult[];
   readonly ok: boolean;
   readonly rootPath: string;
   readonly setupFiles: readonly SetupFile[];
   readonly surveyDiagnostics: readonly PluginAdoptionDiagnostic[];
   readonly surveySkips: readonly SurveySkip[];
-  /**
-   * Per-file preview of Claude-dialect constructs in imported markdown
-   * (skill bodies and instruction files). Bodies are never rewritten; when a
-   * file has at least one transformable match, adopt declares
-   * `dialect: claude` in its frontmatter so the build translates its Codex
-   * projection.
-   */
+  /** Per-file recognition evidence; no match authorizes whole-document translation. */
   readonly transformPreviews: readonly TransformPreview[];
   readonly write: boolean;
   /** Logical paths actually written by this adoption attempt, including audit artifacts. */
@@ -185,17 +185,11 @@ export async function adoptSkillset(
   options: AdoptOptions = {}
 ): Promise<AdoptReport> {
   const basePath = options.cwd ?? process.cwd();
-  const acquired = await acquireAdoptSource(source, basePath);
-  let retained = false;
-  try {
-    const report = await adoptAcquiredSkillset(acquired, options);
-    retained = report.rootPath === acquired.rootPath;
-    return report;
-  } finally {
-    if (acquired.kind === "git" && !retained) {
-      await removeTemporaryRootBestEffort(acquired.rootPath);
-    }
-  }
+  return adoptAcquiredSkillset({
+    input: source,
+    kind: "path",
+    rootPath: resolve(basePath, source),
+  }, options);
 }
 
 /** Reuses one surveyed acquisition so an interactive plan and write cannot drift. */
@@ -203,6 +197,7 @@ export async function adoptAcquiredSkillset(
   acquired: AdoptAcquisition,
   options: AdoptOptions = {}
 ): Promise<AdoptReport> {
+  await assertLocalAdoptSource(acquired);
   const { cwd, destination, targets, write, ...buildOptions } = options;
   const basePath = cwd ?? process.cwd();
   if (destination !== undefined && write === true) {
@@ -378,7 +373,6 @@ async function adoptResolvedRoot(
     imports.push(
       await importCandidate(
         init.rootPath,
-        acquisition,
         candidate,
         survey.importCandidates,
         previewSources
@@ -394,13 +388,30 @@ async function adoptResolvedRoot(
       result.units.flatMap((unit) => (unit.kind === "plugin" ? [unit.name] : []))
     )
   );
-  // Dialect declaration must land before the graph loads: the isolated build
-  // below is what translates the Codex projection of the marked files.
-  const transformPreviews = await buildTransformPreviews(init.rootPath, previewSources);
+  // Recognition is report evidence, not authority to enable a document dialect.
+  let transformPreviews: readonly TransformPreview[] = [];
+
+  let migrationFlags: readonly MigrationFlag[] = imports.flatMap((result) => result.migrationFlags ?? []);
+  let migrationWritePaths: readonly string[] = imports.flatMap((result) => result.migrationWritePaths ?? []);
+  let migrationError: string | undefined;
+  let migrationErrorPhase: "before-build" | "after-build" = "before-build";
+  try {
+    transformPreviews = await buildTransformPreviews(init.rootPath, previewSources);
+    const recordedPaths = new Set(migrationFlags.map((flag) => flag.source.path));
+    const recorded = await recordImportedFindings(init.rootPath, {
+      bodyPaths: previewSources.filter((path) => !recordedPaths.has(path)),
+      frontmatter: imports.flatMap((result) => result.frontmatterSources ?? []).filter((source) => !recordedPaths.has(source.path)),
+      nativeHooks: imports.flatMap((result) => result.nativeHookSources ?? []),
+    });
+    migrationFlags = [...migrationFlags, ...recorded.flags];
+    migrationWritePaths = [...new Set([...migrationWritePaths, ...recorded.writtenPaths])];
+  } catch (error) {
+    migrationError = errorMessage(error);
+  }
 
   let lintIssues: readonly LintIssue[] = [];
   let buildError: string | undefined;
-  try {
+  if (migrationError === undefined) try {
     const graph = await loadBuildGraph(init.rootPath, buildOptions);
     lintIssues = (await inspectSkillset(graph)).issues;
   } catch (error) {
@@ -414,9 +425,12 @@ async function adoptResolvedRoot(
     ...surveySkipRenderResults(survey.surveySkips),
     ...imports.flatMap((result) => result.renderResults),
   ];
-  if (buildError === undefined) {
+  if (buildError === undefined && migrationError === undefined) {
     try {
-      const build = await buildSkillsetResult(init.rootPath, { ...buildOptions, isolated: true });
+      let projectionGraph: BuildGraph | undefined;
+      const build = await buildSkillsetResultWithAuthority(init.rootPath, { ...buildOptions, isolated: true }, {}, [], {
+        afterRender: (graph) => { projectionGraph = graph; },
+      });
       renderResults = [
         ...renderResults,
         ...build.renderResults,
@@ -424,7 +438,23 @@ async function adoptResolvedRoot(
       if (!build.ok) throw new SkillsetBuildBlockedError(build);
       builtFiles = build.writes.writtenPaths.length;
       buildWritePaths = build.writes.paths;
-      try {
+      if (projectionGraph !== undefined) {
+        try {
+          const recorded = await recordImportedFindings(init.rootPath, {
+            mcpDependencies: qualifyMcpDependencySources(imports.flatMap((entry) => entry.mcpDependencySources ?? []), projectionGraph, build),
+          });
+          migrationFlags = [...migrationFlags, ...recorded.flags];
+          migrationWritePaths = [...new Set([...migrationWritePaths, ...recorded.writtenPaths])];
+        } catch (error) {
+          migrationError = errorMessage(error);
+          migrationErrorPhase = "after-build";
+        }
+        const comparison = manifestIdentityComparison();
+        for (const [index, imported] of imports.entries()) {
+          imports[index] = { ...imported, normalizations: qualifyManifestIdentityRoundTrips(imported.normalizations ?? [], imported.manifestIdentityCandidates ?? [], projectionGraph, build, comparison) };
+        }
+      }
+      if (migrationError === undefined) try {
         const live = await diffSkillsetResult(init.rootPath, buildOptions);
         cutover.push(...live.diagnostics.flatMap((diagnostic) =>
           diagnostic.code === "unmanaged-output-collision" && diagnostic.outputPath !== undefined
@@ -456,6 +486,7 @@ async function adoptResolvedRoot(
       ...entry.units.map((unit) => `.skillset/${unit.kind === "skill" ? "skills" : "plugins"}/${unit.name}`),
     ]),
     ...baselinePaths,
+    ...migrationWritePaths,
     ...buildWritePaths,
   ])];
   const report: AdoptReport = {
@@ -471,12 +502,14 @@ async function adoptResolvedRoot(
     ...(cutoverError === undefined ? {} : { cutoverError }),
     imports,
     lintIssues,
+    migrationFlags,
+    ...(migrationError === undefined ? {} : { migrationError, migrationErrorPhase }),
     ...(marketplace === undefined ? {} : { marketplace }),
     renderResults,
     ok:
       imports.every((result) => result.ok) &&
       lintErrors.length === 0 &&
-      buildError === undefined && cutoverError === undefined,
+      buildError === undefined && cutoverError === undefined && migrationError === undefined,
     rootPath: init.rootPath,
     setupFiles,
     surveyDiagnostics: survey.surveyDiagnostics,
@@ -509,43 +542,19 @@ function surveySkipRenderResults(
   return skips.flatMap((skip) => skip.renderResult === undefined ? [] : [skip.renderResult]);
 }
 
-async function acquireAdoptSource(source: string, cwd: string): Promise<AdoptAcquisition> {
-  const localPath = resolve(cwd, source);
-  if (await exists(localPath)) {
-    return { input: source, kind: "path", rootPath: localPath };
-  }
-
-  const clonePath = await mkdtemp(join(tmpdir(), "skillset-adopt-remote-"));
+async function assertLocalAdoptSource(acquired: AdoptAcquisition): Promise<void> {
+  const invalidSource = () => new Error(
+    `skillset: adoption requires an existing local directory: ${acquired.input}`
+  );
+  // Keep the exported acquisition entry local-only for untyped callers too.
+  if (acquired.kind !== "path") throw invalidSource();
   try {
-    await runGit(["clone", "--depth", "1", source, clonePath], cwd);
-    const ref = (await runGit(["-C", clonePath, "rev-parse", "HEAD"], cwd)).trim();
-    return { input: source, kind: "git", ref, repo: source, rootPath: clonePath };
+    if (!(await stat(acquired.rootPath)).isDirectory()) throw invalidSource();
   } catch (error) {
-    await rm(clonePath, { force: true, recursive: true });
+    if (error instanceof Error && "code" in error &&
+      (error.code === "ENOENT" || error.code === "ENOTDIR")) throw invalidSource();
     throw error;
   }
-}
-
-async function runGit(args: readonly string[], cwd: string): Promise<string> {
-  const proc = Bun.spawn({
-    cmd: ["git", ...args],
-    cwd,
-    env: gitSafeEnv(),
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (exitCode !== 0) {
-    const detail = `${stdout}${stderr}`.trim();
-    throw new Error(
-      `skillset: git ${args[0] ?? "command"} failed${detail.length === 0 ? "" : `\n${detail}`}`
-    );
-  }
-  return stdout;
 }
 
 /**
@@ -554,19 +563,15 @@ async function runGit(args: readonly string[], cwd: string): Promise<string> {
  */
 async function importCandidate(
   rootPath: string,
-  acquisition: AdoptAcquisition,
   candidate: SetupImportCandidate,
   allCandidates: readonly SetupImportCandidate[],
   previewSources: string[]
 ): Promise<AdoptImportResult> {
-
   try {
-    const batch = await importCandidateSources(rootPath, acquisition, candidate, allCandidates);
+    const batch = await importCandidateSources(rootPath, candidate, allCandidates);
     const units = adoptedUnits(rootPath, candidate, batch.imports);
     for (const report of batch.imports) {
-      for (const file of report.copiedFiles) {
-        if (basename(file) !== SKILL_FILE) continue;
-        await normalizeImportedPromptArguments(join(report.targetPath, file));
+      for (const file of importedPrimarySkillFiles(report)) {
         previewSources.push(
           relative(rootPath, join(report.targetPath, file)).replaceAll("\\", "/")
         );
@@ -579,12 +584,25 @@ async function importCandidate(
       candidate,
       detail: `${units.map((unit) => `${unit.kind} ${unit.name}`).join(", ")} (${batch.files} files)`,
       renderResults: batch.renderResults,
+      manifestIdentityCandidates: batch.imports.flatMap((report) => report.manifestIdentityCandidates ?? []),
+      normalizations: batch.imports.flatMap((report) => report.normalizations ?? []),
+      capabilityAssessments: batch.imports.flatMap((report) => report.capabilityAssessments ?? []),
+      migrationFlags: batch.imports.flatMap((report) => report.migrationFlags ?? []),
+      migrationWritePaths: batch.imports.flatMap((report) => report.migrationWritePaths ?? []),
+      frontmatterSources: batch.imports.flatMap((report) => report.frontmatterSources ?? []),
+      mcpDependencySources: batch.imports.flatMap((report) => report.mcpDependencySources ?? []),
+      nativeHookSources: batch.imports.flatMap((report) => report.nativeHookSources ?? []),
       ok: true,
       units,
       warnings: batch.warnings,
     };
   } catch (error) {
     const partialImports = error instanceof ImportBatchError ? error.imports : [];
+    for (const report of partialImports) {
+      for (const file of importedPrimarySkillFiles(report)) {
+        previewSources.push(relative(rootPath, join(report.targetPath, file)).replaceAll("\\", "/"));
+      }
+    }
     return {
       baselinePaths: [...new Set(partialImports.flatMap((report) =>
         report.baselinePath === undefined ? [] : [report.baselinePath]
@@ -592,11 +610,29 @@ async function importCandidate(
       candidate,
       detail: errorMessage(error),
       renderResults: partialImports.flatMap((report) => report.renderResults),
+      manifestIdentityCandidates: partialImports.flatMap((report) => report.manifestIdentityCandidates ?? []),
+      normalizations: partialImports.flatMap((report) => report.normalizations ?? []),
+      capabilityAssessments: partialImports.flatMap((report) => report.capabilityAssessments ?? []),
+      migrationFlags: partialImports.flatMap((report) => report.migrationFlags ?? []),
+      migrationWritePaths: partialImports.flatMap((report) => report.migrationWritePaths ?? []),
+      frontmatterSources: partialImports.flatMap((report) => report.frontmatterSources ?? []),
+      mcpDependencySources: partialImports.flatMap((report) => report.mcpDependencySources ?? []),
+      nativeHookSources: partialImports.flatMap((report) => report.nativeHookSources ?? []),
       ok: false,
       units: adoptedUnits(rootPath, candidate, partialImports),
       warnings: partialImports.flatMap((report) => report.warnings),
     };
   }
+}
+
+/** A nested SKILL.md below a discovered skill is a companion, not another source unit. */
+function importedPrimarySkillFiles(report: ImportReport): readonly string[] {
+  const files = report.copiedFiles.map((file) => file.replaceAll("\\", "/"));
+  if (report.kind === "skill") return files.filter((file) => file === SKILL_FILE);
+  const candidates = files.filter((file) => file.startsWith("skills/") && basename(file) === SKILL_FILE);
+  return candidates.filter((file) => !candidates.some((other) =>
+    other !== file && file.startsWith(`${dirname(other)}/`)
+  ));
 }
 
 function adoptedUnits(
@@ -618,7 +654,6 @@ function adoptedUnits(
 
 async function importCandidateSources(
   rootPath: string,
-  acquisition: AdoptAcquisition,
   candidate: SetupImportCandidate,
   allCandidates: readonly SetupImportCandidate[]
 ) {
@@ -637,11 +672,9 @@ async function importCandidateSources(
           : {}),
         ...(providers.length === 0 ? {} : { providers }),
         rootPath,
-        sourceOrigin: (_sourcePath, copiedFile) =>
-          sourceOriginFor(
-            acquisition,
-            preparedPluginOriginPath(prepared, candidate, copiedFile)
-          ),
+        sourceOrigin: (_sourcePath, copiedFile) => ({
+          path: preparedPluginOriginPath(prepared, candidate, copiedFile),
+        }),
         sourcePath: prepared.sourcePath,
       });
     } finally {
@@ -656,8 +689,9 @@ async function importCandidateSources(
       : {}),
     ...(providers.length === 0 ? {} : { providers }),
     rootPath,
-    sourceOrigin: (sourcePath, copiedFile) =>
-      sourceOriginFor(acquisition, relativeOriginPath(rootPath, sourcePath, copiedFile)),
+    sourceOrigin: (sourcePath, copiedFile) => ({
+      path: relativeOriginPath(rootPath, sourcePath, copiedFile),
+    }),
     sourcePath: join(rootPath, candidate.path),
   });
 }
@@ -693,12 +727,6 @@ async function providersForAdoptCandidate(
   return providers;
 }
 
-function sourceOriginFor(acquisition: AdoptAcquisition, path: string): SourceOrigin {
-  return acquisition.kind === "git"
-    ? { path, ref: acquisition.ref, repo: acquisition.repo }
-    : { path };
-}
-
 function relativeOriginPath(rootPath: string, sourcePath: string, copiedFile?: string): string {
   const sourceFile = copiedFile === undefined
     ? sourcePath
@@ -709,54 +737,7 @@ function relativeOriginPath(rootPath: string, sourcePath: string, copiedFile?: s
   return path.length === 0 ? "." : path;
 }
 
-async function normalizeImportedPromptArguments(path: string): Promise<void> {
-  const raw = await readFile(path, "utf8");
-  let updated: string;
-  try {
-    const parts = parseMarkdown(raw, path);
-    const body = rewriteClaudePromptArguments(parts.body);
-    updated = body === parts.body
-      ? raw
-      : updateMarkdownSourceDocument(raw, path, (current) => ({ ...current, body }));
-  } catch {
-    updated = rewriteClaudePromptArguments(raw);
-  }
-  if (updated !== raw) await writeFile(path, updated);
-}
-
-function rewriteClaudePromptArguments(content: string): string {
-  const pattern = /\$ARGUMENTS(?:\[[0-9]+\]|\.[A-Za-z_][A-Za-z0-9_-]*|\b(?![\[.]))/gu;
-  let rewritten = "";
-  let cursor = 0;
-
-  for (const match of content.matchAll(pattern)) {
-    const token = match[0];
-    const index = match.index;
-    if (isAlreadySkillsetPromptArgument(content, index, index + token.length)) continue;
-    rewritten += content.slice(cursor, index);
-    rewritten += `{{${token}}}`;
-    cursor = index + token.length;
-  }
-
-  return `${rewritten}${content.slice(cursor)}`;
-}
-
-function isAlreadySkillsetPromptArgument(content: string, start: number, end: number): boolean {
-  const before = content.slice(Math.max(0, start - 4), start);
-  const after = content.slice(end, Math.min(content.length, end + 4));
-  return /\{\{\s*$/u.test(before) && /^\s*\}\}/u.test(after);
-}
-
-/**
- * Transform preview over the markdown the imports just landed: skill bodies
- * (frontmatter stripped) and verbatim instruction files. Raw Claude
- * `$ARGUMENTS` forms are normalized to Skillset prompt argument placeholders
- * before preview; otherwise bodies are not rewritten. When a file has at least
- * one transformable match, adopt
- * declares `dialect: claude` in its frontmatter so the build's Codex
- * projection lowers it through the transform engine. Files with only
- * no-lowering matches stay unmarked — nothing would translate.
- */
+/** Recognize imported body constructs without changing the authored dialect. */
 async function buildTransformPreviews(
   rootPath: string,
   paths: readonly string[]
@@ -765,14 +746,10 @@ async function buildTransformPreviews(
   for (const path of paths) {
     const raw = await readFile(join(rootPath, path), "utf8");
     const body = basename(path) === SKILL_FILE ? markdownBody(raw, path) : raw;
-    const matches = recognizeTransforms(maskSkillsetPromptArguments(body), "claude");
+    const matches = recognizeAdoptionBody(body);
     if (matches.length === 0) continue;
-    const transformable = matches.some((match) => match.lowering !== "none");
-    const dialectDeclared = transformable
-      ? await declareClaudeDialect(join(rootPath, path))
-      : false;
     previews.push({
-      dialectDeclared,
+      dialectDeclared: false,
       matches: matches.map((match) => {
         const codexForm = lowerTransform(match, "codex");
         return {
@@ -789,33 +766,7 @@ async function buildTransformPreviews(
   return previews;
 }
 
-function maskSkillsetPromptArguments(body: string): string {
-  return body.replaceAll(
-    /\{\{\s*\$ARGUMENTS(?:\[[0-9]+\]|\.[A-Za-z_][A-Za-z0-9_-]*|\b)\s*\}\}/gu,
-    ""
-  );
-}
 
-/**
- * Declare `dialect: claude` in an imported file's frontmatter. Skills carry
- * frontmatter already (the key slots in after the opening `---`);
- * instruction files imported verbatim usually have none, so a minimal block
- * is prepended. Unparseable frontmatter is left alone — adopt must not
- * compound an import problem — and an existing `dialect` key is respected.
- */
-async function declareClaudeDialect(path: string): Promise<boolean> {
-  const raw = await readFile(path, "utf8");
-  try {
-    if (parseMarkdown(raw, path).frontmatter.dialect !== undefined) return true;
-  } catch {
-    return false;
-  }
-  const updated = /^---\r?\n/.test(raw)
-    ? raw.replace(/^---\r?\n/, (open) => `${open}dialect: claude\n`)
-    : `---\ndialect: claude\n---\n\n${raw}`;
-  await writeFile(path, updated);
-  return true;
-}
 
 function markdownBody(raw: string, label: string): string {
   try {
@@ -830,6 +781,7 @@ export function renderAdoptReportMarkdown(
   report: AdoptReport,
   opts: { readonly rootPath: string }
 ): string {
+  const migrationBlockedBuild = report.migrationError !== undefined && report.migrationErrorPhase !== "after-build";
   const lintErrors = report.lintIssues.filter((issue) => issue.severity === "error");
   const lintWarnings = report.lintIssues.filter((issue) => issue.severity === "warn");
   const succeeded = report.imports.filter((result) => result.ok);
@@ -843,39 +795,36 @@ export function renderAdoptReportMarkdown(
 
   lines.push("## Summary", "");
   lines.push(`- root: \`${opts.rootPath}\``);
-  lines.push(`- result: ${report.ok ? "pass" : "fail"}`);
+  lines.push(`- result: ${report.ok ? (report.migrationFlags?.some((flag) => flag.severity === "error" && flag.state === "open") ? "completed; review required" : "pass") : "fail"}`);
   if (report.alreadyAdopted) {
     lines.push("- note: the repo already had a Skillset workspace marker; adoption proceeded against the existing source tree");
   }
   lines.push(
     `- imports: ${succeeded.length} succeeded, ${failed.length} failed`,
     `- plugin candidate diagnostics: ${report.surveyDiagnostics.filter((diagnostic) => diagnostic.severity === "error").length} error(s), ${report.surveyDiagnostics.filter((diagnostic) => diagnostic.severity === "warning").length} warning(s)`,
-    `- lint: ${lintErrors.length} error(s), ${lintWarnings.length} warning(s)`,
+    migrationBlockedBuild
+      ? "- lint: not run; migration finding recording failed"
+      : `- lint: ${lintErrors.length} error(s), ${lintWarnings.length} warning(s)`,
     blockedBeforeWrite
       ? "- build (isolated): not run; adoption blocked before source writes"
+      : migrationBlockedBuild
+      ? "- build (isolated): not run; migration finding recording failed"
       : report.buildError === undefined
       ? `- build (isolated): ${report.builtFiles} generated files`
       : "- build (isolated): failed",
     `- render results: ${report.renderResults.length}`,
+    ...((report.migrationFlags?.length ?? 0) === 0 ? [] : [`- review findings: ${report.migrationFlags!.length}`]),
     ""
   );
 
+  lines.push(...renderImportNormalizations([...report.imports.flatMap((entry) => entry.normalizations ?? []), ...(report.marketplace?.normalizations ?? [])]));
+  lines.push(...renderImportCapabilityAssessments(report.imports.flatMap((entry) => entry.capabilityAssessments ?? [])));
   lines.push("## Acquisition", "");
-  if (report.acquisition.kind === "git") {
-    lines.push(
-      "- source: git remote",
-      `- repo: \`${report.acquisition.repo}\``,
-      `- ref: \`${report.acquisition.ref}\``,
-      `- clone: \`${report.acquisition.rootPath}\``,
-      ""
-    );
-  } else {
-    lines.push(
-      "- source: local path",
-      `- input: \`${report.acquisition.input}\``,
-      ""
-    );
-  }
+  lines.push(
+    "- source: local path",
+    `- input: \`${report.acquisition.input}\``,
+    ""
+  );
 
   lines.push("## Setup", "");
   for (const file of report.setupFiles) {
@@ -942,8 +891,22 @@ export function renderAdoptReportMarkdown(
     lines.push("");
   }
 
+  if (report.migrationError !== undefined) {
+    lines.push("## Migration findings", "", "Recording failed:", "", "```", report.migrationError.trimEnd(), "```", "");
+  }
+
+  if ((report.migrationFlags?.length ?? 0) > 0) {
+    lines.push("## Review findings", "", "Review these findings before cutover; successful import and isolated build do not establish migration readiness. Full evidence is in `.skillset/adopt/state.json`.", "");
+    for (const flag of report.migrationFlags ?? []) {
+      lines.push(`- ${inlineCode(flag.id)}: ${inlineCode(flag.code)}; ${flag.severity}; ${flag.disposition}; ${inlineCode(flag.source.path)} (${flag.placement.kind}). ${flag.message}`);
+    }
+    lines.push("");
+  }
+
   lines.push("## Lint", "");
-  if (report.lintIssues.length === 0) {
+  if (migrationBlockedBuild) {
+    lines.push("Not run because migration finding recording failed.", "");
+  } else if (report.lintIssues.length === 0) {
     lines.push("No lint issues.", "");
   } else {
     for (const issue of lintErrors) {
@@ -962,7 +925,7 @@ export function renderAdoptReportMarkdown(
   if (report.transformPreviews.length > 0) {
     lines.push("## Transforms (preview)", "");
     lines.push(
-      "Claude `$ARGUMENTS` forms are normalized to Skillset prompt argument placeholders. Other bodies are untouched. Files with transformable constructs were marked `dialect: claude`; the build lowers their Codex projection through these forms.",
+      "Raw argument tokens and other recognized constructs are preserved for review. Recognition does not establish portable runtime behavior or enable a document dialect; any translation requires evidence and an explicit authored source decision.",
       ""
     );
     for (const preview of report.transformPreviews) {
@@ -999,6 +962,8 @@ export function renderAdoptReportMarkdown(
   lines.push("## Build (isolated)", "");
   if (blockedBeforeWrite) {
     lines.push("Not run. Adoption stopped before source writes because plugin candidate diagnostics must be resolved.", "");
+  } else if (migrationBlockedBuild) {
+    lines.push("Not run because migration finding recording failed.", "");
   } else if (report.buildError === undefined) {
     lines.push(
       `Wrote ${report.builtFiles} generated files into the mirror under \`${ISOLATED_OUT_ROOT}/\`, laid out as the repo root would be. The live tree is untouched.`,
@@ -1026,14 +991,16 @@ export function renderAdoptReportMarkdown(
     lines.push(
       report.marketplace.catalog === undefined
         ? `- \`${report.marketplace.path}\` was not declared in \`skillset.yaml\``
-        : `- declared \`${report.marketplace.path}\` as marketplace \`${report.marketplace.catalog}\`, keeping its name, owner and description`
+        : `- declared \`${report.marketplace.path}\` as marketplace \`${report.marketplace.catalog}\`; field assignments are recorded under Import normalizations`
     );
     for (const warning of report.marketplace.warnings) lines.push(`- warning: ${warning}`);
     lines.push("");
   }
 
   lines.push("## Cutover", "");
-  if (report.cutoverError !== undefined) {
+  if (report.migrationError !== undefined) {
+    lines.push("Live cutover inspection was not run; the collision inventory is unknown. Resolve the migration finding error and rerun adoption before planning live writes.", "");
+  } else if (report.cutoverError !== undefined) {
     lines.push(
       "Live cutover inspection failed; the collision inventory is unknown. Resolve the inspection error and rerun `skillset diff` before planning live writes.",
       "", "```", report.cutoverError.trimEnd(), "```", ""

@@ -1,5 +1,6 @@
+import { getProviderHookEvidence } from "@skillset/provider-evidence";
 import { readFile, readFileSync } from "./workspace-fs";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 
 import {
   resolveAdaptiveHookAttachmentsForTarget,
@@ -20,6 +21,8 @@ import { validateHookDefinition } from "./hooks";
 import { compareStrings, isPathInside } from "./path";
 import { pluginPackageComponentFile } from "./plugin-component-paths";
 import { exists, textFile } from "./render-support";
+import { defineRenderResult } from "./render-result";
+import { selectorForPluginFeature } from "./source-unit-selector";
 import { renderValidatedJson } from "./structured-output";
 import { targetDescriptor } from "./targets";
 import type {
@@ -77,12 +80,37 @@ export async function renderAdaptivePluginHookFiles(
     target,
   });
 
+  // Status is presentation metadata: retain the useful command projection,
+  // but make Cursor's weaker presentation visible at the authored source.
+  const omittedStatusSources = target === "cursor" ? [...new Set(resolved.flatMap((item) => {
+    const source = item.attachment.status !== undefined
+      ? item.attachment.sourcePath
+      : readString(item.definition.frontmatter, "status") !== undefined
+        ? item.definition.sourcePath
+        : undefined;
+    return source === undefined ? [] : [(isAbsolute(source) ? relative(graph.rootPath, source) : source).replaceAll("\\", "/")];
+  }))].sort(compareStrings) : [];
+  const renderResults = omittedStatusSources.map((sourcePath) => defineRenderResult({
+    destination: "hooks",
+    diagnostics: [{ code: "hook-status-omitted", message: "Cursor hook output omits authored status presentation text.", path: sourcePath }],
+    featureId: "adaptive-hooks",
+    outputs: [{ kind: "adaptive-hook", path: outputPath }],
+    reason: "Cursor hook output retains the command but omits authored status presentation text.",
+    sourcePath,
+    sourceUnit: selectorForPluginFeature(plugin.id, "hooks"),
+    status: "degraded",
+    target,
+  }));
+
   return [
-    textFile(
-      outputPath,
-      renderValidatedJson(normalized, `${plugin.id} ${target} adaptive hooks`),
-      relative(graph.rootPath, plugin.configPath)
-    ),
+    {
+      ...textFile(
+        outputPath,
+        renderValidatedJson(normalized, `${plugin.id} ${target} adaptive hooks`),
+        relative(graph.rootPath, plugin.configPath)
+      ),
+      ...(renderResults.length === 0 ? {} : { renderResults }),
+    },
     ...[...scriptFiles.values()].sort((left, right) =>
       compareStrings(left.path, right.path)
     ),
@@ -187,10 +215,19 @@ function adaptiveHookCommand(
       sourcePath: relative(graph.rootPath, reference.sourcePath),
     });
   }
-  const pluginRoot =
-    target === "claude" ? "$CLAUDE_PLUGIN_ROOT" : "$PLUGIN_ROOT";
+  const rootVariables =
+    getProviderHookEvidence(target).pluginRuntime.rootEnvironment;
+  // Claude and Codex share hooks/hooks.json. Use their documented common alias
+  // so the same script command remains valid for both package consumers.
+  const pluginRoot = rootVariables.includes("CLAUDE_PLUGIN_ROOT")
+    ? "CLAUDE_PLUGIN_ROOT"
+    : rootVariables[0];
   return withAdaptiveHookContextCommand(
-    withAdaptiveHookRunEnv(`${pluginRoot}/${relativeScriptPath}`, item, target),
+    withAdaptiveHookRunEnv(
+      `"$${pluginRoot}"/${shellLiteral(relativeScriptPath)}`,
+      item,
+      target
+    ),
     item,
     target
   );

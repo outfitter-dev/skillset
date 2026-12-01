@@ -591,6 +591,11 @@
           "fromPath": "docs/adrs/0040-path-references-resolve-and-rename-together.md"
         },
         {
+          "context": "- [ADR-0009](0009-skillset-workspace-layout.md#decision) — workspace and XDG cache boundaries.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
+        },
+        {
           "context": "- [ADR-0009: Skillset Workspace Layout](../0009-skillset-workspace-layout.md) - repository workspace topology is not reused as hidden user state.",
           "from": "20260604",
           "fromPath": "docs/adrs/drafts/20260604-declarative-user-scope-config.md"
@@ -1004,6 +1009,16 @@
           "fromPath": "docs/adrs/0046-provider-only-plugin-components-remain-uncovered.md"
         },
         {
+          "context": "- [ADR-0018](0018-render-results.md#decision) — per-build rendering truth.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
+        },
+        {
+          "context": "- [ADR-0018](0018-render-results.md): rendering and evidence reporting boundaries.",
+          "from": "0049",
+          "fromPath": "docs/adrs/0049-claude-per-server-mcp-policy-requires-bound-identity.md"
+        },
+        {
           "context": "- [Render Results](../../adrs/0018-render-results.md) defines the active outcome model; [ADR 0017](../../adrs/0017-lowering-outcomes-and-loss-ledger.md) is superseded historical context.",
           "from": "render-results",
           "fromPath": "docs/development/features/render-results.md"
@@ -1100,7 +1115,7 @@
       "updated": "2026-07-20"
     },
     {
-      "amended_by": [],
+      "amended_by": ["49"],
       "amends": [],
       "created": "2026-07-02",
       "depends_on": ["0", "1", "2", "5", "18"],
@@ -1109,6 +1124,11 @@
           "context": "- [Portable Skill Tools Policy](0020-portable-skill-tools-policy.md) - `tools` source shape and registry-backed realization model.",
           "from": "0021",
           "fromPath": "docs/adrs/0021-post-tools-policy-boundary.md"
+        },
+        {
+          "context": "[ADR-0020's MCP examples](0020-portable-skill-tools-policy.md#mcp) interpolate literal portable server names into Claude tool rules. That does not establish the identity of the intended server. Claude",
+          "from": "0049",
+          "fromPath": "docs/adrs/0049-claude-per-server-mcp-policy-requires-bound-identity.md"
         }
       ],
       "number": "0020",
@@ -1152,7 +1172,7 @@
       "updated": "2026-07-20"
     },
     {
-      "amended_by": ["41", "42", "43", "44"],
+      "amended_by": ["41", "42", "43", "44", "48"],
       "amends": [],
       "created": "2026-07-12",
       "depends_on": ["0", "5", "12", "19"],
@@ -1191,6 +1211,11 @@
           "context": "- [ADR-0022](0022-workflow-oriented-cli.md#final-command-roster) fixes the public roster at 25 commands. It has no `install` or `upgrade`, and it [removed `doctor`](0022-workflow-oriented-cli.md#inspe",
           "from": "0044",
           "fromPath": "docs/adrs/0044-machine-scope-lifecycle-commands.md"
+        },
+        {
+          "context": "- [ADR-0022](0022-workflow-oriented-cli.md#onboarding-has-three-explicit-owners) — command ownership, narrowly amended here.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
         }
       ],
       "number": "0022",
@@ -1229,6 +1254,11 @@
           "fromPath": "docs/adrs/0043-global-immutable-operational-reports.md"
         },
         {
+          "context": "- [ADR-0023](0023-versioned-structured-output-for-cli-automation.md#decision) — finite structured results.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
+        },
+        {
           "context": "- `--json` and `--jsonl` are mutually exclusive. Leaf-route support follows the [structured-output ADR](../adrs/0023-versioned-structured-output-for-cli-automation.md), not a permissive global parser.",
           "from": "cli-flags",
           "fromPath": "docs/reference/cli-flags.md"
@@ -1244,7 +1274,7 @@
       "updated": "2026-10-22"
     },
     {
-      "amended_by": [],
+      "amended_by": ["48"],
       "amends": [],
       "created": "2026-06-10",
       "depends_on": ["0", "9", "12", "14", "18", "22"],
@@ -1263,6 +1293,11 @@
           "context": "adoption survey](0024-one-action-repo-adoption.md#adoption-surveys-the-whole-repo-not-just-manifests)",
           "from": "0022",
           "fromPath": "docs/adrs/0022-workflow-oriented-cli.md"
+        },
+        {
+          "context": "- [ADR-0024](0024-one-action-repo-adoption.md#decision) — historical one-action evidence and original-tree purity, narrowly amended here.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
         },
         {
           "context": "Provider-specific material may remain explicit rather than being forced into a fake portable abstraction. The [support matrix](../reference/support-matrix.md) shows current support, and [ADR-0024](../",
@@ -1351,6 +1386,11 @@
           "context": "Installing a companion integration does not build a workspace, trust a plugin, activate a runtime, or edit provider settings ([ADR-0027](0027-runtime-activation-readiness-is-observational.md)). Plugin",
           "from": "0044",
           "fromPath": "docs/adrs/0044-machine-scope-lifecycle-commands.md"
+        },
+        {
+          "context": "- [ADR-0027](0027-runtime-activation-readiness-is-observational.md): runtime evidence remains observational and separate from builds.",
+          "from": "0049",
+          "fromPath": "docs/adrs/0049-claude-per-server-mcp-policy-requires-bound-identity.md"
         },
         {
           "context": "See [ADR-0027](../../adrs/0027-runtime-activation-readiness-is-observational.md) for the normative contract.",
@@ -1612,6 +1652,11 @@
           "context": "[ADR-0033](0033-workspace-authoring-model.md#decision) and [ADR-0035](0035-rule-scope-and-provenanced-instruction-sections.md#decision) moved authored source back to `.skillset/RULES.md` and `.skillse",
           "from": "0039",
           "fromPath": "docs/adrs/0039-rules-name-authored-guidance-source.md"
+        },
+        {
+          "context": "- [ADR-0033](0033-workspace-authoring-model.md#decision) — current source layout.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
         },
         {
           "context": "- [ADR-0033](0033-workspace-authoring-model.md#decision):",
@@ -1907,6 +1952,11 @@
       "depends_on": ["0", "4", "19", "22", "23"],
       "inbound": [
         {
+          "context": "- [ADR-0043](0043-global-immutable-operational-reports.md#decision) — immutable global evidence.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
+        },
+        {
           "context": "[Global Immutable Operational Reports ADR](../../adrs/0043-global-immutable-operational-reports.md).",
           "from": "operational-reports",
           "fromPath": "docs/reference/features/operational-reports.md"
@@ -1993,6 +2043,11 @@
           "context": "Provider-only plugin components outside a destination's component contract are uncovered: they use `intentionally_skipped`, `policy: default`, an explicit support reason, and `plugin-component-uncover",
           "from": "render-results",
           "fromPath": "docs/development/features/render-results.md"
+        },
+        {
+          "context": "This exception does not excuse invalid manifest, skill or MCP content, unsafe paths, conflicting package bytes, unsupported hook event mappings, plugin dependency limitations or unsupported project-us",
+          "from": "plugins",
+          "fromPath": "docs/reference/features/plugins.md"
         }
       ],
       "number": "0046",
@@ -2042,10 +2097,68 @@
     },
     {
       "amended_by": [],
+      "amends": ["22", "24"],
+      "created": "2026-10-29",
+      "depends_on": ["0", "9", "18", "22", "23", "24", "33", "43", "47"],
+      "inbound": [
+        {
+          "context": "D1 cannot follow from string equality, schema validity or a source URL alone. [ADR-0048](../../adrs/0048-adoption-is-a-reviewable-migration.md) names a narrow positive: unchanged selected Claude manif",
+          "from": "2026-10-30-set-433-transform-inventory",
+          "fromPath": "docs/development/evidence/2026-10-30-set-433-transform-inventory.md"
+        },
+        {
+          "context": "[ADR-0048](../adrs/0048-adoption-is-a-reviewable-migration.md) separates mutable workspace review state from immutable operation reports. The shared `skillset.migration-state@1` contract lives in `@sk",
+          "from": "migration-state",
+          "fromPath": "docs/development/migration-state.md"
+        },
+        {
+          "context": "A direct Claude manifest `name` or `description` can receive an exact metadata round-trip qualification in the adoption receipt. This requires a current, narrowly scoped capability judgment and identi",
+          "from": "importing",
+          "fromPath": "docs/guides/importing.md"
+        }
+      ],
+      "number": "0048",
+      "owners": ["[galligan](https://github.com/galligan)"],
+      "path": "docs/adrs/0048-adoption-is-a-reviewable-migration.md",
+      "slug": "adoption-is-a-reviewable-migration",
+      "status": "accepted",
+      "superseded_by": null,
+      "title": "Adoption Is a Reviewable Migration",
+      "updated": "2026-10-29"
+    },
+    {
+      "amended_by": [],
+      "amends": ["20"],
+      "created": "2026-10-30",
+      "depends_on": ["0", "18", "20", "21", "27"],
+      "inbound": [
+        {
+          "context": "Skillset rejects retired `tool_intent`, unknown portable keys, native `allow` or `deny` at the wrong level, target-local duplicate `tools` blocks, and a native allow rule that contradicts an effective",
+          "from": "tools-policy",
+          "fromPath": "docs/reference/features/tools-policy.md"
+        }
+      ],
+      "number": "0049",
+      "owners": ["[galligan](https://github.com/galligan)"],
+      "path": "docs/adrs/0049-claude-per-server-mcp-policy-requires-bound-identity.md",
+      "slug": "claude-per-server-mcp-policy-requires-bound-identity",
+      "status": "accepted",
+      "superseded_by": null,
+      "title": "Claude Per-Server MCP Policy Requires Bound Identity",
+      "updated": "2026-10-30"
+    },
+    {
+      "amended_by": [],
       "amends": ["33", "35", "39"],
       "created": "2026-10-29",
       "depends_on": ["0", "32", "33", "35", "39"],
-      "inbound": [],
+      "inbound": [
+        {
+          "context": "- [ADR-0050](0050-native-root-agents-md-is-authored-rule-source.md#decision) — native root source exception.",
+          "from": "0048",
+          "fromPath": "docs/adrs/0048-adoption-is-a-reviewable-migration.md"
+        }
+      ],
       "number": "0050",
       "owners": ["[galligan](https://github.com/galligan)"],
       "path": "docs/adrs/0050-native-root-agents-md-is-authored-rule-source.md",

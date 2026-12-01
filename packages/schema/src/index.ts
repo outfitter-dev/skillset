@@ -223,3 +223,20 @@ export {
   validateSplitWorkspaceConfig,
   validateWorkspaceConfig,
 } from "./validate";
+
+export { migrationStateContract, MIGRATION_STATE_SCHEMA_VERSION, MIGRATION_FLAG_STATES, MIGRATION_FLAG_SEVERITIES, MIGRATION_FLAG_DISPOSITIONS, MIGRATION_MARKER_LABELS } from "./contracts";
+export { validateMigrationState, isMigrationState } from "./migration-state";
+export type { MigrationState, MigrationFlag, MigrationFinding, MigrationObservation, MigrationLocation, MigrationFingerprints, MigrationPlacement, MigrationEvidence, MigrationResolution, MigrationDecision } from "./migration-state-types";
+
+export { GENERATED_LOCK_TOP_LEVEL_KEYS, GENERATED_LOCK_FEATURE_KEYS, GENERATED_LOCK_ITEM_KEYS } from "./generated-lock-fields";
+export { parseMigrationMarker, formatMigrationMarker } from "./migration-marker";
+export type { MigrationMarker } from "./migration-marker";
+
+export { IMPORT_NORMALIZATION_CODES, IMPORT_NORMALIZATION_POINTER_PATTERN } from "./import-normalization";
+export type { ImportManifestRoundTrip, ImportNormalization, ImportNormalizationCode } from "./import-normalization";
+
+export { validateImportNormalizations } from "./report";
+
+export type { ImportCapabilityAssessment } from "./import-capability-assessment";
+export { IMPORT_CAPABILITY_CONSTRUCTS, IMPORT_CAPABILITY_ELIGIBILITIES } from "./import-capability-assessment";
+export { validateImportCapabilityAssessments } from "./report";

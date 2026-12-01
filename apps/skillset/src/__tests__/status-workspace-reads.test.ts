@@ -111,6 +111,9 @@ const conditionalReads = [
   { name: "native root guidance", path: "AGENTS.md", files: {
     "AGENTS.md": "# Authored native guidance\n",
   } },
+  { name: "migration-state directory", path: ".skillset/adopt", files: {
+    ".skillset/adopt/.keep": "",
+  } },
   { name: "pending-event directory", path: ".skillset/changes/events", files: {
     ".skillset/changes/events/.keep": "",
   } },

@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { pathToFileURL } from "node:url";
-import { createTestFixtureRoot, tempEntriesLeftBy } from "../../../../scripts/test-helpers/fixture-root";
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
 import { buildSkillset, createOperationalPathContext, resolveOperationalPath } from "@skillset/core";
 import { parseMarkdown } from "@skillset/core/internal/yaml";
@@ -135,55 +134,6 @@ test("adopt reports current and dedicated workspaces as already adopted", async 
   expect(markdown).not.toContain("repo already had `skillset.yaml`");
 });
 
-test("adopt accepts git remotes by shallow cloning before running the existing flow", async () => {
-  const source = await gitFixture(MARKETPLACE_FIXTURE);
-  const remote = pathToFileURL(source).href;
-
-  const report = await adoptSkillset(remote, { write: true });
-  try {
-    expect(report.ok).toBe(true);
-    expect(report.rootPath).not.toBe(source);
-    expect(report.acquisition.kind).toBe("git");
-    if (report.acquisition.kind === "git") {
-      expect(report.acquisition.repo).toBe(remote);
-      expect(report.acquisition.rootPath).toBe(report.rootPath);
-      expect(report.acquisition.ref).toMatch(/^[0-9a-f]{40}$/);
-    }
-    expect(report.imports.map((result) => [result.candidate.kind, result.ok])).toEqual([
-      ["plugin", true],
-    ]);
-
-    const markdown = renderAdoptReportMarkdown(report, { rootPath: report.rootPath });
-    expect(markdown).toContain("## Acquisition");
-    expect(markdown).toContain("- source: git remote");
-    expect(markdown).toContain(`- repo: \`${remote}\``);
-    if (report.acquisition.kind === "git") {
-      const ref = report.acquisition.ref;
-      const pluginLock = JSON.parse(
-        await readFile(cachePath(report.rootPath, join(ISOLATED_OUT_ROOT, "plugins/skillset.lock")), "utf8")
-      ) as {
-        items: readonly {
-          kind: string;
-          name: string;
-          sourceOrigin?: { path: string; ref?: string; repo?: string };
-        }[];
-      };
-      expect(pluginLock.items.find((item) => item.kind === "plugin" && item.name === "demo")?.sourceOrigin).toEqual({
-        path: "plugins/demo",
-        ref,
-        repo: remote,
-      });
-      const explain = await runSkillsetCli("explain", ".skillset/plugins/demo", "--root", report.rootPath);
-      expect(explain.exitCode).toBe(0);
-      expect(explain.stdout).toContain(`source origin: ${remote} @ ${ref} path plugins/demo`);
-    }
-  } finally {
-    if (report.acquisition.kind === "git" && report.acquisition.rootPath !== source) {
-      await rm(report.acquisition.rootPath, { force: true, recursive: true });
-    }
-  }
-});
-
 test("SET-277: adoption resolves relative destinations from the caller cwd", async () => {
   const cwd = await createTestFixtureRoot("skillset-adopt-cwd-");
   const source = join(cwd, "source");
@@ -201,30 +151,20 @@ test("SET-277: adoption resolves relative destinations from the caller cwd", asy
   expect(await Bun.file(join(cwd, "destination/AGENTS.md")).exists()).toBe(true);
 });
 
-test("SET-277: local and remote acquisition write the same adoption plan into a destination", async () => {
+test("SET-277: local acquisition copies the adoption plan without source Git metadata", async () => {
   const source = await gitFixture(MARKETPLACE_FIXTURE);
   const parent = await createTestFixtureRoot("skillset-init-from-");
-  const localDestination = join(parent, "local");
-  const remoteDestination = join(parent, "remote");
+  const destination = join(parent, "local");
   const before = await walkFiles(source);
-  const {
-    result: [local, remote],
-    leftovers: remoteCloneLeftovers,
-  } = await tempEntriesLeftBy("skillset-adopt-remote-", async () => [
-    await adoptSkillset(source, { destination: localDestination, write: true }),
-    await adoptSkillset(pathToFileURL(source).href, { destination: remoteDestination, write: true }),
-  ] as const);
+  const report = await adoptSkillset(source, { destination, write: true });
 
-  expect(local.ok).toBe(true);
-  expect(remote.ok).toBe(true);
-  expect(await Bun.file(join(localDestination, ".skillset/plugins/demo/skillset.yaml")).exists()).toBe(true);
-  expect(await Bun.file(join(remoteDestination, ".skillset/plugins/demo/skillset.yaml")).exists()).toBe(true);
-  expect(await exists(join(localDestination, ".git"))).toBe(true);
-  expect(await exists(join(remoteDestination, ".git"))).toBe(true);
-  expect(await readFile(join(remoteDestination, ".git", "config"), "utf8")).not.toContain('[remote "origin"]');
-  expect(await exists(join(remoteDestination, ".git", "shallow"))).toBe(false);
+  expect(report.ok).toBe(true);
+  expect(report.acquisition.kind).toBe("path");
+  expect(await Bun.file(join(destination, ".skillset/plugins/demo/skillset.yaml")).exists()).toBe(true);
+  expect(await exists(join(destination, ".git"))).toBe(true);
+  expect(await readFile(join(destination, ".git", "config"), "utf8")).not.toContain('[remote "origin"]');
+  expect(await exists(join(destination, ".git", "shallow"))).toBe(false);
   expect(await walkFiles(source)).toEqual(before);
-  expect(remoteCloneLeftovers).toEqual([]);
 });
 
 test("SET-277: adoption honors an explicit workspace name", async () => {
@@ -326,7 +266,7 @@ test("adopt write mode imports everything and builds the mirror", async () => {
   // SET-731: the build owns the catalog now, so its identity is declared and
   // the original joins the cutover list.
   expect(report.cutover).toEqual([".claude-plugin/marketplace.json", "plugins/demo/.claude-plugin/plugin.json", "plugins/demo/skills/demo-skill/SKILL.md"]);
-  expect(report.marketplace).toEqual({
+  expect(report.marketplace).toMatchObject({
     catalog: "demo-marketplace",
     path: ".claude-plugin/marketplace.json",
     skippedPlugins: [],
@@ -481,7 +421,7 @@ test("adoption preserves malformed Claude frontmatter without parsing it as sour
   expect(await exists(join(root, ".skillset/rules/claude.md"))).toBe(false);
 });
 
-test("SET-522: root Cursor plugin skill invocation policy stays scoped to Cursor", async () => {
+test("SET-522: root Cursor policy cannot change another shared consumer default", async () => {
   const root = await fixture({
     ".cursor-plugin/plugin.json": JSON.stringify({
       description: "Root Cursor plugin.",
@@ -498,7 +438,8 @@ test("SET-522: root Cursor plugin skill invocation policy stays scoped to Cursor
     write: true,
   });
 
-  expect(report.ok).toBe(true);
+  expect(report.ok).toBe(false);
+  expect(report.buildError).toContain("conflicts at disable-model-invocation");
   expect(report.candidates).toContainEqual({ kind: "plugin", path: "." });
   expect(report.imports.find((result) => result.candidate.kind === "plugin")?.ok).toBe(true);
 
@@ -545,23 +486,13 @@ test("SET-522: root Cursor plugin skill invocation policy stays scoped to Cursor
     },
   });
 
-  await rm(join(root, ".cursor-plugin"), { recursive: true });
-  await rm(join(root, "skills"), { recursive: true });
-  await buildSkillset(root);
-  const outputFrontmatter = async (path: string) =>
-    parseMarkdown(await readFile(path, "utf8"), path).frontmatter;
-  const shared = await outputFrontmatter(
-    join(root, "plugins/cursor-native/skills/helper/SKILL.md")
+  expect(await readFile(join(root, "skills/helper/SKILL.md"), "utf8")).toBe(
+    "---\nname: helper\ndescription: Helper skill.\ndisable-model-invocation: true\n---\n\nBody.\n"
   );
-  expect(shared["disable-model-invocation"]).toBe(true);
-  expect(
-    await Bun.file(
-      join(root, "plugins/cursor-native/skills/helper/agents/openai.yaml")
-    ).exists()
-  ).toBe(false);
+  expect(await Bun.file(join(root, "plugins/cursor-native/skills/helper/SKILL.md")).exists()).toBe(false);
 });
 
-test("SET-522: mixed Claude and Cursor plugin invocation policy does not leak to Codex", async () => {
+test("SET-522: mixed Claude and Cursor plugin invocation policy cannot be shared with an unproven Codex consumer", async () => {
   const manifest = JSON.stringify({ name: "mixed-native", version: "1.0.0" });
   const root = await fixture({
     ".claude-plugin/plugin.json": manifest,
@@ -575,7 +506,8 @@ test("SET-522: mixed Claude and Cursor plugin invocation policy does not leak to
     write: true,
   });
 
-  expect(report.ok).toBe(true);
+  expect(report.ok).toBe(false);
+  expect(report.buildError).toContain("conflicts at disable-model-invocation");
   const source = parseMarkdown(
     await readFile(
       join(root, ".skillset/plugins/mixed-native/skills/helper/SKILL.md"),
@@ -608,20 +540,9 @@ test("SET-522: mixed Claude and Cursor plugin invocation policy does not leak to
     expect.objectContaining({ target: "codex" })
   );
 
-  await rm(join(root, ".claude-plugin"), { recursive: true });
-  await rm(join(root, ".cursor-plugin"), { recursive: true });
-  await rm(join(root, "skills"), { recursive: true });
-  await buildSkillset(root);
-  const outputFrontmatter = async () => {
-    const path = join(root, "plugins/mixed-native/skills/helper/SKILL.md");
-    return parseMarkdown(await readFile(path, "utf8"), path).frontmatter;
-  };
-  expect((await outputFrontmatter())["disable-model-invocation"]).toBe(true);
-  expect(
-    await Bun.file(
-      join(root, "plugins/mixed-native/skills/helper/agents/openai.yaml")
-    ).exists()
-  ).toBe(false);
+  // Source scoping is insufficient: all consumers read the same physical file.
+  // A missing Codex policy projection cannot establish safe native inheritance.
+  expect(await Bun.file(join(root, "plugins/mixed-native/skills/helper/SKILL.md")).exists()).toBe(false);
 });
 
 test("SET-522: Cursor explicit-only skill adoption stays scoped to Cursor", async () => {
@@ -876,9 +797,9 @@ test("adopt carries native hook lift diagnostics into its domain report", async 
   const importOutcome = expect.objectContaining({
     diagnostics: expect.arrayContaining([
       expect.objectContaining({
-        code: "import-native-hook-lift-candidate",
-        message: expect.stringContaining("lossless-adaptive for claude"),
-        path: ".skillset/plugins/native-hooks/hooks/hooks.json#/SessionStart/0",
+        code: "import-native-hook-runtime-unverified",
+        message: expect.stringContaining("supported event/handler structure for claude"),
+        path: ".skillset/plugins/native-hooks/_claude/hooks/hooks.json#/hooks/SessionStart/0",
       }),
     ]),
     featureId: "plugin-hooks",
@@ -1002,17 +923,18 @@ test("adopt preserves ambiguous references without declaring a dialect", async (
     preview?.matches.map((match) => [match.intent, match.text, match.lowering, match.codexForm])
   ).toEqual([
     ["path.skills-dir", ".claude/skills", "none", undefined],
+    ["dynamic.arguments", "$ARGUMENTS", "none", undefined],
     ["invoke.subagent", "@alice", "none", undefined],
     ["dynamic.env-substitution", "${CLAUDE_SKILL_DIR}", "none", undefined],
   ]);
 
-  // Ambiguous reference spellings preserve prose; explicit argument normalization remains separate.
+  // Recognized argument and reference spellings remain authored text.
   expect(preview?.dialectDeclared).toBe(false);
   expect(preview?.matches.every((match) => (match.reason?.length ?? 0) > 0)).toBe(true);
   const imported = await readFile(join(root, ".skillset/skills/x/SKILL.md"), "utf8");
   expect(imported).not.toContain("dialect: claude");
   expect(imported).toContain("Skills live in .claude/skills/x today.");
-  expect(imported).toContain("Pass {{$ARGUMENTS}} along, then ask @alice about ${CLAUDE_SKILL_DIR}.");
+  expect(imported).toContain("Pass $ARGUMENTS along, then ask @alice about ${CLAUDE_SKILL_DIR}.");
 
   const markdown = renderAdoptReportMarkdown(report, { rootPath: root });
   expect(markdown).toContain("## Transforms (preview)");
@@ -1021,7 +943,7 @@ test("adopt preserves ambiguous references without declaring a dialect", async (
   expect(markdown).toContain("Preserved for review (no automatic translation):");
   expect(markdown).toContain("`@alice` (invoke.subagent): A mention or quoted tool invocation does not establish portable agent identity or invocation semantics.");
   expect(markdown).toContain("`${CLAUDE_SKILL_DIR}` (dynamic.env-substitution): Codex skills have no templating:");
-  expect(markdown).not.toContain("`$ARGUMENTS` (dynamic.arguments)");
+  expect(markdown).toContain("`$ARGUMENTS` (dynamic.arguments)");
 
   // No recognized constructs -> the section is omitted entirely.
   const quietReport = await adoptSkillset(await fixture(MARKETPLACE_FIXTURE), { write: true });
@@ -1056,7 +978,7 @@ test("adopt leaves files with only no-lowering matches undeclared", async () => 
   );
 });
 
-test("adopt normalizes Claude arguments to Skillset prompt argument placeholders", async () => {
+test("adopt preserves Claude argument tokens for an explicit migration decision", async () => {
   const root = await fixture({
     "skillset.yaml": "compile:\n  targets: [claude]\n  unsupportedDestination: warn\n",
     ".claude/skills/args/SKILL.md":
@@ -1066,10 +988,11 @@ test("adopt normalizes Claude arguments to Skillset prompt argument placeholders
   const report = await adoptSkillset(root, { write: true });
 
   expect(report.ok).toBe(true);
-  expect(report.transformPreviews).toEqual([]);
+  expect(report.transformPreviews[0]?.matches.map((match) => match.text)).toEqual(["$ARGUMENTS", "$ARGUMENTS[0]", "$ARGUMENTS[1]", "$ARGUMENTS.limit"]);
+  expect(report.migrationFlags).toHaveLength(4);
   const imported = await readFile(join(root, ".skillset/skills/args/SKILL.md"), "utf8");
   expect(imported).toContain("description: Uses $ARGUMENTS literally in metadata.");
-  expect(imported).toContain("Run {{$ARGUMENTS}}, {{$ARGUMENTS[0]}}, {{$ARGUMENTS[1]}}, and {{$ARGUMENTS.limit}}.");
+  expect(imported).toContain("Run $ARGUMENTS, $ARGUMENTS[0], $ARGUMENTS[1], and $ARGUMENTS.limit.");
   expect(imported).toContain("Keep {{$ARGUMENTS}} literal.");
   expect(imported).not.toContain("{{{{$ARGUMENTS}}}}");
 });
@@ -1156,7 +1079,7 @@ test("SET-731: adoption keeps an existing marketplace's name, owner and descript
   const report = await adoptSkillset(root, { write: true });
 
   expect(report.ok).toBe(true);
-  expect(report.marketplace).toEqual({
+  expect(report.marketplace).toMatchObject({
     catalog: "acme",
     path: ".claude-plugin/marketplace.json",
     skippedPlugins: ["remote"],
@@ -1181,7 +1104,7 @@ test("SET-731: adoption keeps an existing marketplace's name, owner and descript
   expect(rendered).toMatchObject({ description: "Acme tools", name: "acme", owner: { name: "Acme" } });
   const markdown = renderAdoptReportMarkdown(report, { rootPath: root });
   expect(markdown).toContain(
-    "- declared `.claude-plugin/marketplace.json` as marketplace `acme`, keeping its name, owner and description"
+    "- declared `.claude-plugin/marketplace.json` as marketplace `acme`; field assignments are recorded under Import normalizations"
   );
   expect(markdown).toContain("- warning: marketplace acme entries not imported as Skillset plugins: remote");
 });

@@ -1,3 +1,4 @@
+import { GENERATED_LOCK_TOP_LEVEL_KEYS, GENERATED_LOCK_FEATURE_KEYS, GENERATED_LOCK_ITEM_KEYS } from "@skillset/schema";
 import { existsSync, readdir, readFile, stat } from "./workspace-fs";
 import { assertNativeRootRuleSource, type NativeRootRuleSource } from "./native-root-rules";
 import { createHash } from "node:crypto";
@@ -198,54 +199,9 @@ function mirroredOutputRoots(outputRoots: readonly string[], outPath: OutPath): 
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
-const LOCK_TOP_LEVEL_KEYS = new Set([
-  "buildMode",
-  "features",
-  "generatedBy",
-  "headerHash",
-  "items",
-  "marketplaces",
-  "outputRoot",
-  "provenanceHash",
-  "renderResults",
-  "schemaVersion",
-  "standardProfileEvidence",
-  "selectedStandards",
-  "selectedTargets",
-  "skillsetMetadata",
-  "sourceRoot",
-  "target",
-]);
-const LOCK_FEATURE_KEYS = new Set(["promptArguments"]);
-const LOCK_ITEM_KEYS = new Set([
-  "consumers",
-  "dependencies",
-  "feature",
-  "fileModes",
-  "files",
-  "includedSkills",
-  "kind",
-  "name",
-  "origin",
-  "outputHash",
-  "outputPath",
-  "owner",
-  "plugin",
-  "preprocessDependencies",
-  "provenanceHash",
-  "renderInputsHash",
-  "role",
-  "skillReferences",
-  "skippedSkills",
-  "sourceHash",
-  "sourceOrigin",
-  "sourcePath",
-  "sourcePointer",
-  "targetState",
-  "transforms",
-  "validation",
-  "version",
-]);
+const LOCK_TOP_LEVEL_KEYS = new Set<string>(GENERATED_LOCK_TOP_LEVEL_KEYS);
+const LOCK_FEATURE_KEYS = new Set<string>(GENERATED_LOCK_FEATURE_KEYS);
+const LOCK_ITEM_KEYS = new Set<string>(GENERATED_LOCK_ITEM_KEYS);
 
 /**
  * Codex silently truncates AGENTS.md content beyond `project_doc_max_bytes`.
@@ -469,8 +425,8 @@ export async function buildSkillsetResult(
 export interface SkillsetBuildAuthorityHooks {
   readonly afterBackupPersistence?: () => Promise<void> | void;
   readonly afterBackupPlanning?: () => Promise<void> | void;
-  /** Deterministic test seam for edits racing partial settings rendering. */
-  readonly afterRender?: () => Promise<void> | void;
+  /** Observe the exact projection graph; also supports deterministic output-race tests. */
+  readonly afterRender?: (graph: BuildGraph) => Promise<void> | void;
   readonly beforeFinalWriteInspection?: () => Promise<void> | void;
 }
 
@@ -509,7 +465,7 @@ interface SkillsetBuildInternalOptions extends SkillsetBuildInspectionOptions {
   readonly afterBackupPersistence?: () => Promise<void> | void;
   /** @internal Deterministic race injection after backup planning. */
   readonly afterBackupPlanning?: () => Promise<void> | void;
-  readonly afterRender?: () => Promise<void> | void;
+  readonly afterRender?: (graph: BuildGraph) => Promise<void> | void;
   /** @internal Deterministic race injection immediately before final inspection. */
   readonly beforeFinalWriteInspection?: () => Promise<void> | void;
   readonly managedLockRepairPaths?: readonly string[];
@@ -543,7 +499,7 @@ async function runBuildProjection(
   const outPath = outPathMapper(options);
   const repair = normalizeRepairOptions(options.repair, outPath);
   const allRendered = await renderBuildGraph(graph, renderDestination(outPath, resolveOutputPath));
-  await inspectionOptions.afterRender?.();
+  await inspectionOptions.afterRender?.(graph);
   const scopedRendered = scopedRenderedFiles(graph, allRendered, options.scopes);
   const renderResults = collectRenderResults(graph, allRendered, {
     claudeMarketplacePlugins: await claudeMarketplaceSourcePlugins(graph),

@@ -34,11 +34,37 @@ export interface NativeListingMetadataConflict {
   readonly providers: readonly TargetName[];
 }
 
+/** Preserve the observed native divergence; never union discovery lists or infer equivalent search behavior. */
+export function cursorKeywordBoundary(manifests: Iterable<ProviderPluginManifestEntry>): {
+  readonly canonical: { readonly provider: "claude"; readonly value: string[] };
+  readonly cursor: string[];
+} | undefined {
+  const entries = [...manifests];
+  const exactList = (provider: TargetName): string[] | undefined => {
+    const values = entries.filter(([target]) => target === provider).map(([, manifest]) => manifest.keywords);
+    const value = values[0];
+    if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) return undefined;
+    if (!validateSourceMetadata({ listing: { keywords: value } }).ok) return undefined;
+    if (values.some((candidate) => JSON.stringify(candidate) !== JSON.stringify(value))) return undefined;
+    return [...value];
+  };
+  // Codex's shared standard manifest cannot accept an arbitrary native root override.
+  // Require explicit Claude/Codex agreement and retain Cursor's distinct authored list.
+  const claude = exactList("claude");
+  const codex = exactList("codex");
+  const cursor = exactList("cursor");
+  if (claude === undefined || codex === undefined || cursor === undefined) return undefined;
+  if (JSON.stringify(claude) !== JSON.stringify(codex) || JSON.stringify(cursor) === JSON.stringify(claude)) return undefined;
+  return { canonical: { provider: "claude", value: claude }, cursor };
+}
+
 export function portablePluginMetadataConflicts(
   manifests: Iterable<ProviderPluginManifestEntry>
 ): readonly PortablePluginMetadataConflict[] {
   const entries = [...manifests];
+  const keywordBoundary = cursorKeywordBoundary(entries);
   return PORTABLE_PLUGIN_METADATA_FIELDS.flatMap((field) => {
+    if (field === "keywords" && keywordBoundary !== undefined) return [];
     if (field === "author") {
       return authorMetadataConflicts(entries);
     }
@@ -107,16 +133,18 @@ function asRecord(value: JsonValue | undefined): JsonRecord | undefined {
     : undefined;
 }
 
-export function firstPortablePluginMetadataValue(
+export function firstPortablePluginMetadataSource(
   manifests: Iterable<ProviderPluginManifestEntry>,
-  field: PortablePluginMetadataField
-): JsonValue | undefined {
-  if (field === "author") {
-    return canonicalAuthorValue(manifests);
+  field: Exclude<PortablePluginMetadataField, "author">
+): { readonly provider: TargetName; readonly value: JsonValue } | undefined {
+  const entries = [...manifests];
+  if (field === "keywords") {
+    const boundary = cursorKeywordBoundary(entries);
+    if (boundary !== undefined) return boundary.canonical;
   }
-  for (const [, manifest] of manifests) {
+  for (const [provider, manifest] of entries) {
     const value = manifest[field];
-    if (value !== undefined) return value;
+    if (value !== undefined) return { provider, value };
   }
   return undefined;
 }
@@ -180,19 +208,31 @@ function authorMetadataConflicts(
     : [];
 }
 
-/** Assumes `unreadableNativeAuthorProviders` already rejected malformed values. */
-function canonicalAuthorValue(
+/** Retain the first valid contribution to each field; callers check conflicts separately. */
+export function resolveNativeAuthor(
   manifests: Iterable<ProviderPluginManifestEntry>
-): JsonRecord | undefined {
+): {
+  readonly value: JsonRecord | undefined;
+  readonly contributions: readonly { readonly provider: TargetName; readonly sourcePointer: string; readonly destinationPointer: string }[];
+} {
   const author: Record<string, JsonValue> = {};
-  for (const [, manifest] of manifests) {
+  const contributions: { provider: TargetName; sourcePointer: string; destinationPointer: string }[] = [];
+  for (const [provider, manifest] of manifests) {
     const normalized = canonicalNativeAuthorRecord(manifest.author);
     if (normalized === undefined) continue;
     for (const [key, value] of Object.entries(normalized)) {
-      if (value !== undefined && author[key] === undefined) author[key] = value;
+      if (value !== undefined && author[key] === undefined) {
+        author[key] = value;
+        const pointerKey = key.replaceAll("~", "~0").replaceAll("/", "~1");
+        contributions.push({
+          provider,
+          sourcePointer: typeof manifest.author === "string" ? "/author" : `/author/${pointerKey}`,
+          destinationPointer: `/skillset/author/${pointerKey}`,
+        });
+      }
     }
   }
-  return Object.keys(author).length === 0 ? undefined : author;
+  return { value: Object.keys(author).length === 0 ? undefined : author, contributions };
 }
 
 function stableJson(value: JsonValue): string {

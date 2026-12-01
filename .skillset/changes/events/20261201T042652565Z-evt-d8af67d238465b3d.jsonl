@@ -1,0 +1,1 @@
+{"createdAt":"2026-12-01T04:26:52.565Z","id":"evt-d8af67d238465b3d","payload":{"reasonId":"3dc187ef50ee","sourceUnits":[{"hashSchema":"skillset-source-unit-v3","selector":"plugin.skillset.skill:use-skillset","sourceHash":"sha256:95c9cc07b0fafdef9bb6cb32e3e5b3cbac4d5bebf9622a66b2fc7fb82df8ac55"}]},"schemaVersion":1,"type":"change.covered"}

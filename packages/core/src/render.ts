@@ -1,3 +1,5 @@
+import { assertResolvedSourceFrontmatter } from "./unresolved-frontmatter";
+import { isOpaquePluginIsland } from "./native-island-preprocess";
 import { readdir, readFile, readFileSync, stat, statSync } from "./workspace-fs";
 import { createHash } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -52,7 +54,7 @@ import {
 import {
   readAllowedTools,
   readClaudeNativeToolRules,
-  readImplicitInvocation,
+  readEffectiveSkillInvocationDisabled,
 } from "./skill-policy";
 import {
   formatPreprocessDependency,
@@ -91,8 +93,8 @@ import type {
 } from "./types";
 import { targetDescriptor, targetNames } from "./targets";
 import { pluginVersion, rootVersion, skillVersion, skillVersionLabel } from "./versioning";
-import { parseMarkdown, stringifyJson } from "./yaml";
-import { SKILL_FILE } from "@skillset/provider-evidence";
+import { isJsonRecord, parseMarkdown, stringifyJson } from "./yaml";
+import { listProviderSkillFrontmatterFields, SKILL_FILE } from "@skillset/provider-evidence";
 
 export { assertCasePortableRenderedPaths } from "./output-plan";
 import {
@@ -206,6 +208,7 @@ export async function renderBuildGraph(
   graph: BuildGraph,
   destination: RenderDestination = liveRenderDestination(graph.rootPath)
 ): Promise<readonly RenderedFile[]> {
+  await assertResolvedSourceFrontmatter(graph);
   const rendered: RenderedFile[] = [];
   const lockRoots = new Map<string, LockRoot>();
   rendered.push(...renderRepositoryReadmes(graph));
@@ -343,6 +346,7 @@ export async function renderBuildGraph(
 export async function renderStandardProjectionBuildGraph(
   graph: BuildGraph
 ): Promise<readonly RenderedFile[]> {
+  await assertResolvedSourceFrontmatter(graph);
   const lockRoots = new Map<string, LockRoot>();
   const rendered = await renderStandardProjectionArtifacts(graph, lockRoots);
   return [...planRenderedFiles(rendered)]
@@ -948,12 +952,41 @@ function mergePluginSkillRenderings(
   const preprocessDependencies = new Set<string>();
   const resources = new Map<string, SourceResource>();
   const transforms: AppliedTransform[] = [];
+  const standardRendering = renderings.find(
+    (rendering) => rendering.provider === "agent-plugins-1.0"
+  );
+  const standardFrontmatter = standardRendering === undefined
+    ? undefined
+    : parseMarkdown(standardRendering.markdown.content, skill.sourcePath).frontmatter;
 
+  let sharedInvocationPolicy: JsonValue | undefined;
   for (const rendering of renderings) {
     const parsed = parseMarkdown(
       rendering.markdown.content,
       `${relative(graph.rootPath, skill.sourcePath)} -> ${rendering.provider}`
     );
+    const provider = targetNames().find((target) => target === rendering.provider);
+    if (provider !== undefined && listProviderSkillFrontmatterFields(provider).includes("disable-model-invocation")) {
+      // Supported consumers default to automatic invocation when this field is
+      // absent. Unioning another consumer's true value would change that policy.
+      const value = parsed.frontmatter["disable-model-invocation"];
+      const effective = value === undefined ? false : value;
+      if (sharedInvocationPolicy !== undefined && !isDeepStrictEqual(sharedInvocationPolicy, effective)) {
+        throwPluginSkillProviderIncompatible(graph, plugin, skill, provider, "disable-model-invocation");
+      }
+      sharedInvocationPolicy = effective;
+    }
+    // allowed-tools is a standard policy field, not a provider-only extension.
+    // A native delta may not introduce policy absent from the shared baseline.
+    // An explicitly authored baseline policy remains owned by that baseline;
+    // conflicting provider values are rejected by the ordinary merge below.
+    if (standardFrontmatter !== undefined &&
+      standardFrontmatter["allowed-tools"] === undefined &&
+      parsed.frontmatter["allowed-tools"] !== undefined) {
+      throwPluginSkillProviderIncompatible(
+        graph, plugin, skill, rendering.provider, "allowed-tools"
+      );
+    }
     const normalizedBody = `${parsed.body.trimEnd()}\n`;
     if (body !== undefined && body !== normalizedBody) {
       throwPluginSkillProviderIncompatible(
@@ -967,9 +1000,9 @@ function mergePluginSkillRenderings(
     body = normalizedBody;
     for (const key of Object.keys(parsed.frontmatter).sort(compareStrings)) {
       const value = parsed.frontmatter[key];
-      const existing = frontmatter[key];
+      const existing = Object.hasOwn(frontmatter, key) ? frontmatter[key] : undefined;
       if (value !== undefined) {
-        frontmatter[key] = existing === undefined
+        const mergedValue = existing === undefined
           ? value
           : mergePluginSkillFrontmatterValue(
               graph,
@@ -980,6 +1013,7 @@ function mergePluginSkillRenderings(
               existing,
               value
             );
+        Object.defineProperty(frontmatter, key, { value: mergedValue, enumerable: true, writable: true, configurable: true });
       }
     }
     for (const dependency of rendering.markdown.preprocessDependencies) {
@@ -999,6 +1033,37 @@ function mergePluginSkillRenderings(
       resources.set(resource.targetPath, resource);
     }
     transforms.push(...rendering.markdown.transforms);
+  }
+
+  // A shared artifact cannot union an attributed native value into a consumer
+  // whose own projection omitted it. Standard metadata remains the baseline;
+  // this check concerns the selected provider consumers of the shared file.
+  const providerRenderings = renderings.filter((rendering) => targetNames().some((target) => target === rendering.provider));
+  for (const target of targetNames()) {
+    if (!providerRenderings.some((rendering) => rendering.provider === target)) continue;
+    const native = readRecord(skill.targets[target].options, "frontmatter") ?? {};
+    for (const field of Object.keys(native)) {
+      // Agent Skills metadata is an extensible annotation map, not native runtime policy.
+      if (field === "metadata") {
+        const portableMetadata = providerRenderings.every((rendering) => {
+          const metadata = parseMarkdown(rendering.markdown.content, skill.sourcePath).frontmatter.metadata;
+          return metadata === undefined || (isJsonRecord(metadata) && Object.values(metadata).every((value) => typeof value === "string"));
+        });
+        if (portableMetadata) continue;
+        throwPluginSkillProviderIncompatible(graph, plugin, skill, target, field);
+      }
+      const owner = providerRenderings.find((rendering) => rendering.provider === target)!;
+      const expected = parseMarkdown(owner.markdown.content, skill.sourcePath).frontmatter[field];
+      for (const consumer of providerRenderings) {
+        const actual = parseMarkdown(consumer.markdown.content, skill.sourcePath).frontmatter[field];
+        const nativeInvocationDefault = field === "disable-model-invocation" &&
+          listProviderSkillFrontmatterFields(target).includes(field) &&
+          listProviderSkillFrontmatterFields(consumer.provider as TargetName).includes(field);
+        if (!isDeepStrictEqual(nativeInvocationDefault && actual === undefined ? false : actual, nativeInvocationDefault && expected === undefined ? false : expected)) {
+          throwPluginSkillProviderIncompatible(graph, plugin, skill, target, field);
+        }
+      }
+    }
   }
 
   return {
@@ -1029,9 +1094,9 @@ function mergePluginSkillFrontmatterValue(
     const merged: Record<string, JsonValue | undefined> = { ...existing };
     for (const key of Object.keys(incoming).sort(compareStrings)) {
       const incomingValue = incoming[key];
-      const existingValue = merged[key];
+      const existingValue = Object.hasOwn(merged, key) ? merged[key] : undefined;
       if (incomingValue === undefined) continue;
-      merged[key] = existingValue === undefined
+      const mergedValue = existingValue === undefined
         ? incomingValue
         : mergePluginSkillFrontmatterValue(
             graph,
@@ -1042,6 +1107,7 @@ function mergePluginSkillFrontmatterValue(
             existingValue,
             incomingValue
           );
+      Object.defineProperty(merged, key, { value: mergedValue, enumerable: true, writable: true, configurable: true });
     }
     return merged;
   }
@@ -1408,7 +1474,7 @@ async function renderIslandFile(
   island: SourceIslandFile,
   targetPath: string
 ): Promise<RenderedIslandFile> {
-  if (isTextIslandFile(island.relativePath)) {
+  if (isTextIslandFile(island.relativePath) && !isOpaquePluginIsland(graph, island)) {
     const preprocessDependencies = new Set<string>();
     const content = await renderTextIslandFile(graph, island, targetPath, preprocessDependencies);
     return {
@@ -2133,7 +2199,9 @@ function renderSkillMetadata(
 
   const rendered: Record<string, JsonValue> = {};
   for (const [key, value] of Object.entries(frontmatter)) {
-    if (key !== "metadata" && value !== undefined) rendered[key] = value;
+    if (key !== "metadata" && value !== undefined) {
+      Object.defineProperty(rendered, key, { value, enumerable: true, writable: true, configurable: true });
+    }
   }
 
   const metadata: Record<string, JsonValue> = {};
@@ -2142,7 +2210,7 @@ function renderSkillMetadata(
       !RETIRED_RENDERED_SKILL_METADATA_KEYS.some((retired) => retired === key) &&
       value !== undefined
     ) {
-      metadata[key] = value;
+      Object.defineProperty(metadata, key, { value, enumerable: true, writable: true, configurable: true });
     }
   }
   metadata.version = version;
@@ -2175,13 +2243,13 @@ function renderNativeSkillInvocationPolicy(
   skill: SourceSkill,
   target: "claude" | "cursor"
 ): Record<string, JsonValue> {
-  const implicitInvocation = readImplicitInvocation(
+  const disabled = readEffectiveSkillInvocationDisabled(
     skill.frontmatter,
+    skill.targets[target].options,
     target,
     skill.sourcePath
   );
-  if (implicitInvocation === undefined) return {};
-  return { "disable-model-invocation": !implicitInvocation };
+  return disabled === undefined ? {} : { "disable-model-invocation": disabled };
 }
 
 function rejectCursorAllowedTools(skill: SourceSkill, label: string): void {
@@ -2669,7 +2737,7 @@ function lockItemForIsland(args: {
     ),
     preprocessDependencies: args.result.preprocessDependencies,
     role: "bundle",
-    sourceHash: hashIslandSource(args.island, args.result.preprocessDependencies, args.graph.rootPath),
+    sourceHash: hashIslandSource(args.island, args.result.preprocessDependencies, args.graph.rootPath, isOpaquePluginIsland(args.graph, args.island)),
     sourcePath: relative(args.graph.rootPath, args.island.sourcePath),
     validation: args.result.validation,
     version: rootVersion(args.graph),
@@ -2747,6 +2815,7 @@ async function lockItemForSkill(args: {
     ...(args.preprocessDependencies.length === 0 ? {} : { preprocessDependencies: args.preprocessDependencies }),
     role: "bundle",
     sourceHash: await hashSkillSource(
+      args.skill,
       args.sourceDir,
       args.resources,
       args.skill.targets,
@@ -2772,10 +2841,12 @@ async function lockItemForSkill(args: {
 function hashIslandSource(
   island: SourceIslandFile,
   preprocessDependencies: readonly string[],
-  rootPath: string
+  rootPath: string,
+  opaque: boolean
 ): string {
   const hash = createHash("sha256");
   hash.update("skillset-island-source-v2\0");
+  if (opaque) hash.update("preprocess-disabled\0");
   hash.update(island.target);
   hash.update("\0");
   hash.update(island.plugin ?? "");
@@ -3055,6 +3126,7 @@ async function hashPluginFeatureSource(feature: SourcePluginFeature): Promise<st
 }
 
 async function hashSkillSource(
+  skill: SourceSkill,
   sourceDir: string,
   resources: readonly SourceResource[],
   targets: SourceSkill["targets"],
@@ -3075,7 +3147,7 @@ async function hashSkillSource(
     hash.update("\0");
     hash.update(normalizeGeneratedFileMode((await stat(file)).mode).toString(8));
     hash.update("\0");
-    hash.update(await readFile(file));
+    hash.update(file === skill.sourcePath && skill.semanticSourceContent !== undefined ? skill.semanticSourceContent : await readFile(file));
     hash.update("\0");
   }
 

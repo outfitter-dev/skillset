@@ -10,6 +10,7 @@ import type { SkillsetOutputStateBlocker } from "./output-state";
 import { compareStrings, resolveInside } from "./path";
 import { renderBuildGraph } from "./render";
 import { loadBuildGraph } from "./resolver";
+import { assertSourceHookBindingsPreserved } from "./source-hook-bindings";
 import { pathExists, toPosix, workspaceRoot } from "./source-rename-paths";
 import { SourceRenamePlanError } from "./source-rename-types";
 import { sourceLifecyclePendingAppend } from "./source-lifecycle-ledger";
@@ -43,6 +44,10 @@ export async function applySourceMutation<Request extends SourceMutationApplyReq
   planError: (message: string) => Error,
   action: string
 ): Promise<Plan & { readonly applied: true; readonly writtenPaths: readonly string[] }> {
+  const rootPath = await workspaceRoot(request.rootPath);
+  // Bind the authored input before replanning; generated effects alone do not
+  // fence a concurrent edit to native guidance during transaction installation.
+  const nativeSource = (await loadBuildGraph(rootPath)).nativeRootRuleSource;
   const plan = await planMutation(request);
   if (request.expectedPlanHash !== plan.planHash) {
     throw planError(
@@ -50,7 +55,6 @@ export async function applySourceMutation<Request extends SourceMutationApplyReq
     );
   }
 
-  const rootPath = await workspaceRoot(request.rootPath);
   const verification = await verifySkillsetResult(rootPath);
   if (!verification.ok) {
     throw planError(
@@ -61,6 +65,9 @@ export async function applySourceMutation<Request extends SourceMutationApplyReq
   const sourceTransaction = sourceTransactionPlan(rootPath, plan);
   const generatedTransaction = generatedTransactionPlan(plan);
   const fullPlan: WorkspaceTransactionPlan = {
+    ...(nativeSource === undefined ? {} : {
+      readOnlyInputs: [{ path: "AGENTS.md", content: nativeSource.sourceContent }],
+    }),
     ...(sourceTransaction.appends === undefined ? {} : { appends: sourceTransaction.appends }),
     ...(sourceTransaction.copies === undefined ? {} : { copies: sourceTransaction.copies }),
     deletes: [
@@ -120,6 +127,9 @@ export async function planSourceMutationGeneratedEffects(
       shadowRoot,
       sourceTransactionPlan(shadowRoot, sourcePlan)
     );
+    if (sourcePlan.operations.some((operation) => operation.kind === "move")) {
+      assertSourceHookBindingsPreserved(currentGraph, await loadBuildGraph(shadowRoot), sourcePlan.operations, planError);
+    }
     const shadowBuild = await buildSkillsetResult(shadowRoot);
     if (!shadowBuild.ok) {
       throw planError(

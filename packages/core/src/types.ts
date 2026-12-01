@@ -1,3 +1,4 @@
+import type { SkillsetRenderResult } from "./render-result";
 import type { NativeRootRuleSource } from "./native-root-rules";
 
 import type { StandardProfileId } from "@skillset/provider-evidence";
@@ -296,6 +297,8 @@ export interface SourceAdaptiveHookScriptReference {
 export interface SourceSkill {
   readonly adaptiveHooks: readonly SourceAdaptiveHook[];
   readonly body: string;
+  /** Semantic body lines mapped to one-based authored document lines when anchors were removed. */
+  readonly bodySourceLines?: readonly number[];
   readonly dialect?: SourceDialect;
   readonly draftOrigin?: "_drafts" | "config" | "status";
   readonly evalDeclaration?: SourceSkillEval;
@@ -308,6 +311,8 @@ export interface SourceSkill {
   readonly relativePath: string;
   readonly resources: readonly SourceResource[];
   readonly sourceOrigin?: SourceOrigin;
+  /** Exact primary source bytes with validated migration anchors removed. */
+  readonly semanticSourceContent?: string;
   readonly sourcePath: string;
   readonly status?: "draft" | "live";
   readonly targets: Readonly<Record<TargetName, ResolvedTarget>>;
@@ -386,6 +391,8 @@ export interface StandaloneSkill extends SourceSkill {}
 
 export interface SourceRule {
   readonly body: string;
+  /** Semantic body lines mapped to one-based authored document lines when anchors were removed. */
+  readonly bodySourceLines?: readonly number[];
   readonly dialect?: SourceDialect;
   readonly frontmatter: JsonRecord;
   readonly id: string;
@@ -420,6 +427,8 @@ export interface SourceIslandFile {
 export interface SourceProjectAgent {
   readonly adaptiveHooks: readonly SourceAdaptiveHook[];
   readonly body: string;
+  /** Semantic body lines mapped to one-based authored document lines when anchors were removed. */
+  readonly bodySourceLines?: readonly number[];
   readonly filename: string;
   readonly frontmatter: JsonRecord;
   readonly hookAttachments: readonly SourceHookAttachment[];
@@ -510,6 +519,8 @@ export type GeneratedFileMode = number;
 
 export interface RenderedFile {
   readonly content: Uint8Array;
+  /** Evidence captured with these bytes; scoped and mapped by result collection, never emitted into the file. */
+  readonly renderResults?: readonly SkillsetRenderResult[];
   /** Normalized portable file mode applied to generated Unix outputs. */
   readonly mode: GeneratedFileMode;
   readonly path: string;
