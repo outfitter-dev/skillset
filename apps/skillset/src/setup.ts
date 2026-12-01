@@ -33,7 +33,6 @@ import {
   inspectAgentPluginImport,
 } from "./agent-plugin-import";
 import {
-  codexAgentsMdFormat,
   LEGACY_CODEX_SKILLS_DIRECTORY,
   providerSkillsDirectory,
   SKILL_FILE,
@@ -101,7 +100,7 @@ export interface SetupReport {
 }
 
 export interface SetupImportCandidate {
-  readonly kind: "plugin" | "plugins" | "rules" | "skills";
+  readonly kind: "plugin" | "plugins" | "skills";
   readonly path: string;
   readonly plugin?: {
     readonly identity: string;
@@ -202,9 +201,8 @@ async function applySetupPlan(
     currentConfig ?? workspaceManifest(name, targets, scaffoldUnsupportedDestination),
     currentConfig !== undefined && readSkillsetWorkspaceConfig(parseYamlRecord(currentConfig, workspaceManifestPath), workspaceManifestPath).nativeAgents === true
   );
-  const ruleCandidates = kind === "init"
-    ? await detectRuleImportCandidates(rootPath, alreadyAdopted, nativeSource !== undefined)
-    : [];
+  // Surveyed before any write: an unowned generated marker must leave the repo untouched.
+  const guidedRootGuidance = kind === "init" ? await detectGuidedRootGuidance(rootPath) : [];
   const plannedFiles = setupFiles({
     ...options,
     kind,
@@ -291,13 +289,12 @@ async function applySetupPlan(
     : undefined;
   const baselines = baselineReport?.entries ?? [];
   const importSurvey = kind === "init"
-    ? await detectImportCandidates(rootPath, ruleCandidates)
+    ? await detectImportCandidates(rootPath)
     : { candidates: [], diagnostics: [] };
-  const surveySkips = kind === "init" ? await detectSurveySkips(rootPath) : [];
+  const surveySkips = kind === "init" ? await detectSurveySkips(rootPath, guidedRootGuidance) : [];
   const nextSteps = await setupNextSteps(
     rootPath,
     importSurvey.candidates,
-    nativeSource !== undefined,
     options.write === true || alreadyAdopted
   );
 
@@ -326,25 +323,9 @@ export function adoptCandidateId(candidate: { readonly kind: string; readonly pa
 async function setupNextSteps(
   rootPath: string,
   importCandidates: readonly SetupImportCandidate[],
-  nativeAgents: boolean,
   inspectActiveSource: boolean
 ): Promise<readonly string[]> {
   const commandRoot = await setupCommandRoot(rootPath);
-  // Native AGENTS.md cannot coexist with adopted root rules, and adoption
-  // refuses that selection; recommend reconciliation plus any usable remainder.
-  if (nativeAgents && importCandidates.some((candidate) => candidate.kind === "rules")) {
-    const rules = importCandidates.filter((candidate) => candidate.kind === "rules").map((candidate) => candidate.path);
-    const remainder = importCandidates.filter((candidate) => candidate.kind !== "rules");
-    return [
-      `reconcile ${rules.join(", ")} into AGENTS.md, then remove ${rules.length === 1 ? "it" : "them"}`,
-      ...setupCommandsAtRoot(
-        remainder.length === 0
-          ? []
-          : [`skillset init ${remainder.map((candidate) => `--adopt ${quoteShellArgument(adoptCandidateId(candidate))}`).join(" ")} --yes`],
-        commandRoot
-      ),
-    ];
-  }
   // Unadopted guidance comes first: the scaffold's own RULES.md already counts
   // as active source, and building before adopting collides with that guidance.
   if (importCandidates.length > 0) {
@@ -469,8 +450,6 @@ async function validateExistingRootConfig(path: string): Promise<void> {
   else validateConfigDocument(parsed, path, { allowCompile: true });
 }
 
-// CLAUDE.md has no registry pin yet; AGENTS.md comes from the Codex format.
-const ROOT_INSTRUCTION_FILES = [codexAgentsMdFormat().fileName, "CLAUDE.md"] as const;
 /** Skill directories adoption imports from, in survey order: each target's, then legacy Codex. */
 const PROVIDER_SKILL_IMPORT_DIRECTORIES = [
   providerSkillsDirectory("claude"),
@@ -481,13 +460,12 @@ const PROVIDER_SKILL_IMPORT_DIRECTORIES = [
 const NATIVE_PLUGIN_MANIFEST_DIRS = new Set(targetNames().map((target) => `.${target}-plugin`));
 
 async function detectImportCandidates(
-  rootPath: string,
-  ruleCandidates: readonly SetupImportCandidate[]
+  rootPath: string
 ): Promise<{
   readonly candidates: readonly SetupImportCandidate[];
   readonly diagnostics: readonly PluginAdoptionDiagnostic[];
 }> {
-  const candidates: SetupImportCandidate[] = [...ruleCandidates];
+  const candidates: SetupImportCandidate[] = [];
   const pluginPaths: string[] = [];
   const agentPluginPaths: string[] = [];
   for (const path of PROVIDER_SKILL_IMPORT_DIRECTORIES) {
@@ -753,50 +731,58 @@ async function nestedAgentPluginSources(
   return sources;
 }
 
-async function detectRuleImportCandidates(
-  rootPath: string,
-  alreadyAdopted: boolean,
-  nativeAgents: boolean
-): Promise<readonly SetupImportCandidate[]> {
-  // Native guidance still needs a Claude conflict check with an existing config.
-  const paths = nativeAgents ? ["CLAUDE.md"] : alreadyAdopted ? [] : ROOT_INSTRUCTION_FILES;
-  const candidates: SetupImportCandidate[] = [];
-  for (const path of paths) {
-    const absolutePath = join(rootPath, path);
-    const entry = await stat(absolutePath).catch((error: unknown) => {
-      if (isErrno(error, "ENOENT")) return undefined;
-      throw error;
-    });
-    if (!entry?.isFile()) continue;
-
-    if (path === "CLAUDE.md") {
-      const lock = await readCurrentGeneratedLockFromDisk(join(rootPath, WORKSPACE_LOCK_LOGICAL_PATH), {
-        expectedOutputRoot: ".",
-        logicalPath: WORKSPACE_LOCK_LOGICAL_PATH,
-        missing: "absent",
-      });
-      if (lock.kind === "present" && lock.lock.items.some((item) => item.files.includes(path))) continue;
-      if (hasGeneratedInstructionMarker(await readFile(absolutePath, "utf8"))) {
-        throw new Error("skillset: CLAUDE.md has a generated marker but no matching ownership in skillset.lock; reconcile its provenance by restoring the original lock and source or reviewing and moving the file aside");
-      }
-    } else if (
-      hasGeneratedInstructionMarker(await readFile(absolutePath, "utf8")) ||
-      (await readWorkspaceOutputOwnership(rootPath)).isClaimed(path)
-    ) {
-      continue;
-    }
-    candidates.push({ kind: "rules", path });
+/**
+ * Whether a root Claude guidance file is authored input for guided adoption.
+ * Lock-owned output is not; an unowned generated marker needs provenance repair.
+ */
+async function isImportableInstructionFile(rootPath: string, path: string): Promise<boolean> {
+  const absolutePath = join(rootPath, path);
+  const entry = await stat(absolutePath).catch((error: unknown) => {
+    if (isErrno(error, "ENOENT")) return undefined;
+    throw error;
+  });
+  if (!entry?.isFile()) return false;
+  const lock = await readCurrentGeneratedLockFromDisk(join(rootPath, WORKSPACE_LOCK_LOGICAL_PATH), {
+    expectedOutputRoot: ".",
+    logicalPath: WORKSPACE_LOCK_LOGICAL_PATH,
+    missing: "absent",
+  });
+  if (lock.kind === "present" && lock.lock.items.some((item) => item.files.includes(path))) return false;
+  if (hasGeneratedInstructionMarker(await readFile(absolutePath, "utf8"))) {
+    throw new Error(`skillset: ${path} has a generated marker but no matching ownership in skillset.lock; reconcile its provenance by restoring the original lock and source or reviewing and moving the file aside`);
   }
-  return candidates;
+  return true;
+}
+
+/**
+ * Root Claude guidance preserved for agent-guided synthesis: never a native
+ * source and never an automatic rule import.
+ */
+async function detectGuidedRootGuidance(rootPath: string): Promise<readonly SurveySkip[]> {
+  const skips: SurveySkip[] = [];
+  for (const path of ["CLAUDE.md", ".claude/CLAUDE.md"]) {
+    if (await isImportableInstructionFile(rootPath, path)) {
+      skips.push({
+        path,
+        surface: "guided-root-guidance",
+        reason: "preserved for agent-guided adoption; review this guidance alongside AGENTS.md and synthesize .skillset/RULES.md if appropriate. Reconcile native AGENTS mode explicitly before generating both provider files. Claude guidance is never a native source or an automatic rule import.",
+      });
+    }
+  }
+  return skips;
 }
 
 /**
  * Recognized-but-unimportable surfaces. Import cannot represent them yet;
  * `skillset init --adopt all` handles them through the adoption flow. Until then the
- * survey reports them with a reason instead of staying silent.
+ * survey reports them with a reason instead of staying silent. Guided root
+ * guidance is surveyed earlier, before setup writes anything.
  */
-async function detectSurveySkips(rootPath: string): Promise<readonly SurveySkip[]> {
-  const skips: SurveySkip[] = [];
+async function detectSurveySkips(
+  rootPath: string,
+  guidedRootGuidance: readonly SurveySkip[]
+): Promise<readonly SurveySkip[]> {
+  const skips: SurveySkip[] = [...guidedRootGuidance];
   await maybeSkip(
     skips,
     rootPath,
