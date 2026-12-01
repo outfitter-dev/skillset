@@ -82,6 +82,13 @@ const listDocFiles = (): { path: string; filename: string }[] => {
   return files;
 };
 
+/**
+ * Express a filesystem path as a repository-relative path with `/`
+ * separators, so decision maps are identical on every platform.
+ */
+export const toRepoPath = (path: string, root: string = ROOT): string =>
+  relative(root, path).replaceAll('\\', '/');
+
 /** Scan all ADR files and non-ADR docs for references to a given filename. */
 export const findInboundRefs = (
   targetFilename: string,
@@ -104,9 +111,7 @@ export const findInboundRefs = (
         refs.push({
           context: line.trim().slice(0, 200),
           from: fromNum !== null ? padNumber(fromNum) : fromSlug,
-          fromPath: file.path.includes('/drafts/')
-            ? `docs/adrs/drafts/${file.filename}`
-            : `docs/adrs/${file.filename}`,
+          fromPath: toRepoPath(file.path),
         });
         break;
       }
@@ -118,13 +123,10 @@ export const findInboundRefs = (
     const content = readFileSync(doc.path, 'utf8');
     for (const line of content.split('\n')) {
       if (line.includes(targetFilename)) {
-        const relPath = doc.path.startsWith(ROOT)
-          ? doc.path.slice(ROOT.length + 1)
-          : doc.filename;
         refs.push({
           context: line.trim().slice(0, 200),
           from: basename(doc.filename, '.md'),
-          fromPath: relPath,
+          fromPath: toRepoPath(doc.path),
         });
         break;
       }
