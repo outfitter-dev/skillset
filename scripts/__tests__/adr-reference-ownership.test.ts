@@ -199,6 +199,31 @@ test("a partial workspace cannot fall back to documentation-only rewriting", asy
   expect(await readFile(path, "utf8")).toBe(before);
 });
 
+test("documentation-only repositories keep authored root guidance in the inventory", async () => {
+  const disposableRoot = await createTestFixtureRoot(
+    "adr-reference-docs-only-"
+  );
+  roots.push(disposableRoot);
+  const root = join(disposableRoot, "repo");
+  await mkdir(root);
+  await Bun.write(
+    join(root, "AGENTS.md"),
+    `# Agents\n\nSee docs/adrs/drafts/${oldName}.\n`
+  );
+  await Bun.write(join(root, "docs/guide.md"), `See adrs/drafts/${oldName}.\n`);
+  await Bun.write(join(root, "docs/adrs/drafts/.gitkeep"), "");
+  await initializeTestGitRepository(root, { disposableRoot });
+  const refs = JSON.parse(await helper(root, "scan")) as { fromPath: string }[];
+  expect(refs.map((ref) => ref.fromPath)).toEqual([
+    "AGENTS.md",
+    "docs/guide.md",
+  ]);
+  await helper(root, "rewrite");
+  expect(await readFile(join(root, "AGENTS.md"), "utf8")).toContain(
+    `docs/adrs/${newName}`
+  );
+});
+
 test("a symlinked docs root cannot authorize writes outside the repository", async () => {
   const root = await fixture();
   await rm(join(root, "docs"), { recursive: true });

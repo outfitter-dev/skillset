@@ -55,14 +55,14 @@
       ],
       "kind": "standalone-skill",
       "name": "skillset-adrs",
-      "outputHash": "sha256:a2920ab221341b15b660320778fc63b4e5bb4a19e15d6c14bcb63e83d6c95601",
+      "outputHash": "sha256:d06e994b3a8a5cbff01bed0fc2392a1b84853d5f472bf4049b0da2569a468b22",
       "outputPath": "skillset-adrs/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "provenanceHash": "sha256:5fdc0a298cb77ae917f28a08cc5cc49261a4b9a7a9f90730f8d6f2d063fc692f",
+      "provenanceHash": "sha256:87fe1efe37870cc9ea9e302a1c094640440342f7f444dce8bc3dc5c941f57637",
       "role": "standard",
-      "sourceHash": "sha256:cc85fdce3cf103670c0868d24bc481f535c0da59d5914d4d9466f0209aca96e9",
+      "sourceHash": "sha256:cef44ed8f9dbe9c3cd837b9ccffbbd287bae47aa0d0c8b613039c5acd86ad9af",
       "sourcePath": ".skillset/skills/skillset-adrs/SKILL.md",
       "version": "0.1.0"
     },

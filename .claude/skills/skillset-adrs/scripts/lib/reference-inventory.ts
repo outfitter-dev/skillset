@@ -65,7 +65,17 @@ export async function referenceDocuments(
   const paths = new Set(
     graph === undefined ? [] : await sourceMarkdownDocuments(graph)
   );
-  if (graph?.nativeRootRuleSource !== undefined)
+  // Native root guidance is authored source; documentation-only repositories
+  // keep an existing root AGENTS.md as authored guidance too. Generated copies
+  // are still dropped by the ownership checks below.
+  if (
+    graph?.nativeRootRuleSource !== undefined ||
+    (graph === undefined &&
+      (await pathExists(join(root, "AGENTS.md"), {
+        missing: MISSING_PATH_ENOENT,
+        probe: "lstat",
+      })))
+  )
     paths.add(join(root, "AGENTS.md"));
   await visitDocs(join(root, "docs"), join(root, "docs/adrs"), paths);
   const documents: ReferenceDocument[] = [];
