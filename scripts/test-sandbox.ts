@@ -13,7 +13,7 @@ import {
   validateTestSandbox,
   type TestSandboxDescriptor,
 } from "../apps/skillset/src/verification-sandbox";
-import { prependExecutablePath, resolvePinnedBun } from "./pinned-bun";
+import { prependExecutablePathInEnv, resolvePinnedBun } from "./pinned-bun";
 import {
   collectStaleTestSandboxes,
   removeOwnedSandbox,
@@ -111,7 +111,7 @@ try {
   // another repository can overwrite the shared global path during a run.
   // This PATH entry governs the whole run, including nested child processes.
   const pinnedBun = await resolvePinnedBun(repoRoot);
-  env.PATH = prependExecutablePath(pinnedBun.binDir, env.PATH);
+  prependExecutablePathInEnv(env, pinnedBun.binDir);
   const childCommand =
     basename(command[0] ?? "") === "bun"
       ? [pinnedBun.binPath, ...command.slice(1)]
