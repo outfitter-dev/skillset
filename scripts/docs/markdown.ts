@@ -362,92 +362,46 @@ export function validateGeneratedMarkers(
   return issues;
 }
 
-// Fences may sit inside blockquote or list-item containers; the container
-// prefix is not part of the fence. Each level keeps the three-space limit, so
-// four-space indented code never opens a fence.
-const BLOCKQUOTE_PREFIX_PATTERN = /^ {0,3}(?:> ?)+/;
-const FENCE_OPENING_PATTERN =
-  /^( {0,3})(?:((?:[-*+]|\d{1,9}[.)]) {1,4}) {0,3})?(`{3,}|~{3,})/;
-const FENCE_CLOSING_PATTERN = /^( *)(`{3,}|~{3,})\s*$/;
-
-interface OpenFence {
-  readonly character: "`" | "~";
-  readonly length: number;
-  /**
-   * Content column of the enclosing list item inside any blockquote prefix,
-   * or 0 outside a list. The opening fence's own indentation is not counted.
-   */
-  readonly container: number;
-  /** Whether the fence opened inside a blockquote. */
-  readonly quoted: boolean;
-}
-
-function openingFence(line: string): OpenFence | undefined {
-  const body = line.replace(BLOCKQUOTE_PREFIX_PATTERN, "");
-  const match = FENCE_OPENING_PATTERN.exec(body);
-  const run = match?.[3];
-  if (match === null || run === undefined) return undefined;
-  if (run[0] === "`" && body.slice(match[0].length).includes("`"))
-    return undefined;
-  const marker = match[2];
-  return {
-    character: run[0] as "`" | "~",
-    container:
-      marker === undefined ? 0 : (match[1] ?? "").length + marker.length,
-    length: run.length,
-    quoted: body.length !== line.length,
-  };
+/**
+ * Mask every fenced code block, including fences nested in blockquotes and list
+ * items. CommonMark owns fence and container boundaries, so an example inside a
+ * fence can never open, close, or end the fence early. Indented code blocks
+ * stay visible, matching the earlier line-based scanner.
+ */
+function maskMarkdownCode(source: string, inlineCode = true): string {
+  const fenced = new Set<number>();
+  const walker = new Parser().parse(source).walker();
+  let event = walker.next();
+  while (event !== null) {
+    const { node } = event;
+    if (event.entering && node.type === "code_block" && node.info !== null) {
+      const [[startLine], [endLine]] = node.sourcepos;
+      for (let line = startLine - 1; line < endLine; line += 1)
+        fenced.add(line);
+    }
+    event = walker.next();
+  }
+  return mapSourceLines(source, (line, index) => {
+    if (fenced.has(index)) return maskLine(line);
+    return inlineCode ? maskInlineCode(line) : line;
+  });
 }
 
 /**
- * A fence also ends when its container does: a line without the blockquote
- * prefix ends a quoted fence, and a non-blank line indented less than a list
- * item's content column ends that item's fence.
+ * Rewrite each line in place. Lines split on LF, CRLF and a lone CR, the same
+ * line endings CommonMark counts in `sourcepos`, and every original line
+ * ending is kept so offsets still index the source.
  */
-function leavesFenceContainer(line: string, fence: OpenFence): boolean {
-  const body = line.replace(BLOCKQUOTE_PREFIX_PATTERN, "");
-  if (fence.quoted && body.length === line.length) return true;
-  if (fence.container === 0 || body.trim() === "") return false;
-  const indentation = /^ */.exec(body)?.[0].length ?? 0;
-  return indentation < fence.container;
-}
-
-/** A closing fence may be indented up to three columns past its container's content column. */
-function closesFence(line: string, fence: OpenFence): boolean {
-  const match = FENCE_CLOSING_PATTERN.exec(
-    line.replace(BLOCKQUOTE_PREFIX_PATTERN, "")
-  );
-  const indentation = match?.[1];
-  const run = match?.[2];
-  return (
-    indentation !== undefined &&
-    run !== undefined &&
-    indentation.length <= fence.container + 3 &&
-    run[0] === fence.character &&
-    run.length >= fence.length
-  );
-}
-
-function maskMarkdownCode(source: string, inlineCode = true): string {
-  const maskedLines: string[] = [];
-  let fence: OpenFence | undefined;
-
-  for (const line of source.split("\n")) {
-    if (fence !== undefined && leavesFenceContainer(line, fence))
-      fence = undefined;
-    if (fence === undefined) {
-      fence = openingFence(line);
-      if (fence !== undefined) {
-        maskedLines.push(maskLine(line));
-        continue;
-      }
-      maskedLines.push(inlineCode ? maskInlineCode(line) : line);
-      continue;
-    }
-    maskedLines.push(maskLine(line));
-    if (closesFence(line, fence)) fence = undefined;
+function mapSourceLines(
+  source: string,
+  transform: (line: string, index: number) => string
+): string {
+  const parts = source.split(/(\r\n|\r|\n)/u);
+  let result = "";
+  for (let index = 0; index < parts.length; index += 2) {
+    result += transform(parts[index] ?? "", index / 2) + (parts[index + 1] ?? "");
   }
-  return maskedLines.join("\n");
+  return result;
 }
 
 function maskInlineCode(line: string): string {
@@ -472,21 +426,20 @@ function maskInlineCode(line: string): string {
 }
 
 function maskHtmlComments(source: string): string {
-  const lines = source.split("\n");
+  const htmlLines = new Set<number>();
   const walker = new Parser().parse(source).walker();
   let event = walker.next();
   while (event !== null) {
     if (event.entering && event.node.type === "html_block") {
       const [[startLine], [endLine]] = event.node.sourcepos;
-      for (let line = startLine - 1; line < endLine; line += 1) {
-        lines[line] = maskLine(lines[line] ?? "");
-      }
+      for (let line = startLine - 1; line < endLine; line += 1)
+        htmlLines.add(line);
     }
     event = walker.next();
   }
-  return lines
-    .join("\n")
-    .replace(/<!--[\s\S]*?(?:-->|$)/gu, (comment) =>
+  return mapSourceLines(source, (line, index) =>
+    htmlLines.has(index) ? maskLine(line) : line
+  ).replace(/<!--[\s\S]*?(?:-->|$)/gu, (comment) =>
       comment.replace(/[^\n]/gu, " ")
     );
 }
