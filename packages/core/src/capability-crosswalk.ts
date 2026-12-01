@@ -658,7 +658,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:1f36bb40067c729a759adf41095b7bd066835fd8136f03d8e12e4e02f283d6dc",
+      "sha256:7f1074e741c08f81fabbc0f046b4d7d58a529baa2dbe391d1eda32d97bdf0f60",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

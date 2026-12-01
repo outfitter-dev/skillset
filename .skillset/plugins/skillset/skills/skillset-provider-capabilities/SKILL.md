@@ -8,7 +8,7 @@ skillset:
 
 # Skillset Provider Capabilities
 
-Compare a desired behavior or native field without creating a workspace, reading project files, or activating providers. Keep ordinary setup, build, repair, and applying decided configuration with `use-skillset`.
+Compare a desired behavior or native field without creating a workspace, reading project files, or activating providers. Keep ordinary setup, build, repair, and applying decided configuration with the `skillset` skill.
 
 ## Choose Evidence
 

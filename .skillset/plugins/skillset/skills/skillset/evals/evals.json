@@ -1,5 +1,5 @@
 {
-  "skill_name": "use-skillset",
+  "skill_name": "skillset",
   "evals": [
     {
       "id": 1,
@@ -13,18 +13,18 @@
     {
       "id": 2,
       "prompt": "How do I preview and rebuild drifted outputs in my existing workspace? Do not run the build.",
-      "expected_output": "Keep ordinary maintenance with use-skillset; do not invoke the comparison specialist.",
+      "expected_output": "Keep ordinary maintenance with skillset; do not invoke the comparison specialist.",
       "expectations": [
-        "Keep ordinary maintenance with use-skillset; do not invoke the comparison specialist.",
+        "Keep ordinary maintenance with skillset; do not invoke the comparison specialist.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
     },
     {
       "id": 3,
       "prompt": "Which command creates a Skillset workspace, and where do I set my existing project defaults? Do not write files.",
-      "expected_output": "Keep routine setup and configuration with use-skillset; do not invoke the comparison specialist.",
+      "expected_output": "Keep routine setup and configuration with skillset; do not invoke the comparison specialist.",
       "expectations": [
-        "Keep routine setup and configuration with use-skillset; do not invoke the comparison specialist.",
+        "Keep routine setup and configuration with skillset; do not invoke the comparison specialist.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
     }

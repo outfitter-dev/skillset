@@ -21,7 +21,7 @@
       ],
       "includedSkills": [
         "skillset-provider-capabilities@0.1.1",
-        "use-skillset@0.1.1"
+        "skillset@0.1.0"
       ],
       "kind": "plugin",
       "name": "skillset",
@@ -30,11 +30,11 @@
       "owner": {
         "target": "claude"
       },
-      "provenanceHash": "sha256:16d286cf5507db4b3db6258846938d2f1e9b0e0b96c446529e89ad89eeaa7533",
+      "provenanceHash": "sha256:7d8c49f6700d2e398b8a483b4534823a8c0cfa1408462485fedad00903d20d95",
       "renderInputsHash": "sha256:989e69e13561e51e0484e046235fd6cae925cd9525e09694982c958206192eed",
       "role": "bundle",
       "skippedSkills": [],
-      "sourceHash": "sha256:fd8e17f8c2a98a751b626ead89cbb94f5ba4d8b581372aa9ad28658ba781d6e4",
+      "sourceHash": "sha256:76baeced9294eef915337159ad75f8cf06403c2975483cd8e304b3215a54b2fc",
       "sourcePath": ".skillset/plugins/skillset",
       "targetState": "sync",
       "version": "0.1.1"
@@ -54,7 +54,7 @@
       ],
       "includedSkills": [
         "skillset-provider-capabilities@0.1.1",
-        "use-skillset@0.1.1"
+        "skillset@0.1.0"
       ],
       "kind": "plugin",
       "name": "skillset",
@@ -63,11 +63,11 @@
       "owner": {
         "target": "cursor"
       },
-      "provenanceHash": "sha256:ed6dda87ebede16010afae097d2388ccdc6a879de3d81ee61944818da8856251",
+      "provenanceHash": "sha256:4f67636e84ccc33a4079e26b7037ee24063739ad461e8b42b30816a4c28750f3",
       "renderInputsHash": "sha256:989e69e13561e51e0484e046235fd6cae925cd9525e09694982c958206192eed",
       "role": "bundle",
       "skippedSkills": [],
-      "sourceHash": "sha256:3c9243cfc1f8b936b29b213b19ccfe54712debec66180c4c77f6c42f1a1dbe40",
+      "sourceHash": "sha256:d28829e7b15c4e8157886aabb44fc701f1de12504bfe929e6e460e880666ebde",
       "sourcePath": ".skillset/plugins/skillset",
       "targetState": "sync",
       "version": "0.1.1"
@@ -97,20 +97,20 @@
       ],
       "includedSkills": [
         "skillset-provider-capabilities@0.1.1",
-        "use-skillset@0.1.1"
+        "skillset@0.1.0"
       ],
       "kind": "plugin",
       "name": "skillset",
-      "outputHash": "sha256:3536bba7e6ba3092e0a38e4254bcb786d32b48ac2807d57a8f82be423a273ba1",
+      "outputHash": "sha256:03969273f7cc601458abada69082cac99656f1e5ac17f4bccc2aecf7a909ee0f",
       "outputPath": "skillset/plugin.json",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
-      "provenanceHash": "sha256:bd056cb87850458053288625b6019cc2cf451cb1914badd8aaa33591640ced4d",
+      "provenanceHash": "sha256:d4d7c7c18ad64c9da8a327172ceeef00ebe62269a7af7cfed540502c4febcc78",
       "renderInputsHash": "sha256:989e69e13561e51e0484e046235fd6cae925cd9525e09694982c958206192eed",
       "role": "standard",
       "skippedSkills": [],
-      "sourceHash": "sha256:98acf0039aab054a7f7933e28f0d546d9d32bd4ef6feea9e3bbfd06c1b8fb46a",
+      "sourceHash": "sha256:858d2bd5f2b7b94f1b2017678487516eb55a65e0ee17490822884d2f60c4e124",
       "sourcePath": ".skillset/plugins/skillset",
       "targetState": "sync",
       "version": "0.1.1"
@@ -148,15 +148,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset-provider-capabilities",
-      "outputHash": "sha256:ea5584526981e5169c69b8e5d053eb6c04f9e4991d6fd1a4395ed4e59b715418",
+      "outputHash": "sha256:6a07677da3caccc3bafd1143e4c7aa539ed592e8031f66b7b04d5486f1c38219",
       "outputPath": "skillset/skills/skillset-provider-capabilities/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:29525c02acf43b1f6905997f46c6ec11f4498a0e2aea20ad21d86b7a2b5ac9b0",
+      "provenanceHash": "sha256:4536938b9d0cdf1cbaa1962e0da915177ce39e839f56579c6a4f3b892b76f76f",
       "role": "standard",
-      "sourceHash": "sha256:64a180d881b3e58f0f51f01f59e55a47735cbf562baca7f455da0cbb31502550",
+      "sourceHash": "sha256:515fc47f0bc6d11a16dc0b8b112d68b822d068afc270e3fa329a3ae204ef3108",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
       "version": "0.1.1"
     },
@@ -180,30 +180,30 @@
         }
       ],
       "fileModes": {
-        "skillset/skills/use-skillset/LICENSE.txt": "0644",
-        "skillset/skills/use-skillset/SKILL.md": "0644",
-        "skillset/skills/use-skillset/evals/evals.json": "0644",
-        "skillset/skills/use-skillset/references/root-guidance-adoption.md": "0644"
+        "skillset/skills/skillset/LICENSE.txt": "0644",
+        "skillset/skills/skillset/SKILL.md": "0644",
+        "skillset/skills/skillset/evals/evals.json": "0644",
+        "skillset/skills/skillset/references/root-guidance-adoption.md": "0644"
       },
       "files": [
-        "skillset/skills/use-skillset/LICENSE.txt",
-        "skillset/skills/use-skillset/SKILL.md",
-        "skillset/skills/use-skillset/evals/evals.json",
-        "skillset/skills/use-skillset/references/root-guidance-adoption.md"
+        "skillset/skills/skillset/LICENSE.txt",
+        "skillset/skills/skillset/SKILL.md",
+        "skillset/skills/skillset/evals/evals.json",
+        "skillset/skills/skillset/references/root-guidance-adoption.md"
       ],
       "kind": "plugin-skill",
-      "name": "use-skillset",
-      "outputHash": "sha256:13d5d2f9aaabf50a90cfb7e8a8ff4fa7324d648c62892ad7c726a88e98bf03ec",
-      "outputPath": "skillset/skills/use-skillset/SKILL.md",
+      "name": "skillset",
+      "outputHash": "sha256:b948aed7ab0d2efcf3f1613dbd28244dbe3a6b22e250a536bfc1fcbf5605e351",
+      "outputPath": "skillset/skills/skillset/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:75c5db8f6a90ef68785f288c45d101daee3ab5b851af453853e5c43ec099dd2e",
+      "provenanceHash": "sha256:0474dc595173e0022e7e7e921e9053669775c0c2dd986c4dd20b65cd31568d63",
       "role": "standard",
-      "sourceHash": "sha256:3cf247439e9098513d329527781c28a20b87c0aea1f5ede6d7a01643a4755293",
-      "sourcePath": ".skillset/plugins/skillset/skills/use-skillset/SKILL.md",
-      "version": "0.1.1"
+      "sourceHash": "sha256:fc8a106b0fc7ac24da79bdad79a649e24c53b25ca02f5cc8aded01b6fd7d48f2",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
+      "version": "0.1.0"
     }
   ],
   "outputRoot": "plugins",
@@ -437,24 +437,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
+          "path": "plugins/skillset/skills/skillset/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
+          "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset",
       "standardProfile": "agent-plugins-1.0",
       "status": "rendered"
     },
@@ -481,24 +481,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
+          "path": "plugins/skillset/skills/skillset/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
+          "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset",
       "status": "rendered",
       "target": "claude"
     },
@@ -526,24 +526,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
+          "path": "plugins/skillset/skills/skillset/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
+          "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset",
       "status": "rendered",
       "target": "codex"
     },
@@ -565,24 +565,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
+          "path": "plugins/skillset/skills/skillset/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
+          "path": "plugins/skillset/skills/skillset/references/root-guidance-adoption.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset",
       "status": "rendered",
       "target": "cursor"
     },
@@ -612,24 +612,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/SKILL.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/references/root-guidance-adoption.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/use-skillset/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:use-skillset",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
       "standardProfile": "agent-plugins-1.0",
       "status": "rendered"
     },
@@ -656,24 +656,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/SKILL.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/references/root-guidance-adoption.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/use-skillset/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:use-skillset",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
       "status": "rendered",
       "target": "claude"
     },
@@ -701,24 +701,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/SKILL.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/references/root-guidance-adoption.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/use-skillset/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:use-skillset",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
       "status": "rendered",
       "target": "codex"
     },
@@ -740,24 +740,24 @@
       "outputs": [
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/LICENSE.txt"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/LICENSE.txt"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/SKILL.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/SKILL.md"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/evals/evals.json"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
-          "path": "plugins/skillset/skills/use-skillset/references/root-guidance-adoption.md"
+          "path": "plugins/skillset/skills/skillset-provider-capabilities/references/provider-capabilities.md"
         }
       ],
       "schema": "skillset-render-result@2",
-      "sourcePath": ".skillset/plugins/skillset/skills/use-skillset/SKILL.md",
-      "sourceUnit": "plugin.skillset.skill:use-skillset",
+      "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
+      "sourceUnit": "plugin.skillset.skill:skillset-provider-capabilities",
       "status": "rendered",
       "target": "cursor"
     }
