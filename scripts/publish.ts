@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   publishAndVerify,
-  publishOnce,
+  publishAndWaitForVersion,
   readReleaseRegistryStates,
   verifyPublications,
   type PendingPublication,
@@ -272,14 +272,13 @@ export async function publishReleasePackages(
     initialPlan.missing.includes(spec.name)
   );
 
-  // Prerequisites do not depend on each other's visibility, so publish them
-  // back to back and wait for all of them together. Only the launcher must
-  // wait until every prerequisite is visible.
+  // Keep the registry versions in prefix order so the protected path can
+  // resume. Verify the full npm metadata together before publishing the launcher.
   const pending: PendingPublication[] = [];
   for (const spec of missing) {
     if (spec.role === "launcher") continue;
     const entry = publication(spec);
-    pending.push(await publishOnce(entry.publication, entry.io));
+    pending.push(await publishAndWaitForVersion(entry.publication, entry.io));
   }
   await verifyPublications(pending, io);
   const publishedPrerequisite = pending.some((entry) => entry.published);
