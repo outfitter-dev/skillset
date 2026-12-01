@@ -210,7 +210,7 @@ describe("package metadata checks", () => {
     const root = await fixture({
       "package.json": {
         devDependencies: {
-          "@clack/prompts": "^1.7.0",
+          "@clack/prompts": "^1.9.0",
           "@skillset/core": "workspace:*",
           "@skillset/lint": "workspace:*",
           "@skillset/provider-evidence": "workspace:*",
