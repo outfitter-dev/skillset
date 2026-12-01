@@ -14,17 +14,11 @@ if (-not $contract.cli -or $contract.scope -ne 'entry-preview') { throw 'invalid
 $cli = 'missing'
 $version = 'unknown'
 # Qualify only what a bare `skillset` invocation resolves to; an alias or function that shadows it is not the CLI.
-# npm installs a PowerShell shim (skillset.ps1) beside its batch shim (skillset.cmd), and PowerShell resolves the
-# bare name to the .ps1 script. Probe that install through its batch launcher from the same directory.
+# A package-manager install can resolve to a PowerShell script shim; probe that exact command, which is what the
+# bare name runs. If the execution policy blocks it, the bare command is blocked too and stays unknown.
 $resolved = Get-Command skillset -ErrorAction SilentlyContinue | Select-Object -First 1
 $command = $null
-if ($resolved -and $resolved.CommandType -eq 'Application') { $command = $resolved }
-elseif ($resolved -and $resolved.CommandType -eq 'ExternalScript') {
-  $launcherDirectory = Split-Path -Parent $resolved.Source
-  $command = Get-Command skillset -CommandType Application -ErrorAction SilentlyContinue |
-    Where-Object { (Split-Path -Parent $_.Source) -eq $launcherDirectory } | Select-Object -First 1
-  if (-not $command) { $cli = 'unknown' }
-}
+if ($resolved -and ($resolved.CommandType -eq 'Application' -or $resolved.CommandType -eq 'ExternalScript')) { $command = $resolved }
 elseif ($resolved) { $cli = 'unknown' }
 if ($command) {
   $cli = 'unknown'
