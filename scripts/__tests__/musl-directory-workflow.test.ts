@@ -44,7 +44,7 @@ test("Alpine source and compiled probes use pinned musl bytes and preserve the c
     (step) => step.run ?? ""
   ).join("\n");
   expect(run).toContain(
-    "oven/bun@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a"
+    "oven/bun@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b"
   );
   expect(run).toContain('test "$(bun --version)" = "$(cat .bun-version)"');
   expect(run).toContain('test "$(bun -p process.arch)" = "$EXPECTED_ARCH"');
