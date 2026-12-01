@@ -250,6 +250,25 @@ describe("generated markers", () => {
     ]);
   });
 
+  test("closes ordered-list fences indented to the list content column", () => {
+    const source = [
+      "10. ```text",
+      "    <!-- skillset:generated:start listed -->",
+      "    ```",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
     const markers = extractGeneratedMarkers(
       [

@@ -362,41 +362,69 @@ export function validateGeneratedMarkers(
   return issues;
 }
 
+// Fences may sit inside blockquote or list-item containers; the container
+// prefix is not part of the fence. Each level keeps the three-space limit, so
+// four-space indented code never opens a fence.
+const FENCE_OPENING_PATTERN =
+  /^ {0,3}(?:(?:> ?)+ {0,3})?(?:(?:[-*+]|\d{1,9}[.)]) {1,4})?(`{3,}|~{3,})/;
+const BLOCKQUOTE_PREFIX_PATTERN = /^ {0,3}(?:> ?)+/;
+const FENCE_CLOSING_PATTERN = /^( *)(`{3,}|~{3,})\s*$/;
+
+interface OpenFence {
+  readonly character: "`" | "~";
+  readonly length: number;
+  /** Content column of the opening fence inside any blockquote prefix. */
+  readonly indent: number;
+}
+
+function openingFence(line: string): OpenFence | undefined {
+  const match = FENCE_OPENING_PATTERN.exec(line);
+  const run = match?.[1];
+  if (match === null || run === undefined) return undefined;
+  if (run[0] === "`" && line.slice(match[0].length).includes("`"))
+    return undefined;
+  const prefix = match[0]
+    .slice(0, -run.length)
+    .replace(BLOCKQUOTE_PREFIX_PATTERN, "");
+  return {
+    character: run[0] as "`" | "~",
+    indent: prefix.length,
+    length: run.length,
+  };
+}
+
+/** A closing fence may be indented up to three columns past its opening's container. */
+function closesFence(line: string, fence: OpenFence): boolean {
+  const match = FENCE_CLOSING_PATTERN.exec(
+    line.replace(BLOCKQUOTE_PREFIX_PATTERN, "")
+  );
+  const indentation = match?.[1];
+  const run = match?.[2];
+  return (
+    indentation !== undefined &&
+    run !== undefined &&
+    indentation.length <= fence.indent + 3 &&
+    run[0] === fence.character &&
+    run.length >= fence.length
+  );
+}
+
 function maskMarkdownCode(source: string, inlineCode = true): string {
   const maskedLines: string[] = [];
-  let fence:
-    | { readonly character: "`" | "~"; readonly length: number }
-    | undefined;
+  let fence: OpenFence | undefined;
 
   for (const line of source.split("\n")) {
-    // Fences may sit inside blockquote or list-item containers; the
-    // container prefix is not part of the fence. Each level keeps the
-    // three-space limit, so four-space indented code never opens a fence.
-    const fenceMatch =
-      /^ {0,3}(?:(?:> ?)+ {0,3})?(?:(?:[-*+]|\d{1,9}[.)]) {1,4})?(`{3,}|~{3,})/.exec(
-        line
-      );
-    const run = fenceMatch?.[1];
-    const validOpeningRun =
-      run !== undefined &&
-      !(run[0] === "`" && line.slice(fenceMatch?.[0].length).includes("`"));
-    if (fence === undefined && validOpeningRun) {
-      fence = { character: run[0] as "`" | "~", length: run.length };
-      maskedLines.push(maskLine(line));
+    if (fence === undefined) {
+      fence = openingFence(line);
+      if (fence !== undefined) {
+        maskedLines.push(maskLine(line));
+        continue;
+      }
+      maskedLines.push(inlineCode ? maskInlineCode(line) : line);
       continue;
     }
-    if (fence !== undefined) {
-      maskedLines.push(maskLine(line));
-      if (
-        run !== undefined &&
-        run[0] === fence.character &&
-        run.length >= fence.length &&
-        line.slice(fenceMatch?.[0].length).trim() === ""
-      )
-        fence = undefined;
-      continue;
-    }
-    maskedLines.push(inlineCode ? maskInlineCode(line) : line);
+    maskedLines.push(maskLine(line));
+    if (closesFence(line, fence)) fence = undefined;
   }
   return maskedLines.join("\n");
 }
