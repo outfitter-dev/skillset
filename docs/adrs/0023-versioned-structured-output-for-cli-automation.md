@@ -4,7 +4,7 @@ slug: versioned-structured-output-for-cli-automation
 title: Versioned Structured Output For CLI Automation
 status: accepted
 created: 2026-07-12
-updated: 2026-10-22
+updated: 2026-10-31
 owners: ['[galligan](https://github.com/galligan)']
 depends_on: [0, 4, 18, 19, 22]
 ---
@@ -271,6 +271,15 @@ command, kind, data, diagnostic, change, exit, sequencing, and exception facts.
 Current evidence is in `packages/schema/src/contracts.ts`, generated
 `cli-result.schema.json` and `cli-event.schema.json`, `cli-output.ts`,
 `cli-contract.ts`, and schema/finite-read/dev/parity tests.
+
+## Open implementation follow-up
+
+The [current CLI exit-class reference](../reference/cli/README.md#exit-classes)
+records a remaining discrepancy: the shared classifier defaults unexpected
+unclassified exceptions to `1`, while the accepted table above assigns them
+`4`. [SET-678](https://linear.app/outfitter/issue/SET-678) tracks whether to
+implement that contract or formally amend the decision. This implementation
+note leaves the accepted exit-code table and ADR status unchanged.
 
 ## References
 

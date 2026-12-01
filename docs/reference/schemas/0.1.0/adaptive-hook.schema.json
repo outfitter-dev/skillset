@@ -2,6 +2,59 @@
   "$id": "https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/adaptive-hook.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "providers",
+          "claude"
+        ]
+      },
+      "then": {
+        "properties": {
+          "providers": {
+            "contains": {
+              "const": "claude"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "providers",
+          "codex"
+        ]
+      },
+      "then": {
+        "properties": {
+          "providers": {
+            "contains": {
+              "const": "codex"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "providers",
+          "cursor"
+        ]
+      },
+      "then": {
+        "properties": {
+          "providers": {
+            "contains": {
+              "const": "cursor"
+            }
+          }
+        }
+      }
+    }
+  ],
   "properties": {
     "claude": {
       "additionalProperties": false,
@@ -13,6 +66,13 @@
             },
             {
               "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "strategy": {
+                    "const": "inline"
+                  }
+                }
+              },
               "properties": {
                 "env": {
                   "items": {
@@ -38,6 +98,14 @@
                   ],
                   "type": "string"
                 }
+              },
+              "required": [
+                "strategy"
+              ],
+              "then": {
+                "required": [
+                  "env"
+                ]
               },
               "type": "object"
             }
@@ -68,6 +136,18 @@
         },
         "run": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "command"
+              ]
+            },
+            {
+              "required": [
+                "script"
+              ]
+            }
+          ],
           "properties": {
             "args": {
               "items": {
@@ -78,10 +158,15 @@
             },
             "command": {
               "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             "cwd": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "\\S",
               "type": "string"
             },
             "env": {
@@ -92,6 +177,10 @@
             },
             "script": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
               "type": "string"
             }
           },
@@ -110,6 +199,13 @@
             },
             {
               "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "strategy": {
+                    "const": "inline"
+                  }
+                }
+              },
               "properties": {
                 "env": {
                   "items": {
@@ -135,6 +231,14 @@
                   ],
                   "type": "string"
                 }
+              },
+              "required": [
+                "strategy"
+              ],
+              "then": {
+                "required": [
+                  "env"
+                ]
               },
               "type": "object"
             }
@@ -165,6 +269,18 @@
         },
         "run": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "command"
+              ]
+            },
+            {
+              "required": [
+                "script"
+              ]
+            }
+          ],
           "properties": {
             "args": {
               "items": {
@@ -175,10 +291,15 @@
             },
             "command": {
               "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             "cwd": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "\\S",
               "type": "string"
             },
             "env": {
@@ -189,6 +310,10 @@
             },
             "script": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
               "type": "string"
             }
           },
@@ -199,6 +324,13 @@
     },
     "context": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "strategy": {
+            "const": "inline"
+          }
+        }
+      },
       "properties": {
         "env": {
           "items": {
@@ -225,6 +357,14 @@
           "type": "string"
         }
       },
+      "required": [
+        "strategy"
+      ],
+      "then": {
+        "required": [
+          "env"
+        ]
+      },
       "type": "object"
     },
     "cursor": {
@@ -237,6 +377,13 @@
             },
             {
               "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "strategy": {
+                    "const": "inline"
+                  }
+                }
+              },
               "properties": {
                 "env": {
                   "items": {
@@ -262,6 +409,14 @@
                   ],
                   "type": "string"
                 }
+              },
+              "required": [
+                "strategy"
+              ],
+              "then": {
+                "required": [
+                  "env"
+                ]
               },
               "type": "object"
             }
@@ -292,6 +447,18 @@
         },
         "run": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "command"
+              ]
+            },
+            {
+              "required": [
+                "script"
+              ]
+            }
+          ],
           "properties": {
             "args": {
               "items": {
@@ -302,10 +469,15 @@
             },
             "command": {
               "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             "cwd": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "\\S",
               "type": "string"
             },
             "env": {
@@ -316,6 +488,10 @@
             },
             "script": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
               "type": "string"
             }
           },
@@ -367,6 +543,18 @@
     },
     "run": {
       "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "command"
+          ]
+        },
+        {
+          "required": [
+            "script"
+          ]
+        }
+      ],
       "properties": {
         "args": {
           "items": {
@@ -377,10 +565,15 @@
         },
         "command": {
           "minLength": 1,
+          "pattern": "\\S",
           "type": "string"
         },
         "cwd": {
           "minLength": 1,
+          "not": {
+            "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+          },
+          "pattern": "\\S",
           "type": "string"
         },
         "env": {
@@ -391,6 +584,10 @@
         },
         "script": {
           "minLength": 1,
+          "not": {
+            "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+          },
+          "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
           "type": "string"
         }
       },

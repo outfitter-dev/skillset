@@ -1,17 +1,11 @@
 {
   "note": "Reviewed implementation boundary, not provider provenance. Review affected rules and tests before updating fingerprints; do not auto-refresh to bless code drift.",
   "path": "packages/core/src/claude-format-conformance.ts",
-  "evidenceHash": "sha256:8a856605b41ca6ed7b84614634fb45546777322075e054c0ec7cc24615016be3",
+  "evidenceHash": "sha256:a885ee6e77113d866b61b385f8a2066a01920361fcaa66f40d67f8fe28bd6d62",
   "declarations": [
     {
       "name": "import:\"@skillset/provider-evidence\"",
-      "hash": "sha256:3426f13f94df2f90873753d71ad0a66d65092e56d0c4dd5cfe250e0f93aa2a42",
-      "ruleIds": [],
-      "reason": "Module wiring or marketplace path routing; not a provider predicate."
-    },
-    {
-      "name": "import:\"./hooks\"",
-      "hash": "sha256:0780b85b34fc2b052ed5110d9851e42762d65454f347cbb46f1d7a680ddb49f1",
+      "hash": "sha256:f0371d6f286456b6dc402629abcad728ce22944344bec5085bd021946c937ca5",
       "ruleIds": [],
       "reason": "Module wiring or marketplace path routing; not a provider predicate."
     },
@@ -23,7 +17,7 @@
     },
     {
       "name": "import:\"./provider-format-conformance-validation\"",
-      "hash": "sha256:397d3c90ce9822dfdcdcec59b92090cecc8fa2c83d5aede88f5e9cd44237e900",
+      "hash": "sha256:1fbd889a5b135059e51a2f6d6d2b08d6f8e99c43dcbca67f1dd581cb62f56cb4",
       "ruleIds": [],
       "reason": "Module wiring or marketplace path routing; not a provider predicate."
     },
@@ -100,106 +94,17 @@
     },
     {
       "name": "variable:CLAUDE_MARKETPLACE_PLUGIN_FIELDS",
-      "hash": "sha256:1c24abd8a1b9e82332afba1ad0ac261d0b12633957ed65715822aa990c74c345",
+      "hash": "sha256:bd1d75c9fc3de92e531d11962470065c961abf7081a671fca522db1d97802475",
       "ruleIds": [
-        "marketplace.entry.closed"
+        "marketplace.entry.closed",
+        "marketplace.binaries.input"
       ],
       "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
     },
     {
       "name": "function:checkClaudeMarketplacePluginArrays",
-      "hash": "sha256:92db6976ab892821a4a7fccb9b8e1632ad87eca91edd9cd0a33680f3f56ec12d",
-      "ruleIds": [
-        "marketplace.components.paths",
-        "marketplace.components.mcp_reference",
-        "marketplace.components.array_types",
-        "marketplace.dependencies.string_pattern",
-        "marketplace.dependencies.object_fields",
-        "marketplace.dependencies.object_closed_version",
-        "marketplace.channels.shape",
-        "marketplace.experimental"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeComponentPaths",
-      "hash": "sha256:4081bbaa2d653f6dd4a755347a901eff63b7f73c2c5efc0d8c76aa3b6743f03e",
-      "ruleIds": [
-        "marketplace.components.paths",
-        "marketplace.experimental"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeMonitor",
-      "hash": "sha256:98ac6b64dccddc52863d5f6567db48528197ce02b10be6f3f0e9d5da66b7b035",
-      "ruleIds": [
-        "marketplace.monitors.required",
-        "marketplace.monitors.closed_when",
-        "marketplace.experimental"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeCommandMap",
-      "hash": "sha256:c4b14f9b74acf7075166d44fae77c82641f6c6efd09621dd887e5b18d8483e33",
-      "ruleIds": [
-        "marketplace.commands.object",
-        "marketplace.commands.source"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeHookMap",
-      "hash": "sha256:86651b14d522926d321e63d7edcf77aa8447003ab2bec733cf8977da6a110fa7",
-      "ruleIds": [
-        "marketplace.hooks.events",
-        "marketplace.hooks.definition"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeConfigMapVariants",
-      "hash": "sha256:1b092167683536d37569ac60e84635edb4978810099a9574935f1e981ee793ac",
-      "ruleIds": [
-        "marketplace.lsp.required",
-        "marketplace.lsp.fields",
-        "marketplace.lsp.values",
-        "marketplace.mcp.variants",
-        "marketplace.mcp.records"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeMcpOauth",
-      "hash": "sha256:11f502d7c0ece8e43282c1d1f8621fa28cc8faf2ad4b03f85a6c22c6c12ce311",
-      "ruleIds": [
-        "marketplace.mcp.oauth.fields",
-        "marketplace.mcp.oauth.values"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkStringRecordValues",
-      "hash": "sha256:9dc7fba116e4a218d3f1b63451178ca406a48ad9d57cc6c17c0325bbd76d6fe6",
-      "ruleIds": [
-        "marketplace.lsp.values",
-        "marketplace.mcp.records"
-      ],
-      "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
-    },
-    {
-      "name": "function:checkClaudeUserConfig",
-      "hash": "sha256:060b14ca3e241237d77fdf71e17dd8dd1f90650e7503123abbbbef915ee49e37",
-      "ruleIds": [
-        "marketplace.userconfig.name",
-        "marketplace.userconfig.required",
-        "marketplace.userconfig.types.schema",
-        "marketplace.userconfig.types",
-        "marketplace.userconfig.enum",
-        "marketplace.userconfig.closed.schema",
-        "marketplace.userconfig.closed"
-      ],
+      "hash": "sha256:eff554caa79554c2588a47d8ce792cebdd255e279fe371c9dc0b762126f17d08",
+      "ruleIds": [],
       "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
     },
     {
@@ -214,8 +119,7 @@
       "name": "function:parseAbsoluteUrl",
       "hash": "sha256:a62a400547d6b83ad3bee6d4b2de687c140a74095b0a5a7d0cf54b37971e25be",
       "ruleIds": [
-        "marketplace.source.archive.url",
-        "marketplace.mcp.oauth.values"
+        "marketplace.source.archive.url"
       ],
       "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
     },
@@ -223,8 +127,7 @@
       "name": "function:isAbsoluteUrl",
       "hash": "sha256:e8bce65334fd56426049a78db7c1e5cf0339565a64b9916f468459265dd1086d",
       "ruleIds": [
-        "marketplace.source.npm.registry",
-        "marketplace.components.mcp_reference"
+        "marketplace.source.npm.registry"
       ],
       "reason": "Reviewed declaration implements the named rule groups; digest is a change-review tripwire only."
     },
@@ -273,6 +176,66 @@
       "hash": "sha256:4ff5b9eff08a0c123a9eb0831d270925caee3bf8c8025ce4e6c05dfe50eeaf7f",
       "ruleIds": [],
       "reason": "Delegates marketplace-only archive header validation."
+    },
+    {
+      "name": "import:\"./claude-command-map-conformance\"",
+      "hash": "sha256:9af649af6a8a53a54e582b9f4781fd2bb2ecfb04df2fac4e43c1dee5ac56d1e6",
+      "ruleIds": [],
+      "reason": "Shared command-map validator wiring; predicates owned by the dependency below."
+    },
+    {
+      "name": "import:\"./claude-user-config-conformance\"",
+      "hash": "sha256:a1dab37da6ae443f646e5c9681d5baafe90da7aabf75321d28edea5377da9899",
+      "ruleIds": [],
+      "reason": "Shared config and channel validator wiring; dependency below owns the predicates."
+    },
+    {
+      "name": "import:\"./claude-mcp-conformance\"",
+      "hash": "sha256:682f863e9ef8962eaf0a890a869a80526ee54ffcbf126b1691a00e6bc08316c1",
+      "ruleIds": [],
+      "reason": "Shared pinned MCP validator wiring."
+    },
+    {
+      "name": "import:\"./claude-dependency-conformance\"",
+      "hash": "sha256:c0c578fc240bc504d92f7c9739ca16321cf8b4edb251b283169e1b1cb702e808",
+      "ruleIds": [],
+      "reason": "Shared dependency input validator wiring."
+    },
+    {
+      "name": "import:\"./claude-component-reference-conformance\"",
+      "hash": "sha256:97a917febc42c7eea609ae199d8361dc14689b8a06b5e7c624b5b45bdf84ded2",
+      "ruleIds": [],
+      "reason": "Shared simple component references wiring."
+    },
+    {
+      "name": "import:\"./claude-lsp-conformance\"",
+      "hash": "sha256:98fea2cb590fdb2383643cc164e76a85a525913c161a7a9b5b51fb9ea06f6731",
+      "ruleIds": [],
+      "reason": "Shared LSP input validator wiring."
+    },
+    {
+      "name": "import:\"./claude-monitor-conformance\"",
+      "hash": "sha256:7df002cb6caf8ca60714065ff371ae2aa2e30f452239115d19fb6c408d68338f",
+      "ruleIds": [],
+      "reason": "Shared monitor validator wiring."
+    },
+    {
+      "name": "import:\"./claude-experimental-conformance\"",
+      "hash": "sha256:7390c4861965e9f60ceb8981b2b59551386fb7a2015b2270a94f53eb6422eded",
+      "ruleIds": [],
+      "reason": "Shared experimental validator wiring."
+    },
+    {
+      "name": "import:\"./claude-hook-reference-conformance\"",
+      "hash": "sha256:984240e180f2086fb905339cfbaac27ea208b4f9a924e7c2eff9cf995c2639f6",
+      "ruleIds": [],
+      "reason": "Shared lexical hook reference validator wiring."
+    },
+    {
+      "name": "import:\"./claude-inline-hooks-conformance\"",
+      "hash": "sha256:76c2bc5e722124291e82364d1e55ea578b127c110caf68b93ae1f70ad37a5992",
+      "ruleIds": [],
+      "reason": "Native inline input validator wiring; compiler render guard remains separate."
     }
   ],
   "dependencies": [
@@ -288,35 +251,6 @@
       "hash": "sha256:62b7af6470132b2766e22e196da6ffd8564d669c1a67d8aad04422264bff70e3",
       "ruleIds": [],
       "reason": "Shared marketplace path matcher and its local dependencies; routing only, not a provider predicate."
-    },
-    {
-      "path": "packages/core/src/hooks.ts",
-      "declarations": [],
-      "hash": "sha256:1159301325fd318a787631a8e3373805596392b2ab14a42ed3b9531ca459d8fe",
-      "ruleIds": [
-        "marketplace.hooks.definition"
-      ],
-      "reason": "Complete delegated hook validator, including target branches; authority remains qualified by hook evidence."
-    },
-    {
-      "path": "packages/core/src/hook-capabilities.ts",
-      "declarations": [],
-      "hash": "sha256:57cd1891ea325bf44192c276d94219e1828bd6a3c9d28ec3626fd202ec8369e0",
-      "ruleIds": [
-        "marketplace.hooks.events",
-        "marketplace.hooks.definition"
-      ],
-      "reason": "Delegated hook capability projection and lookup helpers."
-    },
-    {
-      "path": "packages/registry/src/hook-evidence.ts",
-      "declarations": [],
-      "hash": "sha256:89177bd7712d9219c4927d82bf3c0a600f3cedc93d20a87c0da5ad8fe299ad08",
-      "ruleIds": [
-        "marketplace.hooks.events",
-        "marketplace.hooks.definition"
-      ],
-      "reason": "Existing provider hook evidence owner; full source guarded, including non-Claude portions to avoid a synthetic call graph."
     },
     {
       "path": "packages/core/src/provider-format-conformance-validation.ts",
@@ -341,7 +275,7 @@
     {
       "path": "packages/registry/src/claude-marketplace-inventories.ts",
       "declarations": [],
-      "hash": "sha256:0ab1c0b85b9fefef00b82c2efac66e27b323160eab25912b5796229eecec05a8",
+      "hash": "sha256:d6b1846cf865370e364ce870d720efabda1ade5069d063498656916e7e8048d3",
       "ruleIds": [
         "marketplace.entry.field_types",
         "marketplace.entry.closed",
@@ -369,7 +303,8 @@
         "marketplace.headers.shape",
         "marketplace.headers.helper_strict",
         "marketplace.headers.source_digest",
-        "marketplace.headers.restricted"
+        "marketplace.headers.restricted",
+        "marketplace.binaries.input"
       ],
       "reason": "Directly consumed field/type/source inventories; new inventory values require evidence review."
     },
@@ -385,7 +320,7 @@
     {
       "path": "packages/registry/src/claude-marketplace-parser-evidence.ts",
       "declarations": [],
-      "hash": "sha256:4b248236cfec1d8555b10f45963e4882d71684cb8b9ad9a97bffc199861c1085",
+      "hash": "sha256:9c5232fa8643d185d311eb1fdeb7b030e8eb80e24ae11ad115f13f280d63e35a",
       "ruleIds": [
         "marketplace.source.archive.digest",
         "marketplace.source.command.limits",
@@ -396,7 +331,35 @@
         "marketplace.headers.shape",
         "marketplace.headers.helper_strict",
         "marketplace.headers.source_digest",
-        "marketplace.headers.restricted"
+        "marketplace.headers.restricted",
+        "marketplace.commands.object",
+        "marketplace.commands.source",
+        "marketplace.channels.shape",
+        "marketplace.userconfig.types",
+        "marketplace.userconfig.closed",
+        "marketplace.components.mcp_reference",
+        "marketplace.mcp.variants",
+        "marketplace.mcp.records",
+        "marketplace.mcp.oauth.fields",
+        "marketplace.mcp.oauth.values",
+        "marketplace.dependencies.object_extra_fields",
+        "marketplace.components.simple_paths",
+        "marketplace.lsp.references",
+        "marketplace.lsp.required",
+        "marketplace.lsp.fields",
+        "marketplace.lsp.values",
+        "marketplace.monitors.references",
+        "marketplace.monitors.required",
+        "marketplace.monitors.closed_when",
+        "marketplace.monitors.unique",
+        "marketplace.experimental",
+        "marketplace.experimental.children",
+        "marketplace.experimental.syntax",
+        "marketplace.components.paths",
+        "marketplace.components.array_types",
+        "marketplace.hooks.events",
+        "marketplace.hooks.definition",
+        "marketplace.binaries.input"
       ],
       "reason": "Versioned static parser captures and byte verifier, inspected against the integrity-verified 2.1.269 member; changes require evidence review, not a runtime acceptance claim."
     },
@@ -411,6 +374,202 @@
         "marketplace.headers.restricted"
       ],
       "reason": "Reviewed marketplace-only header map, helper text, post-parse conditions and restricted key checks. No execution or runtime filtering."
+    },
+    {
+      "path": "packages/core/src/claude-command-map-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:e1ebddbee297c757eea850b87f8785c67e949da70b33d6e9a62f4ed0b1c5d925",
+      "ruleIds": [
+        "marketplace.commands.object",
+        "marketplace.commands.source"
+      ],
+      "reason": "Shared Kd known-field types, source prefix and truthiness XOR; unknown fields accepted. Reviewed against exact static parser windows and paired contexts."
+    },
+    {
+      "path": "packages/core/src/claude-user-config-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:ab7a1a6489e4a696cd81922b9fcf1cd97f9c224e397c565d2d239cc44f3b8367",
+      "ruleIds": [
+        "marketplace.userconfig.name",
+        "marketplace.userconfig.required",
+        "marketplace.userconfig.types.schema",
+        "marketplace.userconfig.types",
+        "marketplace.userconfig.enum",
+        "marketplace.userconfig.closed.schema",
+        "marketplace.userconfig.closed",
+        "marketplace.channels.shape"
+      ],
+      "reason": "Shared Ls strict member schema and Qd channels; identifier restriction only for root Zd. Reviewed static member bytes, paired public tests and unchanged other predicates."
+    },
+    {
+      "path": "packages/core/src/claude-mcp-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:5ca5b780cea151a623b70f3a218b38c8a07665b66c4581fd0a33661e5eabdea4",
+      "ruleIds": [
+        "marketplace.components.mcp_reference",
+        "marketplace.mcp.variants",
+        "marketplace.mcp.records",
+        "marketplace.mcp.oauth.fields",
+        "marketplace.mcp.oauth.values"
+      ],
+      "reason": "Reviewed qd/w6 static input shapes and transport-specific fields, including tolerant unknown/caught values. No runtime or transformation claim."
+    },
+    {
+      "path": "packages/registry/src/claude-mcp-contract.ts",
+      "declarations": [],
+      "hash": "sha256:5135b8fd123447ecb0b03635706b24c9f99bfed5d980a270f8e19026d8fd53f1",
+      "ruleIds": [
+        "marketplace.components.mcp_reference",
+        "marketplace.mcp.variants",
+        "marketplace.mcp.records",
+        "marketplace.mcp.oauth.fields",
+        "marketplace.mcp.oauth.values"
+      ],
+      "reason": "Reviewed qd/w6 static input shapes and transport-specific fields, including tolerant unknown/caught values. No runtime or transformation claim."
+    },
+    {
+      "path": "packages/core/src/claude-dependency-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:a5f2d433107e26351e6a336f9cddd6a23d19c1c37cd746e9caa8a437953a8eff",
+      "ruleIds": [
+        "marketplace.dependencies.string_pattern",
+        "marketplace.dependencies.object_fields",
+        "marketplace.dependencies.object_extra_fields"
+      ],
+      "reason": "Reviewed shared Ec/Sc input grammar, required name and optional marketplace; extra values accepted, provider transformation not reproduced."
+    },
+    {
+      "path": "packages/registry/src/claude-dependency-contract.ts",
+      "declarations": [],
+      "hash": "sha256:fcbb7740554f1911ad4603ae73e4fc9dcc40480805b6e111b9e4e8c97a29e31a",
+      "ruleIds": [
+        "marketplace.dependencies.string_pattern",
+        "marketplace.dependencies.object_fields",
+        "marketplace.dependencies.object_extra_fields"
+      ],
+      "reason": "Reviewed shared Ec/Sc input grammar, required name and optional marketplace; extra values accepted, provider transformation not reproduced."
+    },
+    {
+      "path": "packages/core/src/claude-component-reference-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:371b3b5e0d457eb6e633b27906ba4a4085f745780df666e7c9550fa74b6bc277",
+      "ruleIds": [
+        "marketplace.components.simple_paths"
+      ],
+      "reason": "Reviewed shared six-field path input policy, suffix and root-dot exception; no filesystem or runtime claim."
+    },
+    {
+      "path": "packages/registry/src/claude-component-reference-contract.ts",
+      "declarations": [],
+      "hash": "sha256:50a7e5bdfcaedd20360e19ffeb94cf1ddea6060cae4cba28186e145d6834118c",
+      "ruleIds": [
+        "marketplace.components.simple_paths"
+      ],
+      "reason": "Reviewed shared six-field path input policy, suffix and root-dot exception; no filesystem or runtime claim."
+    },
+    {
+      "path": "packages/core/src/claude-lsp-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:855ac9ede6ddc2452a72cf310c015d47e10769b2319fad97641746733a3716f2",
+      "ruleIds": [
+        "marketplace.lsp.references",
+        "marketplace.lsp.required",
+        "marketplace.lsp.fields",
+        "marketplace.lsp.values"
+      ],
+      "reason": "Reviewed strict shared tut/tc input contracts and Qe strictness; no filesystem or runtime claim."
+    },
+    {
+      "path": "packages/registry/src/claude-lsp-contract.ts",
+      "declarations": [],
+      "hash": "sha256:86f24d89cf0f45648734dab79d0826e278e6b8c1d7db2c54d9c4a23b531c494c",
+      "ruleIds": [
+        "marketplace.lsp.references",
+        "marketplace.lsp.required",
+        "marketplace.lsp.fields",
+        "marketplace.lsp.values"
+      ],
+      "reason": "Reviewed strict shared tut/tc input contracts and Qe strictness; no filesystem or runtime claim."
+    },
+    {
+      "path": "packages/core/src/claude-monitor-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:c812685b006e760415147439771a50c093bd8376d1233ddaa4feb21e2022110a",
+      "ruleIds": [
+        "marketplace.monitors.references",
+        "marketplace.monitors.required",
+        "marketplace.monitors.closed_when",
+        "marketplace.monitors.unique"
+      ],
+      "reason": "Reviewed shared ec/Tzn/Ns monitor input contracts, strict fields and unique names; no runtime claim."
+    },
+    {
+      "path": "packages/core/src/claude-experimental-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:8f58cb6d9487d9217acec9736129bce750fc73510f83443a9236c9a6177712b0",
+      "ruleIds": [
+        "marketplace.experimental",
+        "marketplace.experimental.children",
+        "marketplace.experimental.syntax"
+      ],
+      "reason": "Reviewed rc child schemas and Be strict warning inventory; Core retains existing blocking unknown/nonobject policy."
+    },
+    {
+      "path": "packages/registry/src/claude-experimental-contract.ts",
+      "declarations": [],
+      "hash": "sha256:4449e8008ca873f7a65ea47db77b059ade0851d07d46b9cb48ccb59b9889539e",
+      "ruleIds": [
+        "marketplace.experimental",
+        "marketplace.experimental.children",
+        "marketplace.experimental.syntax"
+      ],
+      "reason": "Reviewed rc child schemas and Be strict warning inventory; Core retains existing blocking unknown/nonobject policy."
+    },
+    {
+      "path": "packages/core/src/claude-hook-reference-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:2b6f47a89b29cdf650fc5087b113f4bc8f047ff4dc06aa0707c998c2799f6f16",
+      "ruleIds": [
+        "marketplace.components.paths",
+        "marketplace.components.array_types"
+      ],
+      "reason": "Reviewed shared jd/Ke reference union; inline handler checks remain independently owned."
+    },
+    {
+      "path": "packages/core/src/claude-inline-hooks-conformance.ts",
+      "declarations": [],
+      "hash": "sha256:1fab95dfc632745118e5da4df87ec5a454a50b9fc0a8022b0d33606d3376c308",
+      "ruleIds": [
+        "marketplace.hooks.events",
+        "marketplace.hooks.definition"
+      ],
+      "reason": "Reviewed Wq/Rd input schemas and standalone-only Tt/Nne group guard observations; no render capability expansion."
+    },
+    {
+      "path": "packages/registry/src/claude-inline-hook-contract.ts",
+      "declarations": [],
+      "hash": "sha256:0610dd405ce0677e2339caa3769e682d50809c442d08823d785f224ebde18dc5",
+      "ruleIds": [
+        "marketplace.hooks.events",
+        "marketplace.hooks.definition"
+      ],
+      "reason": "Reviewed Wq/Rd input schemas and standalone-only Tt/Nne group guard observations; no render capability expansion."
+    },
+    {
+      "path": "packages/core/src/claude-hook-guard-scan.ts",
+      "declarations": [
+        "import:\"@skillset/provider-evidence\"",
+        "import:\"./yaml\"",
+        "variable:events",
+        "function:hasGuardKey",
+        "function:isMatcherLike",
+        "function:containsMisplacedGuard"
+      ],
+      "ruleIds": [
+        "marketplace.hooks.definition"
+      ],
+      "hash": "sha256:0ddacf2cf5a21b794a09e0dd121c5be2cfd3bdd76e435e078610a7d3c7ac287e",
+      "reason": "Shared Nne helper preserves the standalone-only inline guard observation. Separate manifest preflight is not applied to marketplace raw parsing."
     }
   ]
 }

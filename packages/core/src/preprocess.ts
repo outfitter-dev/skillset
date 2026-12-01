@@ -1,3 +1,5 @@
+import { markdownSpecialBlockLines } from "./markdown-block-lines";
+import { markdownAutolinkCandidates } from "./markdown-autolinks";
 import { readdirSync, readFileSync, readdir, readFile, realpath, stat } from "./workspace-fs";
 import {
   basename,
@@ -20,6 +22,8 @@ export interface PreprocessContext {
   readonly frontmatter: JsonRecord;
   readonly partialBasePath?: string;
   readonly partialStack?: readonly string[];
+  /** Active mixed inline/link path for bounded resource planning. */
+  readonly includeChain?: readonly string[];
   readonly pluginPath?: string;
   readonly preprocessDependencies?: Set<string>;
   readonly rootPath: string;
@@ -40,6 +44,7 @@ export interface PreprocessContext {
 }
 
 export interface ResolvedPreprocessPathReference {
+  readonly includeChain?: readonly string[];
   readonly resolvedPath: string;
   readonly scheme?: "plugin" | "shared";
   readonly specifier: string;
@@ -82,6 +87,36 @@ export async function resolveMarkedPathReferences(
   );
   const expanded = await expandPartialsAtBoundary(normalized, context, "references-only");
   return restoreTripleBraceTokens(expanded, escapedTokens);
+}
+
+/** Replace explicit links in opaque text without interpreting other templates or normalizing bytes. */
+export async function resolveOpaqueMarkedPathReferences(
+  content: string,
+  context: PreprocessContext,
+  validate?: (offset: number) => void
+): Promise<string> {
+  if (isPreprocessDisabled(context.frontmatter)) return content;
+  const pattern = /@\{\{\{([^}]*?)\}\}\}|@\{\{\s*([^}\s]+)\s*\}\}/g;
+  let result = "";
+  let cursor = 0;
+  try {
+    for (const match of content.matchAll(pattern)) {
+      const [token, escaped, specifier] = match;
+      result += content.slice(cursor, match.index);
+      if (escaped !== undefined) {
+        result += `@{{${escaped}}}`;
+      } else if (specifier !== undefined) {
+        assertCurrentLinkSpecifier(token, specifier, context);
+        validate?.(match.index);
+        result += `@${await renderPathReference(specifier, context)}`;
+      }
+      cursor = match.index + token.length;
+    }
+  } catch (error) {
+    if (error instanceof PreprocessCallbackFailure) throw error.original;
+    throw error;
+  }
+  return result + content.slice(cursor);
 }
 
 export async function rewritePreprocessReferences(
@@ -200,11 +235,17 @@ async function transformPreprocessReferences(
     : [];
   let expanded = "";
   let cursor = 0;
+  let codeRangeIndex = 0;
 
   for (const match of content.matchAll(partialPattern)) {
     const [token, linkSpecifier, inlineSpecifier, bareSpecifier] = match;
     expanded += content.slice(cursor, match.index);
-    if (isInsideMarkdownCode(codeRanges, match.index)) {
+    // Both matches and disjoint ranges are ordered, so earlier ranges stay behind us.
+    let codeRange = codeRanges[codeRangeIndex];
+    while (codeRange !== undefined && codeRange[1] <= match.index) {
+      codeRange = codeRanges[++codeRangeIndex];
+    }
+    if (codeRange !== undefined && match.index >= codeRange[0]) {
       expanded += token;
     } else if (linkSpecifier !== undefined) {
       assertCurrentLinkSpecifier(token, linkSpecifier, context);
@@ -328,7 +369,8 @@ async function renderPathReference(
     if (!(await isFile(resolvedPath))) {
       throw missingScopedPathReference(specifier, resolvedPath, context);
     }
-    await assertCanonicalPartialContainment(resolvedPath, specifier, context, "path");
+    const canonical = await assertCanonicalPartialContainment(resolvedPath, specifier, context, "path");
+    const includeChain = advanceIncludeChain(canonical, context);
     const [rawScheme] = splitSpecifier(specifier);
     const scheme =
       rawScheme === "root"
@@ -338,6 +380,7 @@ async function renderPathReference(
           : undefined;
     const reference: ResolvedPreprocessPathReference = {
       resolvedPath,
+      ...(includeChain === undefined ? {} : { includeChain }),
       ...(scheme === undefined ? {} : { scheme }),
       specifier,
     };
@@ -390,6 +433,7 @@ async function readPartial(
       context,
       kind
     );
+    const includeChain = advanceIncludeChain(canonical, context);
     assertNoPartialCycle(canonical, specifier, context);
     const raw = normalizeText(await readFile(canonical, "utf8"));
     let content: string;
@@ -401,6 +445,7 @@ async function readPartial(
     return await expandPartials(content, {
       ...context,
       partialBasePath: canonical,
+      ...(includeChain === undefined ? {} : { includeChain }),
       partialStack: [...(context.partialStack ?? []), canonical],
     });
   } catch (error) {
@@ -467,14 +512,28 @@ async function expandVariables(content: string, context: PreprocessContext): Pro
   const variablePattern = /\{\{\s*([^{}]*?)\s*\}\}/g;
   let expanded = "";
   let cursor = 0;
+  const markdown = isMarkdownSource(context.sourcePath);
+  let containerFences: ReturnType<typeof markdownSpecialBlockLines>["containers"] | undefined;
+  let containerIndex = 0;
+  let line = 0;
+  let nextLine = content.indexOf("\n");
 
   for (const match of content.matchAll(variablePattern)) {
     const [token, key] = match;
     if (key === undefined) continue;
+    containerFences ??= markdown ? markdownSpecialBlockLines(content).containers : [];
+    while (nextLine !== -1 && nextLine < match.index) {
+      line++;
+      nextLine = content.indexOf("\n", nextLine + 1);
+    }
+    while (containerFences[containerIndex] !== undefined && containerFences[containerIndex]!.endLine <= line) containerIndex++;
+    const candidate = containerFences[containerIndex];
+    const container = candidate !== undefined && candidate.startLine <= line ? candidate : undefined;
     expanded += content.slice(cursor, match.index);
     expanded += await resolveVariable(token, key.trim(), context, {
-      inMarkdownCodeBlock: isMarkdownSource(context.sourcePath) && isInsideFencedCodeBlock(content, match.index),
-      markdown: isMarkdownSource(context.sourcePath),
+      inMarkdownCodeBlock: markdown && (container !== undefined || isInsideFencedCodeBlock(content, match.index, containerFences)),
+      markdown,
+      ...(container === undefined ? {} : { continuationPrefix: container.continuationPrefix }),
     });
     cursor = match.index + token.length;
   }
@@ -483,6 +542,7 @@ async function expandVariables(content: string, context: PreprocessContext): Pro
 }
 
 interface VariableRenderContext {
+  readonly continuationPrefix?: string;
   readonly inMarkdownCodeBlock: boolean;
   readonly markdown: boolean;
 }
@@ -623,7 +683,9 @@ function renderJsonValue(
   renderContext: VariableRenderContext
 ): string {
   if (!renderContext.markdown) return compactJson;
-  if (renderContext.inMarkdownCodeBlock) return prettyJson;
+  if (renderContext.inMarkdownCodeBlock) {
+    return prettyJson.replaceAll("\n", `\n${renderContext.continuationPrefix ?? ""}`);
+  }
   return `\`\`\`json\n${prettyJson}\n\`\`\``;
 }
 
@@ -859,6 +921,22 @@ async function resolveNamedPartial(
   return resolved;
 }
 
+function advanceIncludeChain(
+  canonical: string,
+  context: PreprocessContext
+): readonly string[] | undefined {
+  if (context.includeChain === undefined) return undefined;
+  const chain = [...context.includeChain, canonical];
+  const display = chain.map((file) => normalizePath(relative(context.rootPath, file))).join(" -> ");
+  if (context.includeChain.includes(canonical)) {
+    throw new PreprocessInputError(`skillset: include graph creates a cycle: ${display}`);
+  }
+  if (chain.length > 5) {
+    throw new PreprocessInputError(`skillset: include graph exceeds the four-hop limit: ${display}`);
+  }
+  return chain;
+}
+
 function assertNoPartialCycle(
   resolved: string,
   specifier: string,
@@ -895,6 +973,7 @@ function isMarkdownSource(path: string): boolean {
 type CodeRange = readonly [start: number, end: number];
 
 interface BacktickRun {
+  readonly autolinkStart?: number;
   readonly escaped: boolean;
   readonly length: number;
   readonly start: number;
@@ -923,15 +1002,11 @@ interface ListItemStart {
   readonly canInterruptParagraph: boolean;
 }
 
-function isInsideMarkdownCode(ranges: readonly CodeRange[], index: number): boolean {
-  return ranges.some(([start, end]) => index >= start && index < end);
-}
-
 /**
- * Fenced blocks and inline code spans, computed once per document. A span opens
+ * Fenced blocks and inline code spans as ordered, disjoint half-open ranges. A span opens
  * at a backtick run and closes at the next run of exactly the same length in the
  * same block, so spans may cross line breaks within a paragraph or list item but
- * never a blank line, fence, heading, setext underline, list-item start, GFM table
+ * never an HTML block, blank line, fence, heading, setext underline, list-item start, GFM table
  * row, thematic break, or indented-code line; unmatched runs stay literal.
  */
 export function markdownCodeRanges(content: string): CodeRange[] {
@@ -944,10 +1019,48 @@ export function markdownCodeRanges(content: string): CodeRange[] {
   let fence: MarkdownFence | undefined;
   let fenceStart = 0;
   const state: MarkdownBlockState = { inParagraph: false, inTable: false, listIndents: [] };
-  const lines = content.split("\n");
+  const lines = content.split(/\r\n?|\n/u);
+  const { html: htmlBlocks, fences: containerFences } = markdownSpecialBlockLines(content);
+  let containerFenceIndex = 0;
+  let containerFenceStart = 0;
+  let htmlBlockIndex = 0;
+  let inHtmlBlock = false;
   let lineStart = 0;
   for (const [index, line] of lines.entries()) {
     const lineEnd = lineStart + line.length;
+    const nextLineStart = lineEnd + (content.startsWith("\r\n", lineEnd) ? 2 : 1);
+    while (containerFences[containerFenceIndex] !== undefined && containerFences[containerFenceIndex]![1] <= index) containerFenceIndex++;
+    const containerFence = containerFences[containerFenceIndex];
+    if (containerFence !== undefined && index >= containerFence[0]) {
+      if (index === containerFence[0]) {
+        flush();
+        trackListItems(line, markdownLineBlock(line, lines[index + 1], state), state);
+        containerFenceStart = lineStart;
+      }
+      if (index === containerFence[1] - 1) ranges.push([containerFenceStart, lineEnd]);
+      state.inParagraph = false;
+      state.inTable = false;
+      lineStart = nextLineStart;
+      continue;
+    }
+    while (htmlBlocks[htmlBlockIndex] !== undefined && htmlBlocks[htmlBlockIndex]![1] <= index) htmlBlockIndex++;
+    const htmlBlock = htmlBlocks[htmlBlockIndex];
+    if (fence === undefined && htmlBlock !== undefined && index >= htmlBlock[0]) {
+      if (!inHtmlBlock) {
+        flush();
+        // Retain a list container opened on the HTML block's first line.
+        trackListItems(line, markdownLineBlock(line, lines[index + 1], state), state);
+      }
+      inHtmlBlock = true;
+      state.inParagraph = false;
+      state.inTable = false;
+      lineStart = nextLineStart;
+      continue;
+    }
+    if (inHtmlBlock) {
+      flush();
+      inHtmlBlock = false;
+    }
     const next = nextFence(line, fence);
     if (fence === undefined && next !== undefined) {
       flush();
@@ -961,14 +1074,17 @@ export function markdownCodeRanges(content: string): CodeRange[] {
     } else {
       const block = markdownLineBlock(line, lines[index + 1], state);
       if (block !== "continuation") flush();
-      if (block !== "blank") runs.push(...backtickRuns(line, lineStart));
+      if (block !== "blank") {
+        // A single authored line can exceed the runtime's function argument limit.
+        for (const run of backtickRuns(line, lineStart)) runs.push(run);
+      }
       if (block === "row" || block === "single") flush();
       trackListItems(line, block, state);
       state.inParagraph = block === "continuation" || block === "start";
       state.inTable = block === "row";
     }
     fence = next;
-    lineStart = lineEnd + 1;
+    lineStart = nextLineStart;
   }
   if (fence !== undefined) ranges.push([fenceStart, content.length]);
   flush();
@@ -1072,10 +1188,16 @@ function tableCellCount(row: string): number {
 }
 
 function backtickRuns(line: string, lineStart: number): BacktickRun[] {
+  if (!line.includes("`")) return [];
+  const autolinks = markdownAutolinkCandidates(line);
+  let autolinkIndex = 0;
   return Array.from(line.matchAll(/`+/g), (run) => {
+    while (autolinks[autolinkIndex] !== undefined && autolinks[autolinkIndex]!.end <= run.index) autolinkIndex++;
+    const autolink = autolinks[autolinkIndex];
     let backslashes = 0;
     while (line[run.index - backslashes - 1] === "\\") backslashes += 1;
     return {
+      ...(autolink !== undefined && autolink.start < run.index ? { autolinkStart: lineStart + autolink.start } : {}),
       escaped: backslashes % 2 === 1,
       length: run[0].length,
       start: lineStart + run.index,
@@ -1090,8 +1212,12 @@ function backtickRuns(line: string, lineStart: number): BacktickRun[] {
  */
 function pushCodeSpans(runs: readonly BacktickRun[], ranges: CodeRange[]): void {
   let resumeAt = 0;
+  let consumedUntil = 0;
   for (const [index, run] of runs.entries()) {
     if (index < resumeAt) continue;
+    // Autolinks consume their own ticks, unless an earlier span consumed '<'.
+    // Such ticks can still close an already open span; only openers are skipped.
+    if (run.autolinkStart !== undefined && run.autolinkStart >= consumedUntil) continue;
     const openLength = run.escaped ? run.length - 1 : run.length;
     if (openLength === 0) continue;
     let close = index + 1;
@@ -1100,6 +1226,7 @@ function pushCodeSpans(runs: readonly BacktickRun[], ranges: CodeRange[]): void 
     if (closer === undefined) continue;
     ranges.push([run.start + run.length - openLength, closer.start + closer.length]);
     resumeAt = close + 1;
+    consumedUntil = closer.start + closer.length;
   }
 }
 
@@ -1108,7 +1235,10 @@ function nextFence(line: string, fence: MarkdownFence | undefined): MarkdownFenc
   const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
   const marker = match?.[1];
   if (marker === undefined) return fence;
-  if (fence === undefined) return { char: marker.charAt(0), length: marker.length };
+  if (fence === undefined) {
+    if (marker.charAt(0) === "`" && match?.[2]?.includes("`")) return undefined;
+    return { char: marker.charAt(0), length: marker.length };
+  }
   const closes =
     marker.charAt(0) === fence.char &&
     marker.length >= fence.length &&
@@ -1116,9 +1246,24 @@ function nextFence(line: string, fence: MarkdownFence | undefined): MarkdownFenc
   return closes ? undefined : fence;
 }
 
-function isInsideFencedCodeBlock(content: string, index: number): boolean {
+function isInsideFencedCodeBlock(
+  content: string,
+  index: number,
+  containers: ReturnType<typeof markdownSpecialBlockLines>["containers"]
+): boolean {
   let fence: MarkdownFence | undefined;
-  for (const line of content.slice(0, index).split("\n")) {
+  let containerIndex = 0;
+  const prefixLines = content.slice(0, index).split("\n");
+  for (const [lineIndex, line] of prefixLines.entries()) {
+    while (containers[containerIndex] !== undefined && containers[containerIndex]!.fenceLines[1] <= lineIndex) containerIndex++;
+    const container = containers[containerIndex];
+    // A short-indented list fence can look like a root fence, but its state must
+    // end with its parser-confirmed container rather than leak into later prose.
+    if (container !== undefined && container.fenceLines[0] <= lineIndex) {
+      // Opener-info interpolation is outside the body-only correction.
+      if (lineIndex === container.fenceLines[0] && lineIndex === prefixLines.length - 1) fence = nextFence(line, fence);
+      continue;
+    }
     fence = nextFence(line, fence);
   }
   return fence !== undefined;

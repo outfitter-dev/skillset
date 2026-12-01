@@ -17,12 +17,16 @@ const codeList = (items: readonly string[]): string =>
     ? "none recorded"
     : items.map((item) => `\`${item}\``).join(", ");
 
+/** Keep the "plugin" owner outside the code span so the path reads as plugin-relative. */
+const renderSourceShape = (shape: string): string =>
+  shape.startsWith("plugin ") ? `plugin \`${shape.slice("plugin ".length)}\`` : `\`${shape}\``;
+
 const renderComparison = (row: CapabilityComparison): readonly string[] => {
   const { canonical, destination, realization } = row;
   return [
     `### ${row.target}: ${row.featureId}`,
     "",
-    `- Skillset source: \`${canonical.shape}\`. Contracts: ${codeList(canonical.contracts)}.`,
+    `- Skillset source: ${renderSourceShape(canonical.shape)}. Contracts: ${codeList(canonical.contracts)}.`,
     `- Destination: ${destination === undefined ? "none recorded" : `[${destination.id}](#${destination.id})`}. Support: \`${realization.destinationSupport}\`.`,
     `- Realization: ${realization.description}`,
     `- Fidelity: **${row.fidelity}**. Scope: ${row.semanticScope ?? "No current reviewed semantic scope."}`,

@@ -1,4 +1,18 @@
+import { checkClaudeMisplacedHooks } from "./claude-hook-guard-scan";
+import { checkClaudeInlineHooks } from "./claude-inline-hooks-conformance";
+import { checkClaudeHookReferences } from "./claude-hook-reference-conformance";
+import { checkClaudeExperimental } from "./claude-experimental-conformance";
+import { checkClaudeMonitors } from "./claude-monitor-conformance";
+import { checkClaudeLspServers } from "./claude-lsp-conformance";
+import { CLAUDE_COMPONENT_REFERENCE_POLICY } from "@skillset/provider-evidence";
+import { checkClaudeComponentReferences } from "./claude-component-reference-conformance";
+import { checkClaudeDependencies } from "./claude-dependency-conformance";
+import { checkClaudeMcpServers } from "./claude-mcp-conformance";
+import { checkClaudeChannels, checkClaudeUserConfig } from "./claude-user-config-conformance";
+import { checkClaudeCommandMap } from "./claude-command-map-conformance";
+import { checkCodexLegacyInterface } from "./codex-legacy-interface-conformance";
 import {
+  CURSOR_MARKETPLACE_METADATA_FIELD_TYPES,
   CURSOR_VARIABLES_REQUIRED_FIELDS,
   CURSOR_VARIABLES_TYPE,
   getProviderDestinationFormatSnapshot,
@@ -496,6 +510,7 @@ function checkClaudePluginManifest(
     ...format.requiredFields,
     ...format.optionalFields,
     "experimental",
+    ...Object.keys(CLAUDE_COMPONENT_REFERENCE_POLICY),
   ]);
   issues.push(...checkRequiredFields(file, parsed.value, "claude", "claude-plugin", format.requiredFields));
   issues.push(...checkFieldTypes(file, parsed.value, "claude", "claude-plugin-manifest-schema", CLAUDE_PLUGIN_FIELD_TYPES));
@@ -518,13 +533,27 @@ function checkClaudePluginManifest(
       )
     );
   }
+  issues.push(...checkClaudeMisplacedHooks(file, parsed.value));
+  issues.push(...checkClaudeHookReferences(file, parsed.value.hooks, "hooks", "claude-plugin-manifest-schema"));
+  issues.push(...checkClaudeInlineHooks(file, parsed.value.hooks, "hooks", "claude-plugin-manifest-schema"));
+  issues.push(...checkClaudeComponentReferences(file, parsed.value, "", "claude-plugin-manifest-schema"));
+  if (isJsonRecord(parsed.value.commands)) {
+    issues.push(...checkClaudeCommandMap(file, parsed.value.commands, "commands", "claude-plugin-manifest-schema"));
+  }
+  if (isJsonRecord(parsed.value.userConfig)) {
+    issues.push(...checkClaudeUserConfig(file, parsed.value.userConfig, "userConfig", "claude-plugin-manifest-schema", "identifier"));
+  }
+  if (Array.isArray(parsed.value.channels)) {
+    issues.push(...checkClaudeChannels(file, parsed.value.channels, "channels", "claude-plugin-manifest-schema"));
+  }
+  issues.push(...checkClaudeMonitors(file, parsed.value.monitors, "monitors", "claude-plugin-manifest-schema"));
+  issues.push(...checkClaudeLspServers(file, parsed.value.lspServers, "lspServers", "claude-plugin-manifest-schema"));
+  issues.push(...checkClaudeMcpServers(file, parsed.value.mcpServers, "mcpServers", "claude-plugin-manifest-schema"));
+  if (Array.isArray(parsed.value.dependencies)) {
+    issues.push(...checkClaudeDependencies(file, parsed.value.dependencies, "dependencies", "claude-plugin-manifest-schema"));
+  }
   if (isJsonRecord(parsed.value.experimental)) {
-    issues.push(
-      ...checkUnknownFields(file, parsed.value.experimental, "claude", "claude-plugin", [
-        "monitors",
-        "themes",
-      ], "experimental")
-    );
+    issues.push(...checkClaudeExperimental(file, parsed.value.experimental, "experimental", "claude-plugin-manifest-schema"));
   }
   return issues;
 }
@@ -548,7 +577,6 @@ function checkCodexPluginManifest(
     description: "string",
     homepage: "string",
     hooks: "string",
-    interface: "object",
     keywords: "string-array",
     license: "string",
     mcpServers: "string",
@@ -563,11 +591,7 @@ function checkCodexPluginManifest(
       ...checkAuthorObject(file, parsed.value.author, "codex", "codex-plugin-manifest-overlay", "author", ["email", "name", "url"])
     );
   }
-  if (isJsonRecord(parsed.value.interface)) {
-    issues.push(
-      ...checkUnknownFields(file, parsed.value.interface, "codex", "codex-plugin-manifest-overlay", format.interfaceFields, "interface")
-    );
-  }
+  issues.push(...checkCodexLegacyInterface(file, parsed.value.interface));
   return issues;
 }
 
@@ -821,6 +845,10 @@ function checkCursorMarketplace(
     }),
     ...checkUnknownFields(file, parsed.value, "cursor", "cursor-marketplace-schema", ["metadata", "name", "owner", "plugins"]),
   ];
+  if (isJsonRecord(parsed.value.metadata)) {
+    issues.push(...checkFieldTypes(file, parsed.value.metadata, "cursor", "cursor-marketplace-schema",
+      CURSOR_MARKETPLACE_METADATA_FIELD_TYPES, "metadata"));
+  }
   if (isJsonRecord(parsed.value.owner)) {
     issues.push(
       ...checkAuthorObject(file, parsed.value.owner, "cursor", "cursor-marketplace-schema", "owner", ["email", "name"])

@@ -2,6 +2,59 @@
   "$defs": {
     "adaptive-hook": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "providers",
+              "claude"
+            ]
+          },
+          "then": {
+            "properties": {
+              "providers": {
+                "contains": {
+                  "const": "claude"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "providers",
+              "codex"
+            ]
+          },
+          "then": {
+            "properties": {
+              "providers": {
+                "contains": {
+                  "const": "codex"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "providers",
+              "cursor"
+            ]
+          },
+          "then": {
+            "properties": {
+              "providers": {
+                "contains": {
+                  "const": "cursor"
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "claude": {
           "additionalProperties": false,
@@ -13,6 +66,13 @@
                 },
                 {
                   "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "strategy": {
+                        "const": "inline"
+                      }
+                    }
+                  },
                   "properties": {
                     "env": {
                       "items": {
@@ -38,6 +98,14 @@
                       ],
                       "type": "string"
                     }
+                  },
+                  "required": [
+                    "strategy"
+                  ],
+                  "then": {
+                    "required": [
+                      "env"
+                    ]
                   },
                   "type": "object"
                 }
@@ -68,6 +136,18 @@
             },
             "run": {
               "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "command"
+                  ]
+                },
+                {
+                  "required": [
+                    "script"
+                  ]
+                }
+              ],
               "properties": {
                 "args": {
                   "items": {
@@ -78,10 +158,15 @@
                 },
                 "command": {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "cwd": {
                   "minLength": 1,
+                  "not": {
+                    "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+                  },
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "env": {
@@ -92,6 +177,10 @@
                 },
                 "script": {
                   "minLength": 1,
+                  "not": {
+                    "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+                  },
+                  "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
                   "type": "string"
                 }
               },
@@ -110,6 +199,13 @@
                 },
                 {
                   "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "strategy": {
+                        "const": "inline"
+                      }
+                    }
+                  },
                   "properties": {
                     "env": {
                       "items": {
@@ -135,6 +231,14 @@
                       ],
                       "type": "string"
                     }
+                  },
+                  "required": [
+                    "strategy"
+                  ],
+                  "then": {
+                    "required": [
+                      "env"
+                    ]
                   },
                   "type": "object"
                 }
@@ -165,6 +269,18 @@
             },
             "run": {
               "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "command"
+                  ]
+                },
+                {
+                  "required": [
+                    "script"
+                  ]
+                }
+              ],
               "properties": {
                 "args": {
                   "items": {
@@ -175,10 +291,15 @@
                 },
                 "command": {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "cwd": {
                   "minLength": 1,
+                  "not": {
+                    "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+                  },
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "env": {
@@ -189,6 +310,10 @@
                 },
                 "script": {
                   "minLength": 1,
+                  "not": {
+                    "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+                  },
+                  "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
                   "type": "string"
                 }
               },
@@ -199,6 +324,13 @@
         },
         "context": {
           "additionalProperties": false,
+          "if": {
+            "properties": {
+              "strategy": {
+                "const": "inline"
+              }
+            }
+          },
           "properties": {
             "env": {
               "items": {
@@ -225,6 +357,14 @@
               "type": "string"
             }
           },
+          "required": [
+            "strategy"
+          ],
+          "then": {
+            "required": [
+              "env"
+            ]
+          },
           "type": "object"
         },
         "cursor": {
@@ -237,6 +377,13 @@
                 },
                 {
                   "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "strategy": {
+                        "const": "inline"
+                      }
+                    }
+                  },
                   "properties": {
                     "env": {
                       "items": {
@@ -262,6 +409,14 @@
                       ],
                       "type": "string"
                     }
+                  },
+                  "required": [
+                    "strategy"
+                  ],
+                  "then": {
+                    "required": [
+                      "env"
+                    ]
                   },
                   "type": "object"
                 }
@@ -292,6 +447,18 @@
             },
             "run": {
               "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "command"
+                  ]
+                },
+                {
+                  "required": [
+                    "script"
+                  ]
+                }
+              ],
               "properties": {
                 "args": {
                   "items": {
@@ -302,10 +469,15 @@
                 },
                 "command": {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "cwd": {
                   "minLength": 1,
+                  "not": {
+                    "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+                  },
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "env": {
@@ -316,6 +488,10 @@
                 },
                 "script": {
                   "minLength": 1,
+                  "not": {
+                    "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+                  },
+                  "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
                   "type": "string"
                 }
               },
@@ -367,6 +543,18 @@
         },
         "run": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "command"
+              ]
+            },
+            {
+              "required": [
+                "script"
+              ]
+            }
+          ],
           "properties": {
             "args": {
               "items": {
@@ -377,10 +565,15 @@
             },
             "command": {
               "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             "cwd": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "\\S",
               "type": "string"
             },
             "env": {
@@ -391,6 +584,10 @@
             },
             "script": {
               "minLength": 1,
+              "not": {
+                "pattern": "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))"
+              },
+              "pattern": "^(?:\\./|\\{\\{scripts\\.dir\\}\\}/)",
               "type": "string"
             }
           },
@@ -873,6 +1070,24 @@
             "outputs": {
               "additionalProperties": true,
               "properties": {
+                "plugins": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "claude": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "codex": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "cursor": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "additionalProperties": true,
                   "allOf": [
@@ -928,6 +1143,102 @@
               "type": "boolean"
             },
             "presentation": {
+              "additionalProperties": true,
+              "properties": {
+                "brandColor": {
+                  "type": "string"
+                },
+                "brand_color": {
+                  "type": "string"
+                },
+                "capabilities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "composerIcon": {
+                  "type": "string"
+                },
+                "composer_icon": {
+                  "type": "string"
+                },
+                "defaultPrompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "default_prompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "logo": {
+                  "type": "string"
+                },
+                "logoDark": {
+                  "type": "string"
+                },
+                "logo_dark": {
+                  "type": "string"
+                },
+                "longDescription": {
+                  "type": "string"
+                },
+                "long_description": {
+                  "type": "string"
+                },
+                "privacyPolicyURL": {
+                  "type": "string"
+                },
+                "privacy_policy_url": {
+                  "type": "string"
+                },
+                "screenshots": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "shortDescription": {
+                  "type": "string"
+                },
+                "short_description": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "termsOfServiceURL": {
+                  "type": "string"
+                },
+                "terms_of_service_url": {
+                  "type": "string"
+                },
+                "websiteURL": {
+                  "type": "string"
+                },
+                "website_url": {
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "repository": {
@@ -1927,6 +2238,24 @@
             "outputs": {
               "additionalProperties": true,
               "properties": {
+                "plugins": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "claude": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "codex": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "cursor": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "additionalProperties": true,
                   "allOf": [
@@ -1982,6 +2311,102 @@
               "type": "boolean"
             },
             "presentation": {
+              "additionalProperties": true,
+              "properties": {
+                "brandColor": {
+                  "type": "string"
+                },
+                "brand_color": {
+                  "type": "string"
+                },
+                "capabilities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "composerIcon": {
+                  "type": "string"
+                },
+                "composer_icon": {
+                  "type": "string"
+                },
+                "defaultPrompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "default_prompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "logo": {
+                  "type": "string"
+                },
+                "logoDark": {
+                  "type": "string"
+                },
+                "logo_dark": {
+                  "type": "string"
+                },
+                "longDescription": {
+                  "type": "string"
+                },
+                "long_description": {
+                  "type": "string"
+                },
+                "privacyPolicyURL": {
+                  "type": "string"
+                },
+                "privacy_policy_url": {
+                  "type": "string"
+                },
+                "screenshots": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "shortDescription": {
+                  "type": "string"
+                },
+                "short_description": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "termsOfServiceURL": {
+                  "type": "string"
+                },
+                "terms_of_service_url": {
+                  "type": "string"
+                },
+                "websiteURL": {
+                  "type": "string"
+                },
+                "website_url": {
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "repository": {
@@ -2395,6 +2820,24 @@
             "outputs": {
               "additionalProperties": true,
               "properties": {
+                "plugins": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "claude": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "codex": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "cursor": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "additionalProperties": true,
                   "allOf": [
@@ -2450,6 +2893,102 @@
               "type": "boolean"
             },
             "presentation": {
+              "additionalProperties": true,
+              "properties": {
+                "brandColor": {
+                  "type": "string"
+                },
+                "brand_color": {
+                  "type": "string"
+                },
+                "capabilities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "composerIcon": {
+                  "type": "string"
+                },
+                "composer_icon": {
+                  "type": "string"
+                },
+                "defaultPrompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "default_prompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "logo": {
+                  "type": "string"
+                },
+                "logoDark": {
+                  "type": "string"
+                },
+                "logo_dark": {
+                  "type": "string"
+                },
+                "longDescription": {
+                  "type": "string"
+                },
+                "long_description": {
+                  "type": "string"
+                },
+                "privacyPolicyURL": {
+                  "type": "string"
+                },
+                "privacy_policy_url": {
+                  "type": "string"
+                },
+                "screenshots": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "shortDescription": {
+                  "type": "string"
+                },
+                "short_description": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "termsOfServiceURL": {
+                  "type": "string"
+                },
+                "terms_of_service_url": {
+                  "type": "string"
+                },
+                "websiteURL": {
+                  "type": "string"
+                },
+                "website_url": {
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "repository": {
@@ -3274,10 +3813,6 @@
             "marketplace": {
               "type": "object"
             },
-            "name": {
-              "minLength": 1,
-              "type": "string"
-            },
             "origin": {
               "additionalProperties": false,
               "dependentRequired": {
@@ -3310,6 +3845,24 @@
             "outputs": {
               "additionalProperties": true,
               "properties": {
+                "plugins": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "claude": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "codex": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "cursor": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "additionalProperties": true,
                   "allOf": [
@@ -3365,6 +3918,102 @@
               "type": "boolean"
             },
             "presentation": {
+              "additionalProperties": true,
+              "properties": {
+                "brandColor": {
+                  "type": "string"
+                },
+                "brand_color": {
+                  "type": "string"
+                },
+                "capabilities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "composerIcon": {
+                  "type": "string"
+                },
+                "composer_icon": {
+                  "type": "string"
+                },
+                "defaultPrompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "default_prompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "logo": {
+                  "type": "string"
+                },
+                "logoDark": {
+                  "type": "string"
+                },
+                "logo_dark": {
+                  "type": "string"
+                },
+                "longDescription": {
+                  "type": "string"
+                },
+                "long_description": {
+                  "type": "string"
+                },
+                "privacyPolicyURL": {
+                  "type": "string"
+                },
+                "privacy_policy_url": {
+                  "type": "string"
+                },
+                "screenshots": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "shortDescription": {
+                  "type": "string"
+                },
+                "short_description": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "termsOfServiceURL": {
+                  "type": "string"
+                },
+                "terms_of_service_url": {
+                  "type": "string"
+                },
+                "websiteURL": {
+                  "type": "string"
+                },
+                "website_url": {
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "repository": {
@@ -3393,10 +4042,6 @@
               "minItems": 1,
               "type": "array",
               "uniqueItems": true
-            },
-            "version": {
-              "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
-              "type": "string"
             }
           },
           "type": "object"
@@ -3713,6 +4358,24 @@
         "outputs": {
           "additionalProperties": true,
           "properties": {
+            "plugins": {
+              "additionalProperties": true,
+              "properties": {
+                "claude": {
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "codex": {
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "cursor": {
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
             "skills": {
               "additionalProperties": true,
               "allOf": [
@@ -3768,6 +4431,102 @@
           "type": "boolean"
         },
         "presentation": {
+          "additionalProperties": true,
+          "properties": {
+            "brandColor": {
+              "type": "string"
+            },
+            "brand_color": {
+              "type": "string"
+            },
+            "capabilities": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "category": {
+              "type": "string"
+            },
+            "color": {
+              "type": "string"
+            },
+            "composerIcon": {
+              "type": "string"
+            },
+            "composer_icon": {
+              "type": "string"
+            },
+            "defaultPrompt": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default_prompt": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": {
+              "type": "string"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "display_name": {
+              "type": "string"
+            },
+            "logo": {
+              "type": "string"
+            },
+            "logoDark": {
+              "type": "string"
+            },
+            "logo_dark": {
+              "type": "string"
+            },
+            "longDescription": {
+              "type": "string"
+            },
+            "long_description": {
+              "type": "string"
+            },
+            "privacyPolicyURL": {
+              "type": "string"
+            },
+            "privacy_policy_url": {
+              "type": "string"
+            },
+            "screenshots": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "shortDescription": {
+              "type": "string"
+            },
+            "short_description": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "termsOfServiceURL": {
+              "type": "string"
+            },
+            "terms_of_service_url": {
+              "type": "string"
+            },
+            "websiteURL": {
+              "type": "string"
+            },
+            "website_url": {
+              "type": "string"
+            }
+          },
           "type": "object"
         },
         "repository": {
@@ -4236,6 +4995,19 @@
       "additionalProperties": false,
       "properties": {
         "changes": {
+          "additionalProperties": true,
+          "properties": {
+            "reason": {
+              "additionalProperties": true,
+              "properties": {
+                "minLength": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          },
           "type": "object"
         },
         "claude": {
@@ -5402,6 +6174,24 @@
             "outputs": {
               "additionalProperties": true,
               "properties": {
+                "plugins": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "claude": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "codex": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "cursor": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "additionalProperties": true,
                   "allOf": [
@@ -5457,6 +6247,102 @@
               "type": "boolean"
             },
             "presentation": {
+              "additionalProperties": true,
+              "properties": {
+                "brandColor": {
+                  "type": "string"
+                },
+                "brand_color": {
+                  "type": "string"
+                },
+                "capabilities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "composerIcon": {
+                  "type": "string"
+                },
+                "composer_icon": {
+                  "type": "string"
+                },
+                "defaultPrompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "default_prompt": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "logo": {
+                  "type": "string"
+                },
+                "logoDark": {
+                  "type": "string"
+                },
+                "logo_dark": {
+                  "type": "string"
+                },
+                "longDescription": {
+                  "type": "string"
+                },
+                "long_description": {
+                  "type": "string"
+                },
+                "privacyPolicyURL": {
+                  "type": "string"
+                },
+                "privacy_policy_url": {
+                  "type": "string"
+                },
+                "screenshots": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "shortDescription": {
+                  "type": "string"
+                },
+                "short_description": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "termsOfServiceURL": {
+                  "type": "string"
+                },
+                "terms_of_service_url": {
+                  "type": "string"
+                },
+                "websiteURL": {
+                  "type": "string"
+                },
+                "website_url": {
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "repository": {

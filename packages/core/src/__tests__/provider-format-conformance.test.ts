@@ -766,7 +766,7 @@ describe("provider format conformance", () => {
       {
         code: "unknown-destination-field",
         message:
-          "unknown destination field plugins[0].unknown; allowed fields are $schema, agents, author, category, channels, commands, defaultEnabled, dependencies, description, displayName, experimental, headers, headersHelper, homepage, hooks, keywords, license, lspServers, mcpServers, metadata, monitors, name, outputStyles, relevance, repository, settings, skills, source, strict, tags, themes, userConfig, version, workflows",
+          "unknown destination field plugins[0].unknown; allowed fields are $schema, agents, author, binaries, category, channels, commands, defaultEnabled, dependencies, description, displayName, experimental, headers, headersHelper, homepage, hooks, keywords, license, lspServers, mcpServers, metadata, monitors, name, outputStyles, relevance, repository, settings, skills, source, strict, tags, themes, userConfig, version, workflows",
       },
     ]);
   });
@@ -823,7 +823,7 @@ describe("provider format conformance", () => {
       "destination field plugins[0].skills must be a string or an array of strings",
       "destination field plugins[0].themes must be a string or an array of strings",
       "destination field plugins[0].workflows must be a string or an array of strings",
-      "unknown destination field plugins[0].experimental.unknown; allowed fields are monitors, themes",
+      "unknown destination field plugins[0].experimental.unknown; allowed fields are evals, monitors, outputStyles, syntaxHighlighting, themes",
     ]);
   });
 
@@ -851,7 +851,7 @@ describe("provider format conformance", () => {
         owner: { name: "Example Team" },
         plugins: [
           {
-            lspServers: ["./lsp.json", { ts: { command: 1, extensionToLanguage: { ts: "ts" } } }],
+            lspServers: ["./lsp.json", { ts: { command: 1, extensionToLanguage: { ".ts": "ts" } } }],
             mcpServers: ["./mcp.json", { x: { command: 1 } }],
             name: "mixed",
             source: "./plugins/mixed",
@@ -877,7 +877,7 @@ describe("provider format conformance", () => {
               "hooks/config.json",
             ],
             lspServers: [
-              { ts: { command: "lsp", extensionToLanguage: { ts: "typescript" } } },
+              { ts: { command: "lsp", extensionToLanguage: { ".ts": "typescript" } } },
               "lsp/config.json",
             ],
             name: "mixed-paths",
@@ -923,13 +923,14 @@ describe("provider format conformance", () => {
       rendered(".claude-plugin/marketplace.json", oauthMarketplace("http://example.com")),
     ]);
     expect(insecure.issues.map(({ message }) => message)).toEqual([
-      "destination field plugins[0].mcpServers.remote.oauth.authServerMetadataUrl must use HTTPS",
+      "destination field plugins[0].mcpServers.remote.oauth.authServerMetadataUrl must start with https://",
     ]);
 
     const uppercase = checkProviderFormatConformance([
       rendered(".claude-plugin/marketplace.json", oauthMarketplace("HTTPS://example.com")),
     ]);
-    expect(uppercase.issues.map(({ message }) => message)).toEqual([]);
+    expect(uppercase.ok).toBe(false);
+    expect(checkProviderFormatConformance([rendered(".claude-plugin/marketplace.json", oauthMarketplace("https://example.com"))]).ok).toBe(true);
   });
 
   it("rejects malformed structured Claude marketplace overrides", () => {
@@ -966,7 +967,8 @@ describe("provider format conformance", () => {
                 type: "http",
                 url: "https://example.com",
               },
-              x: { args: [1], command: 1, env: { X: 1 }, type: "bogus", unknown: true },
+              x: { args: [1], command: 1, env: { X: 1 }, unknown: true },
+              invalid: { type: "bogus" },
             }],
             monitors: [{ command: "watch", description: "Watch.", name: "watch", when: "sometimes" }],
             name: "components",
@@ -1024,19 +1026,18 @@ describe("provider format conformance", () => {
     for (const expected of [
       "destination field plugins[0].channels[0].userConfig.token.type must be a string",
       "destination field plugins[0].commands.bar.source must start with ./",
-      "destination field plugins[0].commands.bar must not define both source and content",
+      "destination field plugins[0].commands.bar must define exactly one nonempty source or content",
       "destination field plugins[0].commands.foo.source must be a string",
       "destination field plugins[0].dependencies[0] must be a valid plugin dependency identifier",
       "destination field plugins[0].dependencies[1].marketplace must not be empty",
-      "destination field plugins[0].dependencies[1].version must be a string",
       "missing required destination field plugins[0].experimental.monitors[0].command",
-      "unknown destination field plugins[0].hooks[0].Bogus; allowed fields are ConfigChange, CwdChanged, Elicitation, ElicitationResult, FileChanged, InstructionsLoaded, MessageDisplay, Notification, PermissionDenied, PermissionRequest, PostCompact, PostToolBatch, PostToolUse, PostToolUseFailure, PreCompact, PreToolUse, SessionEnd, SessionStart, Setup, Stop, StopFailure, SubagentStart, SubagentStop, TaskCompleted, TaskCreated, TeammateIdle, UserPromptExpansion, UserPromptSubmit, WorktreeCreate, WorktreeRemove",
+      "unknown destination field plugins[0].hooks[0].Bogus; allowed fields are ConfigChange, CwdChanged, DirectoryAdded, Elicitation, ElicitationResult, FileChanged, InstructionsLoaded, MessageDisplay, Notification, PermissionDenied, PermissionRequest, PostCompact, PostModelSwitch, PostToolBatch, PostToolUse, PostToolUseFailure, PreCompact, PreModelSwitch, PreToolUse, SessionEnd, SessionStart, Setup, Stop, StopFailure, SubagentStart, SubagentStop, TaskCompleted, TaskCreated, TeammateIdle, UserPromptExpansion, UserPromptSubmit, WorktreeCreate, WorktreeRemove",
       "destination field plugins[0].lspServers[0].ts.command must be a string",
       "destination field plugins[0].lspServers[0].ts.transport must be socket or stdio",
       "destination field plugins[0].mcpServers[0].x.command must be a string",
       "destination field plugins[0].mcpServers[0].x.env.X must be a string",
-      "destination field plugins[0].mcpServers[0].x.type must be http, sse, stdio, or ws",
-      "destination field plugins[0].monitors[0].when must be always or start with on-skill-invoke:",
+      "destination field plugins[0].mcpServers[0].invalid.type must be a supported Claude MCP transport",
+      "destination field plugins[0].monitors[0].when must be always or start with on-skill-invoke: followed by a nonempty suffix",
       "destination field plugins[0].userConfig.bad-key.default must be a string, number, boolean, or array of strings",
       "destination field plugins[0].userConfig.bad-key must use an identifier key",
       "destination field plugins[0].userConfig.token.type must be a string",
@@ -1055,7 +1056,7 @@ describe("provider format conformance", () => {
       "destination field plugins[7].experimental.monitors must start with ./",
       "destination field plugins[7].hooks must start with ./",
       "destination field plugins[7].lspServers must start with ./",
-      "destination field plugins[7].mcpServers must start with ./ or be an absolute URL",
+      "destination field plugins[7].mcpServers must be a ./ JSON or MCP bundle path, or an absolute MCP bundle URL",
       "destination field plugins[7].monitors must start with ./",
       "destination field plugins[7].skills[0] must start with ./",
     ]) {
@@ -1289,7 +1290,7 @@ skillset:
     ]);
   });
 
-  it("rejects Claude marketplace mcpServers array references that are neither ./ nor absolute URLs", () => {
+  it("rejects Claude marketplace MCP references outside the pinned path and bundle forms", () => {
     const report = checkProviderFormatConformance([
       rendered(".claude-plugin/marketplace.json", {
         name: "example",
@@ -1298,7 +1299,7 @@ skillset:
           {
             mcpServers: [
               "./mcp/config.json",
-              "https://example.com/mcp.json",
+              "https://example.com/mcp.mcpb",
               "not-relative",
               { local: { command: "node" } },
             ],
@@ -1313,12 +1314,12 @@ skillset:
       {
         code: "invalid-shape",
         message:
-          "destination field plugins[0].mcpServers[2] must start with ./ or be an absolute URL",
+          "destination field plugins[0].mcpServers[2] must be a ./ JSON or MCP bundle path, or an absolute MCP bundle URL",
       },
     ]);
   });
 
-  it("rejects unknown fields in Claude marketplace dependency objects", () => {
+  it("accepts extra input fields in pinned Claude dependency objects", () => {
     const report = checkProviderFormatConformance([
       rendered(".claude-plugin/marketplace.json", {
         name: "example",
@@ -1336,13 +1337,7 @@ skillset:
       }),
     ]);
 
-    expect(report.issues.map(({ code, message }) => ({ code, message }))).toEqual([
-      {
-        code: "unknown-destination-field",
-        message:
-          "unknown destination field plugins[0].dependencies[1].unexpected; allowed fields are marketplace, name, version",
-      },
-    ]);
+    expect(report.issues).toEqual([]);
   });
 
   it("rejects IPv4-mapped IPv6 loopback and link-local archive hosts", () => {

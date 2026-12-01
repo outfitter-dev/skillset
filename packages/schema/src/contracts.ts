@@ -6,10 +6,13 @@ import { sortSchemaRecord } from "./json";
 import { RETIRED_RULE_IMPORT_KIND } from "./retired-vocabulary";
 import type { SchemaJsonRecord, SkillsetSchemaContract } from "./types";
 import {
+  ADAPTIVE_HOOK_SCRIPT_PREFIX_PATTERN,
+  ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN,
   PROVIDER_NATIVE_REFERENCE_NAME_PATTERN,
   REPORT_REPOSITORY_IDENTITY_PATTERN,
   REPORT_WORKSPACE_NAME_PATTERN,
   SEMVER_PATTERN,
+  SOURCE_PRESENTATION_FIELD_TYPES,
   WORKSPACE_ID_MAX_LENGTH,
   WORKSPACE_ID_PATTERN,
 } from "./value-contracts";
@@ -204,6 +207,9 @@ export const SOURCE_METADATA_KEYS = [
   "version",
 ] as const;
 
+/** Skills declare identity at the top level; workspace/plugin metadata retains these fields. */
+export const SKILL_TOP_LEVEL_IDENTITY_FIELDS = ["name", "version"] as const;
+
 export const SOURCE_LISTING_KEYS = [
   "capabilities",
   "category",
@@ -294,7 +300,17 @@ export const workspaceConfigContract = contract(
   {
     additionalProperties: false,
     properties: {
-      changes: { type: "object" },
+      changes: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          reason: {
+            type: "object",
+            additionalProperties: true,
+            properties: { minLength: { type: "integer", minimum: 1 } },
+          },
+        },
+      },
       claude: workspaceTargetOverrideSchema(),
       codex: workspaceTargetOverrideSchema(),
       cursor: workspaceTargetOverrideSchema(),
@@ -392,7 +408,7 @@ export const skillFrontmatterContract = contract(
       schema: {
         anyOf: [nonEmptyStringSchema(), { minimum: 1, type: "integer" }],
       },
-      skillset: sourceMetadataSchema(),
+      skillset: skillSourceMetadataSchema(),
       summary: nonEmptyStringSchema(),
       supports: supportsSchema(),
       title: nonEmptyStringSchema(),
@@ -473,14 +489,7 @@ export const adaptiveHookContract = contract(
   {
     ...strictObjectSchema({
       claude: adaptiveHookProviderOverrideSchema(),
-      context: strictObjectSchema({
-        env: arraySchema(enumSchema(["hook.event", "provider", "session.id"]), {
-          minItems: 1,
-          uniqueItems: true,
-        }),
-        includeRaw: { type: "boolean" },
-        strategy: enumSchema(["inline", "none", "toolkit"]),
-      }),
+      context: adaptiveHookContextSchema(),
       codex: adaptiveHookProviderOverrideSchema(),
       cursor: adaptiveHookProviderOverrideSchema(),
       description: nonEmptyStringSchema(),
@@ -496,35 +505,60 @@ export const adaptiveHookContract = contract(
         minItems: 1,
         uniqueItems: true,
       }),
-      run: strictObjectSchema({
-        args: arraySchema(nonEmptyStringSchema()),
-        command: nonEmptyStringSchema(),
-        cwd: nonEmptyStringSchema(),
-        env: {
-          additionalProperties: { type: "string" },
-          type: "object",
-        },
-        script: nonEmptyStringSchema(),
-      }),
+      run: adaptiveHookRunSchema(),
       status: nonEmptyStringSchema(),
     }),
+    allOf: TARGET_NAMES.map((target) => ({
+      if: { required: ["providers", target] },
+      then: { properties: { providers: { contains: { const: target } } } },
+    })),
     required: ["events", "run"],
   }
 );
+
+function adaptiveHookRunSchema(): SchemaJsonRecord {
+  return {
+    ...strictObjectSchema({
+      args: arraySchema(nonEmptyStringSchema()),
+      command: { ...nonEmptyStringSchema(), pattern: "\\S" },
+      cwd: {
+        ...nonEmptyStringSchema(),
+        pattern: "\\S",
+        not: { pattern: ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN },
+      },
+      env: { additionalProperties: { type: "string" }, type: "object" },
+      script: {
+        ...nonEmptyStringSchema(),
+        pattern: ADAPTIVE_HOOK_SCRIPT_PREFIX_PATTERN,
+        not: { pattern: ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN },
+      },
+    }),
+    anyOf: [{ required: ["command"] }, { required: ["script"] }],
+  };
+}
+
+function adaptiveHookContextSchema(): SchemaJsonRecord {
+  return {
+    ...strictObjectSchema({
+      env: arraySchema(enumSchema(["hook.event", "provider", "session.id"]), {
+        minItems: 1,
+        uniqueItems: true,
+      }),
+      includeRaw: { type: "boolean" },
+      strategy: enumSchema(["inline", "none", "toolkit"]),
+    }),
+    if: { properties: { strategy: { const: "inline" } } },
+    required: ["strategy"],
+    then: { required: ["env"] },
+  };
+}
 
 function adaptiveHookProviderOverrideSchema(): SchemaJsonRecord {
   return strictObjectSchema({
     context: {
       anyOf: [
         { type: "null" },
-        strictObjectSchema({
-          env: arraySchema(
-            enumSchema(["hook.event", "provider", "session.id"]),
-            { minItems: 1, uniqueItems: true }
-          ),
-          includeRaw: { type: "boolean" },
-          strategy: enumSchema(["inline", "none", "toolkit"]),
-        }),
+        adaptiveHookContextSchema(),
       ],
     },
     events: arraySchema(nonEmptyStringSchema(), {
@@ -534,16 +568,7 @@ function adaptiveHookProviderOverrideSchema(): SchemaJsonRecord {
     match: {
       anyOf: [{ type: "null" }, nonEmptyStringSchema(), { type: "object" }],
     },
-    run: strictObjectSchema({
-      args: arraySchema(nonEmptyStringSchema()),
-      command: nonEmptyStringSchema(),
-      cwd: nonEmptyStringSchema(),
-      env: {
-        additionalProperties: { type: "string" },
-        type: "object",
-      },
-      script: nonEmptyStringSchema(),
-    }),
+    run: adaptiveHookRunSchema(),
   });
 }
 
@@ -1200,7 +1225,15 @@ function sourceMetadataSchema(): SchemaJsonRecord {
     origin: sourceOriginSchema(),
     owner: sourceAuthorObjectSchema(),
     outputs: sourceOutputsSchema(),
-    presentation: { type: "object" },
+    presentation: {
+      type: "object",
+      additionalProperties: true,
+      properties: Object.fromEntries(
+        Object.entries(SOURCE_PRESENTATION_FIELD_TYPES).map(([key, type]) => [
+          key, type === "string" ? { type: "string" } : arraySchema({ type: "string" }),
+        ])
+      ),
+    },
     preprocess: { type: "boolean" },
     repository: { type: "string" },
     schema: { const: 1, type: "integer" },
@@ -1210,6 +1243,13 @@ function sourceMetadataSchema(): SchemaJsonRecord {
     unresolved_frontmatter: arraySchema(nonEmptyStringSchema(), { minItems: 1, uniqueItems: true }),
     version: semverStringSchema(),
   });
+}
+
+function skillSourceMetadataSchema(): SchemaJsonRecord {
+  const schema = sourceMetadataSchema();
+  const properties = { ...(schema.properties as SchemaJsonRecord) };
+  for (const field of SKILL_TOP_LEVEL_IDENTITY_FIELDS) delete properties[field];
+  return { ...schema, properties };
 }
 
 function sourceAuthorObjectSchema(): SchemaJsonRecord {
@@ -1902,6 +1942,11 @@ function sourceOutputsSchema(): SchemaJsonRecord {
   return {
     additionalProperties: true,
     properties: {
+      plugins: {
+        additionalProperties: true,
+        properties: Object.fromEntries(TARGET_NAMES.map((target) => [target, { type: "string", pattern: "\\S" }])),
+        type: "object",
+      },
       skills: {
         additionalProperties: true,
         allOf: TARGET_NAMES.map((target) => ({ not: { required: [target] } })),

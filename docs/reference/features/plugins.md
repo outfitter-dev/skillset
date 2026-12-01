@@ -29,6 +29,8 @@ Create an empty container with `skillset new plugin <name> --yes`. The command p
 
 When Agent Plugins 1.0 is adopted, its portable manifest, skill tree, and neutral support files form the package baseline. Enabled providers add their manifest and supported components beside that baseline instead of creating provider subpackages.
 
+The profile requires preservation of authored `README.md`, `assets/`, `scripts/`, and `src/` companions as neutral package support data. These paths are optional source content, not required components of every plugin. Adapter conformance checks their rendered bytes and standard-profile attribution; it does not establish client discovery or execution. The pinned adoption receipt separately validates manifests and read-only package listing on its recorded fixture, which does not contain these companions.
+
 Root `plugins.internal_use` selects and reports project-local plugin content,
 defaulting to none. Selected live skills render as separately owned project-use
 copies in enabled provider skill roots; plugin-level components do not
@@ -56,6 +58,8 @@ skillset:
 ```
 
 Core identity and provenance fields live directly under `skillset`. Discovery and presentation fields live under `skillset.listing` with snake_case keys. The generated [plugin configuration schema](../schemas/README.md) owns the accepted fields; [project configuration](../../configuration/project-configuration.md) and [target overrides](../../configuration/target-overrides.md) own root selection and provider defaults.
+
+Legacy `skillset.presentation` remains a compatibility input with a migration warning. Its recognized aliases must have string or string-array values, including aliases shadowed by canonical listing or earlier aliases. Empty strings and arrays retain their compatibility behavior; unknown extension keys remain accepted without acquiring a rendering meaning. Prefer `skillset.listing` for new source.
 
 `skillset.author` accepts a name string as shorthand or an object with required `name` and optional `email` and `url`. Canonical source may retain additional author fields, but provider renderers emit only fields their native destination supports. A field that cannot be represented is named in the structured rendering result instead of being copied into generic destination metadata.
 
