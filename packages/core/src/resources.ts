@@ -370,7 +370,7 @@ export function rewriteResourceLinks(
   const isActive = markdownLinkIsActive(body);
   return body.replaceAll(/(!?\[[^\]\n]*\]\()([^) \t\n]+)(\))/g, (match, open, target, close, offset: number) => {
     if (!isActive(String(match), offset)) return String(match);
-    const rewritten = rewriteResourceTarget(String(target), replacements, resourceMappings, label);
+    const rewritten = rewriteResourceTarget(String(target), replacements, resourceMappings, label, posix.dirname(outputFile));
     return rewritten === undefined ? String(match) : `${open}${rewritten}${close}`;
   });
 }
@@ -418,13 +418,18 @@ function rewriteResourceTarget(
   target: string,
   replacements: ReadonlyMap<string, string>,
   resourceMappings: readonly ResourceLinkMapping[],
-  label: string
+  label: string,
+  outputDirectory: string
 ): string | undefined {
   const hashIndex = target.indexOf("#");
   const base = hashIndex === -1 ? target : target.slice(0, hashIndex);
   const suffix = hashIndex === -1 ? "" : target.slice(hashIndex);
   const normalizedBase = canonicalResourceReference(base);
-  const replacement = replacements.get(normalizedBase) ?? rewriteDeclaredResourceChild(normalizedBase, resourceMappings);
+  const child = rewriteDeclaredResourceChild(normalizedBase, resourceMappings);
+  // Directory-child targets are skill-root-relative; rebase them against the
+  // emitted document so links from nested files stay valid.
+  const replacement =
+    replacements.get(normalizedBase) ?? (child === undefined ? undefined : posix.relative(outputDirectory, child));
   if (replacement === undefined && isResourceReference(normalizedBase)) {
     throw new Error(
       `skillset: ${label} links to undeclared shared resource ${base}; ${suggestImpliedResourceLink(normalizedBase)}`

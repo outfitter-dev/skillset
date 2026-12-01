@@ -85,3 +85,20 @@ async function fixture(body: string, declared: boolean): Promise<string> {
   }
   return root;
 }
+
+describe("nested document resource links", () => {
+  const directory: SourceResource = {
+    from: "shared:references/docs",
+    kind: "directory",
+    sourcePath: "/unused/docs",
+    targetPath: "references/docs",
+  };
+
+  test("rebases declared directory children against the emitted document", () => {
+    const body = "[guide](shared:references/docs/guide.md#intro)";
+    expect(rewriteResourceLinks(body, [directory], "demo", "examples/walkthrough.md")).toBe(
+      "[guide](../references/docs/guide.md#intro)"
+    );
+    expect(rewriteResourceLinks(body, [directory], "demo")).toBe("[guide](references/docs/guide.md#intro)");
+  });
+});
