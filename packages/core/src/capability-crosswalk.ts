@@ -499,12 +499,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:528aa89a64e4db437acacd5cb85c1cbe4f36e20f6fed380a68a4bf535863e1d1",
+      "sha256:5fa1039d810f8544d156af883f294bb287346c8faabb11cf173596a0d1aa420f",
     path: "packages/core/src/render-codex-skill-sidecars.ts",
   },
   {
     contentHash:
-      "sha256:7f234fd613781cce56554f7db0e0eda0f92c576be806276805584bbecfa3f67f",
+      "sha256:633631394b9ab42db5f94572ef0ba4d0cbcd57aa95b82d1c67abc7d718082218",
     path: "packages/core/src/render.ts",
   },
   {
@@ -554,7 +554,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:b5ef546bae66dad2a96fd764f240512169d4ea9e23c9932a486be1958ab973b1",
+      "sha256:7de77d57cb51d0fc2f53b45df74d55245cd0c20cef9ed0cb9bcf8c04af76e585",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -579,7 +579,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:c32bf59ee8a5c3df4dc5fe90cef9cf44368fbb276b3e81666d4f230daf13fe4f",
+      "sha256:a7f3f39b84f23fd72208da0cd2953099b75276844b1b6e99f728777e73752d05",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

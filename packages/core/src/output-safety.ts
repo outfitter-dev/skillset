@@ -1,5 +1,6 @@
+import { lstat, readdir, readFile, realpath, stat } from "./workspace-fs";
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, lstat, mkdtemp, readdir, readFile, realpath, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, relative } from "node:path";
@@ -15,11 +16,14 @@ import {
   type ParsedGeneratedLockItem,
 } from "./generated-lock";
 import {
+  GeneratedLockReadError,
   parseCurrentLockOrCorrupt,
   readCurrentGeneratedLockFromDisk,
 } from "./generated-lock-read";
 import { hasValidLockProvenance } from "./lock-provenance";
-import { compareStrings, resolveInside } from "./path";
+import { compareStrings, PathContainmentError, resolveInside } from "./path";
+import { isMissingPathError, MISSING_PATH_ENOENT } from "./fs-existence";
+import { InputValidationError } from "./input-validation-error";
 import { prepareRepositoryMutationPath } from "./repository-mutation";
 import {
   formatGeneratedFileMode,
@@ -256,18 +260,46 @@ export async function independentlyObservedOutputBaseline(
   rootPath: string,
   options: SkillsetOptions = {}
 ): Promise<boolean> {
+  return (await inspectIndependentOutputBaseline(rootPath, options, false)).hasBaseline;
+}
+
+/** Preserve corrupt-lock evidence independently of source graph discovery. */
+export async function independentlyObserveOutputBaseline(
+  rootPath: string,
+  options: SkillsetOptions = {}
+): Promise<{ readonly hasBaseline: boolean; readonly corruptLocks: readonly GeneratedLockReadError[] }> {
+  return inspectIndependentOutputBaseline(rootPath, options, true);
+}
+
+async function inspectIndependentOutputBaseline(
+  rootPath: string,
+  options: SkillsetOptions,
+  inspectAllRoots: boolean
+): Promise<{ readonly hasBaseline: boolean; readonly corruptLocks: readonly GeneratedLockReadError[] }> {
+  const corruptLocks: GeneratedLockReadError[] = [];
   const configPath = join(rootPath, "skillset.yaml");
-  let config: JsonRecord = {};
+  let configText: string | undefined;
   try {
-    config = parseYamlRecord(await readFile(configPath, "utf8"), configPath);
-  } catch {
+    configText = await readFile(configPath, "utf8");
+  } catch (error) {
+    if (!isMissingPathError(error, MISSING_PATH_ENOENT)) throw error;
     // Fixed default roots remain independently observable without config.
+  }
+  let config: JsonRecord = {};
+  if (configText !== undefined) {
+    try {
+      config = parseYamlRecord(configText, configPath);
+    } catch (error) {
+      if (!(error instanceof InputValidationError)) throw error;
+      // Malformed authored config does not invalidate fixed-root evidence.
+    }
   }
 
   let workspaceCacheKey: string | undefined;
   try {
     workspaceCacheKey = readSkillsetWorkspaceConfig(config, configPath).cacheKey;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof InputValidationError)) throw error;
     // A malformed workspace stanza cannot invalidate ordinary local evidence.
   }
 
@@ -282,7 +314,8 @@ export async function independentlyObservedOutputBaseline(
       readSkillsetMetadata(config, configPath),
       options.distDir === undefined ? {} : { distDir: options.distDir }
     );
-  } catch {
+  } catch (error) {
+    if (!(error instanceof InputValidationError)) throw error;
     // Invalid output configuration falls back to fixed default roots only.
   }
 
@@ -337,16 +370,25 @@ export async function independentlyObservedOutputBaseline(
         (path) => resolveOperationalPath(pathContext, path),
         (path) => logicalOperationalPath(pathContext, path)
       )).hasBaseline;
-    } catch {
-      return false;
+    } catch (error) {
+      if (
+        error instanceof GeneratedLockReadError &&
+        (error.kind === "invalid-json" || error.kind === "schema")
+      ) {
+        corruptLocks.push(error);
+        return false;
+      }
+      throw error;
     }
   };
 
-  if (includesScope("project") && await inspect([], true)) return true;
+  let hasBaseline = includesScope("project") && await inspect([], true);
   for (const outputRoot of [...outputRoots].sort(compareStrings)) {
-    if (await inspect([outputRoot], false)) return true;
+    // Boolean baseline recovery needs only one witness; status needs every blocker.
+    if (hasBaseline && !inspectAllRoots) break;
+    if (await inspect([outputRoot], false)) hasBaseline = true;
   }
-  return false;
+  return { hasBaseline, corruptLocks };
 }
 
 function addDeclaredProviderOutputRoots(
@@ -367,7 +409,8 @@ function addDeclaredProviderOutputRoots(
     try {
       resolveInside(rootPath, path);
       outputRoots.add(path);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof PathContainmentError)) throw error;
       // Graph validation owns invalid output-path diagnostics.
     }
   }

@@ -1,10 +1,11 @@
+import { readFile } from "./workspace-fs";
 /**
  * Fail-closed on-disk JSON reads. Only `ENOENT` may mean absence, and only
  * when the caller opts into that. Invalid JSON and every other filesystem
  * error stay errors.
  */
 
-import { readFile } from "node:fs/promises";
+
 
 export type OnDiskJsonMissingPolicy = "absent" | "error";
 
@@ -32,7 +33,7 @@ export class OnDiskJsonError extends Error {
   readonly failure: OnDiskJsonFailure;
 
   constructor(failure: OnDiskJsonFailure) {
-    super(formatOnDiskJsonFailure(failure));
+    super(formatOnDiskJsonFailure(failure), { cause: failure.cause });
     this.name = "OnDiskJsonError";
     this.failure = failure;
   }
@@ -64,6 +65,7 @@ export async function readOnDiskJson(
   try {
     return { kind: "present", value: JSON.parse(text) as unknown };
   } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
     throw new OnDiskJsonError({
       cause,
       kind: "invalid-json",

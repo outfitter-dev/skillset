@@ -1,7 +1,8 @@
 import { resolveNativeRootRuleSource } from "./native-root-rules";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "./workspace-fs";
 import { basename, dirname, join, posix, relative } from "node:path";
 
+import { InputValidationError } from "./input-validation-error";
 import { EmptySourceGraphError } from "./empty-source-graph";
 import { normalizeGeneratedFileMode } from "./generated-file-mode";
 
@@ -62,6 +63,7 @@ import {
   compareStrings,
   isPathInside,
   logicalDiagnosticPath,
+  PathContainmentError,
   resolveInside,
   toLogicalDiagnosticPath,
   validateSlug,
@@ -487,6 +489,7 @@ function featureDiagnosticError(
 ): SkillsetFeatureDiagnosticError {
   if (error instanceof SkillsetFeatureDiagnosticError) return error;
   return new SkillsetFeatureDiagnosticError({
+    cause: error,
     code: args.code,
     featureId: args.featureId,
     message: error instanceof Error ? error.message : String(error),
@@ -793,11 +796,11 @@ async function loadRules(
   const canonicalFiles = (await exists(canonicalPath)) ? await findMarkdownFiles(canonicalPath) : [];
   const canonicalFrontPage = join(sourceRootPath, ROOT_RULES_FILE);
   if (nativeAgents && await exists(canonicalFrontPage)) {
-    throw new Error("skillset: native AGENTS.md and RULES.md are mutually exclusive; keep one front-page source");
+    throw new InputValidationError("skillset: native AGENTS.md and RULES.md are mutually exclusive; keep one front-page source");
   }
   const rootRulesPath = nativeAgents ? join(rootPath, "AGENTS.md") : canonicalFrontPage;
   if (nativeAgents && canonicalFiles.some((path) => dirname(path) === canonicalPath)) {
-    throw new Error("skillset: native mode rejects unscoped root rules; put that guidance in AGENTS.md");
+    throw new InputValidationError("skillset: native mode rejects unscoped root rules; put that guidance in AGENTS.md");
   }
   if (nativeAgents) externalInputPaths.add(rootRulesPath);
   const rootRulesFiles = nativeAgents || await exists(rootRulesPath) ? [rootRulesPath] : [];
@@ -825,7 +828,7 @@ async function loadRules(
     // The filename is the rule's topic; brackets belong only to directory
     // segments, where they are literal names or reserved scopes.
     if (/[[\]]/u.test(basename(sourcePath))) {
-      throw new Error(
+      throw new InputValidationError(
         `skillset: ${sourceLabel} has [ or ] in its filename; brackets are only valid in rule directory names`
       );
     }
@@ -835,7 +838,7 @@ async function loadRules(
     const sourceRootRelative = relative(rootPath, sourceRootPath).replaceAll("\\", "/");
     const scopeDirectory = scopeSegments.join("/");
     if (scopeDirectory === sourceRootRelative || scopeDirectory.startsWith(`${sourceRootRelative}/`)) {
-      throw new Error(
+      throw new InputValidationError(
         `skillset: ${sourceLabel} governs ${scopeDirectory}/, inside the ${sourceRootRelative}/ source root; rules cannot scope to Skillset source`
       );
     }
@@ -881,7 +884,7 @@ function classifyRuleSegments(
   if (relativeDirectory === "." || relativeDirectory.length === 0) return [];
   return relativeDirectory.split(/[\\/]/u).map((value) => {
     if (value === "[…]") {
-      throw new Error(
+      throw new InputValidationError(
         `skillset: ${logicalDiagnosticPath(rootPath, sourcePath)} uses Unicode rule segment […]; rename it to [...]`
       );
     }
@@ -906,7 +909,7 @@ function readDialect(frontmatter: JsonRecord, label: string): SourceDialect | un
   const value = frontmatter.dialect;
   if (value === undefined) return undefined;
   if (value === "claude") return "claude";
-  throw new Error(
+  throw new InputValidationError(
     `skillset: ${label} declares unsupported dialect ${JSON.stringify(value)}; only "claude" is supported`
   );
 }
@@ -942,12 +945,15 @@ async function loadAdaptiveHooks(
     if (classified.kind !== "adaptive-unit") continue;
 
     const label = logicalDiagnosticPath(rootPath, file);
+    const content = await readFile(file, "utf8");
     let parsed: JsonValue;
     try {
-      parsed = JSON.parse(await readFile(file, "utf8")) as JsonValue;
+      parsed = JSON.parse(content) as JsonValue;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      if (!(error instanceof SyntaxError)) throw error;
+      const message = error.message;
       throw new SkillsetFeatureDiagnosticError({
+        cause: error,
         code: "adaptive-hook-invalid-json",
         featureId: "adaptive-hooks",
         message: `skillset: adaptive hook ${label} is not valid JSON: ${message}`,
@@ -1069,8 +1075,10 @@ export async function validateAdaptiveHookScriptSource(
   let sourceStat;
   try {
     sourceStat = await stat(sourcePath);
-  } catch {
+  } catch (error) {
+    if (!isErrno(error, "ENOENT") && !isErrno(error, "ENOTDIR")) throw error;
     throw new SkillsetFeatureDiagnosticError({
+      cause: error,
       code: "adaptive-hook-script-missing",
       featureId: "adaptive-hooks",
       message: `skillset: adaptive hook run.script ${reference} does not resolve to an existing source file`,
@@ -1482,7 +1490,7 @@ async function loadPluginFeature(
   const raw = config[key];
   if (raw === false) return undefined;
   if (key === "app" && raw !== undefined) {
-    throw new Error(
+    throw new InputValidationError(
       `skillset: plugin ${pluginId} feature app is conventional-only; author .app.json instead`
     );
   }
@@ -1499,28 +1507,28 @@ async function loadPluginFeature(
     sourcePath = conventionalSource;
   } else if (raw === true) {
     if (!hasConventionalSource) {
-      throw new Error(`skillset: plugin ${pluginId} feature ${key}: true requires conventional source ${logicalDiagnosticPath(rootPath, conventionalSource)}`);
+      throw new InputValidationError(`skillset: plugin ${pluginId} feature ${key}: true requires conventional source ${logicalDiagnosticPath(rootPath, conventionalSource)}`);
     }
     sourcePath = conventionalSource;
   } else if (isJsonRecord(raw)) {
     sourcePointer = readString(raw, "source");
     if (sourcePointer === undefined) {
-      throw new Error(`skillset: plugin ${pluginId} feature ${key} requires source`);
+      throw new InputValidationError(`skillset: plugin ${pluginId} feature ${key} requires source`);
     }
     sourcePath = await resolveRepoSourcePointer(rootPath, sourcePointer, `${configLabel}.${key}.source`, outputRoots);
     origin = "explicit";
   } else {
-    throw new Error(`skillset: expected ${configLabel}.${key} to be true, false, or an object`);
+    throw new InputValidationError(`skillset: expected ${configLabel}.${key} to be true, false, or an object`);
   }
 
   const stats = await stat(sourcePath);
   if ((key === "app" || key === "mcp") && !stats.isFile()) {
-    throw new Error(
+    throw new InputValidationError(
       `skillset: plugin ${pluginId} feature ${key} source must be a file`
     );
   }
   if (key === "bin" && !stats.isDirectory()) {
-    throw new Error(`skillset: plugin ${pluginId} feature bin source must be a directory`);
+    throw new InputValidationError(`skillset: plugin ${pluginId} feature bin source must be a directory`);
   }
 
   if (key === "mcp") {
@@ -1577,17 +1585,23 @@ async function resolveRepoSourcePointer(
   outputRoots: readonly ActiveOutputRoot[]
 ): Promise<string> {
   if (!sourcePointer.startsWith("repo:")) {
-    throw new Error(`skillset: ${label} must use a repo:<path> source pointer`);
+    throw new InputValidationError(`skillset: ${label} must use a repo:<path> source pointer`);
   }
-  const sourcePath = resolveInside(rootPath, sourcePointer.slice("repo:".length));
+  let sourcePath: string;
+  try {
+    sourcePath = resolveInside(rootPath, sourcePointer.slice("repo:".length));
+  } catch (error) {
+    if (!(error instanceof PathContainmentError)) throw error;
+    throw new InputValidationError(error.message, { cause: error });
+  }
   const outputRoot = outputRoots.find((root) => isInsidePath(sourcePath, resolveInside(rootPath, root.path)));
   if (outputRoot !== undefined) {
-    throw new Error(
+    throw new InputValidationError(
       `skillset: ${label} points inside generated output root ${outputRoot.label} (${outputRoot.path}); feature sources must live outside generated outputs`
     );
   }
   if (!(await exists(sourcePath))) {
-    throw new Error(`skillset: ${label} points to missing path ${sourcePointer}`);
+    throw new InputValidationError(`skillset: ${label} points to missing path ${sourcePointer}`);
   }
   return sourcePath;
 }
@@ -1765,7 +1779,7 @@ function validateSourceFrontmatter(
 ): void {
   if (diagnostics.length === 0) return;
   const message = diagnostics.map((diagnostic) => sourceFrontmatterSchemaMessage(diagnostic, frontmatter)).join("; ");
-  throw new Error(`skillset: ${label} frontmatter failed schema validation: ${message}`);
+  throw new InputValidationError(`skillset: ${label} frontmatter failed schema validation: ${message}`);
 }
 
 function sourceFrontmatterSchemaMessage(diagnostic: SkillsetSchemaDiagnostic, frontmatter: JsonRecord): string {
@@ -1895,16 +1909,16 @@ function readSourceOrigin(metadata: JsonRecord, label: string): SourceOrigin | u
   const raw = metadata.origin;
   if (raw === undefined) return undefined;
   if (!isJsonRecord(raw)) {
-    throw new Error(`skillset: expected ${label}.skillset.origin to be an object`);
+    throw new InputValidationError(`skillset: expected ${label}.skillset.origin to be an object`);
   }
   const path = readString(raw, "path");
   if (path === undefined) {
-    throw new Error(`skillset: expected ${label}.skillset.origin.path`);
+    throw new InputValidationError(`skillset: expected ${label}.skillset.origin.path`);
   }
   const repo = readString(raw, "repo");
   const ref = readString(raw, "ref");
   if ((repo === undefined) !== (ref === undefined)) {
-    throw new Error(`skillset: ${label}.skillset.origin must set repo and ref together`);
+    throw new InputValidationError(`skillset: ${label}.skillset.origin must set repo and ref together`);
   }
   return {
     path,
