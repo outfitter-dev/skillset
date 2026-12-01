@@ -2,6 +2,7 @@ import {
   REPORT_EXTERNAL_FIXTURE_PHASES,
   REPORT_KINDS,
   REPORT_RELATIVE_ID_PATTERN,
+  REPORT_RELATIVE_PATH_PATTERN,
   REPORT_SCHEMA_VERSION,
   TARGET_NAMES,
 } from "./contracts";
@@ -35,6 +36,7 @@ const FULL_GIT_SHA_PATTERN = /^[0-9a-f]{40}$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const REPORT_CODE_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 const reportRelativeIdPattern = new RegExp(REPORT_RELATIVE_ID_PATTERN, "u");
+const reportRelativePathPattern = new RegExp(REPORT_RELATIVE_PATH_PATTERN, "u");
 const FIXTURE_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 const REPORT_PHASE_STATUSES = [
   "failed",
@@ -475,9 +477,17 @@ function checkAdoptionPayload(
   );
   if (value.cutover !== undefined && checkRecord(value.cutover, `${path}.cutover`, diagnostics)) {
     checkShape(value.cutover, ["paths", "total"], ["paths", "total"], `${path}.cutover`, diagnostics);
-    checkRelativeIdList(value.cutover.paths, `${path}.cutover.paths`, diagnostics);
+    checkRelativePathList(value.cutover.paths, `${path}.cutover.paths`, diagnostics);
     checkBoundedCount(value.cutover.total, `${path}.cutover.total`, diagnostics);
-    checkRetainedListCounts({ paths: value.cutover.total }, { paths: value.cutover.paths }, `${path}.cutover`, diagnostics);
+    // `total` counts every live collision; `paths` retains at most 200 of the
+    // representable ones, so the total may exceed the list below the cap.
+    if (
+      Array.isArray(value.cutover.paths) &&
+      typeof value.cutover.total === "number" &&
+      value.cutover.total < value.cutover.paths.length
+    ) {
+      diagnostics.push(diagnostic(`${path}.cutover.total`, "schema/report/list-count", "total cannot be smaller than the retained paths"));
+    }
   }
   checkBoolean(value.alreadyAdopted, `${path}.alreadyAdopted`, diagnostics);
   checkRelativeIdList(value.candidateIds, `${path}.candidateIds`, diagnostics);
@@ -1026,6 +1036,25 @@ function checkRelativeId(
       )
     );
   }
+}
+
+function checkRelativePathList(
+  value: unknown,
+  path: string,
+  diagnostics: SkillsetSchemaDiagnostic[]
+): void {
+  if (!Array.isArray(value) || value.length > 200) {
+    diagnostics.push(diagnostic(path, "schema/report/list", "value must be an array with at most 200 items"));
+    return;
+  }
+  const seen = new Set<string>();
+  value.forEach((item, index) => {
+    // Count code points to match JSON Schema `maxLength`.
+    if (typeof item !== "string" || [...item].length > 512 || !reportRelativePathPattern.test(item)) {
+      diagnostics.push(diagnostic(`${path}[${index}]`, "schema/report/relative-path", "relative path is invalid"));
+    }
+    checkUniqueString(item, seen, `${path}[${index}]`, diagnostics);
+  });
 }
 
 function checkRelativeIdList(

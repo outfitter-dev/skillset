@@ -11,7 +11,7 @@ Use this workflow when adding Skillset to a repository whose useful guidance is 
 
 ## Validate the proposed source
 
-Use a disposable copy of the repository to prove the proposed cutover before changing the live originals. In that copy, preserve the originals in a backup location outside generated destinations, remove the authored root `AGENTS.md` if switching away from native mode, remove the `workspace.nativeAgents` key, and place the reviewed content in `.skillset/RULES.md`. Do not set the key to `false`; the supported opt-out removes it. Remove or reconcile competing unscoped source deliberately.
+Use a disposable copy of the repository to prove the proposed cutover before changing the live originals. If the copy has no `skillset.yaml` yet, run `skillset init --yes` there before placing any reviewed rules; the earlier `init --json` preview writes nothing, setup refuses a non-scaffold rules file in an uninitialized workspace, and the build needs the workspace manifest. Then, in that copy, preserve the originals in a backup location outside generated destinations, remove the authored root `AGENTS.md` if switching away from native mode, remove the `workspace.nativeAgents` key, and place the reviewed content in `.skillset/RULES.md`. Do not set the key to `false`; the supported opt-out removes it. Remove or reconcile competing unscoped source deliberately.
 
 `--isolated` changes output locations; it does not waive the native-source conflict between authored `AGENTS.md` and `RULES.md`. Make the source choice coherent in the disposable copy before running:
 

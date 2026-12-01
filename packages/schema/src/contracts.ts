@@ -45,6 +45,14 @@ export const REPORT_EXTERNAL_FIXTURE_PHASES = [
 // Receipts recorded before ADR-0039 name rule candidates with the retired import kind.
 export const REPORT_RELATIVE_ID_PATTERN =
   `^(?!/)(?!.*//)(?!.*(?:^|/)\\.(?:/|$))(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))(?:(?:plugin:\\.)|(?:(?:${RETIRED_RULE_IMPORT_KIND}|plugin|plugins|rules|skills):(?!(?:\\.|\\.git)(?:/|$))(?:[A-Za-z0-9]|\\.[A-Za-z0-9_])[A-Za-z0-9._/-]*)|(?:skill:[a-z0-9][a-z0-9._-]*)|(?:[A-Za-z0-9.][A-Za-z0-9._/-]*))$`;
+/**
+ * A workspace-relative file path retained in a report. Unlike report ids it
+ * admits ordinary filename characters such as spaces, but still rejects
+ * absolute, drive-qualified, backslash, empty, dot, dot-dot, `.git`, and
+ * control-character segments.
+ */
+export const REPORT_RELATIVE_PATH_PATTERN =
+  "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)\\.git(?:/|$))[^\\u0000-\\u001f\\u007f/]+(?:/[^\\u0000-\\u001f\\u007f/]+)*$";
 export const DEFAULT_TARGET_NAMES = TARGET_NAMES;
 export const COMPILE_BUILD_MODES = ["all", "updated"] as const;
 export const SESSION_START_HOOK_MODES = ["auto", "off", "on"] as const;
@@ -1986,6 +1994,13 @@ function reportRelativeIdSchema(): SchemaJsonRecord {
   };
 }
 
+function reportRelativePathListSchema(): SchemaJsonRecord {
+  return arraySchema(
+    { maxLength: 512, pattern: REPORT_RELATIVE_PATH_PATTERN, type: "string" },
+    { maxItems: 200, uniqueItems: true }
+  );
+}
+
 function reportSha256Schema(): SchemaJsonRecord {
   return { pattern: "^[0-9a-f]{64}$", type: "string" };
 }
@@ -2059,7 +2074,7 @@ function reportAdoptionPayloadSchema(): SchemaJsonRecord {
     {
       alreadyAdopted: { type: "boolean" },
       candidateIds: reportIdListSchema(),
-      cutover: requiredObjectSchema({ paths: reportIdListSchema(), total: reportBoundedCountSchema() }, ["paths", "total"]),
+      cutover: requiredObjectSchema({ paths: reportRelativePathListSchema(), total: reportBoundedCountSchema() }, ["paths", "total"]),
       destinations: reportIdListSchema(),
       diagnosticCodes: reportCodeListSchema(),
       importedUnitIds: reportIdListSchema(),
