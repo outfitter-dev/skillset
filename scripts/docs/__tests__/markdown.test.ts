@@ -289,6 +289,27 @@ describe("generated markers", () => {
     ]);
   });
 
+  test("an unclosed fence ends with its blockquote or list item", () => {
+    const source = [
+      "> ```text",
+      "> <!-- skillset:generated:start quoted -->",
+      "",
+      "1. ```text",
+      "   <!-- skillset:generated:start listed -->",
+      "",
+      "<!-- skillset:generated:start real -->",
+      "generated",
+      "<!-- skillset:generated:end real -->",
+    ].join("\n");
+
+    expect(
+      extractGeneratedMarkers(source).map(({ id, kind }) => ({ id, kind }))
+    ).toEqual([
+      { id: "real", kind: "start" },
+      { id: "real", kind: "end" },
+    ]);
+  });
+
   test("reports malformed, nested, mismatched, duplicate, and unpaired markers", () => {
     const markers = extractGeneratedMarkers(
       [

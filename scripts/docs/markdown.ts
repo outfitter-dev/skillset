@@ -378,6 +378,8 @@ interface OpenFence {
    * or 0 outside a list. The opening fence's own indentation is not counted.
    */
   readonly container: number;
+  /** Whether the fence opened inside a blockquote. */
+  readonly quoted: boolean;
 }
 
 function openingFence(line: string): OpenFence | undefined {
@@ -393,7 +395,21 @@ function openingFence(line: string): OpenFence | undefined {
     container:
       marker === undefined ? 0 : (match[1] ?? "").length + marker.length,
     length: run.length,
+    quoted: body.length !== line.length,
   };
+}
+
+/**
+ * A fence also ends when its container does: a line without the blockquote
+ * prefix ends a quoted fence, and a non-blank line indented less than a list
+ * item's content column ends that item's fence.
+ */
+function leavesFenceContainer(line: string, fence: OpenFence): boolean {
+  const body = line.replace(BLOCKQUOTE_PREFIX_PATTERN, "");
+  if (fence.quoted && body.length === line.length) return true;
+  if (fence.container === 0 || body.trim() === "") return false;
+  const indentation = /^ */.exec(body)?.[0].length ?? 0;
+  return indentation < fence.container;
 }
 
 /** A closing fence may be indented up to three columns past its container's content column. */
@@ -417,6 +433,8 @@ function maskMarkdownCode(source: string, inlineCode = true): string {
   let fence: OpenFence | undefined;
 
   for (const line of source.split("\n")) {
+    if (fence !== undefined && leavesFenceContainer(line, fence))
+      fence = undefined;
     if (fence === undefined) {
       fence = openingFence(line);
       if (fence !== undefined) {
