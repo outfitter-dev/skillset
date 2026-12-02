@@ -588,6 +588,7 @@ function assertCursorSourceDoesNotShadowValidator(
 }
 
 const ACQUISITION_FETCH_ATTEMPTS = 3;
+const MAX_RATE_LIMIT_WAIT_MS = 30_000;
 const TRANSIENT_ACQUISITION_NETWORK_CODES = new Set([
   "EAI_AGAIN",
   "ECONNREFUSED",
@@ -621,12 +622,29 @@ export function isTransientAcquisitionNetworkError(error: unknown): boolean {
   );
 }
 
-function isRetryableAcquisitionStatus(status: number): boolean {
-  return status >= 500;
-}
-
 function acquisitionRetryDelayMs(attempt: number): number {
   return 200 * attempt;
+}
+
+function acquisitionResponseRetryDelayMs(
+  response: Response,
+  attempt: number
+): number | undefined {
+  if (response.status >= 500) return acquisitionRetryDelayMs(attempt);
+  if (response.status !== 429) return undefined;
+
+  const retryAfter = response.headers.get("Retry-After");
+  let delay = Number.NaN;
+  if (retryAfter !== null) {
+    if (/^\d+$/u.test(retryAfter)) {
+      delay = Number(retryAfter) * 1000;
+    } else if (/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/iu.test(retryAfter)) {
+      delay = Math.max(0, Date.parse(retryAfter) - Date.now());
+    }
+  }
+
+  if (Number.isNaN(delay)) return 1000 * 2 ** (attempt - 1);
+  return delay <= MAX_RATE_LIMIT_WAIT_MS ? delay : undefined;
 }
 
 export async function downloadVerified(
@@ -654,15 +672,12 @@ async function readAcquisitionBytes(
         const error = new Error(
           `skillset: failed to acquire ${acquisition.url}: ${response.status}`
         );
-        if (
-          isRetryableAcquisitionStatus(response.status) &&
-          attempt < ACQUISITION_FETCH_ATTEMPTS
-        ) {
-          lastError = error;
-          await sleep(acquisitionRetryDelayMs(attempt));
-          continue;
-        }
-        throw error;
+        if (attempt === ACQUISITION_FETCH_ATTEMPTS) throw error;
+        const delay = acquisitionResponseRetryDelayMs(response, attempt);
+        if (delay === undefined) throw error;
+        lastError = error;
+        await sleep(delay);
+        continue;
       }
       return new Uint8Array(await response.arrayBuffer());
     } catch (error) {

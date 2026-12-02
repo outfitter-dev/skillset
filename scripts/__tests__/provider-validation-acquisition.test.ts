@@ -110,14 +110,72 @@ describe("hosted provider validation acquisition", () => {
     });
   });
 
-  test("does not retry a 429", async () => {
+  test("honors Retry-After on a 429 and verifies the downloaded payload", async () => {
+    await withTemporaryDirectory(async (root) => {
+      const destination = join(root, "validator.tgz");
+      const delays: number[] = [];
+      let calls = 0;
+
+      await downloadVerified(acquisition, destination, {
+        fetch: async () => {
+          calls += 1;
+          if (calls === 1) {
+            return new Response("rate limited", {
+              headers: { "Retry-After": "7" },
+              status: 429,
+            });
+          }
+          return okResponse();
+        },
+        sleep: async (delay) => {
+          delays.push(delay);
+        },
+      });
+
+      expect(calls).toBe(2);
+      expect(delays).toEqual([7000]);
+      expect(Uint8Array.from(await readFile(destination))).toEqual(payload);
+    });
+  });
+
+  test("backs off on a 429 without a usable Retry-After and stops after three attempts", async () => {
+    await withTemporaryDirectory(async (root) => {
+      const delays: number[] = [];
+      let calls = 0;
+
+      await expect(
+        downloadVerified(acquisition, join(root, "validator.tgz"), {
+          fetch: async () => {
+            calls += 1;
+            return new Response("rate limited", {
+              headers: calls === 1 ? { "Retry-After": "-1" } : {},
+              status: 429,
+            });
+          },
+          sleep: async (delay) => {
+            delays.push(delay);
+          },
+        })
+      ).rejects.toThrow("failed to acquire https://example.test/validator.tgz: 429");
+      expect(calls).toBe(3);
+      expect(delays).toEqual([1000, 2000]);
+    });
+  });
+
+  test("stops when a 429 asks for a wait beyond the retry limit", async () => {
     await withTemporaryDirectory(async (root) => {
       let calls = 0;
       await expect(
         downloadVerified(acquisition, join(root, "validator.tgz"), {
           fetch: async () => {
             calls += 1;
-            return new Response("rate limited", { status: 429 });
+            return new Response("rate limited", {
+              headers: { "Retry-After": "Thu, 31 Dec 2099 00:00:00 GMT" },
+              status: 429,
+            });
+          },
+          sleep: async () => {
+            throw new Error("must not retry before the requested time");
           },
         })
       ).rejects.toThrow("failed to acquire https://example.test/validator.tgz: 429");
