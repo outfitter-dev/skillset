@@ -32,7 +32,7 @@ test("project and user setup select only their explicit provider surface", async
   const home = await createTestFixtureRoot("hook-fake-home-");
   const override = join(home, "custom-config");
   for (const [target, projectFile, userFile, variable] of [["claude", ".claude/settings.local.json", "settings.json", "CLAUDE_CONFIG_DIR"], ["codex", ".codex/hooks.json", "hooks.json", "CODEX_HOME"]] as const) {
-    const request = parseHooksSetupRequest(["hooks", "setup", "--target", target, "--scope", "project"], { cwd: root });
+    const request = parseHooksSetupRequest(["hooks", "setup", "--target", target, "--scope", target === "claude" ? "local" : "project"], { cwd: root });
     const preview = await planHooksSetup(request, { home, env: { [variable]: "relative-invalid" } }, runtime);
     expect(preview.plan.settingsPath).toBe(projectFile);
     expect(await Bun.file(join(root, projectFile)).exists()).toBe(false);

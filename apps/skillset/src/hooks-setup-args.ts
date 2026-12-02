@@ -6,7 +6,7 @@ import { CliUsageError } from "./cli-output";
 export interface HooksSetupRequest {
   readonly hookSubcommand: "setup";
   readonly target: string;
-  readonly scope: "project" | "user";
+  readonly scope: "project" | "local" | "user";
   readonly policy: "block" | "warn";
   readonly rootPath: string;
   readonly remove: boolean;
@@ -29,7 +29,7 @@ export function parseHooksSetupRequest(args: readonly string[], context: CliPars
       case "--target": target = reader.readRequiredOptionValue(option); break;
       case "--scope": {
         const value = reader.readRequiredOptionValue(option);
-        if (value !== "project" && value !== "user") throw new CliUsageError("skillset: hooks setup --scope expects project or user");
+        if (value !== "project" && value !== "local" && value !== "user") throw new CliUsageError("skillset: hooks setup --scope expects project, local, or user");
         scope = value; break;
       }
       case "--policy": {
@@ -45,7 +45,8 @@ export function parseHooksSetupRequest(args: readonly string[], context: CliPars
     }
   }
   if (target === undefined || getGeneratedEditHookProtocol(target) === undefined) throw new CliUsageError("skillset: hooks setup requires a documented --target (claude or codex)");
-  if (scope === undefined) throw new CliUsageError("skillset: hooks setup requires --scope project or user");
-  if (scope === "user" && rootPath !== undefined) throw new CliUsageError("skillset: --root is only supported for project hook setup");
+  if (scope === undefined) throw new CliUsageError("skillset: hooks setup requires --scope local or user for Claude, project or user for Codex");
+  if ((target === "claude" && scope === "project") || (target === "codex" && scope === "local")) throw new CliUsageError("skillset: use --scope local for Claude or --scope project for Codex");
+  if (scope === "user" && rootPath !== undefined) throw new CliUsageError("skillset: --root is only supported for project or local hook setup");
   return { hookSubcommand: "setup", target, scope, policy, rootPath: resolveCliRoot(context, rootPath), remove, yes, jsonOutput };
 }

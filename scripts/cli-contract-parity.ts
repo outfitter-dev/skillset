@@ -221,7 +221,7 @@ function helpRoutes(
 function runtimeRouteSeed(route: string, flag?: CliFlag): readonly string[] {
   switch (route) {
     case "change add":
-      return ["change", "add", "--scope", "plugin:example", "--bump", "patch"];
+      return ["change", "add", "plugin:example", "--bump", "patch"];
     case "change amend":
     case "change ignore":
     case "change reason":
@@ -308,7 +308,7 @@ function runtimeFlagArgs(flag: CliFlag, route: string): readonly string[] {
       case "--lines":
         return "1";
       case "--only":
-        return "outputs";
+        return route === "check" ? "outputs" : "skills";
       case "--preset":
         return "minimal";
       case "--policy":
@@ -320,11 +320,7 @@ function runtimeFlagArgs(flag: CliFlag, route: string): readonly string[] {
       case "--runner":
         return "git";
       case "--scope":
-        return route === "hooks setup" ? "project" : route === "new"
-          ? "repo"
-          : route === "change add"
-            ? "plugin:example"
-            : "plugins";
+        return "project";
       case "--target":
         return "codex";
       case "--targets":

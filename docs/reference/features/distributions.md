@@ -55,7 +55,7 @@ skillset distribute plan codex-marketplace --json
 
 A plan reports the target, selector, destination, file hashes, ownership, and destination status. Local files are `add`, `change`, or `unchanged`; Git destination files remain `unknown` because the command does not fetch or check out the repository.
 
-The generated [`distribute` reference](../cli/distribute.md) owns exact syntax. There is no `distribute sync`, apply, or publish command today. Write-oriented build flags such as `--yes`, `--updated`, `--all`, and `--scope` are rejected.
+The generated [`distribute` reference](../cli/distribute.md) owns exact syntax. There is no `distribute sync`, apply, or publish command today. Write-oriented build flags such as `--yes`, `--updated`, `--all`, and `--only` are rejected.
 
 ## Preserve Destination Ownership
 

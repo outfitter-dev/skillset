@@ -18,7 +18,6 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
             [
               "change",
               "add",
-              "--scope",
               "plugin:demo",
               "--bump",
               "patch",
@@ -55,7 +54,6 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
         [
           "change",
           "add",
-          "--scope",
           "plugin:demo",
           "--bump",
           "patch",
@@ -73,7 +71,6 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
         [
           "change",
           "add",
-          "--scope",
           "plugin:demo",
           "--bump",
           "patch",
@@ -95,9 +92,8 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
           "add",
           "--root",
           "nested",
-          "--scope",
           "skills:first",
-          "--scope=plugins:second",
+          "plugins:second",
           "--group",
           "release",
           "--reason",
@@ -272,7 +268,7 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
             CONTEXT
           ),
         message:
-          "skillset: change check is a whole-source command; --scope is not supported",
+          "skillset: unknown option --scope",
       },
       {
         run: () =>
@@ -284,12 +280,12 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
       },
       {
         run: () => parseChangeCommandRequest(["change", "add"], CONTEXT),
-        message: "skillset: change add requires at least one --scope",
+        message: "skillset: change add requires at least one source unit",
       },
       {
         run: () =>
           parseChangeCommandRequest(
-            ["change", "add", "--scope", "plugin:demo"],
+            ["change", "add", "plugin:demo"],
             CONTEXT
           ),
         message:

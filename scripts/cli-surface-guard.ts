@@ -29,6 +29,7 @@ export function buildDirectRetiredSurfacePatterns(
 const RETIRED_SURFACE = [
   ...buildDirectRetiredSurfacePatterns(RETIRED_CLI_COMMANDS, RETIRED_CLI_FLAGS),
   /\b(?:build|diff)(?:\/|,\s*and\s+)verify\b/u,
+  /(?:^|[^\w.-])(?:skillset|cli\.ts)\s+(?:build|diff|list|explain|check|new|change\s+add)\b[^`\n]*--scope\b/u,
   /\b(?:doctor\/explain|explain\/doctor)\b/u,
   /\bSKILLSET_TRY_[A-Z_]+\b/u,
   /["'`]skillset: [^"'`\n]*\btry\b/u,

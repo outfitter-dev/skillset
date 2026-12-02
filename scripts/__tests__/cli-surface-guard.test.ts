@@ -120,3 +120,12 @@ test("SET-285: CLI surface guard ignores inherited repository targeting", async 
   expect(stderr).toContain("CLI surface guard scanned");
   expect(stderr).not.toContain("scanned 0 files");
 });
+
+
+test("SET-925 guard rejects retired command scope syntax and keeps hook scopes", () => {
+  for (const command of ["build", "diff", "list", "explain AGENTS.md", "check --only outputs", "change add", "new skill demo"]) {
+    expect(scanCliSurface("README.md", `skillset ${command} --scope plugins`)).toHaveLength(1);
+  }
+  expect(scanCliSurface("README.md", "skillset build --only skills")).toEqual([]);
+  expect(scanCliSurface("README.md", "skillset hooks setup --target claude --scope local")).toEqual([]);
+});

@@ -2253,10 +2253,10 @@ test("SET-25: CLI help succeeds before command validation", async () => {
   const exhaustiveHelp = await runSkillsetCli("--help", "--all");
   expect(exhaustiveHelp.exitCode).toBe(0);
   expect(exhaustiveHelp.stderr).toBe("");
-  expect(exhaustiveHelp.stdout).toContain("skillset check [--write|--only outputs [--isolated]|--ci [--fix]");
+  expect(exhaustiveHelp.stdout).toContain("skillset check [--write|--only <outputs|skills|plugins|instructions>...");
   expect(exhaustiveHelp.stdout).toContain("skillset update [--yes] [--json] [--root <path>]");
   expect(exhaustiveHelp.stdout).toContain("skillset dev [--write] [--jsonl] [--root <path>]");
-  expect(exhaustiveHelp.stdout).toContain("skillset list [--details] [--json] [--scope <scope>] [--root <path>]");
+  expect(exhaustiveHelp.stdout.replaceAll(/\s+/gu, " ")).toContain("skillset list [--details] [--json] [--only <skills|plugins|instructions>...] [--root <path>]");
   expect(exhaustiveHelp.stdout).toContain("skillset change check [@ref|--ref <ref>] [--since <ref>] [--staged] [--json]");
   expect(exhaustiveHelp.stdout).toContain("skillset change ignore <@ref> [--ref <ref>] [--yes] [--json]");
   expect(exhaustiveHelp.stdout).toContain("skillset change refresh [@ref] [--ref <ref>] [--since <ref>] [--yes] [--json]");
@@ -2295,7 +2295,7 @@ test("SET-281: providers is not a public CLI command", async () => {
 test("SET-278: check rejects destination flags and retired check commands are removed", async () => {
   const checkScope = await runSkillsetCli("check", "--scope", "repo");
   expect(checkScope.exitCode).toBe(2);
-  expect(checkScope.stderr).toContain("skillset check does not support --scope");
+  expect(checkScope.stderr).toContain("unknown option --scope");
 
   const checkUpdated = await runSkillsetCli("check", "--updated");
   expect(checkUpdated.exitCode).toBe(2);
@@ -2361,9 +2361,7 @@ Body.
   const scopedOutputs = await runSkillsetCli(
     "check",
     "--only",
-    "outputs",
-    "--scope",
-    "repo",
+    "skills",
     "--updated",
     "--dist",
     "generated",
@@ -2620,13 +2618,11 @@ test("SET-55: hooks run is a CLI-owned runtime entrypoint", async () => {
 test("SET-44: change status and check reject scoped source coverage", async () => {
   const status = await runSkillsetCli("change", "status", "--scope", "repo");
   expect(status.exitCode).toBe(2);
-  expect(status.stderr).toContain("change status is a whole-source command");
-  expect(status.stderr).toContain("--scope is not supported");
+  expect(status.stderr).toContain("unknown option --scope");
 
   const check = await runSkillsetCli("change", "check", "--scope", "repo");
   expect(check.exitCode).toBe(2);
-  expect(check.stderr).toContain("change check is a whole-source command");
-  expect(check.stderr).toContain("--scope is not supported");
+  expect(check.stderr).toContain("unknown option --scope");
 });
 
 test("SET-176: change status normalizes retired baseline test declarations", async () => {
@@ -4133,7 +4129,6 @@ Body.
     root,
     "--since",
     "HEAD",
-    "--scope",
     "skill:demo",
     "--bump",
     "none",
@@ -5176,7 +5171,6 @@ Body.
     root,
     "--since",
     "HEAD",
-    "--scope",
     "skill:demo",
     "--bump",
     "none",
@@ -5269,7 +5263,6 @@ Body.
     root,
     "--since",
     "HEAD",
-    "--scope",
     "skill:demo",
     "--bump",
     "patch",
@@ -5314,7 +5307,6 @@ Body.
     root,
     "--since",
     "HEAD",
-    "--scope",
     "skill:demo",
     "--bump",
     "patch",
@@ -5380,7 +5372,6 @@ Body.
     root,
     "--since",
     "HEAD",
-    "--scope",
     "skill:demo",
     "--bump",
     "patch",
@@ -6080,7 +6071,6 @@ Legacy pending scope syntax should fail because Skillset is pre-public and has c
     "add",
     "--root",
     root,
-    "--scope",
     "standalone-skill:demo",
     "--bump",
     "patch",
@@ -6309,11 +6299,11 @@ Body.
 `,
   });
 
-  const scoped = await runSkillsetCli("build", "--root", root, "--scope", "repo,plugins", "--all");
+  const scoped = await runSkillsetCli("build", "--root", root, "--only", "skills", "--only", "plugins", "--all");
   expect(scoped.exitCode).toBe(0);
   expect(scoped.stdout).toContain("write confirmation required");
 
-  const scopedWrite = await runSkillsetCli("build", "--root", root, "--scope", "repo", "--yes");
+  const scopedWrite = await runSkillsetCli("build", "--root", root, "--only", "skills", "--yes");
   expect(scopedWrite.exitCode).toBe(0);
   expect(scopedWrite.stdout).toContain("wrote");
 
@@ -6321,9 +6311,9 @@ Body.
   expect(conflicting.exitCode).toBe(2);
   expect(conflicting.stderr).toContain("conflicting build mode flags");
 
-  const unknownScope = await runSkillsetCli("build", "--root", root, "--scope", "nope");
+  const unknownScope = await runSkillsetCli("build", "--root", root, "--only", "nope");
   expect(unknownScope.exitCode).toBe(2);
-  expect(unknownScope.stderr).toContain("expected --scope");
+  expect(unknownScope.stderr).toContain("expected --only");
 });
 
 test("SET-25: scope filters build, diff, and list output", async () => {
@@ -6356,17 +6346,17 @@ Repo body.
 `,
   });
 
-  const pluginsOnly = await runSkillsetCli("build", "--root", root, "--scope", "plugins", "--yes");
+  const pluginsOnly = await runSkillsetCli("build", "--root", root, "--only", "plugins", "--yes");
   expect(pluginsOnly.exitCode).toBe(0);
   expect(await Bun.file(join(root, "plugins/alpha/skills/plugin-skill/SKILL.md")).exists()).toBe(true);
   expect(await Bun.file(join(root, ".claude/skills/repo-skill/SKILL.md")).exists()).toBe(false);
 
-  const repoDiff = await runSkillsetCli("diff", "--root", root, "--scope", "repo");
+  const repoDiff = await runSkillsetCli("diff", "--root", root, "--only", "skills");
   expect(repoDiff.exitCode).toBe(0);
   expect(repoDiff.stdout).toContain(".claude/skills/repo-skill/SKILL.md");
   expect(repoDiff.stdout).not.toContain("plugins/alpha/claude");
 
-  const pluginList = await runSkillsetCli("list", "--details", "--root", root, "--scope", "plugins");
+  const pluginList = await runSkillsetCli("list", "--details", "--root", root, "--only", "plugins");
   expect(pluginList.exitCode).toBe(0);
   expect(pluginList.stdout).toContain("plugins/alpha/.claude-plugin/plugin.json");
   expect(pluginList.stdout).not.toContain(".claude/skills/repo-skill");
@@ -6414,7 +6404,7 @@ Repo body.
   await expect(verifySkillset(root, { scopes: ["repo"] })).resolves.toBeDefined();
   await expect(buildSkillset(root, { scopes: ["repo"] })).resolves.toBeDefined();
 
-  const explained = await runSkillsetCli("explain", ".claude/skills/repo-skill/SKILL.md", "--root", root, "--scope", "repo");
+  const explained = await runSkillsetCli("explain", ".claude/skills/repo-skill/SKILL.md", "--root", root, "--only", "skills");
   expect(explained.exitCode).toBe(0);
   expect(explained.stdout).toContain(".skillset/skills/repo-skill/SKILL.md");
 });
@@ -6534,7 +6524,7 @@ Body.
     standardProfile: "agent-plugins-1.0",
   }));
 
-  const listed = await runSkillsetCli("list", "--details", "--root", root, "--scope", "plugins");
+  const listed = await runSkillsetCli("list", "--details", "--root", root, "--only", "plugins");
   expect(listed.stdout).toContain("[agent-plugins-1.0 baseline] plugin");
   expect(listed.stdout).toContain("plugins/alpha/plugin.json");
 

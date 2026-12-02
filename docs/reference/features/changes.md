@@ -20,7 +20,7 @@ Pending reasons live as Markdown under `.skillset/changes/`. Let the command cre
 
 ```bash
 skillset change add \
-  --scope skill:review-notes \
+  skill:review-notes \
   --bump patch \
   --reason "Clarify the review checklist."
 ```
@@ -87,7 +87,7 @@ The first command previews conversion to reason-only Markdown and equivalent led
 | `bump: none` covers a structural or severity-bearing change | Check warns | Choose the intended bump or explicitly review the warning |
 | Generated file was edited | Change commands do not reverse-map it | Use [reconciliation](reconcile.md) |
 
-Build `--scope` is rejected for change status/check because a [destination](../../glossary.md#destination) filter cannot safely limit source coverage.
+Output-kind `--only` is rejected for change status/check because a [destination](../../glossary.md#destination) filter cannot safely limit source coverage.
 
 ## Writes and Exit Behavior
 

@@ -149,10 +149,10 @@ describe("SET-302 source and distribution route parsers", () => {
     });
     expect(
       parseImportCommandRequest(
-        ["import", "source", "--updated", "--scope", "plugins"],
+        ["import", "source", "--updated"],
         CONTEXT
       ).options
-    ).toEqual({ buildMode: "updated", scopes: ["plugins"] });
+    ).toEqual({ buildMode: "updated" });
   });
 
   test("new owns source placement, presentation, presets, and write policy", () => {
@@ -171,8 +171,6 @@ describe("SET-302 source and distribution route parsers", () => {
           "--preset",
           "support",
           "--preset=evals",
-          "--scope",
-          "repo",
           "--root",
           "nested",
           "--json",
@@ -188,7 +186,7 @@ describe("SET-302 source and distribution route parsers", () => {
       newKind: "agent",
       newName: "Reviewer",
       newPresets: ["support", "evals"],
-      newScope: "repo",
+      newScope: undefined,
       options: {},
       positionalName: "reviewer",
       rootPath: "/workspace/repo/nested",

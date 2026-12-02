@@ -427,7 +427,6 @@ describe("SET-299 CLI request characterization", () => {
       args: [
         "change",
         "add",
-        "--scope",
         "plugin:demo",
         "--bump",
         "minor",
@@ -889,9 +888,7 @@ describe("SET-299 CLI request characterization", () => {
         args: [
           "change",
           "add",
-          "--scope",
           "plugin:one,skill:two",
-          "--scope",
           "plugin:three",
           "--bump",
           "patch",
@@ -963,7 +960,6 @@ describe("SET-299 CLI request characterization", () => {
         args: [
           "change",
           "add",
-          "--scope",
           "plugin:a",
           "--bump",
           "patch",
@@ -1095,7 +1091,6 @@ describe("SET-299 CLI request characterization", () => {
         args: [
           "change",
           "add",
-          "--scope",
           "plugin:a",
           "--bump",
           "patch",
@@ -1158,7 +1153,7 @@ describe("SET-299 parser failure contract", () => {
   const cases = [
     ...[
       {
-        args: ["change", "add", "--scope", "plugin:demo", "--bump", "patch"],
+        args: ["change", "add", "plugin:demo", "--bump", "patch"],
         command: "change add",
       },
       { args: ["release", "plan"], command: "release plan" },
@@ -1204,10 +1199,10 @@ describe("SET-299 parser failure contract", () => {
     {
       args: ["change", "add"],
       command: "change add",
-      message: "skillset: change add requires at least one --scope",
+      message: "skillset: change add requires at least one source unit",
     },
     {
-      args: ["change", "add", "--scope", "plugin:demo"],
+      args: ["change", "add", "plugin:demo"],
       command: "change add",
       message:
         "skillset: change add requires --bump major, minor, patch, or none",
@@ -1275,7 +1270,7 @@ describe("SET-299 parser failure contract", () => {
   test("pins validation precedence for representative multiple-invalidity cases", () => {
     const rows = [
       {
-        args: ["check", "--fix", "--scope", "repo"],
+        args: ["check", "--fix"],
         message: "skillset: check --fix requires --ci",
       },
       {
@@ -1316,7 +1311,7 @@ describe("SET-299 parser failure contract", () => {
         message: "skillset: --scope is not supported with reconcile",
       },
       {
-        args: ["change", "add", "--yes", "--scope", "plugin:a"],
+        args: ["change", "add", "--yes", "plugin:a"],
         message: "skillset: --yes is only supported with change ignore, change migrate, or change refresh",
       },
       {

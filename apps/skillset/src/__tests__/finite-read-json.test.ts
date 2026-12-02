@@ -457,7 +457,6 @@ describe("SET-287 finite read-only JSON", () => {
       root,
       "--since",
       "HEAD",
-      "--scope",
       "skill:demo",
       "--bump",
       "patch",

@@ -160,7 +160,7 @@ const AMENDMENTS_FILE = "amendments.jsonl";
 const MIN_REF_LENGTH = 6;
 
 export async function addChangeEntry(rootPath: string, options: ChangeAddOptions): Promise<ChangeAddReport> {
-  if (options.scopes.length === 0) throw new Error("skillset: change add requires at least one --scope");
+  if (options.scopes.length === 0) throw new Error("skillset: change add requires at least one source unit");
   const bump = options.bump;
   if (bump === undefined) throw new Error("skillset: change add requires --bump major, minor, patch, or none");
   for (const scope of options.scopes) {

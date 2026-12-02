@@ -41,7 +41,7 @@ test("classifies uncovered source and refreshable reason evidence with exact sco
     expect.objectContaining({
       action: "change-add",
       commands: [
-        'skillset change add --scope skill:other --bump <major|minor|patch|none> --reason "<reason>" --since origin/main',
+        'skillset change add skill:other --bump <major|minor|patch|none> --reason "<reason>" --since origin/main',
       ],
       scope: "skill:other",
     }),
@@ -334,7 +334,6 @@ test("quotes dynamic command arguments and preserves exact argv through a POSIX 
   expect(await shellArgv(completedAdd)).toEqual([
     "change",
     "add",
-    "--scope",
     scope,
     "--bump",
     "patch",

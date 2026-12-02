@@ -9,7 +9,7 @@ import {
 } from "./cli-arg-reader";
 import {
   mergeBuildMode,
-  readBuildScopes,
+  addOutputKind,
   readClaudeSettingSources,
   readPositiveInteger,
   readTargetName,
@@ -261,14 +261,6 @@ const readInspectionCrossOption = (
       assertBooleanOption(option);
       flags.readiness = true;
       return true;
-    case "--only": {
-      const value = reader.readRequiredOptionValue(option);
-      if (value !== "outputs") {
-        throw new CliUsageError("skillset: expected --only outputs");
-      }
-      flags.readiness = true;
-      return true;
-    }
     case "--report":
       reader.readRequiredOptionValue(option);
       flags.readiness = true;
@@ -423,8 +415,8 @@ const parseInspectionOptions = (
         rootPath = reader.readRequiredOptionValue(option);
         break;
       }
-      case "--scope": {
-        scopes = readBuildScopes(reader.readRequiredOptionValue(option));
+      case "--only": {
+        scopes = addOutputKind(scopes, reader.readRequiredOptionValue(option));
         statusUnsupported = true;
         break;
       }
@@ -494,12 +486,8 @@ const parseInspectionOptions = (
           "skillset: readiness flags are only supported with check"
         );
       }
-      case "--only":
       case "--report": {
-        const value = reader.readRequiredOptionValue(option);
-        if (option.flag === "--only" && value !== "outputs") {
-          throw new CliUsageError("skillset: expected --only outputs");
-        }
+        reader.readRequiredOptionValue(option);
         throw new CliUsageError(
           "skillset: readiness flags are only supported with check"
         );

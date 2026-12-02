@@ -335,3 +335,11 @@ describe("terminology guard", () => {
     ).toEqual([]);
   });
 });
+
+
+it("SET-925 permits only the exact instructions output-kind mapping", () => {
+  const file = "apps/skillset/src/cli-arg-values.ts";
+  expect(scanRetiredRuleSyntax(file, 'switch (value) { case "instructions": return "project"; }')).toEqual([]);
+  expect(scanRetiredRuleSyntax(file, 'switch (value) { case "instructions": return "repo"; }')).toHaveLength(1);
+  expect(scanRetiredRuleSyntax(file, 'type Kind = "instructions";')).toHaveLength(1);
+});

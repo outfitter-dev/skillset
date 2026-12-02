@@ -34,7 +34,7 @@ describe("SET-305 CLI contract parity", () => {
 
   test("keeps help-required lifecycle operands inside the parser boundary", () => {
     for (const helpFragment of [
-      "skillset change add --scope <source-unit> --bump <bump>",
+      "skillset change add <source-unit>... --bump <bump>",
       "skillset change reason <@ref>",
       "skillset change amend <@ref>",
       "skillset change show <@ref>",
@@ -46,7 +46,7 @@ describe("SET-305 CLI contract parity", () => {
 
     const cases = [
       ["change", "add"],
-      ["change", "add", "--scope", "plugin:demo"],
+      ["change", "add", "plugin:demo"],
       ["change", "reason", "--reason", "why"],
       ["change", "amend", "--reason", "why"],
       ["change", "show"],

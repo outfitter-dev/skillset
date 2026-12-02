@@ -1,8 +1,8 @@
 ---
-description: Build scopes select generated destinations for preview, writing, inspection, and isolated builds.
+description: Output kinds select generated destinations for preview, writing, inspection, and isolated builds.
 ---
 
-# Build Scopes
+# Output Kinds
 
 <!-- skillset:generated:start feature-support -->
 | Feature | Feature status | claude | codex | cursor |
@@ -14,7 +14,7 @@ Registry feature: `workflows`
 
 Support vocabulary: [Feature Reference](README.md#support-vocabulary)
 
-A build scope filters the [destinations](../../glossary.md#destination) that Skillset previews, writes, or inspects. It does not change [canonical source](../../glossary.md#canonical-source), provider meaning, source-change coverage, or which standard profiles are adopted and applicable.
+An output-kind filter selects the [destinations](../../glossary.md#destination) that Skillset previews, writes, or inspects. It does not change [canonical source](../../glossary.md#canonical-source), provider meaning, source-change coverage, or which standard profiles are adopted and applicable.
 
 ## Choose a Build Mode
 
@@ -38,21 +38,19 @@ The generated [`build` reference](../cli/build.md) owns the exact flags. The [de
 
 ## Filter Destinations
 
-`--scope` filters destination classes for `build`, `diff`, `list`, and `explain`:
+`--only` filters output kinds for `build`, `diff`, `list`, and `explain`. Repeat it to select several kinds. Omit it to select all kinds. `check --only <kind>` checks generated output for the selected kinds; `check --only outputs` checks all kinds and cannot be combined with a kind filter.
 
-| Scope     | Selected destination                              |
+| Kind      | Selected destination                              |
 | --------- | ------------------------------------------------- |
-| `repo`    | Agent Skills and provider standalone skill roots  |
+| `skills`  | Agent Skills and provider standalone skill roots  |
 | `plugins` | Agent Plugins packages and provider plugin bundles |
-| `project` | Agent Instructions, project agents, and provider source |
-| `user`    | Reserved; no build output exists today            |
-| `all`     | Every configured destination                      |
+| `instructions` | Agent Instructions, project agents, and provider source |
 
-A rule-owned `AGENTS.md` belongs to `project` even when its directory lies inside a plugin or skill output root. Its workspace lock records that ownership. A package asset or skill resource named `AGENTS.md` keeps its package or skill scope; the filename alone does not establish instruction ownership.
+A rule-owned `AGENTS.md` belongs to `instructions` even when its directory lies inside a plugin or skill output root. Its workspace lock records that ownership. A package asset or skill resource named `AGENTS.md` keeps its package or skill scope; the filename alone does not establish instruction ownership.
 
-Scopes are not entity or standards selectors. They cannot substitute for plugin or skill ids, enable or disable a standard profile, or change provider targets. `change status` and `change check` reject them because those commands measure source coverage rather than generated destinations.
+Output kinds select destinations. They cannot substitute for plugin or skill ids, enable or disable a standard profile, or change provider targets. `change status` and `change check` reject them because those commands measure source coverage rather than generated destinations.
 
-`compile.targets: []` requests no provider output. It is valid only when the selected scopes still contain at least one applicable adopted Agent standard projection; otherwise the build fails with an actionable no-projections diagnostic.
+`compile.targets: []` requests no provider output. It is valid only when the selected output kinds still contain at least one applicable adopted Agent standard projection; otherwise the build fails with an actionable no-projections diagnostic.
 
 ## Use an Isolated Mirror
 
@@ -76,7 +74,7 @@ Missing managed output appears separately from newly [generated output](../../gl
 
 | Problem | Result | Recovery |
 | --- | --- | --- |
-| Unknown scope | Command fails instead of guessing | Choose a scope from the table or omit `--scope` |
+| Unknown output kind | Command fails instead of guessing | Choose an output kind from the table or omit `--only` |
 | Conflicting build modes | Command fails | Pass only `--updated` or `--all` |
 | Missing lock | Preview derives the configured projection; a confirmed build writes a new baseline | Review the full plan before confirming |
 | Corrupt lock | Build and inspection fail because ownership is unsafe to infer | Repair or regenerate the lock from trusted source |

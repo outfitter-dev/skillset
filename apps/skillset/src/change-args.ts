@@ -53,13 +53,6 @@ export const parseChangeCommandRequest = (
       case "--since":
         changeSince = reader.readRequiredOptionValue(option);
         break;
-      case "--scope":
-        changeScopes = readChangeScopesForSubcommand(
-          changeSubcommand,
-          changeScopes,
-          reader.readRequiredOptionValue(option)
-        );
-        break;
       case "--group":
         changeGroup = reader.readRequiredOptionValue(option);
         break;
@@ -120,6 +113,10 @@ export const parseChangeCommandRequest = (
         readImportProvider(reader.readRequiredOptionValue(option));
         break;
       default:
+        if (changeSubcommand === "add" && !option.raw.startsWith("-")) {
+          changeScopes = [...(changeScopes ?? []), ...readChangeScopes(option.raw)];
+          break;
+        }
         throw new CliUsageError(`skillset: unknown option ${option.raw}`);
     }
   }
@@ -183,7 +180,7 @@ export const readChangeScopes = (value: string): readonly string[] => {
   const scopes = tokenizeCsv(value);
   if (scopes.length === 0) {
     throw new CliUsageError(
-      "skillset: --scope requires at least one source unit scope"
+      "skillset: expected a source unit"
     );
   }
   return scopes.map(sourceUnitSelector);
@@ -229,24 +226,6 @@ const supportsPositionalRef = (subcommand: ChangeSubcommand): boolean =>
 
 const readInlineReason = (value: string): ChangeReasonInput =>
   value === "-" ? { kind: "stdin" } : { kind: "inline", value };
-
-const readChangeScopesForSubcommand = (
-  subcommand: ChangeSubcommand,
-  current: readonly string[] | undefined,
-  value: string
-): readonly string[] => {
-  if (subcommand === "add") {
-    return [...(current ?? []), ...readChangeScopes(value)];
-  }
-  if (subcommand === "status" || subcommand === "check") {
-    throw new CliUsageError(
-      `skillset: change ${subcommand} is a whole-source command; --scope is not supported`
-    );
-  }
-  throw new CliUsageError(
-    "skillset: --scope is only supported with change add source-unit entries"
-  );
-};
 
 const validateChangeOptions = (
   subcommand: ChangeSubcommand,
@@ -304,7 +283,7 @@ const validateChangeOptions = (
   }
   if (change.scopes !== undefined && subcommand !== "add") {
     throw new CliUsageError(
-      "skillset: source-unit --scope is only supported with change add"
+      "skillset: source units are only supported with change add"
     );
   }
   if (change.staged && subcommand !== "check" && subcommand !== "status") {
@@ -323,7 +302,7 @@ const validateRequiredChangeInputs = (
   }
 ): void => {
   if (subcommand === "add" && change.scopes === undefined) {
-    throw new CliUsageError("skillset: change add requires at least one --scope");
+    throw new CliUsageError("skillset: change add requires at least one source unit");
   }
   if (subcommand === "add" && change.bump === undefined) {
     throw new CliUsageError(

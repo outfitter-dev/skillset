@@ -34,7 +34,7 @@ const PRESENTATION = {
     group: "Build",
     summary: "Preview or write generated provider outputs.",
     synopses: [
-      "build [--yes] [--updated|--all] [--isolated] [--scope <scope>] [--json] [--root <path>]",
+      "build [--yes] [--updated|--all] [--isolated] [--only <skills|plugins|instructions>...] [--json] [--root <path>]",
       "build --repair [path...] [--discard-edits] [--yes]",
     ],
     examples: [
@@ -48,7 +48,7 @@ const PRESENTATION = {
     group: "Changes",
     summary: "Add a pending source change.",
     synopses: [
-      "change add --scope <source-unit> --bump <bump> [--group <group>] [--reason <text>|--reason-file <path>|--reason -] [--since <ref>] [--json] [--root <path>]",
+      "change add <source-unit>... --bump <bump> [--group <group>] [--reason <text>|--reason-file <path>|--reason -] [--since <ref>] [--json] [--root <path>]",
     ],
   },
   "change amend": {
@@ -113,7 +113,7 @@ const PRESENTATION = {
     group: "Build",
     summary: "Validate source, generated outputs, and CI readiness.",
     synopses: [
-      "check [--write|--only outputs [--isolated]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]",
+      "check [--write|--only <outputs|skills|plugins|instructions>... [--isolated]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]",
     ],
     examples: ["skillset check", "skillset check --only outputs --isolated", "skillset check --ci"],
   },
@@ -126,7 +126,7 @@ const PRESENTATION = {
     group: "Build",
     summary: "Show the generated-output plan without writing it.",
     synopses: [
-      "diff [--updated|--all] [--isolated] [--scope <scope>] [--json] [--root <path>]",
+      "diff [--updated|--all] [--isolated] [--only <skills|plugins|instructions>...] [--json] [--root <path>]",
     ],
   },
   draft: {
@@ -168,13 +168,13 @@ const PRESENTATION = {
   explain: {
     group: "Inspect",
     summary: "Explain ownership and provenance for a path.",
-    synopses: ["explain <path> [--activation] [--json] [--scope <scope>] [--root <path>]"],
+    synopses: ["explain <path> [--activation] [--json] [--only <skills|plugins|instructions>...] [--root <path>]"],
   },
   "hooks setup": {
     group: "Integrate",
     summary: "Preview or explicitly install/remove a local generated-edit guard.",
-    synopses: ["hooks setup --target <claude|codex> --scope <project|user> [--policy <block|warn>] [--remove] [--yes] [--json] [--root <path>]"],
-    flagMeanings: { "--scope": "Choose project-local or user configuration; required.", "--root": "Project root only; not accepted for user configuration." },
+    synopses: ["hooks setup --target <claude|codex> --scope <local|project|user> [--policy <block|warn>] [--remove] [--yes] [--json] [--root <path>]"],
+    flagMeanings: { "--scope": "Choose local or user for Claude, project or user for Codex; required.", "--root": "Repository root for local or project configuration." },
   },
   "hooks context": {
     commandSummary: "Print and run explicit hook integrations.",
@@ -231,7 +231,7 @@ const PRESENTATION = {
   list: {
     group: "Inspect",
     summary: "List authored units and their generated outputs.",
-    synopses: ["list [--details] [--json] [--scope <scope>] [--root <path>]"],
+    synopses: ["list [--details] [--json] [--only <skills|plugins|instructions>...] [--root <path>]"],
   },
   lookup: {
     examples: [
@@ -290,10 +290,9 @@ const PRESENTATION = {
       "skillset new hook session-banner --event SessionStart --command \"echo ready\" --attach plugin:tools",
     ],
     flagMeanings: {
-      "--scope": "Select the source scope; only `repo` is accepted.",
     },
     synopses: [
-      "new [plugin|skill|agent|rule|hook] [name] [--id <id>] [--name <name>] [--in <container>] [--draft] [--scope repo] [--preset <preset>] [--event <event>] [--command <command> | --script <path>] [--attach <source-unit>] [--provider <provider>] [--yes] [--json] [--root <path>]",
+      "new [plugin|skill|agent|rule|hook] [name] [--id <id>] [--name <name>] [--in <container>] [--draft] [--preset <preset>] [--event <event>] [--command <command> | --script <path>] [--attach <source-unit>] [--provider <provider>] [--yes] [--json] [--root <path>]",
     ],
   },
   promote: {

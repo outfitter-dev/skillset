@@ -106,6 +106,20 @@ export const mergeBuildMode = (
   return next;
 };
 
+export const readOutputKind = (value: string): BuildScope => {
+  switch (value) {
+    case "skills": return "repo";
+    case "plugins": return "plugins";
+    case "instructions": return "project";
+    default: throw new CliUsageError("skillset: expected --only skills, plugins, or instructions");
+  }
+};
+
+export const addOutputKind = (
+  current: readonly BuildScope[] | undefined,
+  value: string
+): readonly BuildScope[] => [...new Set([...(current ?? []), readOutputKind(value)])];
+
 export const readBuildScopes = (value: string): readonly BuildScope[] => {
   const scopes = tokenizeCsv(value);
   if (scopes.length === 0) {
