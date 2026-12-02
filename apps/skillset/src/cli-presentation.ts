@@ -113,7 +113,7 @@ const PRESENTATION = {
     group: "Build",
     summary: "Validate source, generated outputs, and CI readiness.",
     synopses: [
-      "check [--write|--only <outputs|skills|plugins|instructions>... [--isolated]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]",
+      "check [--write|--only <kind>... [--isolated]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]",
     ],
     examples: ["skillset check", "skillset check --only outputs --isolated", "skillset check --ci"],
   },

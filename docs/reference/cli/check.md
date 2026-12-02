@@ -12,7 +12,7 @@ Validate source, generated outputs, and CI readiness.
 ## Usage
 
 ```text
-skillset check [--write|--only <outputs|skills|plugins|instructions>... [--isolated]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]
+skillset check [--write|--only <kind>... [--isolated]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]
 ```
 
 ## Options

@@ -23,3 +23,5 @@ These pages explain how to change and verify the compiler itself.
   - [SET-554 Agent Skills internal-marker receipt](evidence/2026-09-16-set-554-agent-skills-internal-marker.md) (2026-09-16)
   - [SET-550 Cursor parity fixture evidence](evidence/2026-09-16-cursor-parity-fixtures.md) (2026-09-16)
   - [SET-313 Cursor runtime smoke receipt](evidence/2026-07-20-set-313-cursor-runtime-smoke.md) (2026-07-20)
+
+The [December 2 SET-925 hook judgment review](evidence/2026-12-02-set-925-hook-judgment.md) records the setup-scope wording change and its effect on native plugin-hook evidence.
