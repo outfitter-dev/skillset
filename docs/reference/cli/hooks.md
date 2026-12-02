@@ -73,7 +73,7 @@ Preview or explicitly install/remove a local generated-edit guard.
 ### Usage
 
 ```text
-skillset hooks setup --target <claude|codex> --scope <project|user> [--policy <block|warn>] [--remove] [--yes] [--json] [--root <path>]
+skillset hooks setup --target <claude|codex> --scope <local|project|user> [--policy <block|warn>] [--remove] [--yes] [--json] [--root <path>]
 ```
 
 ### Options
@@ -81,9 +81,9 @@ skillset hooks setup --target <claude|codex> --scope <project|user> [--policy <b
 | Option | Meaning |
 | --- | --- |
 | `--target <value>` | Select one provider target for a route. |
-| `--scope <value>...` | Choose project-local or user configuration; required. |
+| `--scope <value>` | Choose local or user for Claude, project or user for Codex; required. |
 | `--policy <value>` | Select the default generated-edit hook policy. |
 | `--remove` | Remove only the unchanged generated-edit hook recorded by setup. |
 | `--yes` | Confirm a fully specified plan-first mutation without prompting. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
-| `--root <value>` | Project root only; not accepted for user configuration. |
+| `--root <value>` | Repository root for local or project configuration. |

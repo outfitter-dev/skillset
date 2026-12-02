@@ -12,7 +12,7 @@ Explain ownership and provenance for a path.
 ## Usage
 
 ```text
-skillset explain <path> [--activation] [--json] [--scope <scope>] [--root <path>]
+skillset explain <path> [--activation] [--json] [--only <skills|plugins|instructions>...] [--root <path>]
 ```
 
 ## Options
@@ -22,4 +22,4 @@ skillset explain <path> [--activation] [--json] [--scope <scope>] [--root <path>
 | `--activation` | Inspect bounded provider activation evidence for status or explain. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--scope <value>...` | Select a route-owned source unit or generated destination scope; never changes workspace roots. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
