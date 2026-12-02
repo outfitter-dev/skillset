@@ -47,6 +47,26 @@ test("filtered output checks report selected drift and builds preserve other out
   expect((await run("check", "--root", root, "--only", "outputs")).code).toBe(1);
 });
 
+test("skills-only builds and checks retain unsupported standalone hook diagnostics", async () => {
+  const root = await createTestFixtureRoot("output-kind-hook-cli-");
+  const files = normalizeSkillsetFixtureFiles({
+    "skillset.yaml": "skillset:\n  name: output-kind-hooks\nclaude: false\ncodex: true\ncursor: false\n",
+    ".skillset/skills/writer/SKILL.md": "---\nname: writer\ndescription: Demo writer.\nhooks:\n  Stop:\n    - local-stop\n---\n\nBody.\n",
+    ".skillset/skills/writer/hooks/local-stop.json": JSON.stringify({ events: ["Stop"], run: { command: "echo skill" } }),
+    ".skillset/plugins/demo/skillset.yaml": "skillset:\n  name: demo\n",
+    ".skillset/plugins/demo/skills/example/SKILL.md": "---\nname: example\ndescription: Plugin example.\n---\n\nPlugin skill.\n",
+  });
+  for (const [name, content] of Object.entries(files)) await Bun.write(join(root, name), content);
+  for (const args of [["build", "--yes"], ["check"]]) {
+    const { code, result } = await run(...args, "--root", root, "--only", "skills");
+    expect(code).toBe(1);
+    expect(JSON.stringify(result)).toContain("Codex has no faithful skill-local hook destination");
+  }
+  const plugin = await run("build", "--yes", "--root", root, "--only", "plugins");
+  expect(plugin.code).toBe(0);
+  expect(JSON.stringify(plugin.result)).not.toContain("adaptive-hook-destination-unsupported");
+});
+
 async function run(...args: string[]) {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "..", "cli.ts"), ...args, "--json"], { stdout: "pipe", stderr: "pipe" });
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
