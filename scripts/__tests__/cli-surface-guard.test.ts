@@ -127,5 +127,7 @@ test("SET-925 guard rejects retired command scope syntax and keeps hook scopes",
     expect(scanCliSurface("README.md", `skillset ${command} --scope plugins`)).toHaveLength(1);
   }
   expect(scanCliSurface("README.md", "skillset build --only skills")).toEqual([]);
+  expect(scanCliSurface("README.md", "skillset build && skillset hooks setup --target claude --scope local")).toEqual([]);
+  expect(scanCliSurface("README.md", "skillset build; skillset hooks setup --target codex --scope project")).toEqual([]);
   expect(scanCliSurface("README.md", "skillset hooks setup --target claude --scope local")).toEqual([]);
 });
