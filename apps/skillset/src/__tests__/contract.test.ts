@@ -2253,7 +2253,7 @@ test("SET-25: CLI help succeeds before command validation", async () => {
   const exhaustiveHelp = await runSkillsetCli("--help", "--all");
   expect(exhaustiveHelp.exitCode).toBe(0);
   expect(exhaustiveHelp.stderr).toBe("");
-  expect(exhaustiveHelp.stdout).toContain("skillset check [--write|--only <outputs|skills|plugins|instructions>...");
+  expect(exhaustiveHelp.stdout).toContain("skillset check [--write|--only <kind>...");
   expect(exhaustiveHelp.stdout).toContain("skillset update [--yes] [--json] [--root <path>]");
   expect(exhaustiveHelp.stdout).toContain("skillset dev [--write] [--jsonl] [--root <path>]");
   expect(exhaustiveHelp.stdout.replaceAll(/\s+/gu, " ")).toContain("skillset list [--details] [--json] [--only <skills|plugins|instructions>...] [--root <path>]");
