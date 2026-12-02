@@ -49,6 +49,8 @@ A checked-in fixture is a durable fake content repo committed to the tree. Tests
 
 Current checked-in cases:
 
+- [`adapter-intake/`](adapter-intake/README.md) supplies the shared skill, reference, and controls for isolated provider qualification.
+
 - [`kitchen-sink/`](kitchen-sink/README.md) is the complete-surface positive build fixture.
 - [`authoring-model/`](authoring-model/README.md) is the current source-layout acceptance fixture; later issues activate its documented future cases.
 - [`adaptive-hooks/`](adaptive-hooks/README.md) is the positive authoring fixture for adaptive hook recipes.

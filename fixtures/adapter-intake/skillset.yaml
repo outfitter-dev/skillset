@@ -1,0 +1,5 @@
+skillset:
+  name: adapter-intake
+claude: true
+codex: true
+cursor: true

@@ -52,6 +52,8 @@ Runtime evidence is not [generated output](../../glossary.md#generated-output). 
 
 ## Adding or Changing an Adapter
 
+Use the [shared intake procedure](../adapter-intake.md) and fixture to qualify a new surface and record the evidence for its support decision.
+
 1. Establish current provider/runtime documentation or checked-in inspection evidence.
 2. Add or update the `runtimeSupport` row with an honest status, mechanism, caveat, setup, and evidence.
 3. Implement an adapter only when a deterministic isolated invocation is known.
