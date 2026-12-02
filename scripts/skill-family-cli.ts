@@ -22,12 +22,26 @@ export function scanSkillFamilyCli(
   vocabulary: Vocabulary = { commands: CLI_COMMANDS, flags: CLI_FLAGS }
 ): readonly CliSurfaceViolation[] {
   if (!isSkillFamilyMarkdown(file)) return [];
+  return scanMarkdownInvocations(file, content, (text) => invocationViolations(text, vocabulary));
+}
+
+/** Checks retired scope arguments with the same quoting and continuation rules. */
+export function scanRetiredScopeCli(file: string, content: string): readonly CliSurfaceViolation[] {
+  return scanMarkdownInvocations(file, content, (text) => invocationViolations(text, { commands: CLI_COMMANDS, flags: CLI_FLAGS }, true), true);
+}
+
+function scanMarkdownInvocations(
+  file: string,
+  content: string,
+  inspectInvocation: (text: string) => readonly string[],
+  includeBare = false
+): readonly CliSurfaceViolation[] {
   const violations: CliSurfaceViolation[] = [];
   let fence: { marker: string; shell: boolean } | undefined;
   let continued = "";
   let startLine = 0;
   const inspect = (text: string, line: number): void => {
-    for (const message of invocationViolations(text, vocabulary)) {
+    for (const message of inspectInvocation(text)) {
       violations.push({ file, line, text: message });
     }
   };
@@ -53,15 +67,24 @@ export function scanSkillFamilyCli(
       fence = { marker: delimiter[1]!, shell: /^(?:sh|shell|bash|zsh|console)$/u.test(delimiter[2]?.trim() ?? "") };
       continue;
     }
-    for (const span of readMarkdownCodeSpans(text)) inspect(span.value, index + 1);
+    const spans = readMarkdownCodeSpans(text);
+    for (const span of spans) inspect(span.value, index + 1);
+    if (includeBare && spans.length === 0) {
+      if (!continued) startLine = index + 1;
+      continued += text.replace(/\\$/u, " ");
+      if (!text.endsWith("\\")) {
+        inspect(continued, startLine);
+        continued = "";
+      }
+    }
   }
   if (continued) inspect(continued, startLine);
   return violations;
 }
 
-function invocationViolations(text: string, vocabulary: Vocabulary): string[] {
+function invocationViolations(text: string, vocabulary: Vocabulary, scopeOnly = false): string[] {
   // Wrappers and dynamic shell remain reviewer-owned. Support the repo's direct Bun form.
-  const prefix = /^\s*(?:\$ )?(?:[A-Z_][A-Z_0-9]*=[\w/-]+\s+)*(?:skillset|bun \.\/apps\/skillset\/src\/cli\.ts)(?=\s|$)/u.exec(text);
+  const prefix = /^\s*(?:\$ )?(?:[A-Z_][A-Z_0-9]*=[\w/-]+\s+)*(?:skillset|(?:bun )?(?:\.\/)?apps\/skillset\/src\/cli\.ts|cli\.ts)(?=\s|$)/u.exec(text);
   if (!prefix) return [];
   let offset = prefix[0].length;
   const next = (): string | undefined => {
@@ -80,16 +103,19 @@ function invocationViolations(text: string, vocabulary: Vocabulary): string[] {
     offset = argumentStart;
   } else {
     if (!/^[a-z][a-z0-9-]*$/u.test(command)) return [];
-    if (!vocabulary.commands.includes(command)) return [`unknown CLI command: ${command}`];
+    if (!vocabulary.commands.includes(command)) return scopeOnly ? [] : [`unknown CLI command: ${command}`];
   }
   const violations: string[] = [];
   for (let token = next(); token !== undefined; token = next()) {
     if (token === "--") break;
     const flag = /^(--[a-z][a-z0-9-]*)(?:=|$)/u.exec(token)?.[1];
     if (!flag) continue;
+    if (scopeOnly && flag === "--scope" && ["build", "diff", "list", "explain", "check", "new", "change", "import"].includes(command)) {
+      violations.push(`retired CLI flag for ${command}: --scope`);
+    }
     const contract = vocabulary.flags[flag];
     if (!contract) {
-      violations.push(`unknown CLI flag: ${flag}`);
+      if (!scopeOnly) violations.push(`unknown CLI flag: ${flag}`);
     } else if (!token.includes("=") && contract.value !== "boolean") {
       // Consume values, including quoted strings that happen to begin with --.
       const saved = offset;

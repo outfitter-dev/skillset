@@ -1752,10 +1752,6 @@ function unsupportedAdaptiveHookOutcomes(
   graph: BuildGraph,
   scopes: readonly BuildScope[] | undefined
 ): readonly SkillsetRenderResult[] {
-  if (scopes !== undefined && !scopes.includes("plugins") && !scopes.includes("project") && !scopes.includes("user")) {
-    return [];
-  }
-
   const featureId = "adaptive-hooks";
   const outcomes: SkillsetRenderResult[] = [];
   for (const target of TARGETS) {
@@ -1844,10 +1840,13 @@ function isAdaptiveHookScopeRenderedForTarget(
         skill.targets[target].enabled;
     }
 
-    if (scopes !== undefined && !scopes.includes("user")) return false;
     const skill = graph.standaloneSkills.find((candidate) => candidate.id === scope.skillId);
-    return skill !== undefined &&
-      skill.targets[target].enabled &&
+    if (skill === undefined) return false;
+    // Preserve the internal user selection while matching diagnostics to the
+    // same output owner that the writer selects for standalone skills.
+    const outputScope = scopeForPath(graph, posix.join(graph.root.outputs.skills[target], skill.id));
+    if (scopes !== undefined && !scopes.includes(outputScope) && !scopes.includes("user")) return false;
+    return skill.targets[target].enabled &&
       isOutputSelected(graph.root.outputs.targetOutputs[target].skills, skill.id);
   }
 

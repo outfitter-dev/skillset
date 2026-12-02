@@ -20,7 +20,7 @@ Activation gives those files runtime authority. Depending on the provider, activ
 
 ## Explicit generated-edit hook setup
 
-Use `skillset hooks setup --target claude --scope project` (or `--target codex`) to preview the exact configuration and command. `--scope user` explicitly selects user configuration; `--yes` applies the plan. Removal uses the same selection with `--remove`, followed by `--yes` after review. See [Hooks](../reference/features/hooks.md#explicit-generated-edit-guard-setup) for ownership, environment overrides, supported platforms and trust requirements.
+Use `skillset hooks setup --target claude --scope local` (or `skillset hooks setup --target codex --scope project`) to preview the exact configuration and command. `--scope user` explicitly selects user configuration; `--yes` applies the plan. Removal uses the same selection with `--remove`, followed by `--yes` after review. See [Hooks](../reference/features/hooks.md#explicit-generated-edit-guard-setup) for ownership, environment overrides, supported platforms and trust requirements.
 
 ## What requires a separate decision
 

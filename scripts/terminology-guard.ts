@@ -393,7 +393,12 @@ export function scanRetiredRuleSyntax(file: string, content: string): readonly T
       }
     }
     if (ts.isLiteralTypeNode(node) && isRetiredKindLiteral(node.literal)) report(node, RETIRED_RULE_KIND_LABEL);
-    if (ts.isCaseClause(node) && isRetiredKindLiteral(node.expression)) report(node, RETIRED_RULE_KIND_LABEL);
+    if (ts.isCaseClause(node) && isRetiredKindLiteral(node.expression)) {
+      // SET-925 names an output kind; rule source continues to use `rule`.
+      const outputKind = file === "apps/skillset/src/cli-arg-values.ts" &&
+        node.getText(source) === 'case "instructions": return "project";';
+      if (!outputKind) report(node, RETIRED_RULE_KIND_LABEL);
+    }
     if (ts.isArrayLiteralExpression(node)) {
       for (const element of node.elements) if (isRetiredKindLiteral(element)) report(element, RETIRED_RULE_KIND_LABEL);
     }

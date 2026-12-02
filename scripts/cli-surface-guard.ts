@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { gitSafeEnv } from "../apps/skillset/src/git-env";
 import { RETIRED_CLI_COMMANDS, RETIRED_CLI_FLAGS } from "./cli-contract";
-import { scanSkillFamilyCli } from "./skill-family-cli";
+import { scanRetiredScopeCli, scanSkillFamilyCli } from "./skill-family-cli";
 import { validateCliContractParity } from "./cli-contract-parity";
 
 export interface CliSurfaceViolation {
@@ -64,11 +64,11 @@ export function isCliSurfacePath(path: string): boolean {
 }
 
 export function scanCliSurface(file: string, content: string): readonly CliSurfaceViolation[] {
-  return content.split(/\r?\n/u).flatMap((text, index) =>
+  return [...content.split(/\r?\n/u).flatMap((text, index) =>
     RETIRED_SURFACE.some((pattern) => pattern.test(text)) && !allowedRetiredFlagUse(file, text)
       ? [{ file, line: index + 1, text: text.trim() }]
       : []
-  );
+  ), ...scanRetiredScopeCli(file, content)];
 }
 
 function allowedRetiredFlagUse(file: string, text: string): boolean {

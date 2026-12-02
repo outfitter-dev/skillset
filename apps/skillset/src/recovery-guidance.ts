@@ -242,7 +242,7 @@ function classifyChangeRecovery(
     if (issue.code !== "change-uncovered" || issue.scope === undefined) continue;
     const command = [
       "skillset change add",
-      `--scope ${quoteShellArgument(issue.scope)}`,
+      quoteShellArgument(issue.scope),
       "--bump <major|minor|patch|none>",
       '--reason "<reason>"',
       ...(baselineRef === undefined ? [] : [`--since ${quoteShellArgument(baselineRef)}`]),

@@ -4,7 +4,7 @@ import type { CheckCommandRequest } from "./check-cli";
 import { assertBooleanOption, CliArgReader } from "./cli-arg-reader";
 import {
   mergeBuildMode,
-  readBuildScopes,
+  addOutputKind,
   resolveCliRoot,
 } from "./cli-arg-values";
 import type { CliParseContext } from "./cli-arg-values";
@@ -19,6 +19,7 @@ export const parseCheckCommandRequest = (
   let buildMode: "all" | "updated" | undefined;
   let changeSince: string | undefined;
   let checkOnly: "outputs" | undefined;
+  let allOutputs = false;
   let checkWrite = false;
   let ciFix = false;
   let ciMode = false;
@@ -48,10 +49,9 @@ export const parseCheckCommandRequest = (
         break;
       case "--only": {
         const value = reader.readRequiredOptionValue(option);
-        if (value !== "outputs") {
-          throw new CliUsageError("skillset: expected --only outputs");
-        }
-        checkOnly = value;
+        if (value === "outputs") allOutputs = true;
+        else scopes = addOutputKind(scopes, value);
+        checkOnly = "outputs";
         break;
       }
       case "--ci":
@@ -99,15 +99,15 @@ export const parseCheckCommandRequest = (
           option.flag === "--all" ? "all" : "updated"
         );
         break;
-      case "--scope":
-        scopes = readBuildScopes(reader.readRequiredOptionValue(option));
-        break;
       default:
         rejectProjectionForeignOption(reader, option);
         throw new CliUsageError(`skillset: unknown option ${option.raw}`);
     }
   }
 
+  if (allOutputs && scopes !== undefined) {
+    throw new CliUsageError("skillset: --only outputs cannot be combined with output kinds");
+  }
   if (yes) {
     throw new CliUsageError(
       "skillset: check does not take mutation confirmation flags"
@@ -140,11 +140,6 @@ export const parseCheckCommandRequest = (
   if (checkOnly !== "outputs" && buildMode !== undefined) {
     throw new CliUsageError(
       "skillset check does not support --updated or --all; it checks source diagnostics"
-    );
-  }
-  if (checkOnly !== "outputs" && scopes !== undefined) {
-    throw new CliUsageError(
-      "skillset check does not support --scope; it checks source diagnostics"
     );
   }
   if (isolated && checkOnly !== "outputs") {

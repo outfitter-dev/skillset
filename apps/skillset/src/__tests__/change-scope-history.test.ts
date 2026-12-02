@@ -104,7 +104,7 @@ async function removedUnitFixture(): Promise<string> {
 
   await rm(join(root, ".skillset/skills/doomed"), { force: true, recursive: true });
   const added = await runCli(
-    "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:doomed", "--bump", "patch",
+    "change", "add", "--root", root, "--since", "HEAD", "skill:doomed", "--bump", "patch",
     "--reason", "Retire the doomed skill now that its guidance moved into the demo skill for good."
   );
   expect(added.exitCode).toBe(0);

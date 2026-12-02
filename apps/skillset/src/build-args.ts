@@ -4,7 +4,7 @@ import type { BuildCommandRequest, DiffCommandRequest } from "./build-cli";
 import { assertBooleanOption, CliArgReader } from "./cli-arg-reader";
 import {
   mergeBuildMode,
-  readBuildScopes,
+  addOutputKind,
   resolveCliRoot,
 } from "./cli-arg-values";
 import type { CliParseContext } from "./cli-arg-values";
@@ -72,8 +72,8 @@ const parseProjectionArgs = (
       case "--root":
         rootPath = reader.readRequiredOptionValue(option);
         break;
-      case "--scope":
-        scopes = readBuildScopes(reader.readRequiredOptionValue(option));
+      case "--only":
+        scopes = addOutputKind(scopes, reader.readRequiredOptionValue(option));
         break;
       case "--updated":
         assertBooleanOption(option);
@@ -117,12 +117,8 @@ const parseProjectionArgs = (
         assertBooleanOption(option);
         readinessFlag = true;
         break;
-      case "--only":
       case "--report": {
-        const value = reader.readRequiredOptionValue(option);
-        if (option.flag === "--only" && value !== "outputs") {
-          throw new CliUsageError("skillset: expected --only outputs");
-        }
+        reader.readRequiredOptionValue(option);
         readinessFlag = true;
         break;
       }

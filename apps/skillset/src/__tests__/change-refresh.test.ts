@@ -23,7 +23,7 @@ test("SET-329 refresh previews, replans, and idempotently applies stacked stale 
 
   for (const label of ["first", "second"]) {
     const added = await runCli(
-      "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:demo", "--bump", "patch",
+      "change", "add", "--root", root, "--since", "HEAD", "skill:demo", "--bump", "patch",
       "--reason", `Record the ${label} stacked reason with enough detail to remain independently auditable.`
     );
     expect(added.exitCode).toBe(0);

@@ -12,7 +12,7 @@ List authored units and their generated outputs.
 ## Usage
 
 ```text
-skillset list [--details] [--json] [--scope <scope>] [--root <path>]
+skillset list [--details] [--json] [--only <skills|plugins|instructions>...] [--root <path>]
 ```
 
 ## Options
@@ -22,4 +22,4 @@ skillset list [--details] [--json] [--scope <scope>] [--root <path>]
 | `--details` | Show projection-level source and output paths. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--scope <value>...` | Select a route-owned source unit or generated destination scope; never changes workspace roots. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |

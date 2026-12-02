@@ -166,7 +166,7 @@ async function scaffoldSourceUnitUnlocked(
   assertOwned?: () => Promise<void>
 ): Promise<NewSourceReport> {
   if (options.scope !== undefined && options.scope !== "repo") {
-    throw new CliUsageError("skillset: new currently supports only --scope repo");
+    throw new CliUsageError("skillset: new source scope must be repo");
   }
   assertHookOptionsMatchKind(options);
   if (options.draft === true && options.kind !== "skill") {

@@ -233,8 +233,8 @@ export const CLI_FLAGS = {
   },
   "--only": {
     family: "selection",
-    meaning: "Restrict check to one named readiness component.",
-    value: "value",
+    meaning: "Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds.",
+    value: "repeatable-value",
   },
   "--plugin": {
     family: "selection",
@@ -314,8 +314,8 @@ export const CLI_FLAGS = {
   "--scope": {
     family: "selection",
     meaning:
-      "Select a route-owned source unit or generated destination scope; never changes workspace roots.",
-    value: "repeatable-value",
+      "Select where hook configuration lands; never changes workspace roots.",
+    value: "value",
   },
   "--script": {
     family: "input",
@@ -396,7 +396,7 @@ export const CLI_ROUTE_FLAGS = {
     "--json",
     "--repair",
     "--root",
-    "--scope",
+    "--only",
     "--updated",
     "--yes",
   ],
@@ -407,7 +407,6 @@ export const CLI_ROUTE_FLAGS = {
     "--reason",
     "--reason-file",
     "--root",
-    "--scope",
     "--since",
   ],
   "change amend": ["--json", "--reason", "--reason-file", "--ref", "--root"],
@@ -440,14 +439,14 @@ export const CLI_ROUTE_FLAGS = {
   ],
   create: ["--include", "--json", "--root", "--targets", "--yes"],
   dev: ["--jsonl", "--root", "--write"],
-  diff: ["--all", "--isolated", "--json", "--root", "--scope", "--updated"],
+  diff: ["--all", "--isolated", "--json", "--root", "--only", "--updated"],
   "eval list": ["--json", "--root"],
   "eval run": ["--json", "--root", "--timeout-ms"],
   "eval status": ["--json", "--root"],
   "eval tail": ["--json", "--lines", "--root"],
   "distribute plan": ["--json", "--root"],
   draft: ["--json", "--root", "--yes"],
-  explain: ["--activation", "--json", "--root", "--scope"],
+  explain: ["--activation", "--json", "--root", "--only"],
   "hooks setup": ["--target", "--scope", "--policy", "--remove", "--yes", "--json", "--root"],
   "hooks context": ["--context-fields", "--event", "--format", "--root"],
   "hooks print": [
@@ -467,7 +466,7 @@ export const CLI_ROUTE_FLAGS = {
     "--targets",
     "--yes",
   ],
-  list: ["--details", "--json", "--root", "--scope"],
+  list: ["--details", "--json", "--root", "--only"],
   lookup: [
     "--compat",
     "--events",
@@ -495,7 +494,6 @@ export const CLI_ROUTE_FLAGS = {
     "--preset",
     "--provider",
     "--root",
-    "--scope",
     "--script",
     "--yes",
   ],

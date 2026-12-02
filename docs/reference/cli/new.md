@@ -12,7 +12,7 @@ Create a new plugin, skill, project agent, rule, or hook in source.
 ## Usage
 
 ```text
-skillset new [plugin|skill|agent|rule|hook] [name] [--id <id>] [--name <name>] [--in <container>] [--draft] [--scope repo] [--preset <preset>] [--event <event>] [--command <command> | --script <path>] [--attach <source-unit>] [--provider <provider>] [--yes] [--json] [--root <path>]
+skillset new [plugin|skill|agent|rule|hook] [name] [--id <id>] [--name <name>] [--in <container>] [--draft] [--preset <preset>] [--event <event>] [--command <command> | --script <path>] [--attach <source-unit>] [--provider <provider>] [--yes] [--json] [--root <path>]
 ```
 
 ## Options
@@ -30,7 +30,6 @@ skillset new [plugin|skill|agent|rule|hook] [name] [--id <id>] [--name <name>] [
 | `--preset <value>...` | Apply a named skill preset: assets, evals, examples-file, minimal, reference-file, references, scripts, or support. |
 | `--provider <value>...` | Constrain a new adaptive hook to a compatible provider. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--scope <value>...` | Select the source scope; only `repo` is accepted. |
 | `--script <value>` | Set the script action for a new adaptive hook. |
 | `--yes` | Confirm a fully specified plan-first mutation without prompting. |
 

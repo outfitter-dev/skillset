@@ -16,7 +16,7 @@ Add a pending source change.
 ### Usage
 
 ```text
-skillset change add --scope <source-unit> --bump <bump> [--group <group>] [--reason <text>|--reason-file <path>|--reason -] [--since <ref>] [--json] [--root <path>]
+skillset change add <source-unit>... --bump <bump> [--group <group>] [--reason <text>|--reason-file <path>|--reason -] [--since <ref>] [--json] [--root <path>]
 ```
 
 ### Options
@@ -29,7 +29,6 @@ skillset change add --scope <source-unit> --bump <bump> [--group <group>] [--rea
 | `--reason <value>` | Provide change or release reason text, with '-' meaning stdin. |
 | `--reason-file <value>` | Read change or release reason text from a file. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--scope <value>...` | Select a route-owned source unit or generated destination scope; never changes workspace roots. |
 | `--since <value>` | Select the Git baseline for change-aware checks or ledgers. |
 
 ## `skillset change amend`

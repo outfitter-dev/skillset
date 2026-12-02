@@ -16,7 +16,7 @@ test("SET-330 change ignore previews, preserves reason evidence, and remains ide
   await writeFile(skillPath, skill("Changed body."), "utf8");
 
   const added = await runCli(
-    "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:demo", "--bump", "patch",
+    "change", "add", "--root", root, "--since", "HEAD", "skill:demo", "--bump", "patch",
     "--reason", "This pending change is intentionally recorded before an explicit audit-only ignore decision."
   );
   expect(added.exitCode).toBe(0);
@@ -81,7 +81,7 @@ test("SET-330 change ignore serializes concurrent confirmed dispositions", async
   const root = await ignoreFixture();
   await writeFile(join(root, ".skillset/skills/demo/SKILL.md"), skill("Concurrent changed body."), "utf8");
   const added = await runCli(
-    "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:demo", "--bump", "patch",
+    "change", "add", "--root", root, "--since", "HEAD", "skill:demo", "--bump", "patch",
     "--reason", "This pending change proves concurrent intentional ignores append only one durable ledger disposition."
   );
   expect(added.exitCode).toBe(0);
@@ -105,7 +105,7 @@ test("SET-330 change ignore records a ledger disposition when only the reason bo
   const root = await ignoreFixture();
   await writeFile(join(root, ".skillset/skills/demo/SKILL.md"), skill("Body-directive changed body."), "utf8");
   const added = await runCli(
-    "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:demo", "--bump", "patch",
+    "change", "add", "--root", root, "--since", "HEAD", "skill:demo", "--bump", "patch",
     "--reason", "This pending change has an authored ignored directive but still requires a durable audit disposition."
   );
   expect(added.exitCode).toBe(0);
@@ -133,7 +133,7 @@ test("SET-330 change ignore replans immediately before append and rejects stale 
   const skillPath = join(root, ".skillset/skills/demo/SKILL.md");
   await writeFile(skillPath, skill("First race body."), "utf8");
   const added = await runCli(
-    "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:demo", "--bump", "patch",
+    "change", "add", "--root", root, "--since", "HEAD", "skill:demo", "--bump", "patch",
     "--reason", "This pending change proves ignore revalidates source evidence immediately before appending its disposition."
   );
   expect(added.exitCode).toBe(0);
@@ -155,7 +155,7 @@ test("SET-330 change ignore fails without appending when the pending plan never 
   const root = await ignoreFixture();
   await writeFile(join(root, ".skillset/skills/demo/SKILL.md"), skill("Unstable reason body."), "utf8");
   const added = await runCli(
-    "change", "add", "--root", root, "--since", "HEAD", "--scope", "skill:demo", "--bump", "patch",
+    "change", "add", "--root", root, "--since", "HEAD", "skill:demo", "--bump", "patch",
     "--reason", "This pending change begins with a valid reason before the stability retry regression changes it."
   );
   expect(added.exitCode).toBe(0);

@@ -12,7 +12,7 @@ Show the generated-output plan without writing it.
 ## Usage
 
 ```text
-skillset diff [--updated|--all] [--isolated] [--scope <scope>] [--json] [--root <path>]
+skillset diff [--updated|--all] [--isolated] [--only <skills|plugins|instructions>...] [--json] [--root <path>]
 ```
 
 ## Options
@@ -23,5 +23,5 @@ skillset diff [--updated|--all] [--isolated] [--scope <scope>] [--json] [--root 
 | `--isolated` | Use the isolated generated-output mirror instead of live output roots. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--scope <value>...` | Select a route-owned source unit or generated destination scope; never changes workspace roots. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
 | `--updated` | Select only generated output affected by current source, the default build mode. |

@@ -35,7 +35,7 @@ Skillset keeps two independent release records, and CI checks both:
 - **Change entry** (`.skillset/changes/`, [Changes reference](docs/reference/features/changes.md)): needed when you change a source unit under `.skillset/`, such as a skill, a plugin, or `.skillset/RULES.md`. Run `bun ./apps/skillset/src/cli.ts check --ci --root .` to see which scopes are uncovered, then record each one:
 
   ```bash
-  bun ./apps/skillset/src/cli.ts change add --scope skill:skillset-dev --bump none --reason "Describe the reader-visible change." --root .
+  bun ./apps/skillset/src/cli.ts change add skill:skillset-dev --bump none --reason "Describe the reader-visible change." --root .
   ```
 
   If a pending entry for that scope already exists, refresh its evidence instead of adding another: `bun ./apps/skillset/src/cli.ts change refresh @<id> --yes --root .`. The `check` output prints the exact `change add` or `change refresh` command to run.

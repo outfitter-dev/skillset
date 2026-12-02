@@ -19,8 +19,10 @@ describe("SET-301 projection and readiness route parsers", () => {
           "build",
           "--root",
           "nested",
-          "--scope",
-          "repo,plugins",
+          "--only",
+          "skills",
+          "--only",
+          "plugins",
           "--updated",
           "--isolated",
           "--json",
@@ -43,7 +45,7 @@ describe("SET-301 projection and readiness route parsers", () => {
   test("diff owns projection options while preserving ignored confirmation", () => {
     expect(
       parseDiffCommandRequest(
-        ["diff", "--all", "--scope=all", "--isolated", "--json", "--yes"],
+        ["diff", "--all", "--isolated", "--json", "--yes"],
         CONTEXT
       )
     ).toEqual({
@@ -51,7 +53,6 @@ describe("SET-301 projection and readiness route parsers", () => {
       options: {
         buildMode: "all",
         isolated: true,
-        scopes: ["repo", "plugins", "project", "user"],
       },
       rootPath: "/workspace/repo",
     });
@@ -87,10 +88,8 @@ describe("SET-301 projection and readiness route parsers", () => {
         [
           "check",
           "--only",
-          "outputs",
+          "skills",
           "--updated",
-          "--scope",
-          "repo",
           "--isolated",
         ],
         CONTEXT
@@ -129,7 +128,7 @@ describe("SET-301 projection and readiness route parsers", () => {
   test("preserves representative validation order and diagnostics", () => {
     const cases = [
       {
-        args: ["check", "--fix", "--scope", "repo"],
+        args: ["check", "--fix"],
         message: "skillset: check --fix requires --ci",
       },
       {
@@ -207,7 +206,7 @@ describe("SET-301 projection and readiness route parsers", () => {
       },
       {
         args: ["--only", "invalid"],
-        message: "skillset: expected --only outputs",
+        message: "skillset: expected --only",
       },
       {
         args: ["--kind", "invalid"],

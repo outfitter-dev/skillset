@@ -452,11 +452,11 @@ test("check suppresses mechanical rebuild guidance when change coverage also blo
 
   expect(terminal.exitCode).toBe(1);
   expect(terminal.stdout).toContain("recovery change-add (skill:demo):");
-  expect(terminal.stdout).toContain("--scope skill:demo");
+  expect(terminal.stdout).toContain("change add skill:demo");
   expect(terminal.stdout).not.toContain("next: skillset check --ci --fix");
 
   expect(markdown).toContain("change-add (skill:demo)");
-  expect(markdown).toContain("`skillset change add --scope skill:demo");
+  expect(markdown).toContain("`skillset change add skill:demo");
   expect(markdown).not.toContain("`skillset check --ci --fix");
 
   expect(json.exitCode).toBe(1);

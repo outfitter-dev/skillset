@@ -12,7 +12,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 - Preview is the default for plan-first mutations. `--yes` confirms a fully specified mutation without selecting what it should do.
 - `--write` enables deterministic ordinary writes for comprehensive or continuous workflows. `--fix` is the CI-specific repair flag for `check --ci`.
 - `--use source|output` selects reconciliation direction. Reconcile still requires `--yes` to apply the selected plan non-interactively.
-- `--scope` narrows source units or generated destination groups; it never redirects workspace roots.
+- `--scope` selects where configuration lands. `--only` selects generated output kinds, and `change add` takes source units as positional arguments. Workspace roots are selected with `--root`.
 - `--json` selects one finite versioned result document. `--jsonl` selects a versioned event stream. Protocol commands may retain route-specific `--format` when the value changes protocol encoding.
 - Removed flags fail as unknown; compatibility aliases are not retained.
 - Human and machine modes share the [CLI exit classes](cli/README.md#exit-classes). Unknown or misplaced flags are usage failures.
@@ -59,7 +59,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--lines <value>` | `selection` | `value` | Limit retained run output lines. |
 | `--list` | `output` | `boolean` | List integrity-checked generated-output backups without restoring them. |
 | `--name <value>` | `input` | `value` | Set a route-specific human or stable name where the route permits it. |
-| `--only <value>` | `selection` | `value` | Restrict check to one named readiness component. |
+| `--only <value>...` | `selection` | `repeatable-value` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
 | `--plugin <value>...` | `selection` | `repeatable-value` | Select plugins for an ad hoc test rendering. |
 | `--pre-commit` | `selection` | `boolean` | Select the pre-commit hook snippet. |
 | `--pre-push` | `selection` | `boolean` | Select the pre-push hook snippet. |
@@ -76,7 +76,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--schema` | `selection` | `boolean` | Show lookup schema facts. |
 | `--policy <value>` | `mode` | `value` | Select the default generated-edit hook policy. |
 | `--remove` | `mode` | `boolean` | Remove only the unchanged generated-edit hook recorded by setup. |
-| `--scope <value>...` | `selection` | `repeatable-value` | Select a route-owned source unit or generated destination scope; never changes workspace roots. |
+| `--scope <value>` | `selection` | `value` | Select where hook configuration lands; never changes workspace roots. |
 | `--script <value>` | `input` | `value` | Set the script action for a new adaptive hook. |
 | `--since <value>` | `selection` | `value` | Select the Git baseline for change-aware checks or ledgers. |
 | `--staged` | `selection` | `boolean` | Restrict a change check or status read to staged changes. |

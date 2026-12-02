@@ -76,7 +76,7 @@ describe("SET-304 inspection and runtime route parsers", () => {
   test("list, status, and explain own roots, scopes, machine mode, and paths", () => {
     expect(
       parseListCommandRequest(
-        ["list", "--root", "nested", "--scope", "plugins", "--json"],
+        ["list", "--root", "nested", "--only", "plugins", "--json"],
         CONTEXT
       )
     ).toEqual({
@@ -98,7 +98,7 @@ describe("SET-304 inspection and runtime route parsers", () => {
     });
     expect(
       parseExplainCommandRequest(
-        ["explain", "plugins/example", "--scope=plugins", "--json", "--yes"],
+        ["explain", "plugins/example", "--only=plugins", "--json", "--yes"],
         CONTEXT
       )
     ).toEqual({
@@ -246,7 +246,7 @@ describe("SET-304 inspection and runtime route parsers", () => {
         message:
           "skillset: status only supports --activation, --root, and --json",
         run: () =>
-          parseStatusCommandRequest(["status", "--scope", "plugins"], CONTEXT),
+          parseStatusCommandRequest(["status", "--only", "plugins"], CONTEXT),
       },
       {
         message:

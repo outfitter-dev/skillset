@@ -7,7 +7,6 @@ import { RETIRED_RULE_KIND } from "@skillset/schema";
 import { assertBooleanOption, CliArgReader } from "./cli-arg-reader";
 import {
   mergeBuildMode,
-  readBuildScopes,
   readTargetNames,
   resolveCliRoot,
 } from "./cli-arg-values";
@@ -67,7 +66,6 @@ export const parseImportCommandRequest = (
   let kind: ImportKind | undefined;
   let name: string | undefined;
   let root: string | undefined;
-  let scopes: SkillsetOptions["scopes"];
   const reader = new CliArgReader(args, index);
   while (!reader.done) {
     const option = reader.readOption();
@@ -107,9 +105,6 @@ export const parseImportCommandRequest = (
           option.flag === "--all" ? "all" : "updated"
         );
         break;
-      case "--scope":
-        scopes = readBuildScopes(reader.readRequiredOptionValue(option));
-        break;
       default:
         throw new CliUsageError(`skillset: unknown option ${option.raw}`);
     }
@@ -122,7 +117,6 @@ export const parseImportCommandRequest = (
     jsonOutput: explicit.json,
     options: {
       ...(buildMode === undefined ? {} : { buildMode }),
-      ...(scopes === undefined ? {} : { scopes }),
     },
     rootPath: resolveCliRoot(context, explicit.root),
     sourcePath,
@@ -168,7 +162,6 @@ export const parseNewCommandRequest = (
   let json = false;
   let presets: readonly string[] | undefined;
   let root: string | undefined;
-  let scope: NewSourceScope | undefined;
   let yes = false;
   const reader = new CliArgReader(args, index);
   while (!reader.done) {
@@ -216,9 +209,6 @@ export const parseNewCommandRequest = (
       case "--preset":
         presets = [...(presets ?? []), reader.readRequiredOptionValue(option)];
         break;
-      case "--scope":
-        scope = readNewSourceScope(reader.readRequiredOptionValue(option));
-        break;
       case "--yes":
         assertBooleanOption(option);
         yes = true;
@@ -264,7 +254,7 @@ export const parseNewCommandRequest = (
     json,
     presets: presets === undefined ? undefined : parseSkillPresets(presets),
     root,
-    scope,
+    scope: undefined,
     yes,
   };
   return {
@@ -309,9 +299,4 @@ const readNewSourceKind = (
     throw new CliUsageError(`skillset: new ${RETIRED_RULE_KIND} is retired; use skillset new rule`);
   }
   return isNewSourceKind(value) ? value : undefined;
-};
-
-const readNewSourceScope = (value: string): NewSourceScope => {
-  if (value === "repo") return value;
-  throw new CliUsageError("skillset: new currently supports only --scope repo");
 };
