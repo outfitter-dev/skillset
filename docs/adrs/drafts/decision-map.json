@@ -185,6 +185,21 @@
       "superseded_by": null,
       "title": "Catalog-Owned Marketplace Refresh Pull Requests",
       "updated": "2026-07-10"
+    },
+    {
+      "amended_by": [],
+      "amends": [],
+      "created": "2026-12-03",
+      "depends_on": ["47"],
+      "inbound": [],
+      "number": null,
+      "owners": ["[galligan](https://github.com/galligan)"],
+      "path": "docs/adrs/drafts/20261203-provider-host-resolution.md",
+      "slug": "provider-host-resolution",
+      "status": "draft",
+      "superseded_by": null,
+      "title": "Provider and Host Resolution",
+      "updated": "2026-12-03"
     }
   ],
   "version": 1

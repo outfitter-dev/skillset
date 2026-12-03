@@ -22,3 +22,8 @@ Draft map: `docs/adrs/drafts/decision-map.json`; numbered map: `docs/adrs/decisi
 
 - [Catalog-Owned Marketplace Refresh Pull Requests](20260710-catalog-owned-marketplace-refresh-pull-requests.md)
   - depends on [ADR-0000: Source-First Loadouts](../0000-source-first-loadouts.md), [Declarative User-Scope Config](20260604-declarative-user-scope-config.md)
+
+## 2026-12
+
+- [Provider and Host Resolution](20261203-provider-host-resolution.md)
+  - depends on [ADR-0047: The Public Registry Ships Data Only](../0047-public-registry-ships-data-only.md)

@@ -52,6 +52,10 @@ A difference between current canonical source and its expected generated output,
 
 Provider-native files derived from Skillset source. Generated output may be committed and reviewed, but it is disposable and is not the authored source of truth.
 
+## Host
+
+An application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters.
+
 ## Loadout
 
 A reusable collection of agent-facing skills, rules, agents, hooks, plugins, and related resources prepared for one or more providers.
