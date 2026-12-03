@@ -102,6 +102,10 @@
         "@skillset/schema": "workspace:*",
       },
     },
+    "packages/providers": {
+      "name": "@skillset/providers",
+      "version": "0.0.0",
+    },
     "packages/registry": {
       "name": "@skillset/provider-evidence",
       "version": "0.0.0",
@@ -304,6 +308,8 @@
     "@skillset/native-win32-x64": ["@skillset/native-win32-x64@workspace:apps/native-windows-x64"],
 
     "@skillset/provider-evidence": ["@skillset/provider-evidence@workspace:packages/registry"],
+
+    "@skillset/providers": ["@skillset/providers@workspace:packages/providers"],
 
     "@skillset/registry": ["@skillset/registry@workspace:packages/registry-data"],
 
