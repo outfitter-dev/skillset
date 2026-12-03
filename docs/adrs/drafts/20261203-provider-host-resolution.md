@@ -20,7 +20,7 @@ The data-only registry owns the host catalog. Its order records the precedence u
 
 The candidate `@skillset/providers/hosts` subpath takes an environment explicitly and returns host names and mapped location fields. It performs no import-time I/O, reads no ambient environment, and exposes no unmapped environment values. A location is an inherited claim that may be stale. Agent identity, liveness, and delivery remain consumer concerns.
 
-The first implementation is workspace-private. Its resolver reads the unbundled data directly while the [accepted registry contract](../0047-public-registry-ships-data-only.md) still exposes only hooks. A separately reviewed package boundary will define the versioned public host data export and how the resolver consumes the exact registry version. Keep both outside the CLI release set.
+The private prototype lives under `examples/provider-hosts`, outside the CLI release workspaces. It reads the registry source directly while the [accepted registry contract](../0047-public-registry-ships-data-only.md) exposes only hooks. For an installed package, the registry would expose a versioned `@skillset/registry/hosts` data entry point and the provider resolver would depend on that registry version exactly. The resolver would import the data by package subpath so the installed packages work independently of their checkout paths. Keep both packages outside the CLI release set.
 
 ## Evidence
 

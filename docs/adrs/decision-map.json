@@ -2106,7 +2106,7 @@
           "fromPath": "docs/adrs/0029-global-cli-native-distribution.md"
         },
         {
-          "context": "The first implementation is workspace-private. Its resolver reads the unbundled data directly while the [accepted registry contract](../0047-public-registry-ships-data-only.md) still exposes only hook",
+          "context": "The private prototype lives under `examples/provider-hosts`, outside the CLI release workspaces. It reads the registry source directly while the [accepted registry contract](../0047-public-registry-sh",
           "from": "20261203",
           "fromPath": "docs/adrs/drafts/20261203-provider-host-resolution.md"
         },

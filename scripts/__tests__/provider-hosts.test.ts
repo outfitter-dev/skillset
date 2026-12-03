@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { hostFacts } from "../../../registry-data/src/hosts";
-import { resolveHosts } from "../hosts";
+import { hostFacts } from "../../packages/registry-data/src/hosts";
+import { resolveHosts } from "../../examples/provider-hosts/src/hosts";
 
 describe("resolveHosts", () => {
   test("recognizes each catalog marker with no ambient environment", () => {
