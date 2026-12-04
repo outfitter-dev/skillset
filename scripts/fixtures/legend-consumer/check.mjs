@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { hooks } from "@skillset/registry/hooks";
+import { hooks } from "@skillset/legend/hooks";
 
 const require = createRequire(import.meta.url);
 const packedJson = (file) =>
   JSON.parse(
-    readFileSync(require.resolve(`@skillset/registry/${file}`), "utf-8")
+    readFileSync(require.resolve(`@skillset/legend/${file}`), "utf-8")
   );
 
 assert.deepEqual(hooks, packedJson("hooks.json"));
@@ -34,7 +34,7 @@ if (!process.versions.bun) {
 }
 await Promise.all(
   blockedPaths.map((path) => {
-    const specifier = `@skillset/registry${path}`;
+    const specifier = `@skillset/legend${path}`;
     return assert.rejects(
       () => import(specifier),
       `${specifier} must not resolve`

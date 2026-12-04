@@ -303,6 +303,11 @@
       "from": "examples/first-author/README.md",
       "primary": "examples/minimal/README.md",
       "status": "moved"
+    },
+    {
+      "from": "docs/reference/registry/README.md",
+      "primary": "docs/reference/legend/README.md",
+      "status": "moved"
     }
   ]
 }

@@ -2116,7 +2116,7 @@
           "fromPath": "docs/development/package-ownership.md"
         },
         {
-          "context": "The data-only `@skillset/registry` tarball is not a member of the release set. See [the registry boundary](../adrs/0047-public-registry-ships-data-only.md) and the [isolated registry qualification wor",
+          "context": "The data-only `@skillset/legend` tarball is not a member of the release set. See [the legend boundary](../adrs/0047-public-registry-ships-data-only.md) and the [isolated legend qualification workflow]",
           "from": "package-releases",
           "fromPath": "docs/development/package-releases.md"
         }

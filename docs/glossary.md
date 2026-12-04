@@ -64,6 +64,10 @@ Provider-native files derived from Skillset source. Generated output may be comm
 
 A role a [provider](#provider) plays: an application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. A host is a provider like any other, with its own identifier and capabilities. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters. The machine a command runs on and a network host keep their ordinary meanings.
 
+## Legend
+
+The `@skillset/legend` package: recorded facts about [providers](#provider), shipped as versioned JSON with a JSON Schema and no compiler code. Today it holds the v1 hook data, which records each provider's hook events, described in the [legend reference](reference/legend/README.md). The name comes from a map's legend, the key that says what each symbol means.
+
 ## Loadout
 
 A reusable collection of agent-facing skills, rules, agents, hooks, plugins, and related resources prepared for one or more providers.
@@ -94,7 +98,7 @@ Data or files shaped for a provider's own supported interface rather than forced
 
 ## Registry
 
-An in-code lookup table inside the compiler, such as the feature registry, the schema registry, or the target registry. In Skillset's own vocabulary the word names only those tables; the npm registry keeps its usual meaning. Recorded facts about [providers](#provider) are provider facts, not a registry. The `@skillset/registry` package and `docs/reference/registry/` predate this rule and keep the older name until they are renamed.
+An in-code lookup table inside the compiler, such as the feature registry, the schema registry, or the target registry. In Skillset's own vocabulary the word names only those tables; the npm registry keeps its usual meaning. Recorded facts about [providers](#provider) are provider facts, not a registry. Those facts ship in the [legend](#legend).
 
 ## Render
 

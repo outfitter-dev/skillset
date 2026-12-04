@@ -1,19 +1,19 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export const hookRegistryDir = "packages/registry-data";
-export const hookRegistrySource = "docs/reference/registry/v1";
-export const hookRegistryJsonFiles = [
+export const legendDir = "packages/legend";
+export const legendSource = "docs/reference/legend/v1";
+export const legendJsonFiles = [
   "hooks.json",
   "hooks.schema.json",
 ] as const;
 
-export const buildHookRegistry = async (root: string) => {
-  const packageDir = path.join(root, hookRegistryDir);
+export const buildLegend = async (root: string) => {
+  const packageDir = path.join(root, legendDir);
   const dist = path.join(packageDir, "dist");
-  const [catalogFile, schemaFile] = hookRegistryJsonFiles;
-  const catalogPath = path.join(root, hookRegistrySource, catalogFile);
-  const schemaPath = path.join(root, hookRegistrySource, schemaFile);
+  const [catalogFile, schemaFile] = legendJsonFiles;
+  const catalogPath = path.join(root, legendSource, catalogFile);
+  const schemaPath = path.join(root, legendSource, schemaFile);
   const [catalog, schema] = await Promise.all([
     readFile(catalogPath, "utf-8"),
     readFile(schemaPath, "utf-8"),
@@ -45,5 +45,5 @@ export const buildHookRegistry = async (root: string) => {
 };
 
 if (import.meta.main) {
-  await buildHookRegistry(path.join(import.meta.dir, ".."));
+  await buildLegend(path.join(import.meta.dir, ".."));
 }

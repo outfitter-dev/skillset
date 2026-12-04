@@ -14,11 +14,11 @@ import path from "node:path";
 
 import { gitSafeEnv } from "../packages/core/src/git-env";
 import {
-  buildHookRegistry,
-  hookRegistryDir,
-  hookRegistryJsonFiles,
-  hookRegistrySource,
-} from "./build-hook-registry";
+  buildLegend,
+  legendDir,
+  legendJsonFiles,
+  legendSource,
+} from "./build-legend";
 
 const root = path.join(import.meta.dir, "..");
 export const verifyTarball = async (
@@ -40,7 +40,7 @@ export const verifyTarball = async (
     "package/package.json",
   ]);
   const manifest = await files.get("package/package.json")?.json();
-  assert.equal(manifest?.name, "@skillset/registry");
+  assert.equal(manifest?.name, "@skillset/legend");
   assert.deepEqual(manifest, expectedManifest);
   assert.deepEqual(manifest.exports, {
     "./hooks": { types: "./dist/hooks.d.ts", import: "./dist/hooks.js" },
@@ -67,8 +67,8 @@ export const verifyTarball = async (
 
   const gitEnv = gitSafeEnv();
   await Promise.all(
-    hookRegistryJsonFiles.map(async (name) => {
-      const blob = `${ref}:${hookRegistrySource}/${name}`;
+    legendJsonFiles.map(async (name) => {
+      const blob = `${ref}:${legendSource}/${name}`;
       const [{ stdout: source }, packed] = await Promise.all([
         Bun.$`git cat-file blob ${blob}`.cwd(root).env(gitEnv).quiet(),
         files.get(`package/dist/${name}`)?.arrayBuffer(),
@@ -99,13 +99,13 @@ export const checkConsumer = async (
   const cwd = path.join(scratch, runtime);
   const executable =
     runtime === "node"
-      ? (process.env.SKILLSET_REGISTRY_NODE ?? runtime)
+      ? (process.env.SKILLSET_LEGEND_NODE ?? runtime)
       : runtime;
   await mkdir(cwd);
   await Promise.all([
     writeFile(
       path.join(cwd, "package.json"),
-      '{"name":"registry-consumer","private":true,"type":"module"}\n'
+      '{"name":"legend-consumer","private":true,"type":"module"}\n'
     ),
     writeFile(
       path.join(cwd, "tsconfig.json"),
@@ -122,7 +122,7 @@ export const checkConsumer = async (
     ),
     ...["check.mjs", "types.mts"].map((file) =>
       copyFile(
-        path.join(root, "scripts/fixtures/registry-consumer", file),
+        path.join(root, "scripts/fixtures/legend-consumer", file),
         path.join(cwd, file)
       )
     ),
@@ -135,7 +135,7 @@ export const checkConsumer = async (
       : Bun.$`bun add --no-cache --ignore-scripts --registry ${registry} ${packageSpec}`;
   await install.cwd(cwd).quiet();
   if (published) {
-    const installedDir = path.join(cwd, "node_modules/@skillset/registry");
+    const installedDir = path.join(cwd, "node_modules/@skillset/legend");
     const manifest = await Bun.file(
       path.join(installedDir, "package.json")
     ).json();
@@ -154,11 +154,11 @@ export const checkConsumer = async (
   );
   const version = await Bun.$`${executable} --version`.cwd(cwd).quiet();
   console.error(
-    `skillset: @skillset/registry passed clean ${runtime} ${version.text().trim()} ESM and TypeScript checks`
+    `skillset: @skillset/legend passed clean ${runtime} ${version.text().trim()} ESM and TypeScript checks`
   );
 };
 
-export async function packRegistry(packageDir: string, smoke: string) {
+export async function packLegend(packageDir: string, smoke: string) {
   await Bun.$`bun pm pack --destination ${smoke} --quiet --ignore-scripts`.cwd(
     packageDir
   );
@@ -166,21 +166,21 @@ export async function packRegistry(packageDir: string, smoke: string) {
   const tarballs = entries.filter((entry) => entry.endsWith(".tgz"));
   const [file] = tarballs;
   if (!file || tarballs.length !== 1) {
-    throw new Error("Expected one @skillset/registry tarball");
+    throw new Error("Expected one @skillset/legend tarball");
   }
   return path.join(smoke, file);
 }
 
 if (import.meta.main) {
-  const smoke = await mkdtemp(path.join(tmpdir(), "skillset-registry-pack-"));
+  const smoke = await mkdtemp(path.join(tmpdir(), "skillset-legend-pack-"));
   try {
-    await buildHookRegistry(root);
-    const packageDir = path.join(root, hookRegistryDir);
-    const tarball = await packRegistry(packageDir, smoke);
+    await buildLegend(root);
+    const packageDir = path.join(root, legendDir);
+    const tarball = await packLegend(packageDir, smoke);
     const manifest = await Bun.file(
       path.join(packageDir, "package.json")
     ).json();
-    assert.equal(manifest.private, true, "Registry publishing is not enabled");
+    assert.equal(manifest.private, true, "Legend publishing is not enabled");
     const ref = (
       await Bun.$`git rev-parse HEAD`.cwd(root).env(gitSafeEnv()).quiet()
     )

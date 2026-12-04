@@ -12,7 +12,7 @@ Download both files from the **same full Skillset Git commit SHA**. If starting 
 
 ```bash
 ref=YOUR_FULL_SKILLSET_GIT_COMMIT_SHA
-base="https://raw.githubusercontent.com/outfitter-dev/skillset/$ref/docs/reference/registry/v1"
+base="https://raw.githubusercontent.com/outfitter-dev/skillset/$ref/docs/reference/legend/v1"
 curl -fsSLO "$base/hooks.json"
 curl -fsSLO "$base/hooks.schema.json"
 ```
@@ -53,21 +53,21 @@ assert catalog["events"]["BeforeSubmitPrompt"]["providers"]["cursor"]["fidelity"
 The npm package is not published. To test the data package, build and pack it from a Skillset checkout with dependencies installed:
 
 ```bash
-bun run build:registry
-(cd packages/registry-data && bun pm pack --ignore-scripts)
+bun run build:legend
+(cd packages/legend && bun pm pack --ignore-scripts)
 ```
 
-From an empty consumer project, install the resulting tarball with `npm install /path/to/skillset-registry-0.0.0.tgz` or `bun add /path/to/skillset-registry-0.0.0.tgz`. Use the named ESM export in Node 18 or later or in Bun:
+From an empty consumer project, install the resulting tarball with `npm install /path/to/skillset-legend-0.0.0.tgz` or `bun add /path/to/skillset-legend-0.0.0.tgz`. Use the named ESM export in Node 18 or later or in Bun:
 
 ```js
-import { hooks } from "@skillset/registry/hooks";
+import { hooks } from "@skillset/legend/hooks";
 
 console.log(hooks.events["UserPromptSubmit"]?.providers.cursor.nativeName);
 ```
 
-TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/registry/hooks.json` and `@skillset/registry/hooks.schema.json`. These are byte-for-byte copies of the Git files, and no other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
+TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files, and no other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
 
-`bun run check:pack` tests the tarball in clean consumers and compares both JSON files against `HEAD`. Set `SKILLSET_REGISTRY_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
+`bun run check:pack` tests the tarball in clean consumers and compares both JSON files against `HEAD`. Set `SKILLSET_LEGEND_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
 
 ## Read The Results
 

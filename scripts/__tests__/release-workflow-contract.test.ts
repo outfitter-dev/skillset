@@ -188,7 +188,7 @@ describe("generated release PR workflow contract", () => {
       "bun run build:npm",
       "bun scripts/package-metadata.ts check",
       "bun scripts/package-smoke.ts",
-      "bun scripts/hook-registry-smoke.ts",
+      "bun scripts/legend-smoke.ts",
     ]);
 
     const stagingSource = await readFile(

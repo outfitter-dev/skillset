@@ -9,13 +9,13 @@ import {
   hasPublishedMetadata,
   publishOnce,
   type ReviewReceipt,
-} from "../registry-qualification";
+} from "../legend-qualification";
 
 const sourceSha = "a".repeat(40);
 const digest = createHash("sha512").update("reviewed archive").digest();
 const integrity = `sha512-${digest.toString("base64")}`;
 const tarball =
-  "https://registry.npmjs.org/@skillset/registry/-/registry-0.0.1-qualify.0.tgz";
+  "https://registry.npmjs.org/@skillset/legend/-/legend-0.0.1-qualify.0.tgz";
 const predicateType = "https://slsa.dev/provenance/v1";
 const tagsBefore = {
   latest: "0.0.0-bootstrap.0",
@@ -30,7 +30,7 @@ const receipt: ReviewReceipt = {
 
 function vacant() {
   return {
-    name: "@skillset/registry",
+    name: "@skillset/legend",
     "dist-tags": { ...tagsBefore },
     versions: { "0.0.0-bootstrap.0": {} },
   };
@@ -45,7 +45,7 @@ function published(
 ) {
   return {
     ...vacant(),
-    "dist-tags": { ...tagsBefore, "registry-qualification": "0.0.1-qualify.0" },
+    "dist-tags": { ...tagsBefore, "legend-qualification": "0.0.1-qualify.0" },
     versions: {
       ...vacant().versions,
       "0.0.1-qualify.0": {
@@ -69,7 +69,7 @@ function statement() {
     predicateType,
     subject: [
       {
-        name: "pkg:npm/%40skillset/registry@0.0.1-qualify.0",
+        name: "pkg:npm/%40skillset/legend@0.0.1-qualify.0",
         digest: { sha512: digest.toString("hex") },
       },
     ],
@@ -82,7 +82,7 @@ function statement() {
           workflow: {
             ref: "refs/heads/main",
             repository: "https://github.com/outfitter-dev/skillset",
-            path: ".github/workflows/registry-qualification.yml",
+            path: ".github/workflows/legend-qualification.yml",
           },
         },
         resolvedDependencies: [
@@ -103,7 +103,7 @@ const bundle = (value: object) => ({
   },
 });
 
-describe("registry qualification boundaries", () => {
+describe("legend qualification boundaries", () => {
   test("requires the existing package, bootstrap and vacant candidate and tag", () => {
     expect(() => assertVacant(vacant())).not.toThrow();
     expect(() => assertVacant(null)).toThrow("package identity");
@@ -116,7 +116,7 @@ describe("registry qualification boundaries", () => {
         ...vacant(),
         "dist-tags": {
           ...tagsBefore,
-          "registry-qualification": tagsBefore.bootstrap,
+          "legend-qualification": tagsBefore.bootstrap,
         },
       })
     ).toThrow("tag is occupied");
@@ -175,7 +175,7 @@ describe("registry qualification boundaries", () => {
           ...published(),
           "dist-tags": {
             ...tagsBefore,
-            "registry-qualification": tagsBefore.bootstrap,
+            "legend-qualification": tagsBefore.bootstrap,
           },
         },
         receipt
@@ -292,7 +292,7 @@ test("workflow defaults to read-only, binds protected main and passes the same-r
   const workflow = Bun.YAML.parse(
     await Bun.file(
       new URL(
-        "../../.github/workflows/registry-qualification.yml",
+        "../../.github/workflows/legend-qualification.yml",
         import.meta.url
       )
     ).text()
@@ -300,7 +300,7 @@ test("workflow defaults to read-only, binds protected main and passes the same-r
   expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
   expect(workflow.on.workflow_dispatch.inputs.publish.default).toBe(false);
   expect(workflow.permissions).toEqual({ contents: "read" });
-  expect(workflow.concurrency.group).toBe("registry-qualification");
+  expect(workflow.concurrency.group).toBe("legend-qualification");
   const { preflight, publish, consumers } = workflow.jobs;
   expect(preflight.if).toContain(
     "github.repository == 'outfitter-dev/skillset'"

@@ -1,5 +1,5 @@
 {
-  "name": "@skillset/registry",
+  "name": "@skillset/legend",
   "version": "0.0.0",
   "private": true,
   "description": "Versioned Skillset provider hook catalog and schema.",
