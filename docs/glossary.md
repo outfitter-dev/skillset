@@ -62,7 +62,7 @@ Provider-native files derived from Skillset source. Generated output may be comm
 
 ## Host
 
-A role a [provider](#provider) plays: an application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. A host is a provider like any other, with its own identifier and capabilities. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters.
+A role a [provider](#provider) plays: an application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. A host is a provider like any other, with its own identifier and capabilities. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters. The machine a command runs on and a network host keep their ordinary meanings.
 
 ## Loadout
 
