@@ -3,7 +3,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { buildHookCatalog, type HookCatalog } from "../packages/core/src/hook-catalog";
 import { hookCatalogSchema } from "../packages/schema/src";
 
-const CATALOG_DIR = "docs/reference/registry/v1";
+const CATALOG_DIR = "docs/reference/legend/v1";
 const PROVIDER_DOCUMENTATION_HOSTS = new Set([
   "code.claude.com", "cursor.com", "developers.openai.com", "json.schemastore.org",
 ]);

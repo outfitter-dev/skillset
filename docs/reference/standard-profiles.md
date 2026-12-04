@@ -4,7 +4,7 @@ description: Records adopted Agent Instructions, Agent Skills, and Agent Plugins
 
 # Standard Profiles
 
-The independent @skillset/registry standard-profile registry records the portable floor. Provider destination snapshots and Core capability tables stay separate: standards define portable structure while providers define native deltas and runtime evidence.
+The independent `@skillset/provider-evidence` standard-profile registry records the portable floor. Provider destination snapshots and Core capability tables stay separate: standards define portable structure while providers define native deltas and runtime evidence.
 
 The Agent Instructions, Agent Skills, and Agent Plugins 1.0 profiles are adopted. Agent Plugins stores the complete pinned plugin.json and mcp.json JSON Schema bodies for offline validation. Each profile also owns its expected feature envelopes for adapter conformance.
 

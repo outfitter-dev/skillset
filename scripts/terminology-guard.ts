@@ -82,6 +82,11 @@ export const FORBIDDEN_TERMS: readonly ForbiddenTerm[] = [
   { label: "instructions import kind -> rules", pattern: /\bkind:\s*["']instructions["']|["']instructions:[^"'\s]/ },
   { label: "instructions.md reference page -> rules.md", pattern: /\b(?:features|source)\/instructions\.md\b/ },
   { label: "instructionsDir/loadInstructions -> rulesDir/loadRules", pattern: /\b(?:instructionsDir|loadInstructions)\b/ },
+  // SET-936: recorded provider facts ship as the legend. "Registry" names only
+  // the compiler's in-code lookup tables and the npm registry.
+  { label: "@skillset/registry -> @skillset/legend", pattern: /@skillset\/registry\b(?!-)/ },
+  { label: "packages/registry-data -> packages/legend", pattern: /packages\/registry-data\b/ },
+  { label: "docs/reference/registry -> docs/reference/legend", pattern: /reference\/registry\b/ },
   // ADR-0044: `upgrade` brings Skillset and its tooling current; `update` is
   // only for the objects a workspace manages. These catch the self-upgrade
   // spellings, not `skillset update` itself, and not edits to the CLI's

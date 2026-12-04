@@ -1,5 +1,5 @@
-import type { HostLocationField } from "../../../packages/registry-data/src/hosts";
-import { hostFacts, hostLocationFields } from "../../../packages/registry-data/src/hosts";
+import type { HostLocationField } from "../../../packages/legend/src/hosts";
+import { hostFacts, hostLocationFields } from "../../../packages/legend/src/hosts";
 
 export type HostEnvironment = Readonly<Record<string, string | undefined>>;
 

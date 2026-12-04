@@ -31,7 +31,7 @@
     },
     "apps/cli": {
       "name": "@skillset/cli",
-      "version": "0.31.1",
+      "version": "0.32.1",
       "bin": {
         "skillset": "dist/cli.js",
       },
@@ -50,36 +50,36 @@
     },
     "apps/native-darwin-arm64": {
       "name": "@skillset/native-darwin-arm64",
-      "version": "0.31.1",
+      "version": "0.32.1",
     },
     "apps/native-darwin-x64": {
       "name": "@skillset/native-darwin-x64",
-      "version": "0.31.1",
+      "version": "0.32.1",
     },
     "apps/native-linux-arm64-glibc": {
       "name": "@skillset/native-linux-arm64-glibc",
-      "version": "0.31.1",
+      "version": "0.32.1",
     },
     "apps/native-linux-x64-glibc": {
       "name": "@skillset/native-linux-x64-glibc",
-      "version": "0.31.1",
+      "version": "0.32.1",
     },
     "apps/native-windows-x64": {
       "name": "@skillset/native-win32-x64",
-      "version": "0.31.1",
+      "version": "0.32.1",
     },
     "apps/skillset": {
       "name": "skillset",
-      "version": "0.31.1",
+      "version": "0.32.1",
       "bin": {
         "skillset": "dist/cli.js",
       },
       "optionalDependencies": {
-        "@skillset/native-darwin-arm64": "0.31.1",
-        "@skillset/native-darwin-x64": "0.31.1",
-        "@skillset/native-linux-arm64-glibc": "0.31.1",
-        "@skillset/native-linux-x64-glibc": "0.31.1",
-        "@skillset/native-win32-x64": "0.31.1",
+        "@skillset/native-darwin-arm64": "0.32.1",
+        "@skillset/native-darwin-x64": "0.32.1",
+        "@skillset/native-linux-arm64-glibc": "0.32.1",
+        "@skillset/native-linux-x64-glibc": "0.32.1",
+        "@skillset/native-win32-x64": "0.32.1",
       },
     },
     "packages/core": {
@@ -95,6 +95,10 @@
         "yaml": "^2.9.1",
       },
     },
+    "packages/legend": {
+      "name": "@skillset/legend",
+      "version": "0.0.0",
+    },
     "packages/lint": {
       "name": "@skillset/lint",
       "version": "0.0.0",
@@ -108,10 +112,6 @@
       "dependencies": {
         "@skillset/schema": "workspace:*",
       },
-    },
-    "packages/registry-data": {
-      "name": "@skillset/registry",
-      "version": "0.0.0",
     },
     "packages/schema": {
       "name": "@skillset/schema",
@@ -291,6 +291,8 @@
 
     "@skillset/core": ["@skillset/core@workspace:packages/core"],
 
+    "@skillset/legend": ["@skillset/legend@workspace:packages/legend"],
+
     "@skillset/lint": ["@skillset/lint@workspace:packages/lint"],
 
     "@skillset/native-darwin-arm64": ["@skillset/native-darwin-arm64@workspace:apps/native-darwin-arm64"],
@@ -304,8 +306,6 @@
     "@skillset/native-win32-x64": ["@skillset/native-win32-x64@workspace:apps/native-windows-x64"],
 
     "@skillset/provider-evidence": ["@skillset/provider-evidence@workspace:packages/registry"],
-
-    "@skillset/registry": ["@skillset/registry@workspace:packages/registry-data"],
 
     "@skillset/schema": ["@skillset/schema@workspace:packages/schema"],
 

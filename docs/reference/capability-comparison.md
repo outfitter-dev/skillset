@@ -37,4 +37,4 @@ Read a row's `semanticScope` and `limitations` alongside its fidelity. The canon
 
 Fidelity is `exact` for direct semantics, `equivalent` for a different representation that preserves intent, `partial` when only a subset survives, or `synthesized` when Skillset combines or relocates native features. `provider-only` identifies a useful provider-specific capability; `unavailable` is a reviewed absence. `unknown` means there is no current scoped judgment, not that a capability is unsupported. Evidence IDs point to the feature registry, pinned provider records, and reviewed implementation evidence.
 
-This crosswalk compares representative capability families. For individual hook events, matchers, handlers, or reverse aliases, use the separately versioned [hook catalog](registry/README.md).
+This crosswalk compares representative capability families. For individual hook events, matchers, handlers, or reverse aliases, use the separately versioned [hook catalog](legend/README.md).

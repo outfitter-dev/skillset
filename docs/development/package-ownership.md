@@ -23,7 +23,7 @@ Package roots represent intentional APIs. Private `internal/*` imports are [work
 | `@skillset/schema` | Shared config/frontmatter structure, value contracts, structural validation, examples, and generated JSON Schema artifacts | Path resolution, [destination](../glossary.md#destination) policy, release severity, dependency-graph semantics, rendering, or CLI formatting |
 | `@skillset/lint` | Lint registry, rule types, shell, and [source-unit](../glossary.md#source-unit) rule primitives | Loading a workspace graph or deciding compiler writes |
 | `@skillset/provider-evidence` | Deterministic provider snapshots, schema snapshots, runtime evidence, and provider-format migrations | Skillset support decisions, feature semantics, rendering, or [activation](../glossary.md#activation) policy |
-| `@skillset/registry` | Data-only distribution of the versioned public catalog and schema | Compiler imports, provider facts, runtime behavior, or the CLI release set |
+| `@skillset/legend` | Data-only distribution of the versioned public catalog and schema | Compiler imports, provider facts, runtime behavior, or the CLI release set |
 | `@skillset/transforms` | Source-text transform recognition and adaptation | Provider rendering, graph ownership, or CLI adoption flows |
 | `@skillset/toolkit` | Runtime helpers used by generated hooks and compiler-owned wrappers | Source resolution or CLI orchestration |
 | `@skillset/workbench` | Authoring diagnostics, parsing, Markdown analysis, compatibility views, presets, and fixtures | Public CLI command ownership or compiler render semantics |

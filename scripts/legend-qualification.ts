@@ -15,16 +15,16 @@ import path from "node:path";
 
 import { gitSafeEnv } from "../packages/core/src/git-env";
 import {
-  buildHookRegistry,
-  hookRegistryDir,
-  hookRegistryJsonFiles,
-  hookRegistrySource,
-} from "./build-hook-registry";
+  buildLegend,
+  legendDir,
+  legendJsonFiles,
+  legendSource,
+} from "./build-legend";
 import {
   checkConsumer,
-  packRegistry,
+  packLegend,
   verifyTarball,
-} from "./hook-registry-smoke";
+} from "./legend-smoke";
 import { PROPAGATION_WINDOW_MS } from "./publish-propagation";
 import {
   NPM_PROVENANCE_PREDICATE,
@@ -35,19 +35,19 @@ const root = path.join(import.meta.dir, "..");
 const registry = "https://registry.npmjs.org";
 const repository = "outfitter-dev/skillset";
 const ref = "refs/heads/main";
-const workflow = ".github/workflows/registry-qualification.yml";
+const workflow = ".github/workflows/legend-qualification.yml";
 const workflowRef = `${repository}/${workflow}@${ref}`;
 const githubSource = `https://github.com/${repository}`;
 const nodeFloor = "v18.0.0";
 export const candidate = {
-  name: "@skillset/registry",
+  name: "@skillset/legend",
   version: "0.0.1-qualify.0",
-  tag: "registry-qualification",
+  tag: "legend-qualification",
 } as const;
 const packageSpec = `${candidate.name}@${candidate.version}`;
 const escapedName = encodeURIComponent(candidate.name);
-const tarballUrl = `${registry}/@skillset/registry/-/registry-${candidate.version}.tgz`;
-const archive = "registry.tgz";
+const tarballUrl = `${registry}/@skillset/legend/-/legend-${candidate.version}.tgz`;
+const archive = "legend.tgz";
 const baseline = {
   latest: "0.0.0-bootstrap.0",
   bootstrap: "0.0.0-bootstrap.0",
@@ -81,12 +81,12 @@ function checkedTags(document: RegistryDocument | null) {
     document?.name === candidate.name &&
       document.versions &&
       document["dist-tags"],
-    "Existing @skillset/registry package identity is required"
+    "Existing @skillset/legend package identity is required"
   );
   const tags = document["dist-tags"];
   assert.ok(
     Object.hasOwn(document.versions, baseline.bootstrap),
-    "Registry bootstrap version is missing"
+    "Legend bootstrap version is missing"
   );
   const { latest, bootstrap } = tags;
   assert.deepEqual(
@@ -219,8 +219,8 @@ async function readRegistry(): Promise<RegistryDocument | null> {
 
 async function publicSource(sourceSha: string) {
   const entries = await Promise.all(
-    hookRegistryJsonFiles.map(async (name) => {
-      const url = `https://raw.githubusercontent.com/${repository}/${sourceSha}/${hookRegistrySource}/${name}`;
+    legendJsonFiles.map(async (name) => {
+      const url = `https://raw.githubusercontent.com/${repository}/${sourceSha}/${legendSource}/${name}`;
       const response = await getPublic(url, "application/octet-stream");
       assert.ok(response);
       return [name, Buffer.from(await response.arrayBuffer())] as const;
@@ -259,12 +259,12 @@ export function assertApproved(
 
 async function candidateManifest() {
   const { private: isPrivate, ...manifest } = await Bun.file(
-    path.join(root, hookRegistryDir, "package.json")
+    path.join(root, legendDir, "package.json")
   ).json();
   assert.equal(
     isPrivate,
     true,
-    "The tracked registry manifest must remain private"
+    "The tracked legend manifest must remain private"
   );
   const product = await Bun.file(
     path.join(root, "apps/skillset/package.json")
@@ -279,15 +279,15 @@ async function candidateManifest() {
     repository: {
       type: "git",
       url: `git+${githubSource}.git`,
-      directory: hookRegistryDir,
+      directory: legendDir,
     },
     publishConfig: { access: "public", registry },
   };
 }
 
 async function requireNodeFloor() {
-  const node = process.env.SKILLSET_REGISTRY_NODE;
-  assert.ok(node, "Set SKILLSET_REGISTRY_NODE to the Node 18.0.0 executable");
+  const node = process.env.SKILLSET_LEGEND_NODE;
+  assert.ok(node, "Set SKILLSET_LEGEND_NODE to the Node 18.0.0 executable");
   assert.equal(
     (await Bun.$`${node} --version`.quiet()).text().trim(),
     nodeFloor
@@ -299,11 +299,11 @@ async function prepare(sourceSha: string, out: string) {
   assertVacant(await readRegistry());
   const manifest = await candidateManifest();
   const scratch = await mkdtemp(
-    path.join(tmpdir(), "skillset-registry-qualification-")
+    path.join(tmpdir(), "skillset-legend-qualification-")
   );
   try {
-    const pkg = path.join(scratch, hookRegistryDir);
-    const catalog = path.join(scratch, hookRegistrySource);
+    const pkg = path.join(scratch, legendDir);
+    const catalog = path.join(scratch, legendSource);
     await Promise.all([
       mkdir(pkg, { recursive: true }),
       mkdir(catalog, { recursive: true }),
@@ -315,9 +315,9 @@ async function prepare(sourceSha: string, out: string) {
     ]);
     await Promise.all([
       copyFile(path.join(root, "LICENSE"), path.join(scratch, "LICENSE")),
-      ...hookRegistryJsonFiles.map((name) =>
+      ...legendJsonFiles.map((name) =>
         copyFile(
-          path.join(root, hookRegistrySource, name),
+          path.join(root, legendSource, name),
           path.join(catalog, name)
         )
       ),
@@ -327,11 +327,11 @@ async function prepare(sourceSha: string, out: string) {
       JSON.stringify(manifest, null, 2) + "\n"
     );
     await copyFile(
-      path.join(root, hookRegistryDir, "README.md"),
+      path.join(root, legendDir, "README.md"),
       path.join(pkg, "README.md")
     );
-    await buildHookRegistry(scratch);
-    const packed = await packRegistry(pkg, scratch);
+    await buildLegend(scratch);
+    const packed = await packLegend(pkg, scratch);
     await verifyTarball(
       packed,
       sourceSha,
@@ -346,11 +346,11 @@ async function prepare(sourceSha: string, out: string) {
       integrity: integrity(await readFile(packed)),
       tagsBefore: baseline,
     };
-    if (process.env.REGISTRY_APPROVED_INTEGRITY !== undefined) {
+    if (process.env.LEGEND_APPROVED_INTEGRITY !== undefined) {
       assertApproved(
         receipt,
         sourceSha,
-        process.env.REGISTRY_APPROVED_INTEGRITY,
+        process.env.LEGEND_APPROVED_INTEGRITY,
         receipt.integrity
       );
     }
@@ -360,7 +360,7 @@ async function prepare(sourceSha: string, out: string) {
     if (process.env.GITHUB_STEP_SUMMARY) {
       await Bun.write(
         process.env.GITHUB_STEP_SUMMARY,
-        `Registry-only archive review receipt\n\n\`\`\`json\n${JSON.stringify(receipt, null, 2)}\n\`\`\`\n`
+        `Legend-only archive review receipt\n\n\`\`\`json\n${JSON.stringify(receipt, null, 2)}\n\`\`\`\n`
       );
     }
   } finally {
@@ -395,7 +395,7 @@ export function checkStatement(
     statement.subject,
     [
       {
-        name: `pkg:npm/%40skillset/registry@${candidate.version}`,
+        name: `pkg:npm/%40skillset/legend@${candidate.version}`,
         digest: {
           sha512: Buffer.from(
             receipt.integrity.slice("sha512-".length),
@@ -529,7 +529,7 @@ async function publish(sourceSha: string, artifacts: string) {
   const receipt = (await Bun.file(
     path.join(artifacts, "review.json")
   ).json()) as ReviewReceipt;
-  const approved = process.env.REGISTRY_APPROVED_INTEGRITY ?? "";
+  const approved = process.env.LEGEND_APPROVED_INTEGRITY ?? "";
   assertApproved(
     receipt,
     sourceSha,
@@ -596,7 +596,7 @@ async function publish(sourceSha: string, artifacts: string) {
 
 async function verifyConsumers(sourceSha: string, out: string) {
   await requireNodeFloor();
-  const approved = process.env.REGISTRY_APPROVED_INTEGRITY ?? "";
+  const approved = process.env.LEGEND_APPROVED_INTEGRITY ?? "";
   const receipt: ReviewReceipt = {
     ...candidate,
     sourceSha,
@@ -606,7 +606,7 @@ async function verifyConsumers(sourceSha: string, out: string) {
   assertApproved(receipt, sourceSha, approved, approved);
   const source = await publicSource(sourceSha);
   const scratch = await mkdtemp(
-    path.join(tmpdir(), "skillset-registry-consumers-")
+    path.join(tmpdir(), "skillset-legend-consumers-")
   );
   try {
     for (const runtime of ["node", "bun"] as const) {
@@ -645,7 +645,7 @@ if (import.meta.main) {
   const [command, sha, destination, ...rest] = Bun.argv.slice(2);
   assert.ok(
     sha && destination && !rest.length && shaPattern.test(sha),
-    "Usage: registry-qualification.ts <prepare|publish|verify-consumers> <source-sha> <output>"
+    "Usage: legend-qualification.ts <prepare|publish|verify-consumers> <source-sha> <output>"
   );
   const checkedOut = (
     await Bun.$`git rev-parse HEAD`.cwd(root).env(gitSafeEnv()).quiet()
@@ -661,5 +661,5 @@ if (import.meta.main) {
   else if (command === "publish") await publish(sha, path.resolve(destination));
   else if (command === "verify-consumers")
     await verifyConsumers(sha, path.resolve(destination));
-  else throw new Error("Unknown registry qualification command");
+  else throw new Error("Unknown legend qualification command");
 }

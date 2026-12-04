@@ -343,3 +343,36 @@ it("SET-925 permits only the exact instructions output-kind mapping", () => {
   expect(scanRetiredRuleSyntax(file, 'switch (value) { case "instructions": return "repo"; }')).toHaveLength(1);
   expect(scanRetiredRuleSyntax(file, 'type Kind = "instructions";')).toHaveLength(1);
 });
+
+describe("legend vocabulary (SET-936)", () => {
+  it("flags the retired provider-facts package spellings", () => {
+    const retired = ["@skillset/", "registry"].join("");
+    const labels = scanContent(
+      "docs/example.md",
+      [
+        `import { hooks } from "${retired}/hooks";`,
+        ["packages/", "registry-data/package.json"].join(""),
+        ["docs/reference/", "registry/v1/hooks.json"].join(""),
+      ].join("\n")
+    ).map((violation) => violation.label);
+    expect(labels).toEqual([
+      "@skillset/registry -> @skillset/legend",
+      "packages/registry-data -> packages/legend",
+      "docs/reference/registry -> docs/reference/legend",
+    ]);
+  });
+
+  it("keeps compiler registries, the npm registry and the legend", () => {
+    expect(
+      scanContent(
+        "docs/example.md",
+        [
+          'import { hooks } from "@skillset/legend/hooks";',
+          "packages/registry/src/index.ts and packages/core/src/feature-registry.ts",
+          "npm install --registry=https://registry.npmjs.org/",
+          "docs/reference/features/feature-registry.md",
+        ].join("\n")
+      )
+    ).toEqual([]);
+  });
+});

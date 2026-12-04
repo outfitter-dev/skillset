@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { hostFacts } from "../../packages/registry-data/src/hosts";
+import { hostFacts } from "../../packages/legend/src/hosts";
 import { resolveHosts } from "../../examples/provider-hosts/src/hosts";
 
 describe("resolveHosts", () => {

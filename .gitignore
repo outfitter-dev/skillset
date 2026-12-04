@@ -1,6 +1,6 @@
 node_modules/
 dist/
-/packages/registry-data/LICENSE
+/packages/legend/LICENSE
 apps/skillset/README.md
 apps/skillset/LICENSE
 apps/cli/LICENSE

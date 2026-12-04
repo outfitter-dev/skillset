@@ -1,5 +1,5 @@
-import { hooks } from "@skillset/registry/hooks";
-import type { HookCatalog } from "@skillset/registry/hooks";
+import { hooks } from "@skillset/legend/hooks";
+import type { HookCatalog } from "@skillset/legend/hooks";
 
 declare const key: string;
 const catalog: HookCatalog = hooks;
@@ -16,6 +16,6 @@ void catalog.providers.cursor.nativeNamesByAlias[key].length;
 // @ts-expect-error A dynamic evidence record might not exist.
 void catalog.evidence[key].basis;
 // @ts-expect-error The implementation path is not exported.
-export type { HookCatalog as Internal } from "@skillset/registry/dist/hooks.js";
+export type { HookCatalog as Internal } from "@skillset/legend/dist/hooks.js";
 
 export { nativeName, version };
