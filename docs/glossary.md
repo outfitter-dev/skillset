@@ -94,7 +94,7 @@ Data or files shaped for a provider's own supported interface rather than forced
 
 ## Registry
 
-An in-code lookup table inside the compiler, such as the feature registry, the schema registry, or the target registry. Use the word only for those tables. Recorded facts about [providers](#provider) are provider facts, not a registry. The `@skillset/registry` package and `docs/reference/registry/` predate this rule and keep the older name until they are renamed.
+An in-code lookup table inside the compiler, such as the feature registry, the schema registry, or the target registry. In Skillset's own vocabulary the word names only those tables; the npm registry keeps its usual meaning. Recorded facts about [providers](#provider) are provider facts, not a registry. The `@skillset/registry` package and `docs/reference/registry/` predate this rule and keep the older name until they are renamed.
 
 ## Render
 
