@@ -52,7 +52,11 @@ export async function findMixedChangesetReleaseEntries(
     const entries = await readDirectory(join(rootPath, workspaceRoot));
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      const manifest = await readJsonRecord(join(rootPath, workspaceRoot, entry.name, "package.json"));
+      const manifestPath = join(rootPath, workspaceRoot, entry.name, "package.json");
+      // A directory without a manifest is not a workspace: a renamed or removed
+      // package leaves ignored build output behind in existing checkouts.
+      if (!(await Bun.file(manifestPath).exists())) continue;
+      const manifest = await readJsonRecord(manifestPath);
       const name = typeof manifest.name === "string" ? manifest.name : undefined;
       if (name && manifest.private === true && privatePackages.version !== true) {
         ignoredPackages.add(name);

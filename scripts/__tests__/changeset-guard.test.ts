@@ -88,6 +88,37 @@ describe("changeset guard", () => {
     ]);
   });
 
+  test("skips a directory that has build output but no package manifest", async () => {
+    const root = await createTestFixtureRoot("skillset-changeset-leftover-");
+    await mkdir(join(root, "apps/skillset"), { recursive: true });
+    await mkdir(join(root, "packages/removed/dist"), { recursive: true });
+    await mkdir(join(root, ".changeset"), { recursive: true });
+    await writeFile(
+      join(root, "apps/skillset/package.json"),
+      JSON.stringify({ name: "skillset" })
+    );
+    await writeFile(join(root, "packages/removed/dist/hooks.json"), "{}");
+    await writeFile(
+      join(root, ".changeset/config.json"),
+      JSON.stringify({ ignore: [], privatePackages: { version: false } })
+    );
+
+    await expect(findMixedChangesetReleaseEntries(root)).resolves.toEqual([]);
+  });
+
+  test("still rejects a package manifest that is not valid JSON", async () => {
+    const root = await createTestFixtureRoot("skillset-changeset-malformed-");
+    await mkdir(join(root, "packages/broken"), { recursive: true });
+    await mkdir(join(root, ".changeset"), { recursive: true });
+    await writeFile(join(root, "packages/broken/package.json"), "{");
+    await writeFile(
+      join(root, ".changeset/config.json"),
+      JSON.stringify({ ignore: [], privatePackages: { version: false } })
+    );
+
+    await expect(findMixedChangesetReleaseEntries(root)).rejects.toThrow();
+  });
+
   test("command rejects mixed release entries with an actionable diagnostic", async () => {
     const root = await createTestFixtureRoot("skillset-changeset-command-");
     await mkdir(join(root, "apps/skillset/src"), { recursive: true });
