@@ -4,6 +4,10 @@ description: Defines the core terms used by Skillset's source, build, provider, 
 
 # Glossary
 
+## Adapter
+
+The compiler code that renders source for one [provider](#provider) and owns that provider's [destinations](#destination). An adapter is implementation. Configuration names [targets](#target), never adapters.
+
 ## Adaptive source
 
 Repository-owned Skillset source that expresses a shared authoring intent and can be transformed into one or more faithful provider-native destinations. Adaptive does not mean every provider supports every feature.
@@ -32,6 +36,10 @@ The one authored location that owns a fact or source unit. Generated projections
 
 The scoped inheritance of workspace and plugin defaults into a source unit, with narrower explicit configuration taking precedence. Cascade does not mean arbitrary filesystem inheritance.
 
+## Catalog
+
+A [provider's](#provider) index of plugins, declared by a marketplace and written as that provider's marketplace index file. See [marketplaces](reference/features/marketplaces.md).
+
 ## Consumer
 
 A logical projection that a generated file represents: a standard [baseline](#baseline) or a provider [delta](#delta). One physical file has one [owner](#owner) and can have several consumers; for example, `.agents/skills/` serves both the Agent Skills baseline and the Codex delta. The [lock](#lock) records every consumer. A consumer is provenance, not proof that a provider has discovered or [activated](#activation) the file.
@@ -42,7 +50,7 @@ The provider-specific part a [target](#target) contributes on top of a compatibl
 
 ## Destination
 
-One concrete output location and format owned by a target adapter, such as a Claude skill directory, a Codex `AGENTS.md`, or a Cursor rule file.
+One concrete output location and format owned by a [target's](#target) [adapter](#adapter), such as a Claude skill directory, a Codex `AGENTS.md`, or a Cursor rule file.
 
 ## Drift
 
@@ -54,7 +62,7 @@ Provider-native files derived from Skillset source. Generated output may be comm
 
 ## Host
 
-An application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters.
+A role a [provider](#provider) plays: an application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. A host is a provider like any other, with its own identifier and capabilities. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters. The machine a command runs on and a network host keep their ordinary meanings.
 
 ## Loadout
 
@@ -76,9 +84,17 @@ A repository-scoped subagent authored under `.skillset/subagents/` and rendered 
 
 A deterministic set of generated artifacts derived from canonical source or a typed contract. A projection is checked for freshness but is not edited as source truth.
 
+## Provider
+
+Anything that supplies capabilities to an agent session and is known by a stable identifier. Agent products such as Claude Code, Codex, and Cursor are providers, and so are [hosts](#host) such as a terminal or multiplexer. Display names, commands, and settings paths can change while the identifier stays. Skillset renders output only for the providers a workspace enables as [targets](#target).
+
 ## Provider-native
 
 Data or files shaped for a provider's own supported interface rather than forced into a lowest-common-denominator format.
+
+## Registry
+
+An in-code lookup table inside the compiler, such as the feature registry, the schema registry, or the target registry. In Skillset's own vocabulary the word names only those tables; the npm registry keeps its usual meaning. Recorded facts about [providers](#provider) are provider facts, not a registry. The `@skillset/registry` package and `docs/reference/registry/` predate this rule and keep the older name until they are renamed.
 
 ## Render
 
@@ -106,7 +122,7 @@ The pinned, validated version of an [Agent standard](#agent-standard) that Skill
 
 ## Target
 
-An enabled provider adapter that receives rendered output. Skillset's canonical targets are Claude, Codex, and Cursor; current per-feature status lives in the [support matrix](reference/support-matrix.md).
+A [provider](#provider) that a workspace builds for, selected in `compile.targets`. Each target's [adapter](#adapter) renders its output. Skillset's canonical targets are Claude, Codex, and Cursor; current per-feature status lives in the [support matrix](reference/support-matrix.md).
 
 ## Target-native island
 
