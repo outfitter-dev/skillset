@@ -70,7 +70,7 @@ A [provider](#provider) taking part in a running session. A session stacks layer
 
 ## Legend
 
-The `@skillset/legend` package: recorded facts about [providers](#provider), shipped as versioned JSON with a JSON Schema and no compiler code. Today it holds the v1 hook data, which records each provider's hook events, described in the [legend reference](reference/legend/README.md). The name comes from a map's legend, the key that says what each symbol means.
+The `@skillset/legend` package: recorded facts about [providers](#provider), shipped as versioned JSON with a JSON Schema and no compiler code. Today it holds the v1 hook data, which records each provider's hook events, described in the [legend reference](reference/legend/README.md). The name comes from a map's legend, the key that says what each symbol means. Each part of the legend is named for its category in the plural: the hooks legend today, and a skills legend or plugins legend if those are added.
 
 ## Loadout
 

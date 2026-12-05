@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import Ajv2020 from "ajv/dist/2020";
 
 import { getProviderHookEvidence } from "@skillset/provider-evidence";
-import { hookLegendSchema } from "@skillset/schema";
+import { hooksLegendSchema } from "@skillset/schema";
 import { assessPinnedCapabilityJudgment, capabilityAuthorityHash } from "../../../packages/core/src/capability-fidelity";
 import { nativeHookEventName } from "../../../packages/core/src/hook-capabilities";
-import { buildHookLegend } from "../../../packages/core/src/hook-legend";
-import { assertHookLegendIntegrity, buildHookLegendArtifacts } from "../../hook-legend-artifacts";
+import { buildHooksLegend } from "../../../packages/core/src/hooks-legend";
+import { assertHooksLegendIntegrity, buildHooksLegendArtifacts } from "../../hooks-legend-artifacts";
 
 test("projects the entire pinned inventory without treating name resolution as equivalence", () => {
-  const legend = buildHookLegend();
+  const legend = buildHooksLegend();
   for (const target of legend.targets) {
     const names = getProviderHookEvidence(target).events
       .map(({ name }) => nativeHookEventName(target, name)).sort();
@@ -37,7 +37,7 @@ test("projects the entire pinned inventory without treating name resolution as e
 });
 
 test("retains native PreToolUse constraints and makes field-level evidence gaps visible", () => {
-  const legend = buildHookLegend();
+  const legend = buildHooksLegend();
   expect(legend.providers.claude.events.PreToolUse).toMatchObject({
     matcher: { subject: "tool", evaluation: "exact-list-or-regex" },
     handlerTypes: ["agent", "command", "http", "mcp_tool", "prompt"],
@@ -70,24 +70,24 @@ test("changed authority invalidates only the relationship pinned to it", () => {
 });
 
 test("rejects malformed data, broken aliases, and unpinned schema links", () => {
-  const legend = buildHookLegend();
-  const validate = new Ajv2020({ strict: true }).compile(hookLegendSchema);
+  const legend = buildHooksLegend();
+  const validate = new Ajv2020({ strict: true }).compile(hooksLegendSchema);
   expect(validate(legend)).toBe(true);
   expect(validate({ ...legend, schemaVersion: "v2" })).toBe(false);
   const cursor = { ...legend.providers.cursor, nativeNamesByAlias: {} };
-  expect(() => assertHookLegendIntegrity({
+  expect(() => assertHooksLegendIntegrity({
     ...legend, providers: { ...legend.providers, cursor },
   })).toThrow("missing an alias");
   const id = legend.providers.codex.evidenceIds[0]!;
-  expect(() => assertHookLegendIntegrity({
+  expect(() => assertHooksLegendIntegrity({
     ...legend,
     evidence: { ...legend.evidence, [id]: { ...legend.evidence[id]!, urls: ["https://raw.githubusercontent.com/openai/codex/main/schema.json"] } },
   })).toThrow("non-public or unpinned");
 });
 
 test("produces byte-identical valid JSON on repeated generation and matches the committed artifacts", async () => {
-  const artifacts = buildHookLegendArtifacts();
-  expect(buildHookLegendArtifacts()).toEqual(artifacts);
+  const artifacts = buildHooksLegendArtifacts();
+  expect(buildHooksLegendArtifacts()).toEqual(artifacts);
   for (const artifact of artifacts) {
     expect(await readFile(new URL(`../../../${artifact.path}`, import.meta.url), "utf8")).toBe(artifact.content);
   }

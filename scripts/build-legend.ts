@@ -19,7 +19,7 @@ export const buildLegend = async (root: string) => {
     readFile(schemaPath, "utf-8"),
   ]);
   const declarationSource = Buffer.from(
-    JSON.stringify({ ...JSON.parse(schema), title: "HookLegend" })
+    JSON.stringify({ ...JSON.parse(schema), title: "HooksLegend" })
   );
   const banner = "// Generated from hooks.schema.json.";
   const generated =
@@ -39,7 +39,7 @@ export const buildLegend = async (root: string) => {
     ),
     writeFile(
       path.join(dist, "hooks.d.ts"),
-      `${generated.text()}\nexport declare const hooks: HookLegend;\n`
+      `${generated.text()}\nexport declare const hooks: HooksLegend;\n`
     ),
   ]);
 };
