@@ -1,5 +1,12 @@
 # skillset
 
+## 0.33.0
+
+### Patch Changes
+
+- b34d878: The hook data that `@skillset/legend` ships is now called the hook legend. The exported type is `HookLegend` (was `HookCatalog`), and the schema title and package description use the new name. Two activation messages now say "recorded evidence" and "provider inspector" where they said "registry". The schema ID `skillset.registry.hooks@1` is unchanged.
+- fae9071: Lint messages for skill description length say providers enforce the 1024-character limit, where they said harnesses.
+
 ## 0.32.1
 
 ### Patch Changes
