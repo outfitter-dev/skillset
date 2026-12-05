@@ -12,7 +12,7 @@ description: The runtime-adapter contract defines how maintainers classify, docu
 
 Support vocabulary: [Feature Reference](../../reference/features/README.md#support-vocabulary)
 
-A runtime adapter describes how a concrete agent runtime or harness consumes a Skillset [projection](../../glossary.md#projection). It is deliberately separate from `compile.targets`: [targets](../../glossary.md#target) select provider [renderers](../../glossary.md#render), while runtime records describe consumption, compatibility mechanisms, setup, and observed behavior.
+A runtime adapter describes how a concrete agent runtime consumes a Skillset [projection](../../glossary.md#projection). It is deliberately separate from `compile.targets`: [targets](../../glossary.md#target) select provider [renderers](../../glossary.md#render), while runtime records describe consumption, compatibility mechanisms, setup, and observed behavior.
 
 The registry feature remains `planned` because Skillset has no general runtime-adapter source or configuration contract. Individual `runtimeSupport` evidence rows and the `skillset test` harness are implemented seams; neither one graduates the general feature by itself.
 

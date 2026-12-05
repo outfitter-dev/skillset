@@ -4,7 +4,7 @@ description: Explains Skillset's provider vocabulary and routes to canonical tar
 
 # Provider Reference
 
-A Skillset [target](../../glossary.md#target) is an enabled provider adapter selected for a compiler run. It receives [provider-native](../../glossary.md#provider-native) output produced by a [render](../../glossary.md#render), which a [build](../../glossary.md#build) can write. A runtime is a concrete application or harness that may consume that output. Adding a runtime does not add a target, and rendering provider output does not prove [activation](../../glossary.md#activation).
+A Skillset [target](../../glossary.md#target) is a provider enabled for a compiler run, rendered by its [adapter](../../glossary.md#adapter). It receives [provider-native](../../glossary.md#provider-native) output produced by a [render](../../glossary.md#render), which a [build](../../glossary.md#build) can write. A runtime is a concrete application that may consume that output. Adding a runtime does not add a target, and rendering provider output does not prove [activation](../../glossary.md#activation).
 
 Start with the [projection chart](../../start/how-rendering-works.md): adopted standards supply the portable floor, and provider renderers preserve supported native refinements. The [distribution example](../../../examples/distribution/README.md) shows how several provider manifests can accompany one shared skill tree.
 

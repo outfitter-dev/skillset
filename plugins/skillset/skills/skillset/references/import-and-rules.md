@@ -21,7 +21,7 @@ skillset import agents --root .
 ## Rules
 
 - Use root `compile.targets` for provider selection. Do not use bare top-level `targets:`.
-- Keep target adapter config in provider-specific blocks such as `claude`, `codex`, or `cursor`; use `defaults.<target>` only as shorthand for target defaults.
+- Keep target config in provider-specific blocks such as `claude`, `codex`, or `cursor`; use `defaults.<target>` only as shorthand for target defaults.
 - Use provider-specific model keys such as `claude.model`, `codex.model`, `cursor.model`, or target defaults for model choices; top-level skill `model` warns in v1.
 - Keep `compile.unsupportedDestination` on its fail-loud `error` default unless a bounded migration or provider-drift exception needs `warn`, `skip`, or `force`. Non-error policies must retain warning diagnostics and lock provenance, and failed render results always block.
 - Use `skillset.name` for root/plugin explicit identity. `skillset.id` is unsupported.

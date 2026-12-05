@@ -1,7 +1,7 @@
 import type { LintDiagnostic, LintRule, LintSubject } from "../types";
 
 /**
- * Harnesses (claude.ai, Claude Code plugin validation) reject skill
+ * Providers (claude.ai, Claude Code plugin validation) reject skill
  * descriptions longer than 1024 characters.
  */
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -30,7 +30,7 @@ export const skillDescriptionLengthRule: LintRule = {
     return [
       {
         guidance: {
-          summary: `Shorten the description; harnesses reject descriptions longer than ${MAX_DESCRIPTION_LENGTH} characters.`,
+          summary: `Shorten the description; providers reject descriptions longer than ${MAX_DESCRIPTION_LENGTH} characters.`,
         },
         message: `description is ${length} characters; the maximum is ${MAX_DESCRIPTION_LENGTH}`,
         path: subject.path,
@@ -40,7 +40,7 @@ export const skillDescriptionLengthRule: LintRule = {
     ];
   },
   description:
-    "Skill descriptions must stay within the 1024-character harness limit.",
+    "Skill descriptions must stay within the 1024-character limit providers enforce.",
   name: "skill-description-length",
   severity: "error",
 };
