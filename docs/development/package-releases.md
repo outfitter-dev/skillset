@@ -40,7 +40,7 @@ Package-facing means a change that can affect a public CLI package payload or it
 | `scripts/build-package.ts`, `scripts/native-packages.ts` | Public launcher, Bun CLI, and native package assembly behavior. |
 | `packages/core/src/**` except tests | Internal compiler/library implementation bundled through the CLI. |
 | `packages/lint/src/**` except tests | Lint implementation consumed by the CLI. |
-| `packages/registry/src/**` except tests | Adopted provider [destination](../glossary.md#destination)-format snapshots, schema evidence, and migration registry consumed by the CLI and core conformance checks. |
+| `packages/provider-evidence/src/**` except tests | Adopted provider [destination](../glossary.md#destination)-format snapshots, schema evidence, and migration registry consumed by the CLI and core conformance checks. |
 | `packages/schema/src/**` except tests | Source contract schemas, validators, examples, and artifact generation consumed by the CLI, Workbench, and generated editor-schema references. |
 | `packages/toolkit/src/**` except tests | Runtime helper surfaces intended for hook scripts and compiler-owned wrappers. |
 | `packages/transforms/src/**` except tests | Transform implementation consumed by the CLI. |
@@ -230,11 +230,11 @@ bun run release:signing-check
 
 `bun run publish:check` is the local source preflight: it runs the full repo check, validates the exact seven-package manifest and Changesets fixed group, rebuilds the npm outputs, and verifies the ordinary package payloads without registry authentication. The release-only `publish:release-check` additionally consumes a verified native output, stages all seven tarballs with the pinned npm CLI, and compares any existing package versions against their immutable registry integrity and provenance.
 
-Before marking a release PR ready, review provider and schema evidence when the range touches `packages/registry/src/**`, `packages/schema/src/**`, `docs/reference/schemas/**`, or `docs/reference/examples/**`:
+Before marking a release PR ready, review provider and schema evidence when the range touches `packages/provider-evidence/src/**`, `packages/schema/src/**`, `docs/reference/schemas/**`, or `docs/reference/examples/**`:
 
 1. Run `bun run schema:check` for schema contract or generated schema/example changes.
 2. Run `bun run providers:check` and, when upstream drift is expected, `bun run providers:diff` for provider snapshot or migration changes. Apply an intentional refresh with `bun run providers:update`.
-3. Inspect `packages/registry/src/{index.ts,schema-snapshots.ts,migrations.ts}` alongside the [provider evidence refresh procedure](features/feature-registry.md#provider-evidence-refresh), authored [provider reference](../reference/providers/README.md), and generated [support matrix](../reference/support-matrix.md) so the adopted snapshot, migration class, and user-facing diagnostics tell the same story.
+3. Inspect `packages/provider-evidence/src/{index.ts,schema-snapshots.ts,migrations.ts}` alongside the [provider evidence refresh procedure](features/feature-registry.md#provider-evidence-refresh), authored [provider reference](../reference/providers/README.md), and generated [support matrix](../reference/support-matrix.md) so the adopted snapshot, migration class, and user-facing diagnostics tell the same story.
 4. Confirm each package-facing provider/schema change has a `.changeset/*.md` entry using the wording class above, and each local source-unit behavior change has a Skillset pending change entry where appropriate.
 5. Keep generated `docs/reference/schemas/**` and `docs/reference/examples/**` diffs in the same branch as their `packages/schema/src/**` source change, then rerun `bun run changeset:check` and `bun run skillset:check:outputs`.
 

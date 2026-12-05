@@ -69,12 +69,12 @@ File size alone does not justify extraction. Split an anchor when a coherent res
 | `packages/core/src/resolver.ts` | Graph construction, layout and path validation, target filtering, source loading, and path-dependent semantic validation | Shared structural fields move through Schema; extraction follows discovery or validation responsibilities |
 | `packages/core/src/build.ts` | Build/diff/check orchestration, destination policy, drift, write/backup behavior, scope filtering, and operation results | CLI presentation remains in the app; a write/report slice must stand alone |
 | `apps/skillset/src/cli-core.ts` | The thin command router: `--version` and `--help` fast paths, then lazy dispatch to each command's `*-cli.ts` module. Argument parsing lives in `cli-args.ts`; terminal presentation in `cli-presentation.ts` and `cli-renderers.ts` | Reusable compiler behavior moves to its package before another command consumes it |
-| `packages/core/src/feature-registry.ts` | Feature vocabulary, support decisions, owner links, and evidence normalization | Provider facts remain in Registry; generated documentation consumes Core decisions |
+| `packages/core/src/feature-registry.ts` | Feature vocabulary, support decisions, owner links, and evidence normalization | Provider facts remain in `@skillset/provider-evidence`; generated documentation consumes Core decisions |
 
 ## Troubleshooting Ownership
 
 - A shared field list in more than one package belongs in Schema.
-- Provider snapshot data used as a support decision belongs in Registry as evidence and Core as the decision; do not merge the layers.
+- Provider snapshot data used as a support decision belongs in `@skillset/provider-evidence` as evidence and Core as the decision; do not merge the layers.
 - A CLI file importing raw graph or storage internals usually needs a Core operation, but only promote the narrow operation the command needs.
 - A renderer importing the main render orchestrator has an inverted dependency; move shared leaf primitives into `render-support.ts` or another owned leaf.
 - A Workbench rule that changes compiler validity is a parallel contract; move the structural rule to Schema or the semantic rule to Core.

@@ -51,7 +51,7 @@ test("SET-488: coverage detects inline predicates, new declarations, imports and
 test("SET-488: delegated condition and registry inventory mutations change the guarded fingerprints", async () => {
   const hooks = await read("packages/core/src/claude-inline-hooks-conformance.ts");
   expect(marketplaceDeclarations(hooks.replace('typeof handler.type !== "string"', 'typeof handler.type !== "number"'))).not.toEqual(marketplaceDeclarations(hooks));
-  const inventories = await read("packages/registry/src/claude-marketplace-inventories.ts");
+  const inventories = await read("packages/provider-evidence/src/claude-marketplace-inventories.ts");
   expect(marketplaceDeclarations(inventories.replace('archive: ["url"]', 'archive: ["url", "sha256"]'))).not.toEqual(marketplaceDeclarations(inventories));
 });
 

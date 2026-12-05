@@ -368,7 +368,7 @@ describe("legend vocabulary (SET-936)", () => {
         "docs/example.md",
         [
           'import { hooks } from "@skillset/legend/hooks";',
-          "packages/registry/src/index.ts and packages/core/src/feature-registry.ts",
+          "packages/provider-evidence/src/index.ts and packages/core/src/feature-registry.ts",
           "npm install --registry=https://registry.npmjs.org/",
           "docs/reference/features/feature-registry.md",
         ].join("\n")

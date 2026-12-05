@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, join, posix, relative, sep } from "node:path";
 
-import { getProviderValidationLane } from "../packages/registry/src/provider-validation";
+import { getProviderValidationLane } from "../packages/provider-evidence/src/provider-validation";
 import { createProviderProbeEnvironment } from "./provider-probe-environment";
 import {
   assertContained,

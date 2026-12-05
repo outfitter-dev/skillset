@@ -2,7 +2,7 @@
 
 `@skillset/provider-evidence` is Skillset's private provider evidence package. It stores deterministic, versioned facts that the compiler and CLI use to reason about provider support without reaching out to live provider docs during normal builds.
 
-External consumers use the versioned [hook catalog](../../docs/reference/legend/README.md) instead of importing this package.
+External consumers use the versioned [hook legend](../../docs/reference/legend/README.md) instead of importing this package.
 
 ## Owns
 
@@ -12,13 +12,13 @@ External consumers use the versioned [hook catalog](../../docs/reference/legend/
 - Known provider migration classifications.
 - Candidate-standard compatibility evidence and bounded consumer profiles.
 - Candidate, adopted, and retired open-standard profiles with immutable instruction, skill, and plugin-schema evidence.
-- Shared registry types and validation helpers.
+- Shared evidence types and validation helpers.
 
 ## Does Not Own
 
 - Compiler graph construction.
 - Rendering behavior.
 - Import/adopt execution.
-- Dynamic loading of third-party registry packages.
+- Dynamic loading of third-party evidence packages.
 
-Registry packages should make provider knowledge inspectable and deterministic. Compiler behavior still belongs in `@skillset/core`, where registry facts can be consumed through explicit interfaces.
+Provider evidence should make provider knowledge inspectable and deterministic. Compiler behavior still belongs in `@skillset/core`, where the recorded facts can be consumed through explicit interfaces.

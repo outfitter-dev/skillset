@@ -3,7 +3,7 @@ import {
   getProviderHookEvidence,
   type ProviderHookEventEvidence,
 } from "@skillset/provider-evidence";
-import { HOOK_CATALOG_VERSION } from "@skillset/schema";
+import { HOOK_LEGEND_VERSION } from "@skillset/schema";
 
 import { adaptiveHookEventDefinitions } from "./adaptive-hook-authoring";
 import {
@@ -45,8 +45,8 @@ type Relationship = ReturnType<typeof assessPinnedCapabilityJudgment> & {
   readonly evidenceIds: readonly string[];
 };
 
-export interface HookCatalog {
-  readonly schemaVersion: typeof HOOK_CATALOG_VERSION;
+export interface HookLegend {
+  readonly schemaVersion: typeof HOOK_LEGEND_VERSION;
   readonly targets: readonly TargetName[];
   readonly events: Readonly<Record<string, {
     readonly meaning?: string;
@@ -103,7 +103,7 @@ function index<T>(rows: Iterable<readonly [string, T]>): Record<string, T> {
   const entries = [...rows];
   const result = Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
   if (Object.keys(result).length !== entries.length) {
-    throw new Error("Hook catalog contains duplicate identifiers");
+    throw new Error("Hook legend contains duplicate identifiers");
   }
   return result;
 }
@@ -132,7 +132,7 @@ function inventoryEvidence(inventory: Inventory): Evidence {
   return {
     basis: "provider-docs",
     target: inventory.target,
-    scope: "Provider documentation and config sources for the inventory committed with this catalog",
+    scope: "Provider documentation and config sources for the inventory committed with this legend",
     urls: sorted(inventory.sources.filter((url) => !url.endsWith("/"))),
     contentHash: capabilityAuthorityHash(inventory),
   };
@@ -218,7 +218,7 @@ function projectNativeEvent(
   };
 }
 
-function projectProvider(target: TargetName, events: HookCatalog["events"]) {
+function projectProvider(target: TargetName, events: HookLegend["events"]) {
   const inventory = getProviderHookEvidence(target);
   const byNativeName = new Map<string, string[]>();
   for (const [id, { providers }] of Object.entries(events)) {
@@ -264,7 +264,7 @@ function projectProvider(target: TargetName, events: HookCatalog["events"]) {
   };
 }
 
-export function buildHookCatalog(): HookCatalog {
+export function buildHookLegend(): HookLegend {
   const events = index(adaptiveHookEventDefinitions().map(({ id }) => {
     const review = Object.hasOwn(reviewedEvents, id) ? reviewedEvents[id] : undefined;
     const providers = byTarget((target) => projectRelationship(target, id));
@@ -297,7 +297,7 @@ export function buildHookCatalog(): HookCatalog {
   }));
 
   return {
-    schemaVersion: HOOK_CATALOG_VERSION,
+    schemaVersion: HOOK_LEGEND_VERSION,
     targets: targetNames(),
     events,
     providers: byTarget((target) => projectProvider(target, events)),

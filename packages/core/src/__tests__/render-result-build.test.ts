@@ -3564,7 +3564,7 @@ async function expectUnsupportedOutcome(
         reason: expected.reason,
         evidence: expect.arrayContaining(
           usesOpenAiEvidence
-            ? [expect.objectContaining({ kind: "source", ref: "packages/registry/src/openai-agent-plugin-evidence.ts" })]
+            ? [expect.objectContaining({ kind: "source", ref: "packages/provider-evidence/src/openai-agent-plugin-evidence.ts" })]
             : [
                 expect.objectContaining({
                   kind: "provider-snapshot",

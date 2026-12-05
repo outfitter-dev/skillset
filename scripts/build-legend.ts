@@ -11,15 +11,15 @@ export const legendJsonFiles = [
 export const buildLegend = async (root: string) => {
   const packageDir = path.join(root, legendDir);
   const dist = path.join(packageDir, "dist");
-  const [catalogFile, schemaFile] = legendJsonFiles;
-  const catalogPath = path.join(root, legendSource, catalogFile);
+  const [hooksFile, schemaFile] = legendJsonFiles;
+  const hooksPath = path.join(root, legendSource, hooksFile);
   const schemaPath = path.join(root, legendSource, schemaFile);
-  const [catalog, schema] = await Promise.all([
-    readFile(catalogPath, "utf-8"),
+  const [hooksJson, schema] = await Promise.all([
+    readFile(hooksPath, "utf-8"),
     readFile(schemaPath, "utf-8"),
   ]);
   const declarationSource = Buffer.from(
-    JSON.stringify({ ...JSON.parse(schema), title: "HookCatalog" })
+    JSON.stringify({ ...JSON.parse(schema), title: "HookLegend" })
   );
   const banner = "// Generated from hooks.schema.json.";
   const generated =
@@ -31,15 +31,15 @@ export const buildLegend = async (root: string) => {
   await mkdir(dist, { recursive: true });
   await Promise.all([
     copyFile(path.join(root, "LICENSE"), path.join(packageDir, "LICENSE")),
-    copyFile(catalogPath, path.join(dist, catalogFile)),
+    copyFile(hooksPath, path.join(dist, hooksFile)),
     copyFile(schemaPath, path.join(dist, schemaFile)),
     writeFile(
       path.join(dist, "hooks.js"),
-      `export const hooks = JSON.parse(${JSON.stringify(catalog.trim())});\n`
+      `export const hooks = JSON.parse(${JSON.stringify(hooksJson.trim())});\n`
     ),
     writeFile(
       path.join(dist, "hooks.d.ts"),
-      `${generated.text()}\nexport declare const hooks: HookCatalog;\n`
+      `${generated.text()}\nexport declare const hooks: HookLegend;\n`
     ),
   ]);
 };

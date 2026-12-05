@@ -2,7 +2,7 @@ import { providerProjectConfigDirectory, providerSkillsDirectory } from "@skills
 
 import type { TransformEntry } from "../types";
 
-/** Provider directory facts, read from the registry pins rather than re-typed here. */
+/** Provider directory facts, read from the provider evidence pins rather than re-typed here. */
 const CLAUDE_CONFIG_DIR = requiredConfigDirectory("claude");
 const CODEX_CONFIG_DIR = requiredConfigDirectory("codex");
 const CLAUDE_SKILLS_DIR = providerSkillsDirectory("claude");
@@ -10,7 +10,7 @@ const CODEX_SKILLS_DIR = providerSkillsDirectory("codex");
 
 function requiredConfigDirectory(target: "claude" | "codex"): string {
   const directory = providerProjectConfigDirectory(target);
-  if (directory === undefined) throw new Error(`skillset: registry pins no ${target} project config directory`);
+  if (directory === undefined) throw new Error(`skillset: provider evidence pins no ${target} project config directory`);
   return directory;
 }
 

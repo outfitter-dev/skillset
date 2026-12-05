@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { verifyClaudeMarketplaceParserMember } from "../packages/registry/src/claude-marketplace-parser-evidence";
+import { verifyClaudeMarketplaceParserMember } from "../packages/provider-evidence/src/claude-marketplace-parser-evidence";
 
 // This maintainer command reads an already-extracted member. It never invokes it.
 if (import.meta.main) {

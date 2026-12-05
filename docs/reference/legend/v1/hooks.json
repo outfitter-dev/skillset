@@ -6683,7 +6683,7 @@
     "claude:inventory": {
       "basis": "provider-docs",
       "target": "claude",
-      "scope": "Provider documentation and config sources for the inventory committed with this catalog",
+      "scope": "Provider documentation and config sources for the inventory committed with this legend",
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
@@ -6812,7 +6812,7 @@
     "codex:inventory": {
       "basis": "provider-docs",
       "target": "codex",
-      "scope": "Provider documentation and config sources for the inventory committed with this catalog",
+      "scope": "Provider documentation and config sources for the inventory committed with this legend",
       "urls": [
         "https://developers.openai.com/codex/hooks",
         "https://json.schemastore.org/codex-hooks.json"
@@ -7064,7 +7064,7 @@
     "cursor:inventory": {
       "basis": "provider-docs",
       "target": "cursor",
-      "scope": "Provider documentation and config sources for the inventory committed with this catalog",
+      "scope": "Provider documentation and config sources for the inventory committed with this legend",
       "urls": [
         "https://cursor.com/docs/hooks",
         "https://cursor.com/docs/reference/third-party-hooks",

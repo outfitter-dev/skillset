@@ -198,7 +198,7 @@ test("classifies only repository documentation migration paths", () => {
     "AGENTS.md",
     "apps/skillset/README.md",
     "fixtures/example/README.md",
-    "packages/registry/README.md",
+    "packages/provider-evidence/README.md",
   ]) {
     expect(isMigrationDocumentationPath(path)).toBe(false);
   }

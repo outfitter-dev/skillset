@@ -105,7 +105,7 @@ export async function runProviderMaintenance(
   assertManualOverlayDestinationFormatIds(manualOverlays);
   const schemaPath =
     options.schemaSnapshotPath ??
-    resolve(rootPath, "packages/registry/src/schema-snapshots.ts");
+    resolve(rootPath, "packages/provider-evidence/src/schema-snapshots.ts");
   const schemaSnapshots =
     options.schemaSnapshots ?? listProviderSchemaSnapshots();
   const destinationSnapshots =

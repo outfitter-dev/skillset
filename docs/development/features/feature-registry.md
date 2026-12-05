@@ -80,7 +80,7 @@ The registry maintainer owns the Claude, Codex, Cursor, and Agent Skills validat
 bun run providers:validate:check
 ```
 
-The command reports each registry pin as `current`, `changed`, or `refresh-failed`; `refresh-failed` is the fetch-failed outcome and must not be treated as current evidence. Ordinary builds and checks remain offline. For a `changed` lane, review the provider release or commit, update its exact pin, source publication time, retrieval time, immutable acquisition URLs, hashes, and complete validator dependency closure in `packages/registry/src/provider-validation.ts`.
+The command reports each registry pin as `current`, `changed`, or `refresh-failed`; `refresh-failed` is the fetch-failed outcome and must not be treated as current evidence. Ordinary builds and checks remain offline. For a `changed` lane, review the provider release or commit, update its exact pin, source publication time, retrieval time, immutable acquisition URLs, hashes, and complete validator dependency closure in `packages/provider-evidence/src/provider-validation.ts`.
 
 Run `bun run providers:validate:hosted` in the hosted Linux workflow against the candidate. Acquisition downloads allow up to three attempts for transient network failures, HTTP 5xx responses, and HTTP 429 rate limits. For a 429, the downloader honors a valid `Retry-After` of at most 30 seconds and uses backoff if the header is missing or invalid. A longer requested wait, any other 4xx, or a hash mismatch fails acquisition immediately.
 
@@ -97,7 +97,7 @@ bun run conformance:adapters
 bun run test:focused -- packages/core/src/__tests__/feature-registry.test.ts packages/core/src/__tests__/feature-registry-check.test.ts
 ```
 
-Package-facing changes under `packages/core/src/**` or `packages/registry/src/**` also follow the [package release procedure](../package-releases.md).
+Package-facing changes under `packages/core/src/**` or `packages/provider-evidence/src/**` also follow the [package release procedure](../package-releases.md).
 
 ## Troubleshooting
 
@@ -111,7 +111,7 @@ Package-facing changes under `packages/core/src/**` or `packages/registry/src/**
 - [Feature Reference and Schema Registry](../../adrs/0005-feature-reference-and-schema-registry.md) defines the decision.
 - `packages/core/src/feature-registry.ts` defines the current typed registry.
 - `packages/core/src/feature-registry-check.ts` checks documentation, evidence, and coverage drift.
-- `packages/registry/src/{index.ts,schema-snapshots.ts,provider-runtime-evidence.ts}` owns provider evidence.
+- `packages/provider-evidence/src/{index.ts,schema-snapshots.ts,provider-runtime-evidence.ts}` owns provider evidence.
 - `packages/core/src/activation-policy.ts` derives Skillset [activation](../../glossary.md#activation) claims, stages, reasons, actions, and fallback semantics from that evidence.
 - `packages/core/src/__tests__/{feature-registry,feature-registry-check}.test.ts` pins registry vocabulary, evidence, documentation links, and coverage behavior.
 - [Deterministic Projection and Adapter Conformance](../../adrs/0019-deterministic-projection-and-adapter-conformance.md) defines the registry-to-output evidence loop.

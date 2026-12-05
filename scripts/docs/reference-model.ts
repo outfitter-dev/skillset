@@ -26,7 +26,7 @@ import {
 import {
   listProviderValidationLanes,
   type ProviderValidationLane,
-} from "../../packages/registry/src/provider-validation";
+} from "../../packages/provider-evidence/src/provider-validation";
 
 type ReferenceTargetName = ReturnType<typeof targetNames>[number];
 

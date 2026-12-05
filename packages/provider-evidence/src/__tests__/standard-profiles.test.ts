@@ -13,7 +13,7 @@ import {
 } from "../index";
 
 describe("SET-397 standard profile registry", () => {
-  test("ships the three adopted profiles through the registry root contract", () => {
+  test("ships the three adopted profiles through the package root contract", () => {
     expect(
       listStandardProfiles().map(({ id, lifecycle, version }) => ({
         id,

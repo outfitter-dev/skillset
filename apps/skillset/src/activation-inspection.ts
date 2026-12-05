@@ -235,7 +235,7 @@ async function runInspector(input: {
         ...base,
         outcome: "skipped",
         summary:
-          "provider observation was skipped because the binary version is outside the registry evidence boundary",
+          "provider observation was skipped because the binary version is outside the recorded evidence boundary",
       },
     };
   }

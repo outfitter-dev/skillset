@@ -1,4 +1,4 @@
-export const hostCatalogVersion = 1;
+export const hostLegendVersion = 1;
 
 export const hostLocationFields = [
   "session",

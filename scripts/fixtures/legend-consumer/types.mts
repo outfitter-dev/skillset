@@ -1,21 +1,21 @@
 import { hooks } from "@skillset/legend/hooks";
-import type { HookCatalog } from "@skillset/legend/hooks";
+import type { HookLegend } from "@skillset/legend/hooks";
 
 declare const key: string;
-const catalog: HookCatalog = hooks;
-const version: "skillset.registry.hooks@1" = catalog.schemaVersion;
+const legend: HookLegend = hooks;
+const version: "skillset.registry.hooks@1" = legend.schemaVersion;
 const nativeName: string | undefined =
-  catalog.events[key]?.providers.cursor.nativeName;
+  legend.events[key]?.providers.cursor.nativeName;
 
 // @ts-expect-error A dynamic event might not exist.
-void catalog.events[key].providers;
+void legend.events[key].providers;
 // @ts-expect-error A dynamic native event might not exist.
-void catalog.providers.cursor.events[key].handlerTypes;
+void legend.providers.cursor.events[key].handlerTypes;
 // @ts-expect-error A dynamic alias might not exist.
-void catalog.providers.cursor.nativeNamesByAlias[key].length;
+void legend.providers.cursor.nativeNamesByAlias[key].length;
 // @ts-expect-error A dynamic evidence record might not exist.
-void catalog.evidence[key].basis;
+void legend.evidence[key].basis;
 // @ts-expect-error The implementation path is not exported.
-export type { HookCatalog as Internal } from "@skillset/legend/dist/hooks.js";
+export type { HookLegend as Internal } from "@skillset/legend/dist/hooks.js";
 
 export { nativeName, version };

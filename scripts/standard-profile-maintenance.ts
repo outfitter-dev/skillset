@@ -2,7 +2,7 @@ import {
   runStandardProfileMaintenance,
   type StandardProfileMaintenanceReport,
   type StandardProfileMaintenanceSubcommand,
-} from "../packages/registry/src/standard-profile-maintenance";
+} from "../packages/provider-evidence/src/standard-profile-maintenance";
 
 export function renderStandardProfileMaintenanceReport(
   report: StandardProfileMaintenanceReport

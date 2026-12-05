@@ -296,15 +296,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset-provider-capabilities",
-      "outputHash": "sha256:cc30e6ce19961647a8db5ad0aac55ec0ca6050ad3bd00d50d5b43ef98a3d6906",
+      "outputHash": "sha256:47d8fd15ae98eb96792b283fed3a3830858b8f91f1085291f3049af629dfb464",
       "outputPath": "skillset/skills/skillset-provider-capabilities/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:f899f4cc88428ce15d1ecfc72336f084e90d6a23eec3cfc9cd802c866216cbd5",
+      "provenanceHash": "sha256:93b2a1db84b5757fef485793aea50cc23ff2a1742e357c2a54f063464a5c6432",
       "role": "standard",
-      "sourceHash": "sha256:71a777338fb239f8b0ad7d37b7b86d14955cfc8dcd292ab594a2590b6de6505d",
+      "sourceHash": "sha256:01ec0b27c2d931506ce221a74f5ce6cf28d040022a280a288c307cbd63491bd9",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset-provider-capabilities/SKILL.md",
       "version": "0.1.1"
     },
@@ -460,7 +460,7 @@
         },
         {
           "kind": "source",
-          "ref": "packages/registry/src/openai-agent-plugin-evidence.ts"
+          "ref": "packages/provider-evidence/src/openai-agent-plugin-evidence.ts"
         }
       ],
       "featureId": "plugin-manifests",

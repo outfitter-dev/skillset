@@ -273,7 +273,7 @@
       "reason": "Pure object predicate used by all nested validation; unrelated YAML parsing excluded."
     },
     {
-      "path": "packages/registry/src/claude-marketplace-inventories.ts",
+      "path": "packages/provider-evidence/src/claude-marketplace-inventories.ts",
       "declarations": [],
       "hash": "sha256:d6b1846cf865370e364ce870d720efabda1ade5069d063498656916e7e8048d3",
       "ruleIds": [
@@ -318,7 +318,7 @@
       "reason": "Shared manifest contract re-exports the one registry inventory; guards against a parallel local copy. SET-802 adds portable Agent Plugins author keys; Claude inventory and predicates are unchanged."
     },
     {
-      "path": "packages/registry/src/claude-marketplace-parser-evidence.ts",
+      "path": "packages/provider-evidence/src/claude-marketplace-parser-evidence.ts",
       "declarations": [],
       "hash": "sha256:9c5232fa8643d185d311eb1fdeb7b030e8eb80e24ae11ad115f13f280d63e35a",
       "ruleIds": [
@@ -415,7 +415,7 @@
       "reason": "Reviewed qd/w6 static input shapes and transport-specific fields, including tolerant unknown/caught values. No runtime or transformation claim."
     },
     {
-      "path": "packages/registry/src/claude-mcp-contract.ts",
+      "path": "packages/provider-evidence/src/claude-mcp-contract.ts",
       "declarations": [],
       "hash": "sha256:5135b8fd123447ecb0b03635706b24c9f99bfed5d980a270f8e19026d8fd53f1",
       "ruleIds": [
@@ -439,7 +439,7 @@
       "reason": "Reviewed shared Ec/Sc input grammar, required name and optional marketplace; extra values accepted, provider transformation not reproduced."
     },
     {
-      "path": "packages/registry/src/claude-dependency-contract.ts",
+      "path": "packages/provider-evidence/src/claude-dependency-contract.ts",
       "declarations": [],
       "hash": "sha256:fcbb7740554f1911ad4603ae73e4fc9dcc40480805b6e111b9e4e8c97a29e31a",
       "ruleIds": [
@@ -459,7 +459,7 @@
       "reason": "Reviewed shared six-field path input policy, suffix and root-dot exception; no filesystem or runtime claim."
     },
     {
-      "path": "packages/registry/src/claude-component-reference-contract.ts",
+      "path": "packages/provider-evidence/src/claude-component-reference-contract.ts",
       "declarations": [],
       "hash": "sha256:50a7e5bdfcaedd20360e19ffeb94cf1ddea6060cae4cba28186e145d6834118c",
       "ruleIds": [
@@ -480,7 +480,7 @@
       "reason": "Reviewed strict shared tut/tc input contracts and Qe strictness; no filesystem or runtime claim."
     },
     {
-      "path": "packages/registry/src/claude-lsp-contract.ts",
+      "path": "packages/provider-evidence/src/claude-lsp-contract.ts",
       "declarations": [],
       "hash": "sha256:86f24d89cf0f45648734dab79d0826e278e6b8c1d7db2c54d9c4a23b531c494c",
       "ruleIds": [
@@ -515,7 +515,7 @@
       "reason": "Reviewed rc child schemas and Be strict warning inventory; Core retains existing blocking unknown/nonobject policy."
     },
     {
-      "path": "packages/registry/src/claude-experimental-contract.ts",
+      "path": "packages/provider-evidence/src/claude-experimental-contract.ts",
       "declarations": [],
       "hash": "sha256:4449e8008ca873f7a65ea47db77b059ade0851d07d46b9cb48ccb59b9889539e",
       "ruleIds": [
@@ -546,7 +546,7 @@
       "reason": "Reviewed Wq/Rd input schemas and standalone-only Tt/Nne group guard observations; no render capability expansion."
     },
     {
-      "path": "packages/registry/src/claude-inline-hook-contract.ts",
+      "path": "packages/provider-evidence/src/claude-inline-hook-contract.ts",
       "declarations": [],
       "hash": "sha256:0610dd405ce0677e2339caa3769e682d50809c442d08823d785f224ebde18dc5",
       "ruleIds": [

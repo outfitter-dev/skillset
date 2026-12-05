@@ -87,6 +87,9 @@ export const FORBIDDEN_TERMS: readonly ForbiddenTerm[] = [
   { label: "@skillset/registry -> @skillset/legend", pattern: /@skillset\/registry\b(?!-)/ },
   { label: "packages/registry-data -> packages/legend", pattern: /packages\/registry-data\b/ },
   { label: "docs/reference/registry -> docs/reference/legend", pattern: /reference\/registry\b/ },
+  { label: "hook catalog -> hook legend", pattern: /hook[ _-]?catalog/i },
+  { label: "packages/registry -> packages/provider-evidence", pattern: /packages\/registry\b(?!-data)/ },
+  { label: "provider registry -> provider evidence / legend", pattern: /\bprovider registry\b/i },
   // ADR-0044: `upgrade` brings Skillset and its tooling current; `update` is
   // only for the objects a workspace manages. These catch the self-upgrade
   // spellings, not `skillset update` itself, and not edits to the CLI's

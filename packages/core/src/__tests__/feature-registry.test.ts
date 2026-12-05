@@ -182,7 +182,7 @@ describe("feature registry", () => {
       expect.objectContaining({ kind: "provider-snapshot", ref: "claude-plugin" })
     );
     expect(getSkillsetFeature("plugin-manifests")?.targetSupport.codex.evidence).toContainEqual(
-      expect.objectContaining({ kind: "source", ref: "packages/registry/src/openai-agent-plugin-evidence.ts" })
+      expect.objectContaining({ kind: "source", ref: "packages/provider-evidence/src/openai-agent-plugin-evidence.ts" })
     );
     expect(getSkillsetFeature("project-agents")?.targetSupport.codex.evidence).toContainEqual(
       expect.objectContaining({ kind: "provider-snapshot", ref: "codex-subagent" })
@@ -223,7 +223,7 @@ describe("feature registry", () => {
       expect.objectContaining({ kind: "provider-schema", ref: "claude-plugin-manifest-schema" })
     );
     expect(getSkillsetFeature("plugin-manifests")?.targetSupport.codex.evidence).toContainEqual(
-      expect.objectContaining({ kind: "source", ref: "packages/registry/src/openai-agent-plugin-evidence.ts" })
+      expect.objectContaining({ kind: "source", ref: "packages/provider-evidence/src/openai-agent-plugin-evidence.ts" })
     );
   });
 

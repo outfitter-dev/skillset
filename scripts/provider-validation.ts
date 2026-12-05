@@ -15,7 +15,7 @@ import {
   listProviderValidationFreshness,
   listProviderValidationLanes,
   type ProviderValidationLaneId,
-} from "../packages/registry/src/provider-validation";
+} from "../packages/provider-evidence/src/provider-validation";
 import {
   assertContained,
   assertPathHasNoSymlinks,

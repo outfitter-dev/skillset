@@ -888,7 +888,7 @@ compile:
     }
   });
 
-  it("derives fallback reasons and actions from the provider registry", () => {
+  it("derives fallback reasons and actions from provider evidence", () => {
     const graph = graphFixture({
       plugins: [
         pluginFixture({

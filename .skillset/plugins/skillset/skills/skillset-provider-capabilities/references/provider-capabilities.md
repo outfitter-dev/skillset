@@ -16,7 +16,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 - Destination: [claude-hooks](#claude-hooks). Support: `transformed`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:6694b8980441eeaa16ed2ee24d54779d90f99a5aa83e88a32a65615e4d1490d1`. Standards: none recorded.
+- Authority: `sha256:52f04319bd6e6693ed278504ef96ec7b7003d7d8b71a4f7d6688f174a5eea953`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -26,7 +26,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 - Destination: none recorded. Support: `degraded`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:ecc288fa4666d936db9a7c0cace6bd17f0fdc5253456b2246d334f7a737eab97`. Standards: none recorded.
+- Authority: `sha256:a0b8a4082e74cb4238b2006bcf8fa7a17ccbe5e39510eebb7d6e8785a152ad93`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 - Limitation: Codex supports plugin-level command hooks, but has no faithful skill-local or project-agent hook destination and narrower event/matcher support.
@@ -37,7 +37,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 - Destination: [cursor-hooks](#cursor-hooks). Support: `degraded`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:969dd30899045e59694ab7f51dd35b993d9743d311fc969d26462d42c4f6975e`. Standards: none recorded.
+- Authority: `sha256:400fccbb7a7aa382d60c8b8de7b7375ccf4d996bdf0211d196512852d6a6b81f`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 - Limitation: Cursor supports plugin-level command hooks, but has no faithful skill-local or project-agent hook destination and uses provider-native lower-camel event names.
@@ -117,7 +117,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:5f819284edb6341d252ce12c14ff90aded20065187f5c1a07001884e012a52e6`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:3159f6fe0e37a877436567520ab57ad3472c56a03aac901b48b7e35d280949fb`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -127,7 +127,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:a5fdf66e084fe2fc9d0e38a520a0925e24bb2b6e2c0f37b2666f452f443c7a89`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:0e8c77d406c780920d0d4b665f6194300a693cb02385bee2c41cd26d71435422`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -137,7 +137,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:2b0308a27a242f8ca803d1d045cf0ef9e2124c9acfd434b6e18b2871bbbc2618`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:4b9408fac0173d658c6e4e1eb37633273298dd2a95962935868ed6d86326f9a9`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -147,7 +147,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:6be9c0518b098c6bfc001f42da3f34246aa0989e8e6be9c0f2487213e9c19350`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:25dbd1f6f0985c3cb0ea0ed97849dc3f6e70a4c32ed0bc81d394ceceaf02c39d`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -157,7 +157,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:5ee8bd4d441acbe95d077c4a24ea38794312ac953c42ff601aea1a8a1d656d76`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:3a840a2f35291d2be74b11a811352e63572ce758f3385067e8b0f5159e67bad8`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -167,7 +167,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:0add073cc514199d41b1b0cb216bf7c4e3fee4634e5132c4bc0a43cc995e55e9`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:c9aa8186a810826d52ee5939a28d5e652afa51ecd1d88051f103b3f213c48365`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -335,7 +335,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **exact**. Scope: Selected direct Claude manifest name and description strings retain their identity and descriptive metadata meaning through canonical configuration and the actual same-provider manifest, only when all three values are equal and no overriding route participates.
-- Authority: `sha256:63a0a441c851d09e6e8f72e40aafd2dc55605ef00d4bbbf848fd3b516febf87a`. Standards: none recorded.
+- Authority: `sha256:d601976da94628fd44811ece556c042b8b9978053d527c3d5a9063687668c2d3`. Standards: none recorded.
 - Limitation: Excludes name remaps, defaults, whitespace changes, listing or native overrides, absent or unselected output, all other fields and providers, and runtime activation or behavior.
 
 ### codex: plugin-manifests
@@ -344,7 +344,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 - Destination: none recorded. Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:25b4c5cf11c020d840f89319b33c28c048c604ed3e7277bfc7c1bea9554970ec`. Standards: none recorded.
+- Authority: `sha256:8987930f4ea6ee88bd9b1925659b61d3c32062fef349aba34b52cb54bf25d869`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -354,7 +354,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:7a6178287c4eb9872e7ca4f541809061c07bd0f07509ade3ad7c0a617ea330fe`. Standards: none recorded.
+- Authority: `sha256:6ccf5cd542df0a1230dde976cdc211a645ec1f48bf03725759cfac7abd73d823`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -368,7 +368,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Destination: [claude-hooks](#claude-hooks). Support: `pass_through`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **provider-only**. Scope: Claude-native plugin hook declarations without explicit marked resource arguments retain Claude event and handler semantics through validated pass-through.
-- Authority: `sha256:69cdb29880ac838f610030b9a714229efeb9fa034c35cd909426e1a0f5ac65fd`. Standards: none recorded.
+- Authority: `sha256:0b3c4510aa8106f5732c4981dcb1f5227be2370d5174283cb446c1838b149698`. Standards: none recorded.
 - Limitation: The declaration is provider-native; identically spelled events on other providers do not establish equivalence. Use adaptive hooks for explicitly supported adaptation. Explicit marked command arguments use the separately validated resource-lifting path and are outside this pass-through judgment.
 
 ### codex: plugin-hooks
@@ -377,7 +377,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:89559f3e2cdef078bda68ae98badca16a299afbd65e9075de0e3933355bc9df5`. Standards: none recorded.
+- Authority: `sha256:863d31a2e2a0ec76f611ad1680dbe160def9643a16ec69464df093189ff7e558`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -387,7 +387,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Destination: [cursor-hooks](#cursor-hooks). Support: `pass_through`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b73a3a31afffb0678cad622edc3658d07e537a174d57a88a5645e842b43f8490`. Standards: none recorded.
+- Authority: `sha256:bc274d7649521648c171f5de07da6fb5beab5f759e7940056dc001261771703c`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -435,7 +435,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:85f6bdcf6fc21c39902359905249dfc4bc55b4ad33e38cb38e0f9e13df367e72`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:830df35e9767f773d8bde9365ebc463ca773183617f2316023038d8577aeddf4`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -445,7 +445,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Destination: none recorded. Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:d38bf766898ed2cfd212d4ec6170b0d7d92b8192a8efb8975c4fcb3cb82e57db`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:614208415146f8a51f1bed0ca935dea21906dfcbe4cc8fe50525a974fdf4b1a7`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -455,7 +455,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:9e026c54098d26162d6953da41e965aa35bb72cb28a013c683dca18e2d4687af`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:e83ad07dd211aa776ca042d54bc38d5fb76bed61f4b75b6e8b52ef72e321ba85`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -469,7 +469,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:2099b324be1735fc73d6c5c63fb835f085e10d1c77a585d79c36ff5f0d262aab`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:8039eb30bb9c72346b1d02edfd84b2a843b03379b0573764af9ed5dda3e1d20a`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -479,7 +479,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Destination: none recorded. Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:0d673b87d92220a0d80203b47a843f0153183cc0b468445c3e177c88c0e00328`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:f603fb77228326503425189960d14b90dcb83316fe269b5141dfcf620d00a5de`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -489,7 +489,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:4c3d12f78def0a8e3e15bb569c93e78a784dd3d97d542dc5f83e47bf9f38886a`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:d89c58188fd75930680ddb9a9648466c1fab55a466c4671eda584831f8db8344`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 

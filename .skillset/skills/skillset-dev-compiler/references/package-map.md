@@ -23,14 +23,14 @@ Use this map after reading `docs/development/package-ownership.md`; that documen
 - `packages/core/src/render.ts`: ordered plugin and skill assembly, companion copying, lock assembly, and output hashing.
 - `packages/core/src/build.ts`: build/check/diff orchestration, destination policy, drift, writes, backups, and operation results.
 - `apps/skillset/src/cli-core.ts`: the thin CLI router. It answers `--version` and `--help` on a fast path and lazily imports each command's `*-cli.ts` module. Argument parsing lives in `cli-args.ts`, and terminal presentation in `cli-presentation.ts` and `cli-renderers.ts`. Reusable compiler behavior must move to its owning package before another command consumes it.
-- `packages/core/src/feature-registry.ts`: Skillset support decisions and evidence links; provider facts remain in Registry.
+- `packages/core/src/feature-registry.ts`: Skillset support decisions and evidence links; provider facts remain in `@skillset/provider-evidence`.
 
 ## Placement Tests
 
 - Explicit inputs plus structured results without terminal knowledge: Core.
 - `argv`, prompts, stdin, stdout/stderr, colors, tables, or exit codes: CLI app.
 - Shared structural config/frontmatter rule: Schema.
-- Provider fact used to justify a support decision: Registry evidence consumed by Core.
+- Provider fact used to justify a support decision: provider evidence consumed by Core.
 - Authoring-only analysis that does not change compiler validity: Workbench.
 
 Promote a Core internal only for a narrow, stable operation needed by more than one legitimate package consumer. Do not create app-level re-export facades to shorten private imports.
