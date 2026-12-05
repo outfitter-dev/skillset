@@ -1313,7 +1313,7 @@ Opt in.
   expect(await exists(join(root, "plugins/beta/.claude-plugin/plugin.json"))).toBe(true);
 });
 
-test("target config and defaults normalize through provider blocks", async () => {
+test("target adapter config and defaults normalize through provider blocks", async () => {
   const root = await fixture({
     "skillset.yaml": `
 skillset:
