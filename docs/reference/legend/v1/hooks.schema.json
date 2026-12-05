@@ -533,7 +533,7 @@
       "additionalProperties": false
     }
   },
-  "title": "Skillset hook legend v1",
+  "title": "Skillset hooks legend v1",
   "type": "object",
   "properties": {
     "schemaVersion": {

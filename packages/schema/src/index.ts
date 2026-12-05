@@ -1,9 +1,9 @@
 export {
   CAPABILITY_FIDELITIES,
-  HOOK_LEGEND_VERSION,
-  hookLegendSchema,
+  HOOKS_LEGEND_VERSION,
+  hooksLegendSchema,
   type CapabilityFidelity,
-} from "./hook-legend";
+} from "./hooks-legend";
 
 export {
   ACTIVATION_INSPECTION_OUTCOMES,

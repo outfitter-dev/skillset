@@ -87,7 +87,9 @@ export const FORBIDDEN_TERMS: readonly ForbiddenTerm[] = [
   { label: "@skillset/registry -> @skillset/legend", pattern: /@skillset\/registry\b(?!-)/ },
   { label: "packages/registry-data -> packages/legend", pattern: /packages\/registry-data\b/ },
   { label: "docs/reference/registry -> docs/reference/legend", pattern: /reference\/registry\b/ },
-  { label: "hook catalog -> hook legend", pattern: /hook[ _-]?catalog/i },
+  { label: "hook catalog -> hooks legend", pattern: /hook[ _-]?catalog/i },
+  // A legend is named for its category in the plural: hooks legend, skills legend.
+  { label: "hook legend -> hooks legend", pattern: /hook[ _-]?legend/i },
   { label: "packages/registry -> packages/provider-evidence", pattern: /packages\/registry\b(?!-data)/ },
   { label: "provider registry -> provider evidence / legend", pattern: /\bprovider registry\b/i },
   // ADR-0044: `upgrade` brings Skillset and its tooling current; `update` is

@@ -14,7 +14,7 @@ import {
   adaptiveHookIntentIsRenderable,
   classifyAdaptiveHookIntent,
 } from "../adaptive-hook-classifier";
-import { buildHookLegend } from "../hook-legend";
+import { buildHooksLegend } from "../hooks-legend";
 import { renderBuildGraph } from "../render";
 import { loadBuildGraph } from "../resolver";
 import { targetNames } from "../targets";
@@ -23,12 +23,12 @@ import { parseMarkdown } from "../yaml";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
 describe("adaptive hook attachment resolution", () => {
-  test("renders the hook legend's UserPromptSubmit event and plugin path on every target", async () => {
+  test("renders the hooks legend's UserPromptSubmit event and plugin path on every target", async () => {
     const id = "UserPromptSubmit";
     const graph = await loadBuildGraph(await fixture({
       "skillset.yaml": `
 skillset:
-  name: hook-legend-parity
+  name: hooks-legend-parity
 claude: true
 codex: true
 cursor: true
@@ -46,7 +46,7 @@ hooks:
       }),
     }));
     const rendered = await renderBuildGraph(graph);
-    const legend = buildHookLegend();
+    const legend = buildHooksLegend();
     for (const target of targetNames()) {
       const event = legend.events[id]?.providers[target].nativeName;
       expect(event).toBeDefined();

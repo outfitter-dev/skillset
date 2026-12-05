@@ -2,7 +2,7 @@
 
 `@skillset/provider-evidence` is Skillset's private provider evidence package. It stores deterministic, versioned facts that the compiler and CLI use to reason about provider support without reaching out to live provider docs during normal builds.
 
-External consumers use the versioned [hook legend](../../docs/reference/legend/README.md) instead of importing this package.
+External consumers use the versioned [hooks legend](../../docs/reference/legend/README.md) instead of importing this package.
 
 ## Owns
 

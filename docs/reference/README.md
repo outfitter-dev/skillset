@@ -11,7 +11,7 @@ Use these pages when you need exact command, compatibility, or source-contract f
 - [Configuration](../configuration/README.md) explains project settings, source frontmatter, target overrides, and tools policy.
 - [Provider reference](providers/README.md) explains target vocabulary and routes to Claude, Codex, Cursor, and the generated support matrix.
 - [Provider capability comparison](capability-comparison.md) explains scoped fidelity and shows how to consume an exact-commit lookup result.
-- [Hook legend](legend/README.md) provides exact-ref JSON for native hook inventories, aliases, and scoped compatibility.
+- [Hooks legend](legend/README.md) provides exact-ref JSON for native hook inventories, aliases, and scoped compatibility.
 - [Standard profiles](standard-profiles.md) records the independent Agent Instructions, Agent Skills, and Agent Plugins evidence floor.
 - [Feature reference](features/README.md) defines exact authoring, output, error, example, and caveat contracts by feature or workflow.
 - [Operational reports](features/operational-reports.md) explains immutable global receipts, retrieval, retention, and their boundary from workspace cache.

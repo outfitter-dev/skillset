@@ -1,6 +1,6 @@
 # @skillset/legend
 
-The v1 Skillset hook legend describes recorded hook evidence for Claude, Codex, and Cursor. It does not install hooks, load provider runtimes, or expose the Skillset compiler.
+The v1 Skillset hooks legend describes recorded hook evidence for Claude, Codex, and Cursor. It does not install hooks, load provider runtimes, or expose the Skillset compiler.
 
 ```js
 import { hooks } from "@skillset/legend/hooks";

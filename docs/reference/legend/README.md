@@ -1,10 +1,10 @@
 ---
-description: Pin and consume Skillset's v1 Claude, Codex, and Cursor hook legend without installing Skillset.
+description: Pin and consume Skillset's v1 Claude, Codex, and Cursor hooks legend without installing Skillset.
 ---
 
-# Hook Legend
+# Hooks Legend
 
-The [v1 hook legend](v1/hooks.json) and its [JSON Schema](v1/hooks.schema.json) describe the provider evidence recorded at a Skillset commit. They are data files, not an authoring interface or a complete inventory of the providers' current releases.
+The [v1 hooks legend](v1/hooks.json) and its [JSON Schema](v1/hooks.schema.json) describe the provider evidence recorded at a Skillset commit. They are data files, not an authoring interface or a complete inventory of the providers' current releases.
 
 ## Download And Validate
 
