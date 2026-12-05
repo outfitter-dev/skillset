@@ -1,12 +1,12 @@
 import {
   assessProviderValidationFreshness,
   listProviderValidationLanes,
-} from "../packages/registry/src/provider-validation";
+} from "../packages/provider-evidence/src/provider-validation";
 import type {
   ProviderValidationFreshnessStatus,
   ProviderValidationLane,
   ProviderValidationLaneId,
-} from "../packages/registry/src/provider-validation";
+} from "../packages/provider-evidence/src/provider-validation";
 
 export type ProviderValidationUpstreamStatus =
   | "changed"

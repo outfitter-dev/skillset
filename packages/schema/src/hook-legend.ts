@@ -1,7 +1,7 @@
 import { TARGET_NAMES } from "./contracts";
 import type { SchemaJsonRecord } from "./types";
 
-export const HOOK_CATALOG_VERSION = "skillset.registry.hooks@1";
+export const HOOK_LEGEND_VERSION = "skillset.registry.hooks@1";
 export const CAPABILITY_FIDELITIES = [
   "exact", "equivalent", "partial", "synthesized", "provider-only", "unavailable", "unknown",
 ] as const;
@@ -101,12 +101,12 @@ const provider = object({
   evidenceIds,
 });
 
-export const hookCatalogSchema: SchemaJsonRecord = {
+export const hookLegendSchema: SchemaJsonRecord = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $defs: { compatibility, nativeEvent, provider },
-  title: "Skillset hook catalog v1",
+  title: "Skillset hook legend v1",
   ...object({
-    schemaVersion: { const: HOOK_CATALOG_VERSION },
+    schemaVersion: { const: HOOK_LEGEND_VERSION },
     targets: { const: [...TARGET_NAMES] },
     events: index(object({ meaning: string, providers: targets({ $ref: "#/$defs/compatibility" }) }, ["meaning"])),
     providers: targets({ $ref: "#/$defs/provider" }),

@@ -15,7 +15,7 @@ import {
   lowerTransform,
 } from "../index";
 
-test("registry-pinned paths are recognized without inferring equivalent destinations", () => {
+test("evidence-pinned paths are recognized without inferring equivalent destinations", () => {
   for (const [body, dialect] of [
     [`see ${providerSkillsDirectory("claude")}/demo`, "claude"],
     [`edit ${providerProjectConfigDirectory("claude")}/settings.json`, "claude"],

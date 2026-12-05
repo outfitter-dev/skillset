@@ -243,14 +243,14 @@ describe("changeset guard", () => {
 
   test("requires release intent for provider and schema contract changes", () => {
     expect(
-      isPackageAffectingPath("packages/registry/src/schema-snapshots.ts")
+      isPackageAffectingPath("packages/provider-evidence/src/schema-snapshots.ts")
     ).toBe(true);
-    expect(isPackageAffectingPath("packages/registry/src/migrations.ts")).toBe(
+    expect(isPackageAffectingPath("packages/provider-evidence/src/migrations.ts")).toBe(
       true
     );
     expect(
       isPackageAffectingPath(
-        "packages/registry/src/__tests__/snapshots.test.ts"
+        "packages/provider-evidence/src/__tests__/snapshots.test.ts"
       )
     ).toBe(false);
     expect(isPackageAffectingPath("packages/schema/src/contracts.ts")).toBe(

@@ -6,7 +6,7 @@ This receipt pins the official Cursor documentation used by the
 `fixtures/cursor-parity` baseline. The SHA-256 values are hashes of the fetched
 HTML response bodies on the date above. Cursor's documentation URLs are rolling
 rather than immutable; the hashes make the exact reviewed responses visible,
-while `packages/registry/src` records the semantic snapshots used by the
+while `packages/provider-evidence/src` records the semantic snapshots used by the
 compiler.
 
 ## Source pins

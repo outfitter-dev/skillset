@@ -16,7 +16,7 @@ See [ADR-0027](../../adrs/0027-runtime-activation-readiness-is-observational.md)
 - provider versions and evidence sources;
 - passive, active, or unavailable observation effects.
 
-`@skillset/core` owns the Skillset activation policy: capabilities, requirement stages, claim ceilings, stable reasons, manual next actions, and fallback semantics. It joins that policy to Registry-owned provider evidence and derives deterministic requirements from the resolved source graph and current render results. Core does not read HOME or XDG state, spawn providers, parse credentials, or read retained CLI runtime caches.
+`@skillset/core` owns the Skillset activation policy: capabilities, requirement stages, claim ceilings, stable reasons, manual next actions, and fallback semantics. It joins that policy to recorded provider evidence and derives deterministic requirements from the resolved source graph and current render results. Core does not read HOME or XDG state, spawn providers, parse credentials, or read retained CLI runtime caches.
 
 ## Requirement Stages
 
@@ -102,7 +102,7 @@ inspection.
 
 ## Provider Observation
 
-Provider execution is deliberately outside the foundational Core planner. CLI-app adapters consume Core activation policy, which joins Registry-owned provider facts with Skillset-owned claims, reasons, actions, and fallback semantics, then supply sanitized observations. Active health checks may start configured processes or make connections; their effect is explicit and opt-in.
+Provider execution is deliberately outside the foundational Core planner. CLI-app adapters consume Core activation policy, which joins recorded provider facts with Skillset-owned claims, reasons, actions, and fallback semantics, then supply sanitized observations. Active health checks may start configured processes or make connections; their effect is explicit and opt-in.
 
 The accepted inspection matrix is:
 
@@ -114,7 +114,7 @@ The accepted inspection matrix is:
 | Codex | MCP server | `codex mcp list --json` | passive | configured discovery |
 | Cursor | MCP server | `cursor-agent mcp list` | active | discoverable, provider-reported connection |
 
-Provider binaries are versioned with the Registry-owned `<binary> --version` surface. One inspector runs once per target and capability, then fans its bounded facts out to matching requirements. Cursor account status is not treated as evidence that any particular MCP server is authenticated; that requirement remains unverified without subject-specific observation or matching runtime proof.
+Provider binaries are versioned with the `<binary> --version` surface that provider evidence records. One inspector runs once per target and capability, then fans its bounded facts out to matching requirements. Cursor account status is not treated as evidence that any particular MCP server is authenticated; that requirement remains unverified without subject-specific observation or matching runtime proof.
 
 Unsupported app state and Cursor persistent plugin inventory stay unverified. Codex MCP inventory cannot establish connection or credentials. Plugin inventory cannot establish current-session load, bundled MCP startup, hosted policy, or runtime proof.
 
@@ -140,7 +140,7 @@ skillset lookup activation
 skillset lookup activation mcp --compat codex
 ```
 
-`status --activation` combines the deterministic Core plan with only the Registry-selected provider inspectors needed by the resolved activation subjects. Human output uses **ready with unverified requirements** for the structured `ready_unverified` summary, lists required actionable findings first, and discloses every inspector's `passive` or `active` effect and outcome. Provider failures remain advisory: activation evidence does not change the existing status exit contract. When the workspace render fails (for example, a destination-policy blocker), status skips activation inspection and says so: JSON carries `data.activationSkipped.reason` and human output prints an `activation: skipped` line.
+`status --activation` combines the deterministic Core plan with only the provider inspectors that provider evidence selects needed by the resolved activation subjects. Human output uses **ready with unverified requirements** for the structured `ready_unverified` summary, lists required actionable findings first, and discloses every inspector's `passive` or `active` effect and outcome. Provider failures remain advisory: activation evidence does not change the existing status exit contract. When the workspace render fails (for example, a destination-policy blocker), status skips activation inspection and says so: JSON carries `data.activationSkipped.reason` and human output prints an `activation: skipped` line.
 
 `explain <path> --activation` uses source provenance before inspector selection, so unrelated capability inspectors do not run. Its receipts retain only subjects owned by the explained source or generated path and omit provider-wide byte counts and aggregate parser summaries that cannot be attributed to that source.
 
@@ -173,8 +173,8 @@ The complete JSON also contains stable requirement ids, source paths, source-uni
 
 ## Evidence
 
-- `packages/registry/src/provider-runtime-evidence.ts`
-- `packages/registry/src/__tests__/provider-runtime-evidence.test.ts`
+- `packages/provider-evidence/src/provider-runtime-evidence.ts`
+- `packages/provider-evidence/src/__tests__/provider-runtime-evidence.test.ts`
 - `packages/core/src/activation-policy.ts`
 - `packages/core/src/__tests__/activation-policy.test.ts`
 - `packages/core/src/runtime-readiness.ts`

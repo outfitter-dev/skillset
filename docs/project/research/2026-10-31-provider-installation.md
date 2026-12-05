@@ -6,7 +6,7 @@ description: Records dated provider documentation for plugin and skill installat
 
 **Checked:** 2026-10-31. **Owner:** [SET-461](https://linear.app/outfitter/issue/SET-461). **Status:** documentation research; runtime acceptance remains open.
 
-This report supports SET-468 (location evidence), SET-469 (installation journeys), and SET-473 (companion installation). It does not change their contracts or replace the [version-specific location registry](../../../packages/registry/src/provider-locations.ts). No plugin was installed, trusted, enabled, published or removed. No provider session or account workflow was exercised.
+This report supports SET-468 (location evidence), SET-469 (installation journeys), and SET-473 (companion installation). It does not change their contracts or replace the [version-specific location registry](../../../packages/provider-evidence/src/provider-locations.ts). No plugin was installed, trusted, enabled, published or removed. No provider session or account workflow was exercised.
 
 ## Evidence and version boundaries
 

@@ -42,7 +42,7 @@ export function parseActivationInspectorOutput(
     case "cursor.mcp.list":
       return parseTextMcpStatus(request);
     default:
-      return malformed("the registry inspector has no activation parser");
+      return malformed("the provider inspector has no activation parser");
   }
 }
 

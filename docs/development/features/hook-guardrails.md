@@ -129,6 +129,6 @@ tools receive no decision. The same block-default and explicit warn policy
 apply. The shared ownership rules above still apply; the invocation must select
 the correct workspace root.
 
-The dated protocol facts live in the provider registry. This is deterministic
+The dated protocol facts live in the provider evidence package. This is deterministic
 protocol support, not provider installation, hook trust, or a runtime acceptance
 claim. See the [Codex hook contract](https://learn.chatgpt.com/docs/hooks).

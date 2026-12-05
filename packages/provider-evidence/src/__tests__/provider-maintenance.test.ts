@@ -32,7 +32,7 @@ import {
   type ProviderFetch,
 } from "../provider-maintenance";
 
-describe("SET-335 registry-owned provider maintenance", () => {
+describe("SET-335 evidence-owned provider maintenance", () => {
   test("SET-191: check reports live schema hash and summary drift", async () => {
     const adoptedBody = schemaBody(["alpha"]);
     const liveBody = schemaBody(["alpha", "beta"]);

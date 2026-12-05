@@ -726,7 +726,7 @@
         },
         {
           "kind": "source",
-          "ref": "packages/registry/src/openai-marketplace-evidence.ts"
+          "ref": "packages/provider-evidence/src/openai-marketplace-evidence.ts"
         },
         {
           "kind": "test",

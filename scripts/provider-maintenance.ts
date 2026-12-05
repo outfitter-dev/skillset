@@ -2,7 +2,7 @@ import {
   runProviderMaintenance,
   type ProviderMaintenanceReport,
   type ProviderMaintenanceSubcommand,
-} from "../packages/registry/src/provider-maintenance";
+} from "../packages/provider-evidence/src/provider-maintenance";
 
 export function renderProviderMaintenanceReport(
   report: ProviderMaintenanceReport

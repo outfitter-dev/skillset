@@ -277,7 +277,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
         evidence: [
           docs("docs/reference/features/marketplaces.md"),
           source("packages/core/src/openai-marketplace.ts"),
-          source("packages/registry/src/openai-marketplace-evidence.ts"),
+          source("packages/provider-evidence/src/openai-marketplace-evidence.ts"),
           test(
             "packages/core/src/__tests__/openai-marketplace.test.ts",
             "SET-530 ChatGPT marketplace catalog rendering coverage"
@@ -370,7 +370,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
       docs("docs/reference/features/mcp-servers.md"),
     ], {
       claude: [providerSnapshot("claude-plugin")],
-      codex: [source("packages/registry/src/openai-agent-plugin-evidence.ts")],
+      codex: [source("packages/provider-evidence/src/openai-agent-plugin-evidence.ts")],
       cursor: [providerSnapshot("cursor-plugin")],
     }, {
       claude: { destinationFormat: "claude-plugin" },
@@ -392,7 +392,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
     targetSupport: {
       claude: { evidence: [docs("docs/reference/features/apps.md")], status: "not_applicable" },
       codex: {
-        evidence: [docs("docs/reference/features/apps.md"), source("packages/registry/src/openai-agent-plugin-evidence.ts")],
+        evidence: [docs("docs/reference/features/apps.md"), source("packages/provider-evidence/src/openai-agent-plugin-evidence.ts")],
         provider: { manualOverlays: ["openai-agent-plugin-extension-overlay"] },
         status: "pass_through",
       },
@@ -430,7 +430,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
         status: "pass_through",
       },
       codex: {
-        evidence: [docs("docs/reference/features/executables.md"), source("packages/registry/src/openai-agent-plugin-evidence.ts")],
+        evidence: [docs("docs/reference/features/executables.md"), source("packages/provider-evidence/src/openai-agent-plugin-evidence.ts")],
         provider: { unsupportedDestinations: ["bin"] },
         reason: "Codex plugins do not expose a documented plugin-local bin contract.",
         status: "unsupported",
@@ -494,7 +494,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
       docs("docs/reference/features/hooks.md"),
     ], {
       claude: [providerSnapshot("claude-hooks")],
-      codex: [source("packages/registry/src/openai-agent-plugin-evidence.ts")],
+      codex: [source("packages/provider-evidence/src/openai-agent-plugin-evidence.ts")],
       cursor: [providerSnapshot("cursor-hooks"), providerSnapshot("cursor-plugin")],
     }, {
       claude: { destinationFormat: "claude-hooks" },
@@ -534,7 +534,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
       codex: {
         evidence: [
           docs("docs/reference/features/hooks.md"),
-          source("packages/registry/src/openai-agent-plugin-evidence.ts"),
+          source("packages/provider-evidence/src/openai-agent-plugin-evidence.ts"),
           source("packages/core/src/hook-capabilities.ts"),
         ],
         provider: { manualOverlays: ["openai-agent-plugin-extension-overlay"] },
@@ -584,7 +584,7 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
       docs("docs/reference/features/plugins.md"),
     ], {
       claude: [providerSnapshot("claude-plugin")],
-      codex: [source("packages/registry/src/openai-agent-plugin-evidence.ts")],
+      codex: [source("packages/provider-evidence/src/openai-agent-plugin-evidence.ts")],
       cursor: [providerSnapshot("cursor-plugin")],
     }, {
       claude: { destinationFormat: "claude-plugin", schemaSnapshots: ["claude-plugin-manifest-schema"] },

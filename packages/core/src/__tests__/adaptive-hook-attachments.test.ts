@@ -14,7 +14,7 @@ import {
   adaptiveHookIntentIsRenderable,
   classifyAdaptiveHookIntent,
 } from "../adaptive-hook-classifier";
-import { buildHookCatalog } from "../hook-catalog";
+import { buildHookLegend } from "../hook-legend";
 import { renderBuildGraph } from "../render";
 import { loadBuildGraph } from "../resolver";
 import { targetNames } from "../targets";
@@ -23,12 +23,12 @@ import { parseMarkdown } from "../yaml";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
 describe("adaptive hook attachment resolution", () => {
-  test("renders the catalog's UserPromptSubmit event and plugin path on every target", async () => {
+  test("renders the hook legend's UserPromptSubmit event and plugin path on every target", async () => {
     const id = "UserPromptSubmit";
     const graph = await loadBuildGraph(await fixture({
       "skillset.yaml": `
 skillset:
-  name: hook-catalog-parity
+  name: hook-legend-parity
 claude: true
 codex: true
 cursor: true
@@ -46,11 +46,11 @@ hooks:
       }),
     }));
     const rendered = await renderBuildGraph(graph);
-    const catalog = buildHookCatalog();
+    const legend = buildHookLegend();
     for (const target of targetNames()) {
-      const event = catalog.events[id]?.providers[target].nativeName;
+      const event = legend.events[id]?.providers[target].nativeName;
       expect(event).toBeDefined();
-      const path = catalog.providers[target].placement.skillsetWrites.plugin;
+      const path = legend.providers[target].placement.skillsetWrites.plugin;
       expect(Object.keys(renderedJson(rendered, `plugins/demo/${path}`).hooks as JsonRecord)).toEqual([event!]);
     }
   });

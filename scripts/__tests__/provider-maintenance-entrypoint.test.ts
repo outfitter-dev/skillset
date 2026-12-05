@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { ProviderMaintenanceReport } from "../../packages/registry/src/provider-maintenance";
+import type { ProviderMaintenanceReport } from "../../packages/provider-evidence/src/provider-maintenance";
 import { renderProviderMaintenanceReport } from "../provider-maintenance";
 
 test("SET-281: provider evidence maintenance is repo-script owned", async () => {
@@ -92,7 +92,7 @@ test("SET-335: provider maintenance terminal reports remain exact", () => {
     ok: false,
     schemaChanged: 1,
     schemaMatched: 0,
-    schemaPath: "/repo/packages/registry/src/schema-snapshots.ts",
+    schemaPath: "/repo/packages/provider-evidence/src/schema-snapshots.ts",
     schemaResults: [changedResult],
     wrote: false,
   } as const satisfies ProviderMaintenanceReport;
@@ -110,7 +110,7 @@ test("SET-335: provider maintenance terminal reports remain exact", () => {
     ok: false,
     schemaChanged: 0,
     schemaMatched: 0,
-    schemaPath: "/repo/packages/registry/src/schema-snapshots.ts",
+    schemaPath: "/repo/packages/provider-evidence/src/schema-snapshots.ts",
     schemaResults: [
       {
         error: "failed to fetch https://example.com/schema.json: 404 Not Found",

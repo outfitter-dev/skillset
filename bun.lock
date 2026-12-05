@@ -106,7 +106,7 @@
         "@skillset/schema": "workspace:*",
       },
     },
-    "packages/registry": {
+    "packages/provider-evidence": {
       "name": "@skillset/provider-evidence",
       "version": "0.0.0",
       "dependencies": {
@@ -305,7 +305,7 @@
 
     "@skillset/native-win32-x64": ["@skillset/native-win32-x64@workspace:apps/native-windows-x64"],
 
-    "@skillset/provider-evidence": ["@skillset/provider-evidence@workspace:packages/registry"],
+    "@skillset/provider-evidence": ["@skillset/provider-evidence@workspace:packages/provider-evidence"],
 
     "@skillset/schema": ["@skillset/schema@workspace:packages/schema"],
 

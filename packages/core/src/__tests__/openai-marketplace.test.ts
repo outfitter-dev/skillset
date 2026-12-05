@@ -93,7 +93,7 @@ cursor: false
         evidence: expect.arrayContaining([
           expect.objectContaining({
             kind: "source",
-            ref: "packages/registry/src/openai-marketplace-evidence.ts",
+            ref: "packages/provider-evidence/src/openai-marketplace-evidence.ts",
           }),
           expect.objectContaining({
             kind: "test",

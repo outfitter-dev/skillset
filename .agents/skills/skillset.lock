@@ -87,14 +87,14 @@
       ],
       "kind": "standalone-skill",
       "name": "skillset-dev-compiler",
-      "outputHash": "sha256:89ee0b20a2b6e13a312f65f521670a5624f8e7cc9880f71a88b0756d81075935",
+      "outputHash": "sha256:712a0422ae5ce634b60fdc96b56dd3b805dcc645ebecf577c78d4555b19fa30a",
       "outputPath": "skillset-dev-compiler/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "provenanceHash": "sha256:75a2344da0931e697d7f047f580228eb049fafddf79cef1b57fd549732e85285",
+      "provenanceHash": "sha256:4a70d81950777518edff342e320c585d4292a4ca7460bad62547e59370362ce5",
       "role": "standard",
-      "sourceHash": "sha256:789d0aa75dd4fa47f01c13f9aaad38ff72d6f054b1ce3a18b78f387bc0a77877",
+      "sourceHash": "sha256:616aa88f181e62947047d2e1e46ef23dde7855e6e971f12040a7dca22369084c",
       "sourcePath": ".skillset/skills/skillset-dev-compiler/SKILL.md",
       "version": "0.1.0"
     },

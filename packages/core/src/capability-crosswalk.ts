@@ -385,7 +385,7 @@ export const assessPinnedCapabilityJudgment = (
 const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
-      "sha256:63a0a441c851d09e6e8f72e40aafd2dc55605ef00d4bbbf848fd3b516febf87a",
+      "sha256:d601976da94628fd44811ece556c042b8b9978053d527c3d5a9063687668c2d3",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
     fidelity: "exact",
@@ -488,7 +488,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:69cdb29880ac838f610030b9a714229efeb9fa034c35cd909426e1a0f5ac65fd",
+      "sha256:0b3c4510aa8106f5732c4981dcb1f5227be2370d5174283cb446c1838b149698",
     capabilityId: "native-hooks",
     featureId: "plugin-hooks",
     fidelity: "provider-only",

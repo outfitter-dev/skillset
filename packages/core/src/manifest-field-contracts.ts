@@ -11,7 +11,7 @@ import { isJsonRecord } from "./yaml";
 
 /**
  * One manifest field contract per provider surface, shared by rendering and
- * conformance. Field names come from registry pins; only the field types are
+ * conformance. Field names come from provider evidence pins; only the field types are
  * hand-maintained, because the pinned schema snapshots carry property names
  * but not types. Tests assert every hand-typed key exists in its pin.
  */
@@ -40,7 +40,7 @@ export const CHATGPT_INTERFACE_FIELD_TYPES = {
   websiteUrl: "string",
 } as const satisfies Readonly<Record<string, FieldType>>;
 
-/** ChatGPT marketplace policy enums: registry pins, with products upper-cased from schema. */
+/** ChatGPT marketplace policy enums: provider evidence pins, with products upper-cased from schema. */
 export const CHATGPT_MARKETPLACE_POLICY = {
   authentication: OPENAI_MARKETPLACE_POLICY_MATRIX.authentication,
   installation: OPENAI_MARKETPLACE_POLICY_MATRIX.installation,

@@ -126,7 +126,7 @@ export function isPackageAffectingPath(path: string) {
   if (isRuntimeSourcePath(path, "apps/skillset/src")) return true;
   if (isRuntimeSourcePath(path, "packages/core/src")) return true;
   if (isRuntimeSourcePath(path, "packages/lint/src")) return true;
-  if (isRuntimeSourcePath(path, "packages/registry/src")) return true;
+  if (isRuntimeSourcePath(path, "packages/provider-evidence/src")) return true;
   if (isRuntimeSourcePath(path, "packages/schema/src")) return true;
   if (isRuntimeSourcePath(path, "packages/toolkit/src")) return true;
   if (isRuntimeSourcePath(path, "packages/transforms/src")) return true;
@@ -134,7 +134,7 @@ export function isPackageAffectingPath(path: string) {
   return (
     path === "packages/core/package.json" ||
     path === "packages/lint/package.json" ||
-    path === "packages/registry/package.json" ||
+    path === "packages/provider-evidence/package.json" ||
     path === "packages/legend/package.json" ||
     path === "packages/schema/package.json" ||
     path === "packages/toolkit/package.json" ||
