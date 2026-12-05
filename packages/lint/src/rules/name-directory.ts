@@ -3,7 +3,7 @@ import type { LintDiagnostic, LintRule } from "../types";
 /**
  * The Skillset resolver prefers frontmatter `name` over the directory name when
  * deriving the skill id (apps/skillset resolver), so a mismatch silently
- * renames the generated skill away from its source directory. Harness plugin
+ * renames the generated skill away from its source directory. Provider plugin
  * validators additionally require the two to agree.
  */
 export const skillNameDirectoryMismatchRule: LintRule = {

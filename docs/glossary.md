@@ -6,7 +6,7 @@ description: Defines the core terms used by Skillset's source, build, provider, 
 
 ## Adapter
 
-The compiler code that renders source for one [provider](#provider) and owns that provider's [destinations](#destination). An adapter is implementation. Configuration names [targets](#target), never adapters.
+The compiler code that renders source for one [provider](#provider) and owns that provider's [destinations](#destination). An adapter is implementation. Configuration names [targets](#target), never adapters. A [runtime adapter](development/features/runtime-adapters.md) is a separate, planned record of how an agent runtime consumes output; it renders nothing.
 
 ## Adaptive source
 
@@ -63,6 +63,10 @@ Provider-native files derived from Skillset source. Generated output may be comm
 ## Host
 
 A role a [provider](#provider) plays: an application surrounding an agent process, such as a terminal, editor, multiplexer, or agent workspace. A host is a provider like any other, with its own identifier and capabilities. Inherited environment markers can identify a host and provide location fields like pane or workspace. Confirm the location independently when liveness matters. The machine a command runs on and a network host keep their ordinary meanings.
+
+## Layer
+
+A [provider](#provider) taking part in a running session. A session stacks layers: the agent layer, such as Claude Code or Codex, and the [hosts](#host) and machine around it. Skillset does not model layers in source or configuration yet. In phrases such as "configuration layer" or "the deciding layer" the word keeps its ordinary meaning.
 
 ## Legend
 

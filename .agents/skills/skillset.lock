@@ -151,14 +151,14 @@
       ],
       "kind": "standalone-skill",
       "name": "skillset-dev-testing",
-      "outputHash": "sha256:b2b03b1f2dad2b194ed46224eebb57c6ca6a90d4dad0bcdd2c47f644bc5a6ac7",
+      "outputHash": "sha256:11ae8ab6250eba32ae90f714af32a2618a8af287b59a1fa0389fb233887a1797",
       "outputPath": "skillset-dev-testing/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "provenanceHash": "sha256:55cbea51133d90f38c31730959bcc75953cc56cbcd9a6f2cc97e8dff2eb952a7",
+      "provenanceHash": "sha256:db655072cc0ac9da7681f52b1e7478a8b14210e6a84cae9b599a7e144eade79a",
       "role": "standard",
-      "sourceHash": "sha256:beecfb9163c763ebf4f1d594f00346f8d98b67ee9d392be1e584e1f6d6e8d9c5",
+      "sourceHash": "sha256:acd64a2966e4dfe6761c08306ff0e929c39c6bcc4a4bbcf7243094bc2c3180b6",
       "sourcePath": ".skillset/skills/skillset-dev-testing/SKILL.md",
       "version": "0.1.0"
     },

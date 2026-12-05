@@ -19,7 +19,7 @@ const hasFallbackMarker = (line: string): boolean =>
 /**
  * Warn (not error): knowingly target-locked skills legitimately rely on a
  * single platform's variables. Portable skills should prefer relative paths
- * or carry an explicit fallback so other harnesses degrade gracefully.
+ * or carry an explicit fallback so other providers degrade gracefully.
  */
 export const skillEnvVarNoFallbackRule: LintRule = {
   check: (subject: LintSubject): readonly LintDiagnostic[] => {

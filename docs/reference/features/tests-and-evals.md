@@ -119,7 +119,7 @@ Release state and inline versions are observable, not migrated, by deterministic
 
 ## Activation Probes
 
-Activation probes are a first layer above deterministic build checks and below evals. They answer “can a target harness notice or invoke the expected skill, agent, or plugin?” By default they do not call a model, install a plugin, trust global runtime config, or mutate live build roots. A probe calls a provider only when it includes an explicit `runtime` block.
+Activation probes are a first layer above deterministic build checks and below evals. They answer “can a target provider notice or invoke the expected skill, agent, or plugin?” By default they do not call a model, install a plugin, trust global runtime config, or mutate live build roots. A probe calls a provider only when it includes an explicit `runtime` block.
 
 Source-root test declarations can include lightweight activation probes:
 
