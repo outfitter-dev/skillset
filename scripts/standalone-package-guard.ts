@@ -40,7 +40,19 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
   "peerDependencies",
 ] as const;
-const AMBIENT_GLOBALS = new Set(["Bun", "Deno", "fetch", "process", "require"]);
+// The global object itself is listed so `globalThis.process` and
+// `globalThis["Bun"]` cannot route around the named globals.
+const AMBIENT_GLOBALS = new Set([
+  "Bun",
+  "Deno",
+  "fetch",
+  "global",
+  "globalThis",
+  "process",
+  "require",
+  "self",
+  "window",
+]);
 const SOURCE_PATTERN = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const TEST_PATTERN = /(?:^|\/)__tests__\/|\.test\.[cm]?[jt]sx?$/u;
 
@@ -154,6 +166,9 @@ function isAmbientReference(node: ts.Identifier): boolean {
       ts.isParameter(parent) ||
       ts.isBindingElement(parent) ||
       ts.isFunctionDeclaration(parent) ||
+      ts.isImportClause(parent) ||
+      ts.isNamespaceImport(parent) ||
+      ts.isImportEqualsDeclaration(parent) ||
       ts.isImportSpecifier(parent) ||
       ts.isExportSpecifier(parent)) &&
     (parent.name === node || ("propertyName" in parent && parent.propertyName === node))
@@ -171,7 +186,11 @@ function declaredInFile(node: ts.Identifier): boolean {
       (ts.isVariableDeclaration(candidate) ||
         ts.isParameter(candidate) ||
         ts.isBindingElement(candidate) ||
-        ts.isFunctionDeclaration(candidate)) &&
+        ts.isFunctionDeclaration(candidate) ||
+        ts.isImportClause(candidate) ||
+        ts.isNamespaceImport(candidate) ||
+        ts.isImportEqualsDeclaration(candidate) ||
+        ts.isImportSpecifier(candidate)) &&
       candidate.name !== undefined &&
       ts.isIdentifier(candidate.name) &&
       candidate.name.text === node.text

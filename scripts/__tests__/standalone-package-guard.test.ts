@@ -59,6 +59,28 @@ describe("standalone package guard", () => {
     expect(rules('const fs = require("node:fs");')).toEqual(["ambient-global:1"]);
   });
 
+  test("rejects runtime access through the global object", () => {
+    expect(rules("export const home = globalThis.process.env.HOME;")).toEqual(["ambient-global:1"]);
+    expect(rules('export const version = globalThis["Bun"].version;')).toEqual(["ambient-global:1"]);
+    expect(rules("export const load = (url: string) => globalThis.fetch(url);")).toEqual([
+      "ambient-global:1",
+    ]);
+    expect(rules("export const env = global.process.env;")).toEqual(["ambient-global:1"]);
+  });
+
+  test("allows a local import that shares a global's name", () => {
+    expect(
+      rules(
+        [
+          'import { hostFacts as fetch } from "./hosts";',
+          'import process from "./process";',
+          'import * as self from "./self";',
+          "export const snapshot = [fetch, process, self];",
+        ].join("\n")
+      )
+    ).toEqual([]);
+  });
+
   test("allows explicit inputs and property names that share a global's name", () => {
     expect(
       rules(
