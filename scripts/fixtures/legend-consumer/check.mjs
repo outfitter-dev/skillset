@@ -55,7 +55,7 @@ const reading = readHookPayload("cursor", {
 assert.equal(reading.ok, true);
 assert.deepEqual(reading.events, ["BeforeSubmitPrompt", "UserPromptSubmit"]);
 assert.deepEqual(reading.fields.conversationId, {
-  fidelity: "equivalent",
+  fidelity: "partial",
   nativeField: "conversation_id",
   status: "read",
   value: "conv",
