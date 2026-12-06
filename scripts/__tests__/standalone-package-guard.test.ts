@@ -93,6 +93,29 @@ describe("standalone package guard", () => {
     ).toEqual([]);
   });
 
+  test("a name declared in another scope does not hide a global", () => {
+    expect(
+      rules(
+        [
+          "export const resolve = (process: { env: Record<string, string> }) => process.env;",
+          "export const readHome = () => process.env.HOME;",
+        ].join("\n")
+      )
+    ).toEqual(["ambient-global:2"]);
+    expect(
+      rules(
+        [
+          "export function a() { const fetch = 1; return fetch; }",
+          'export const b = () => fetch("https://example.com");',
+          "type Reader = (process: string) => void;",
+          "for (const self of [1]) { void self; }",
+          "export const c = self;",
+        ].join("\n")
+      )
+    ).toEqual(["ambient-global:2", "ambient-global:5"]);
+    expect(rules("const process = { env: {} };\nexport const d = () => process.env;")).toEqual([]);
+  });
+
   test("lets tests use the test runner but not the compiler", () => {
     const testFile = "packages/legend/src/__tests__/hosts.test.ts";
     expect(rules('import { expect, test } from "bun:test";', testFile)).toEqual([]);

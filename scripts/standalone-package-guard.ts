@@ -193,7 +193,8 @@ function declaredInFile(node: ts.Identifier): boolean {
         ts.isImportSpecifier(candidate)) &&
       candidate.name !== undefined &&
       ts.isIdentifier(candidate.name) &&
-      candidate.name.text === node.text
+      candidate.name.text === node.text &&
+      contains(scopeOf(candidate), node)
     ) {
       found = true;
       return;
@@ -202,6 +203,36 @@ function declaredInFile(node: ts.Identifier): boolean {
   };
   visit(node.getSourceFile());
   return found;
+}
+
+function contains(scope: ts.Node, node: ts.Node): boolean {
+  return node.pos >= scope.pos && node.end <= scope.end;
+}
+
+/** The region a declaration is visible in, so a name declared elsewhere does not hide a global. */
+function scopeOf(declaration: ts.Node): ts.Node {
+  let owner = declaration;
+  while (ts.isBindingElement(owner)) owner = owner.parent.parent;
+  if (ts.isParameter(owner)) return owner.parent;
+  if (ts.isVariableDeclaration(owner)) {
+    const list = owner.parent;
+    if (ts.isCatchClause(list)) return list;
+    const blockScoped = (list.flags & ts.NodeFlags.BlockScoped) !== 0;
+    if (blockScoped && !ts.isVariableStatement(list.parent)) return list.parent;
+    return enclosingScope(blockScoped ? list.parent : list, blockScoped);
+  }
+  if (ts.isFunctionDeclaration(owner)) return enclosingScope(owner, true);
+  return owner.getSourceFile();
+}
+
+function enclosingScope(node: ts.Node, blockScoped: boolean): ts.Node {
+  let current = node.parent;
+  while (!ts.isSourceFile(current)) {
+    if (ts.isFunctionLike(current) || ts.isModuleBlock(current)) return current;
+    if (blockScoped && (ts.isBlock(current) || ts.isCaseBlock(current))) return current;
+    current = current.parent;
+  }
+  return current;
 }
 
 function lineOf(content: string, needle: string): number {
