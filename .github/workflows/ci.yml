@@ -20,6 +20,10 @@
 #   full `bun run check`; the full gate runs once a pull request is ready for
 #   review and again on the merge queue's candidate commit, which is what gates
 #   the merge. Contributors verify drafts locally with `bun run verify`.
+# - A ready pull request that changes only `packages/legend/` (plus Changeset
+#   entries) runs the short `bun run check:legend` inside the required `check`
+#   job. `scripts/ci-lane.ts` selects the lane and only pull requests call it:
+#   the merge queue, pushes and manual runs always run the full `bun run check`.
 name: CI
 
 on:
@@ -85,7 +89,23 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run check
+      - name: Select lane
+        id: lane
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/lane-files.txt"
+          lane="$(bun scripts/ci-lane.ts --changed-files "$RUNNER_TEMP/lane-files.txt")"
+          echo "lane=$lane" >> "$GITHUB_OUTPUT"
+          echo "Check lane: $lane" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the legend lane
+        if: steps.lane.outputs.lane == 'legend'
+        run: bun run check:legend
+      - name: Run the full check
+        if: steps.lane.outputs.lane != 'legend'
+        run: bun run check
 
   skillset-ci:
     runs-on: ubuntu-latest

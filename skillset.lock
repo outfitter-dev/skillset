@@ -77,14 +77,14 @@
       ],
       "kind": "rule",
       "name": "RULES",
-      "outputHash": "sha256:cf9c683db957d20321842205f8ea4166eba44978f3b803fda082bf2a71f54ca7",
+      "outputHash": "sha256:4baa3c0fa44228df9a4cea4e2859565d0bf3304ff0f6e86a4d2c0cfd02e30bd8",
       "outputPath": ".claude/CLAUDE.md",
       "owner": {
         "target": "claude"
       },
-      "provenanceHash": "sha256:213a9d2e5333b38fbdb5c4c2213166435b49bfba53a460df609ee115287831bf",
+      "provenanceHash": "sha256:fe40e2915e9f88ec7b014f4336111b55eaf48569a49d7722f9c0499bb3ed21e6",
       "role": "bundle",
-      "sourceHash": "sha256:3a075b60663640e73c5eb90a0f6716b5b5414fdecc13f83bfe86b58c9f1f4197",
+      "sourceHash": "sha256:ee9979b7accb25b6252ab873bc1f2542bf0cdbea85cad31ee4e1cc85fb48bbe6",
       "sourcePath": ".skillset/RULES.md",
       "version": "0.1.1"
     },
@@ -226,14 +226,14 @@
       ],
       "kind": "rule",
       "name": "AGENTS.md",
-      "outputHash": "sha256:8926ef218dca6b3ed238d03d16df6f49fb0a89382da41b61ef3d6843853b1748",
+      "outputHash": "sha256:87fbf14fa03ec9ec7ad168c4699dd27aed9034a89dfaaf41bc196e9568f90263",
       "outputPath": "AGENTS.md",
       "owner": {
         "standardProfile": "agent-instructions"
       },
-      "provenanceHash": "sha256:5214d7d79ac61052cc6a23d9e3f23c4e1d26e25ec168eda725c5c20ebca53f96",
+      "provenanceHash": "sha256:a57f922a0429e1d22e06cc376ac28736883767e2617bbfe1a243d1d416053bec",
       "role": "standard",
-      "sourceHash": "sha256:3a075b60663640e73c5eb90a0f6716b5b5414fdecc13f83bfe86b58c9f1f4197",
+      "sourceHash": "sha256:ee9979b7accb25b6252ab873bc1f2542bf0cdbea85cad31ee4e1cc85fb48bbe6",
       "sourcePath": ".skillset/RULES.md",
       "version": "0.1.1"
     },
