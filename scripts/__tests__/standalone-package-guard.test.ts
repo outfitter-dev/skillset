@@ -116,6 +116,30 @@ describe("standalone package guard", () => {
     expect(rules("const process = { env: {} };\nexport const d = () => process.env;")).toEqual([]);
   });
 
+  test("an ambient declaration does not hide a global", () => {
+    expect(
+      rules(
+        [
+          "declare const fetch: (url: string) => Promise<unknown>;",
+          'export const load = () => fetch("https://example.com");',
+        ].join("\n")
+      )
+    ).toEqual(["ambient-global:2"]);
+    expect(
+      rules("declare function require(id: string): unknown;\nexport const fs = require(\"node:fs\");")
+    ).toEqual(["ambient-global:2"]);
+    expect(
+      rules(
+        [
+          "declare global {",
+          "  const process: { env: Record<string, string> };",
+          "}",
+          "export const home = process.env.HOME;",
+        ].join("\n")
+      )
+    ).toEqual(["ambient-global:4"]);
+  });
+
   test("lets tests use the test runner but not the compiler", () => {
     const testFile = "packages/legend/src/__tests__/hosts.test.ts";
     expect(rules('import { expect, test } from "bun:test";', testFile)).toEqual([]);

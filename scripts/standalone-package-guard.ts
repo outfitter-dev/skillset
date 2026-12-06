@@ -150,6 +150,7 @@ function isAmbientReference(node: ts.Identifier): boolean {
   const { parent } = node;
   if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
   if (ts.isQualifiedName(parent) && parent.right === node) return false;
+  if (ts.isModuleDeclaration(parent) && parent.name === node) return false;
   if (
     (ts.isPropertyAssignment(parent) ||
       ts.isPropertySignature(parent) ||
@@ -194,6 +195,8 @@ function declaredInFile(node: ts.Identifier): boolean {
       candidate.name !== undefined &&
       ts.isIdentifier(candidate.name) &&
       candidate.name.text === node.text &&
+      // `declare const fetch` is erased on emit, so the reference still reads the global.
+      !isAmbientDeclaration(candidate) &&
       contains(scopeOf(candidate), node)
     ) {
       found = true;
@@ -203,6 +206,19 @@ function declaredInFile(node: ts.Identifier): boolean {
   };
   visit(node.getSourceFile());
   return found;
+}
+
+/** True for `declare` bindings and anything inside `declare global` or `declare module`. */
+function isAmbientDeclaration(node: ts.Node): boolean {
+  for (let current: ts.Node | undefined = node; current !== undefined; current = current.parent) {
+    if (
+      ts.canHaveModifiers(current) &&
+      ts.getModifiers(current)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function contains(scope: ts.Node, node: ts.Node): boolean {
