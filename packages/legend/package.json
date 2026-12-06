@@ -2,13 +2,21 @@
   "name": "@skillset/legend",
   "version": "0.0.0",
   "private": true,
-  "description": "Versioned Skillset provider hooks legend and schema.",
+  "description": "Versioned Skillset provider legend data and schemas.",
   "license": "MIT",
   "files": [
     "dist/hooks.d.ts",
     "dist/hooks.js",
     "dist/hooks.json",
-    "dist/hooks.schema.json"
+    "dist/hooks.schema.json",
+    "dist/payloads.d.ts",
+    "dist/payloads.js",
+    "dist/payloads.json",
+    "dist/payloads.schema.json",
+    "dist/sessions.d.ts",
+    "dist/sessions.js",
+    "dist/sessions.json",
+    "dist/sessions.schema.json"
   ],
   "type": "module",
   "exports": {
@@ -17,7 +25,19 @@
       "import": "./dist/hooks.js"
     },
     "./hooks.json": "./dist/hooks.json",
-    "./hooks.schema.json": "./dist/hooks.schema.json"
+    "./hooks.schema.json": "./dist/hooks.schema.json",
+    "./payloads": {
+      "types": "./dist/payloads.d.ts",
+      "import": "./dist/payloads.js"
+    },
+    "./payloads.json": "./dist/payloads.json",
+    "./payloads.schema.json": "./dist/payloads.schema.json",
+    "./sessions": {
+      "types": "./dist/sessions.d.ts",
+      "import": "./dist/sessions.js"
+    },
+    "./sessions.json": "./dist/sessions.json",
+    "./sessions.schema.json": "./dist/sessions.schema.json"
   },
   "engines": {
     "node": ">=18"

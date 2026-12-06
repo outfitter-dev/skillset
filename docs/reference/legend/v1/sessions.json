@@ -1,0 +1,369 @@
+{
+  "schemaVersion": "skillset.legend.sessions@1",
+  "targets": [
+    "claude",
+    "codex",
+    "cursor"
+  ],
+  "providers": {
+    "claude": {
+      "envVars": {
+        "CLAUDECODE": {
+          "role": "agent-marker",
+          "status": "documented",
+          "setIn": "Subprocesses Claude Code spawns: Bash and PowerShell tools, tmux sessions, hook commands, status line commands and stdio MCP servers.",
+          "value": "1",
+          "evidenceIds": [
+            "claude:env-docs"
+          ]
+        },
+        "CLAUDE_CODE_SESSION_ID": {
+          "role": "session-id",
+          "status": "documented",
+          "setIn": "Bash and PowerShell tool subprocesses, hook command subprocesses and stdio MCP server subprocesses.",
+          "hookField": "session_id",
+          "notes": "Updated on /clear for tools and hooks. A stdio MCP server keeps the ID it was spawned with.",
+          "evidenceIds": [
+            "claude:env-docs"
+          ]
+        },
+        "CLAUDE_PID": {
+          "role": "process-id",
+          "status": "documented",
+          "setIn": "Bash and PowerShell tool commands and hook commands.",
+          "notes": "Process ID of Claude Code itself. Requires Claude Code v2.1.214 or later.",
+          "evidenceIds": [
+            "claude:env-docs"
+          ]
+        },
+        "CLAUDE_CODE_REMOTE": {
+          "role": "remote-marker",
+          "status": "documented",
+          "setIn": "Cloud sessions.",
+          "value": "true",
+          "evidenceIds": [
+            "claude:env-docs"
+          ]
+        },
+        "CLAUDE_CODE_REMOTE_SESSION_ID": {
+          "role": "remote-session-id",
+          "status": "documented",
+          "setIn": "Cloud sessions.",
+          "evidenceIds": [
+            "claude:env-docs"
+          ]
+        },
+        "CLAUDE_CODE_BRIDGE_SESSION_ID": {
+          "role": "remote-session-id",
+          "status": "documented",
+          "setIn": "Bash tool and hook command subprocesses while a Remote Control connection is active.",
+          "notes": "The session ID in session_ form. Removed when the connection ends. Requires Claude Code v2.1.199 or later.",
+          "evidenceIds": [
+            "claude:env-docs"
+          ]
+        },
+        "CLAUDE_PROJECT_DIR": {
+          "role": "project-dir",
+          "status": "documented",
+          "setIn": "Hook commands.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "CLAUDE_ENV_FILE": {
+          "role": "env-file",
+          "status": "documented",
+          "setIn": "Hook commands for the events that support it, such as SessionStart.",
+          "notes": "Path to a script whose exports apply to later Bash commands.",
+          "evidenceIds": [
+            "claude:env-docs",
+            "claude:hooks-docs"
+          ]
+        },
+        "CLAUDE_PLUGIN_ROOT": {
+          "role": "plugin-root",
+          "status": "documented",
+          "setIn": "Plugin hook commands.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "CLAUDE_PLUGIN_DATA": {
+          "role": "plugin-data",
+          "status": "documented",
+          "setIn": "Plugin hook commands.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "CLAUDE_CODE_ENTRYPOINT": {
+          "role": "entrypoint",
+          "status": "unverified",
+          "notes": "A consumer reads this name, but no public provider source for it has been reviewed. Treat it as unverified.",
+          "evidenceIds": []
+        },
+        "CLAUDE_CODE_EXECPATH": {
+          "role": "executable-path",
+          "status": "unverified",
+          "notes": "A consumer reads this name, but no public provider source for it has been reviewed. Treat it as unverified.",
+          "evidenceIds": []
+        }
+      }
+    },
+    "codex": {
+      "envVars": {
+        "CODEX_SESSION_ID": {
+          "role": "session-id",
+          "status": "source",
+          "setIn": "The environment Codex builds for commands it runs.",
+          "notes": "Whether it always equals the hook session_id has not been reviewed.",
+          "evidenceIds": [
+            "codex:shell-environment",
+            "codex:exec-env"
+          ]
+        },
+        "CODEX_THREAD_ID": {
+          "role": "thread-id",
+          "status": "source",
+          "setIn": "Shell tool and unified exec processes.",
+          "evidenceIds": [
+            "codex:shell-environment"
+          ]
+        },
+        "CODEX_TOOL_CALL_ID": {
+          "role": "tool-call-id",
+          "status": "source",
+          "evidenceIds": [
+            "codex:shell-environment"
+          ]
+        },
+        "CODEX_VERSION": {
+          "role": "version",
+          "status": "source",
+          "notes": "The name is defined in source. Where it is set has not been reviewed.",
+          "evidenceIds": [
+            "codex:exec-env"
+          ]
+        },
+        "CODEX_PERMISSION_PROFILE": {
+          "role": "permission-profile",
+          "status": "source",
+          "notes": "Informational name of the active permission profile. Child processes can overwrite it, so it is not proof of enforcement.",
+          "evidenceIds": [
+            "codex:exec-env"
+          ]
+        },
+        "CODEX_SANDBOX": {
+          "role": "sandbox",
+          "status": "source",
+          "setIn": "Processes spawned under a sandbox.",
+          "value": "seatbelt on macOS",
+          "notes": "The source says the value may change.",
+          "evidenceIds": [
+            "codex:spawn"
+          ]
+        },
+        "CODEX_SANDBOX_NETWORK_DISABLED": {
+          "role": "sandbox",
+          "status": "source",
+          "setIn": "Processes spawned with network access disabled.",
+          "value": "1",
+          "evidenceIds": [
+            "codex:spawn"
+          ]
+        },
+        "CODEX_INTERNAL_ORIGINATOR_OVERRIDE": {
+          "role": "originator",
+          "status": "source",
+          "notes": "Read by Codex, not set for child processes. It does not identify a session.",
+          "evidenceIds": [
+            "codex:thread-manager"
+          ]
+        },
+        "PLUGIN_ROOT": {
+          "role": "plugin-root",
+          "status": "documented",
+          "setIn": "Plugin hook commands.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "PLUGIN_DATA": {
+          "role": "plugin-data",
+          "status": "documented",
+          "setIn": "Plugin hook commands.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "CLAUDE_PLUGIN_ROOT": {
+          "role": "plugin-root",
+          "status": "documented",
+          "setIn": "Plugin hook commands.",
+          "notes": "Set for compatibility with existing plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "CLAUDE_PLUGIN_DATA": {
+          "role": "plugin-data",
+          "status": "documented",
+          "setIn": "Plugin hook commands.",
+          "notes": "Set for compatibility with existing plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        }
+      }
+    },
+    "cursor": {
+      "envVars": {
+        "CURSOR_PROJECT_DIR": {
+          "role": "project-dir",
+          "status": "documented",
+          "setIn": "Hook scripts.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CLAUDE_PROJECT_DIR": {
+          "role": "project-dir",
+          "status": "documented",
+          "setIn": "Hook scripts.",
+          "notes": "Alias of CURSOR_PROJECT_DIR for Claude compatibility.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CURSOR_VERSION": {
+          "role": "version",
+          "status": "documented",
+          "setIn": "Hook scripts.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CURSOR_USER_EMAIL": {
+          "role": "user-email",
+          "status": "documented",
+          "setIn": "Hook scripts when the user is logged in.",
+          "notes": "Personal data. Do not log or forward it.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CURSOR_TRANSCRIPT_PATH": {
+          "role": "transcript-path",
+          "status": "documented",
+          "setIn": "Hook scripts when transcripts are enabled.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CURSOR_CODE_REMOTE": {
+          "role": "remote-marker",
+          "status": "documented",
+          "setIn": "Hook scripts in a remote workspace.",
+          "value": "true",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CURSOR_PLUGIN_ROOT": {
+          "role": "plugin-root",
+          "status": "documented",
+          "setIn": "Plugin hooks.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "CURSOR_CONVERSATION_ID": {
+          "role": "session-id",
+          "status": "unverified",
+          "notes": "A consumer reads this name, but no public provider source for it has been reviewed. Treat it as unverified. The documented hook environment variables do not include it; read conversation_id from hook input instead.",
+          "evidenceIds": []
+        },
+        "CURSOR_SANDBOX": {
+          "role": "sandbox",
+          "status": "unverified",
+          "notes": "A consumer reads this name, but no public provider source for it has been reviewed. Treat it as unverified.",
+          "evidenceIds": []
+        }
+      }
+    }
+  },
+  "evidence": {
+    "claude:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Hook input fields, per-event fields and hook command environment variables.",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "claude:env-docs": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Environment variables Claude Code sets in the subprocesses it spawns.",
+      "urls": [
+        "https://code.claude.com/docs/en/env-vars"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "codex:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "codex",
+      "scope": "Plugin hook command environment variables.",
+      "urls": [
+        "https://developers.openai.com/codex/hooks"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "codex:shell-environment": {
+      "basis": "provider-source",
+      "target": "codex",
+      "scope": "Names of the session, thread and tool call environment variables.",
+      "urls": [
+        "https://github.com/openai/codex/blob/ba6b1388d76499e7b6e45fd86ac5e6904bdc27a9/codex-rs/protocol/src/shell_environment.rs"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "codex:exec-env": {
+      "basis": "provider-source",
+      "target": "codex",
+      "scope": "Environment Codex builds for commands it runs, with the version and permission profile variable names.",
+      "urls": [
+        "https://github.com/openai/codex/blob/ba6b1388d76499e7b6e45fd86ac5e6904bdc27a9/codex-rs/core/src/exec_env.rs"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "codex:spawn": {
+      "basis": "provider-source",
+      "target": "codex",
+      "scope": "Sandbox marker variables set on spawned processes.",
+      "urls": [
+        "https://github.com/openai/codex/blob/ba6b1388d76499e7b6e45fd86ac5e6904bdc27a9/codex-rs/core/src/spawn.rs"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "codex:thread-manager": {
+      "basis": "provider-source",
+      "target": "codex",
+      "scope": "Codex reads the originator override variable when it starts a thread.",
+      "urls": [
+        "https://github.com/openai/codex/blob/ba6b1388d76499e7b6e45fd86ac5e6904bdc27a9/codex-rs/core/src/thread_manager.rs"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "cursor:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "cursor",
+      "scope": "Hook input fields, per-event fields and hook script environment variables.",
+      "urls": [
+        "https://cursor.com/docs/hooks"
+      ],
+      "retrieved": "2026-12-06"
+    }
+  }
+}

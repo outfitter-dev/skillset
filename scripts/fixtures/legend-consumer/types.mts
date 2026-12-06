@@ -1,5 +1,9 @@
 import { hooks } from "@skillset/legend/hooks";
 import type { HooksLegend } from "@skillset/legend/hooks";
+import { payloads } from "@skillset/legend/payloads";
+import type { PayloadsLegend } from "@skillset/legend/payloads";
+import { sessions } from "@skillset/legend/sessions";
+import type { SessionsLegend } from "@skillset/legend/sessions";
 
 declare const key: string;
 const legend: HooksLegend = hooks;
@@ -18,4 +22,16 @@ void legend.evidence[key].basis;
 // @ts-expect-error The implementation path is not exported.
 export type { HooksLegend as Internal } from "@skillset/legend/dist/hooks.js";
 
-export { nativeName, version };
+const payloadLegend: PayloadsLegend = payloads;
+const nativeFields: string[] | undefined =
+  payloadLegend.fields[key]?.providers.codex.nativeFields;
+const sessionLegend: SessionsLegend = sessions;
+const hookField: string | undefined =
+  sessionLegend.providers.claude.envVars[key]?.hookField;
+
+// @ts-expect-error A dynamic field might not exist.
+void payloadLegend.fields[key].providers;
+// @ts-expect-error A dynamic environment variable might not exist.
+void sessionLegend.providers.cursor.envVars[key].role;
+
+export { hookField, nativeFields, nativeName, version };

@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Skillset session environment variable legend v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "targets",
+    "providers",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "skillset.legend.sessions@1"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "claude",
+          "codex",
+          "cursor"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claude",
+        "codex",
+        "cursor"
+      ],
+      "properties": {
+        "claude": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "envVars"
+          ],
+          "properties": {
+            "envVars": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "role",
+                  "status",
+                  "evidenceIds"
+                ],
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "agent-marker",
+                      "session-id",
+                      "thread-id",
+                      "tool-call-id",
+                      "remote-session-id",
+                      "remote-marker",
+                      "process-id",
+                      "version",
+                      "sandbox",
+                      "permission-profile",
+                      "originator",
+                      "project-dir",
+                      "transcript-path",
+                      "env-file",
+                      "plugin-root",
+                      "plugin-data",
+                      "user-email",
+                      "entrypoint",
+                      "executable-path"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "documented",
+                      "source",
+                      "unverified"
+                    ]
+                  },
+                  "setIn": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "hookField": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "notes": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "codex": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "envVars"
+          ],
+          "properties": {
+            "envVars": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "role",
+                  "status",
+                  "evidenceIds"
+                ],
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "agent-marker",
+                      "session-id",
+                      "thread-id",
+                      "tool-call-id",
+                      "remote-session-id",
+                      "remote-marker",
+                      "process-id",
+                      "version",
+                      "sandbox",
+                      "permission-profile",
+                      "originator",
+                      "project-dir",
+                      "transcript-path",
+                      "env-file",
+                      "plugin-root",
+                      "plugin-data",
+                      "user-email",
+                      "entrypoint",
+                      "executable-path"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "documented",
+                      "source",
+                      "unverified"
+                    ]
+                  },
+                  "setIn": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "hookField": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "notes": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "cursor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "envVars"
+          ],
+          "properties": {
+            "envVars": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "role",
+                  "status",
+                  "evidenceIds"
+                ],
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "agent-marker",
+                      "session-id",
+                      "thread-id",
+                      "tool-call-id",
+                      "remote-session-id",
+                      "remote-marker",
+                      "process-id",
+                      "version",
+                      "sandbox",
+                      "permission-profile",
+                      "originator",
+                      "project-dir",
+                      "transcript-path",
+                      "env-file",
+                      "plugin-root",
+                      "plugin-data",
+                      "user-email",
+                      "entrypoint",
+                      "executable-path"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "documented",
+                      "source",
+                      "unverified"
+                    ]
+                  },
+                  "setIn": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "hookField": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "notes": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "basis",
+          "target",
+          "scope",
+          "urls",
+          "retrieved"
+        ],
+        "properties": {
+          "basis": {
+            "enum": [
+              "provider-docs",
+              "provider-source"
+            ]
+          },
+          "target": {
+            "enum": [
+              "claude",
+              "codex",
+              "cursor"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "urls": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^https://"
+            }
+          },
+          "retrieved": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      }
+    }
+  }
+}
