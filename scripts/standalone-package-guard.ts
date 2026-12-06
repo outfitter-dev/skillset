@@ -1,0 +1,248 @@
+/**
+ * Standalone package guard (SET-928).
+ *
+ * `@skillset/legend` (and later `@skillset/writer` and `@skillset/env`) must
+ * install without bringing in the Skillset compiler. Three rules hold for every
+ * package listed in `STANDALONE_PACKAGES`:
+ *
+ * - The manifest declares no dependencies of any kind.
+ * - Source imports only relative files inside the package itself. A bare
+ *   specifier is a dependency, and `node:` or `bun:` modules are file, process
+ *   or network access. Test files may import `bun:test`.
+ * - Source does not reach for ambient runtime globals (`Bun`, `process`,
+ *   `fetch`, `require`, `Deno`). Readers take explicit inputs.
+ *
+ * The packed-tarball check (`scripts/legend-smoke.ts`) covers what is published.
+ */
+
+import { existsSync } from "node:fs";
+import { dirname, posix } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
+
+import { gitSafeEnv } from "../apps/skillset/src/git-env";
+
+export const STANDALONE_PACKAGES = ["packages/legend"] as const;
+
+export interface StandalonePackageViolation {
+  readonly file: string;
+  readonly line: number;
+  readonly rule: "ambient-global" | "dependency" | "import";
+  readonly text: string;
+}
+
+const DEPENDENCY_FIELDS = [
+  "bundleDependencies",
+  "bundledDependencies",
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+const AMBIENT_GLOBALS = new Set(["Bun", "Deno", "fetch", "process", "require"]);
+const SOURCE_PATTERN = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const TEST_PATTERN = /(?:^|\/)__tests__\/|\.test\.[cm]?[jt]sx?$/u;
+
+export function standalonePackageOf(path: string): string | undefined {
+  return STANDALONE_PACKAGES.find((dir) => path.startsWith(`${dir}/`));
+}
+
+export function isStandaloneSourcePath(path: string): boolean {
+  return standalonePackageOf(path) !== undefined && SOURCE_PATTERN.test(path);
+}
+
+export function scanStandaloneManifest(
+  file: string,
+  content: string
+): readonly StandalonePackageViolation[] {
+  const manifest: unknown = JSON.parse(content);
+  if (typeof manifest !== "object" || manifest === null) return [];
+  return DEPENDENCY_FIELDS.filter((field) => Object.hasOwn(manifest, field)).map((field) => ({
+    file,
+    line: lineOf(content, `"${field}"`),
+    rule: "dependency",
+    text: `${field} is declared; a standalone package has no dependencies`,
+  }));
+}
+
+export function scanStandaloneSource(
+  file: string,
+  content: string
+): readonly StandalonePackageViolation[] {
+  const packageDir = standalonePackageOf(file);
+  if (packageDir === undefined) return [];
+  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+  const violations: StandalonePackageViolation[] = [];
+  const isTest = TEST_PATTERN.test(file);
+  const report = (node: ts.Node, rule: StandalonePackageViolation["rule"], text: string): void => {
+    violations.push({
+      file,
+      line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+      rule,
+      text,
+    });
+  };
+
+  const checkSpecifier = (node: ts.Node, specifier: string): void => {
+    if (isTest && specifier === "bun:test") return;
+    if (!specifier.startsWith(".")) {
+      report(node, "import", `"${specifier}" is not a relative file inside ${packageDir}`);
+      return;
+    }
+    const resolved = posix.normalize(posix.join(posix.dirname(file), specifier));
+    if (!resolved.startsWith(`${packageDir}/`)) {
+      report(node, "import", `"${specifier}" resolves outside ${packageDir}`);
+    }
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      checkSpecifier(node, node.moduleSpecifier.text);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      checkSpecifier(node, node.argument.literal.text);
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    ) {
+      checkSpecifier(node, node.moduleReference.expression.text);
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [argument] = node.arguments;
+      if (argument !== undefined && ts.isStringLiteralLike(argument)) {
+        checkSpecifier(node, argument.text);
+      } else {
+        report(node, "import", "dynamic import with a computed specifier");
+      }
+    } else if (ts.isIdentifier(node) && AMBIENT_GLOBALS.has(node.text) && isAmbientReference(node)) {
+      if (!(isTest && node.text === "process")) {
+        report(node, "ambient-global", `${node.text} is ambient runtime access; take the value as an input`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return violations;
+}
+
+/** True when the identifier reads a global, not a property, key or declaration of that name. */
+function isAmbientReference(node: ts.Identifier): boolean {
+  const { parent } = node;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+  if (ts.isQualifiedName(parent) && parent.right === node) return false;
+  if (
+    (ts.isPropertyAssignment(parent) ||
+      ts.isPropertySignature(parent) ||
+      ts.isPropertyDeclaration(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isMethodSignature(parent) ||
+      ts.isEnumMember(parent)) &&
+    parent.name === node
+  ) {
+    return false;
+  }
+  if (
+    (ts.isVariableDeclaration(parent) ||
+      ts.isParameter(parent) ||
+      ts.isBindingElement(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isImportSpecifier(parent) ||
+      ts.isExportSpecifier(parent)) &&
+    (parent.name === node || ("propertyName" in parent && parent.propertyName === node))
+  ) {
+    return false;
+  }
+  return !declaredInFile(node);
+}
+
+function declaredInFile(node: ts.Identifier): boolean {
+  let found = false;
+  const visit = (candidate: ts.Node): void => {
+    if (found) return;
+    if (
+      (ts.isVariableDeclaration(candidate) ||
+        ts.isParameter(candidate) ||
+        ts.isBindingElement(candidate) ||
+        ts.isFunctionDeclaration(candidate)) &&
+      candidate.name !== undefined &&
+      ts.isIdentifier(candidate.name) &&
+      candidate.name.text === node.text
+    ) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(candidate, visit);
+  };
+  visit(node.getSourceFile());
+  return found;
+}
+
+function lineOf(content: string, needle: string): number {
+  const index = content.indexOf(needle);
+  return index === -1 ? 1 : content.slice(0, index).split("\n").length;
+}
+
+const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
+
+async function trackedFiles(): Promise<readonly string[]> {
+  const subprocess = Bun.spawn(
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", ...STANDALONE_PACKAGES],
+    { cwd: rootDir, env: gitSafeEnv(), stderr: "pipe", stdout: "pipe" }
+  );
+  const [exitCode, stdout, stderr] = await Promise.all([
+    subprocess.exited,
+    new Response(subprocess.stdout).text(),
+    new Response(subprocess.stderr).text(),
+  ]);
+  if (exitCode !== 0) throw new Error(`git ls-files failed: ${stderr.trim()}`);
+  return stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+async function main(): Promise<void> {
+  const files = await trackedFiles();
+  const violations: StandalonePackageViolation[] = [];
+  let scanned = 0;
+
+  for (const dir of STANDALONE_PACKAGES) {
+    const manifest = `${dir}/package.json`;
+    if (!existsSync(`${rootDir}/${manifest}`)) {
+      throw new Error(`Standalone package ${dir} has no package.json`);
+    }
+    violations.push(...scanStandaloneManifest(manifest, await Bun.file(`${rootDir}/${manifest}`).text()));
+  }
+  for (const file of files.filter(isStandaloneSourcePath)) {
+    const path = `${rootDir}/${file}`;
+    if (!existsSync(path)) continue;
+    scanned += 1;
+    violations.push(...scanStandaloneSource(file, await Bun.file(path).text()));
+  }
+
+  if (violations.length === 0) {
+    console.error(
+      `skillset: standalone package guard checked ${STANDALONE_PACKAGES.length} package manifest(s) and ${scanned} source file(s); no dependencies, outside imports or ambient runtime access found`
+    );
+    return;
+  }
+
+  console.error("skillset: standalone package guard found violations");
+  for (const violation of violations) {
+    console.error(`  ${violation.file}:${violation.line} [${violation.rule}] ${violation.text}`);
+  }
+  console.error(
+    "A standalone package installs without the Skillset compiler: no dependencies, imports only from its own files, and explicit inputs instead of ambient runtime access."
+  );
+  process.exit(1);
+}
+
+if (import.meta.main) await main();
