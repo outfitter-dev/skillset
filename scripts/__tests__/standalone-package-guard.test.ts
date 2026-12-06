@@ -68,6 +68,19 @@ describe("standalone package guard", () => {
     expect(rules("export const env = global.process.env;")).toEqual(["ambient-global:1"]);
   });
 
+  test("rejects CommonJS module access and other runtime globals", () => {
+    const cjs = "packages/legend/src/load.cts";
+    expect(rules('module.exports = module.require("node:fs");', cjs)).toEqual([
+      "ambient-global:1",
+      "ambient-global:1",
+    ]);
+    expect(rules("export const here = __dirname;")).toEqual(["ambient-global:1"]);
+    expect(rules('export const run = () => eval("1");')).toEqual(["ambient-global:1"]);
+    expect(rules('export const socket = () => new WebSocket("wss://example.com");')).toEqual([
+      "ambient-global:1",
+    ]);
+  });
+
   test("rejects import.meta", () => {
     expect(rules('export const fs = import.meta.require("node:fs");')).toEqual(["ambient-global:1"]);
     expect(rules("export const here = import.meta.url;")).toEqual(["ambient-global:1"]);
