@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import { hooks } from "@skillset/legend/hooks";
+import { payloads } from "@skillset/legend/payloads";
+import { sessions } from "@skillset/legend/sessions";
 
 const require = createRequire(import.meta.url);
 const packedJson = (file) =>
@@ -21,10 +23,35 @@ assert.equal(
 );
 assert.equal(hooks.events["not-a-recorded-event"], undefined);
 
+for (const [name, legend] of [
+  ["payloads", payloads],
+  ["sessions", sessions],
+]) {
+  assert.deepEqual(legend, packedJson(`${name}.json`));
+  assert.equal(
+    packedJson(`${name}.schema.json`).properties.schemaVersion.const,
+    legend.schemaVersion
+  );
+}
+assert.deepEqual(payloads.fields.turnId.providers.cursor.nativeFields, [
+  "generation_id",
+]);
+assert.equal(payloads.fields["not-a-recorded-field"], undefined);
+assert.equal(
+  sessions.providers.claude.envVars.CLAUDE_CODE_SESSION_ID.hookField,
+  "session_id"
+);
+assert.equal(
+  sessions.providers.cursor.envVars.CURSOR_CONVERSATION_ID.status,
+  "unverified"
+);
+
 const blockedPaths = [
   "",
   "/dist/hooks.js",
   "/dist/hooks.json",
+  "/dist/payloads.json",
+  "/dist/sessions.js",
   "/provider-validation",
   "/src/index.ts",
 ];

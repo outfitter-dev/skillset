@@ -1,5 +1,5 @@
 ---
-description: Pin and consume Skillset's v1 Claude, Codex, and Cursor hooks legend without installing Skillset.
+description: Pin and consume Skillset's v1 Claude, Codex, and Cursor hooks, payload field, and session legends without installing Skillset.
 ---
 
 # Hooks Legend
@@ -65,9 +65,9 @@ import { hooks } from "@skillset/legend/hooks";
 console.log(hooks.events["UserPromptSubmit"]?.providers.cursor.nativeName);
 ```
 
-TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files, and no other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
+TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields) and [session environment variables](#session-environment-variables) legends follow the same pattern under `payloads` and `sessions`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
 
-`bun run check:pack` tests the tarball in clean consumers and compares both JSON files against `HEAD`. Set `SKILLSET_LEGEND_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
+`bun run check:pack` tests the tarball in clean consumers and compares every JSON file against `HEAD`. Set `SKILLSET_LEGEND_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
 
 ## Read The Results
 
@@ -77,3 +77,40 @@ TypeScript declarations come with the ESM export. Dynamic lookups can return `un
 - `placement.skillsetWrites.plugin` is relative to the generated plugin. It is not a provider read location. Installed runtime behavior is outside this legend.
 - `field-inventory` lists observed fields, not an upstream schema or a validation contract. A null `required` flag means requiredness is unknown. Where provided, `schemaRef` pins upstream schema bytes separately.
 - `evidenceIds` join to `evidence`. Its digests fingerprint the recorded facts, not the live documentation pages. Documentation URLs help you find the source; the Skillset SHA pins the legend facts.
+
+## Payload Fields
+
+The [payload fields legend](v1/payloads.json) and its [JSON Schema](v1/payloads.schema.json) say which native hook input field carries a shared meaning on each provider, such as the conversation, the turn, or the subagent. Download, pin, and validate them the same way as the hooks legend.
+
+```js
+import { payloads } from "@skillset/legend/payloads";
+
+for (const target of payloads.targets) {
+  const turn = payloads.fields.turnId?.providers[target];
+  console.log(target, turn?.fidelity, turn?.nativeFields, turn?.scope);
+}
+```
+
+- `fields[id].providers[target]` answers one question for one provider. `nativeFields` names the hook input fields to read, and `scope` names the events that carry them.
+- `equivalent` means the native field carries the meaning throughout the stated scope. `partial` means it does so with the limit given in `reason`. `unavailable` is a reviewed absence, and `unknown` means no reviewed claim. Both leave `nativeFields` empty.
+- `values` lists the provider's own documented values. Providers that share a field name can still differ in values, as `sessionEndReason` shows.
+- The legend maps field names and meanings. It does not normalize values, and it is not a complete inventory of any provider's hook input.
+
+## Session Environment Variables
+
+The [sessions legend](v1/sessions.json) and its [JSON Schema](v1/sessions.schema.json) list the environment variables each provider sets for the commands, hooks, and plugins it runs, with the role each one plays.
+
+```js
+import { sessions } from "@skillset/legend/sessions";
+
+const { envVars } = sessions.providers.claude;
+const sessionIds = Object.entries(envVars).filter(([, envVar]) => envVar.role === "session-id" && envVar.status !== "unverified");
+console.log(sessionIds.map(([name]) => name));
+```
+
+- `status` says how the name is known. `documented` comes from provider documentation, `source` from provider source pinned to a commit, and `unverified` means a consumer reads the name but no public provider source has been reviewed. Do not build on an `unverified` name without checking it yourself.
+- `setIn` names the processes that receive the variable. A variable set for hook commands is not necessarily set for tool commands or MCP servers.
+- `hookField` names the hook input field documented to hold the same value.
+- An inherited environment variable is not proof of where a process runs. A shared daemon or background job can carry another session's values.
+
+Evidence in both legends carries a `retrieved` date instead of a content digest. Documentation URLs help you find the source, Codex source links are pinned to a full commit, and the Skillset SHA pins the legend facts.

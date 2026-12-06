@@ -3,44 +3,62 @@ import path from "node:path";
 
 export const legendDir = "packages/legend";
 export const legendSource = "docs/reference/legend/v1";
-export const legendJsonFiles = [
-  "hooks.json",
-  "hooks.schema.json",
+
+/** One published subpath per subject: data, schema, ESM export and types. */
+export const legendSubjects = [
+  { name: "hooks", type: "HooksLegend" },
+  { name: "payloads", type: "PayloadsLegend" },
+  { name: "sessions", type: "SessionsLegend" },
 ] as const;
 
-export const buildLegend = async (root: string) => {
-  const packageDir = path.join(root, legendDir);
-  const dist = path.join(packageDir, "dist");
-  const [hooksFile, schemaFile] = legendJsonFiles;
-  const hooksPath = path.join(root, legendSource, hooksFile);
-  const schemaPath = path.join(root, legendSource, schemaFile);
-  const [hooksJson, schema] = await Promise.all([
-    readFile(hooksPath, "utf-8"),
+export const legendJsonFiles = legendSubjects.flatMap(({ name }) => [
+  `${name}.json`,
+  `${name}.schema.json`,
+]);
+
+const buildSubject = async (
+  root: string,
+  dist: string,
+  { name, type }: (typeof legendSubjects)[number]
+) => {
+  const dataPath = path.join(root, legendSource, `${name}.json`);
+  const schemaPath = path.join(root, legendSource, `${name}.schema.json`);
+  const [data, schema] = await Promise.all([
+    readFile(dataPath, "utf-8"),
     readFile(schemaPath, "utf-8"),
   ]);
   const declarationSource = Buffer.from(
-    JSON.stringify({ ...JSON.parse(schema), title: "HooksLegend" })
+    JSON.stringify({ ...JSON.parse(schema), title: type })
   );
-  const banner = "// Generated from hooks.schema.json.";
+  const banner = `// Generated from ${name}.schema.json.`;
   const generated =
     await Bun.$`bun run --bun --silent json2ts --no-format --strictIndexSignatures --bannerComment ${banner} < ${declarationSource}`
       .cwd(root)
       .quiet();
 
+  await Promise.all([
+    copyFile(dataPath, path.join(dist, `${name}.json`)),
+    copyFile(schemaPath, path.join(dist, `${name}.schema.json`)),
+    writeFile(
+      path.join(dist, `${name}.js`),
+      `export const ${name} = JSON.parse(${JSON.stringify(data.trim())});\n`
+    ),
+    writeFile(
+      path.join(dist, `${name}.d.ts`),
+      `${generated.text()}\nexport declare const ${name}: ${type};\n`
+    ),
+  ]);
+};
+
+export const buildLegend = async (root: string) => {
+  const packageDir = path.join(root, legendDir);
+  const dist = path.join(packageDir, "dist");
+
   await rm(dist, { force: true, recursive: true });
   await mkdir(dist, { recursive: true });
   await Promise.all([
     copyFile(path.join(root, "LICENSE"), path.join(packageDir, "LICENSE")),
-    copyFile(hooksPath, path.join(dist, hooksFile)),
-    copyFile(schemaPath, path.join(dist, schemaFile)),
-    writeFile(
-      path.join(dist, "hooks.js"),
-      `export const hooks = JSON.parse(${JSON.stringify(hooksJson.trim())});\n`
-    ),
-    writeFile(
-      path.join(dist, "hooks.d.ts"),
-      `${generated.text()}\nexport declare const hooks: HooksLegend;\n`
-    ),
+    ...legendSubjects.map((subject) => buildSubject(root, dist, subject)),
   ]);
 };
 

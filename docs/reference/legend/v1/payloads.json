@@ -1,0 +1,684 @@
+{
+  "schemaVersion": "skillset.legend.payloads@1",
+  "targets": [
+    "claude",
+    "codex",
+    "cursor"
+  ],
+  "fields": {
+    "conversationId": {
+      "description": "Identifier of the conversation the hook fired in.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "session_id"
+          ],
+          "scope": "Every hook input.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "session_id"
+          ],
+          "scope": "Every hook input.",
+          "reason": "Present on every hook input. How it relates to the thread_id on model request input and to subagent threads has not been reviewed.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "conversation_id"
+          ],
+          "scope": "Every hook input except workspaceOpen.",
+          "reason": "workspaceOpen input has no conversation fields. sessionStart and sessionEnd also carry session_id with the same value.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "turnId": {
+      "description": "Identifier of the user turn the hook fired in.",
+      "providers": {
+        "claude": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "prompt_id"
+          ],
+          "scope": "Hook inputs after the first user input.",
+          "reason": "Identifies the user prompt being processed and is absent until the first user input. MessageDisplay input carries a separate turn_id.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "turn_id"
+          ],
+          "scope": "Every hook input except SessionStart and SessionEnd.",
+          "reason": "SessionStart and SessionEnd input have no turn_id.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "generation_id"
+          ],
+          "scope": "Every hook input except workspaceOpen.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "agentId": {
+      "description": "Identifier of the subagent the hook fired in, when it fired inside one.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "agent_id"
+          ],
+          "scope": "Hook inputs fired inside a subagent or in-process teammate, and SubagentStart and SubagentStop.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "agent_id"
+          ],
+          "scope": "Required on SubagentStart and SubagentStop; optional on tool, prompt, compaction, permission and model request input.",
+          "reason": "Interrupt, Stop, SessionStart and SessionEnd input have no agent_id.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "subagent_id"
+          ],
+          "scope": "subagentStart input.",
+          "reason": "Documented on subagentStart only. Other hook inputs fired inside a subagent do not document a subagent identifier.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "agentType": {
+      "description": "Name or type of the agent the hook fired in.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "agent_type"
+          ],
+          "scope": "Hook inputs fired inside a subagent or under --agent, and SubagentStart and SubagentStop.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "agent_type"
+          ],
+          "scope": "Required on SubagentStart and SubagentStop; optional on tool, prompt, compaction, permission and model request input.",
+          "reason": "Interrupt, Stop, SessionStart and SessionEnd input have no agent_type.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "subagent_type"
+          ],
+          "scope": "subagentStart and subagentStop input.",
+          "reason": "Documented on the two subagent events only.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "parentConversationId": {
+      "description": "Identifier of the conversation that started the subagent.",
+      "providers": {
+        "claude": {
+          "fidelity": "unavailable",
+          "nativeFields": [],
+          "scope": "Hook input fields.",
+          "reason": "No separate parent field is documented. Hooks fired inside a subagent carry agent_id alongside session_id.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "unknown",
+          "nativeFields": [],
+          "scope": "Hook input schemas.",
+          "reason": "The schemas have no parent field, and whether session_id names the parent session inside a subagent thread has not been reviewed.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "parent_conversation_id"
+          ],
+          "scope": "subagentStart input.",
+          "reason": "Documented on subagentStart only.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "eventName": {
+      "description": "Native name of the hook event.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "hook_event_name"
+          ],
+          "scope": "Every hook input.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "hook_event_name"
+          ],
+          "scope": "Every hook input except model request.",
+          "reason": "The model request input schema has no hook_event_name.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "hook_event_name"
+          ],
+          "scope": "Every hook input.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "cwd": {
+      "description": "Working directory the event applies to.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "cwd"
+          ],
+          "scope": "Every hook input.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "cwd"
+          ],
+          "scope": "Every hook input.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "cwd"
+          ],
+          "scope": "preToolUse, postToolUse, postToolUseFailure and beforeShellExecution input.",
+          "reason": "Documented on tool events and shell execution only; beforeMCPExecution input has no cwd. Every hook input carries workspace_roots, which is a list of roots and not a working directory.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "transcriptPath": {
+      "description": "Path to the conversation transcript file.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "transcript_path"
+          ],
+          "scope": "Every hook input.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "transcript_path"
+          ],
+          "scope": "Every hook input; the value can be null.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "transcript_path"
+          ],
+          "scope": "Every hook input except workspaceOpen; null when transcripts are disabled.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "toolName": {
+      "description": "Name of the tool being called.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "tool_name"
+          ],
+          "scope": "PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "tool_name"
+          ],
+          "scope": "PreToolUse, PostToolUse and PermissionRequest input.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "tool_name"
+          ],
+          "scope": "preToolUse, postToolUse and postToolUseFailure input. MCP execution events also carry tool_name.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "toolUseId": {
+      "description": "Identifier of one tool call, shared by the events before and after it.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "tool_use_id"
+          ],
+          "scope": "PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "tool_use_id"
+          ],
+          "scope": "PreToolUse and PostToolUse input.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "tool_use_id"
+          ],
+          "scope": "preToolUse, postToolUse and postToolUseFailure input.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "prompt": {
+      "description": "Text of the prompt the user submitted.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "prompt"
+          ],
+          "scope": "UserPromptSubmit input.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "prompt"
+          ],
+          "scope": "UserPromptSubmit input.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "prompt"
+          ],
+          "scope": "beforeSubmitPrompt input.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "sessionStartSource": {
+      "description": "How the session started.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "source"
+          ],
+          "scope": "SessionStart input.",
+          "values": [
+            "startup",
+            "resume",
+            "clear",
+            "compact",
+            "fork"
+          ],
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "source"
+          ],
+          "scope": "SessionStart input.",
+          "values": [
+            "startup",
+            "resume",
+            "clear",
+            "compact",
+            "fork"
+          ],
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unavailable",
+          "nativeFields": [],
+          "scope": "sessionStart input.",
+          "reason": "sessionStart input documents session_id, is_background_agent and composer_mode, and no start source.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "sessionEndReason": {
+      "description": "Why the session ended.",
+      "providers": {
+        "claude": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "reason"
+          ],
+          "scope": "SessionEnd input.",
+          "reason": "The field exists on all three providers, but each has its own value set.",
+          "values": [
+            "clear",
+            "resume",
+            "logout",
+            "prompt_input_exit",
+            "other"
+          ],
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "reason"
+          ],
+          "scope": "SessionEnd input.",
+          "reason": "The field exists on all three providers, but each has its own value set.",
+          "values": [
+            "other"
+          ],
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "reason"
+          ],
+          "scope": "sessionEnd input.",
+          "reason": "The field exists on all three providers, but each has its own value set.",
+          "values": [
+            "completed",
+            "aborted",
+            "error",
+            "window_close",
+            "user_close"
+          ],
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "permissionMode": {
+      "description": "Permission mode the session is running in.",
+      "providers": {
+        "claude": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "permission_mode"
+          ],
+          "scope": "Hook inputs that document it.",
+          "reason": "Not every event carries it.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "permission_mode"
+          ],
+          "scope": "Every hook input except model request, PreCompact, PostCompact and SessionEnd.",
+          "reason": "Four event schemas have no permission_mode.",
+          "values": [
+            "default",
+            "acceptEdits",
+            "plan",
+            "dontAsk",
+            "bypassPermissions"
+          ],
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unavailable",
+          "nativeFields": [],
+          "scope": "Hook input fields.",
+          "reason": "No permission mode field is documented.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "model": {
+      "description": "Model the session is using.",
+      "providers": {
+        "claude": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "model"
+          ],
+          "scope": "SessionStart input.",
+          "reason": "Documented as an optional SessionStart field only.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "model"
+          ],
+          "scope": "Every hook input except SessionEnd.",
+          "reason": "SessionEnd input has no model.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "model"
+          ],
+          "scope": "Every hook input except workspaceOpen.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "stopHookActive": {
+      "description": "Whether the agent is already continuing because of a stop hook.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "stop_hook_active"
+          ],
+          "scope": "Stop and SubagentStop input.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "stop_hook_active"
+          ],
+          "scope": "Stop and SubagentStop input.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unavailable",
+          "nativeFields": [],
+          "scope": "stop and subagentStop input.",
+          "reason": "No such flag is documented. stop and subagentStop input carry loop_count, which is a count and not this flag.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    },
+    "lastAssistantMessage": {
+      "description": "Text of the agent's final message when it stops.",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "last_assistant_message"
+          ],
+          "scope": "Stop and SubagentStop input. StopFailure reuses the field for the rendered API error text.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "last_assistant_message"
+          ],
+          "scope": "Stop and SubagentStop input.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unknown",
+          "nativeFields": [],
+          "scope": "stop input.",
+          "reason": "Not reviewed.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    }
+  },
+  "evidence": {
+    "claude:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Hook input fields, per-event fields and hook command environment variables.",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "codex:hooks-schema": {
+      "basis": "provider-schema",
+      "target": "codex",
+      "scope": "Generated command hook input schemas for the 13 hook events at the pinned commit.",
+      "urls": [
+        "https://github.com/openai/codex/tree/ba6b1388d76499e7b6e45fd86ac5e6904bdc27a9/codex-rs/hooks/schema/generated"
+      ],
+      "retrieved": "2026-12-06"
+    },
+    "cursor:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "cursor",
+      "scope": "Hook input fields, per-event fields and hook script environment variables.",
+      "urls": [
+        "https://cursor.com/docs/hooks"
+      ],
+      "retrieved": "2026-12-06"
+    }
+  }
+}

@@ -18,6 +18,7 @@ import {
   legendDir,
   legendJsonFiles,
   legendSource,
+  legendSubjects,
 } from "./build-legend";
 
 const root = path.join(import.meta.dir, "..");
@@ -30,23 +31,35 @@ export const verifyTarball = async (
   const files = await new Bun.Archive(
     Bun.gunzipSync(await Bun.file(tarball).bytes())
   ).files();
-  assert.deepEqual([...files.keys()].toSorted(), [
-    "package/LICENSE",
-    "package/README.md",
-    "package/dist/hooks.d.ts",
-    "package/dist/hooks.js",
-    "package/dist/hooks.json",
-    "package/dist/hooks.schema.json",
-    "package/package.json",
-  ]);
+  assert.deepEqual(
+    [...files.keys()].toSorted(),
+    [
+      "package/LICENSE",
+      "package/README.md",
+      "package/package.json",
+      ...legendSubjects.flatMap(({ name }) =>
+        [".d.ts", ".js", ".json", ".schema.json"].map(
+          (extension) => `package/dist/${name}${extension}`
+        )
+      ),
+    ].toSorted()
+  );
   const manifest = await files.get("package/package.json")?.json();
   assert.equal(manifest?.name, "@skillset/legend");
   assert.deepEqual(manifest, expectedManifest);
-  assert.deepEqual(manifest.exports, {
-    "./hooks": { types: "./dist/hooks.d.ts", import: "./dist/hooks.js" },
-    "./hooks.json": "./dist/hooks.json",
-    "./hooks.schema.json": "./dist/hooks.schema.json",
-  });
+  assert.deepEqual(
+    manifest.exports,
+    Object.fromEntries(
+      legendSubjects.flatMap(({ name }) => [
+        [
+          `./${name}`,
+          { types: `./dist/${name}.d.ts`, import: `./dist/${name}.js` },
+        ],
+        [`./${name}.json`, `./dist/${name}.json`],
+        [`./${name}.schema.json`, `./dist/${name}.schema.json`],
+      ])
+    )
+  );
   for (const key of [
     "bin",
     "bundleDependencies",
