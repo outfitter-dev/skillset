@@ -52,7 +52,7 @@ export interface HooksLegendInput {
   >;
 }
 
-export interface HookLegends {
+export interface HookReaderLegends {
   readonly hooks: HooksLegendInput;
   readonly payloads: PayloadsLegendInput;
 }
@@ -241,7 +241,7 @@ const legendEvents = (
  * `sessionId` or `conversation-id` is never read as the mapped field.
  */
 export const readHookPayloadWith = (
-  legends: HookLegends,
+  legends: HookReaderLegends,
   target: string,
   payload: unknown,
   options: ReadHookPayloadOptions = {}

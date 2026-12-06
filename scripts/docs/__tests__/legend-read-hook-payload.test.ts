@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 
 import { readHookPayloadWith } from "../../../packages/legend/src/read-hook-payload";
-import type { HookLegends, HookPayloadReading } from "../../../packages/legend/src/read-hook-payload";
+import type { HookReaderLegends, HookPayloadReading } from "../../../packages/legend/src/read-hook-payload";
 
 const LEGEND = new URL("../../../docs/reference/legend/v1/", import.meta.url);
 const readJson = async (name: string) => JSON.parse(await readFile(new URL(name, LEGEND), "utf8"));
-const legends: HookLegends = {
+const legends: HookReaderLegends = {
   hooks: await readJson("hooks.json"),
   payloads: await readJson("payloads.json"),
 };
