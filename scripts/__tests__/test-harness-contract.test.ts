@@ -19,6 +19,7 @@ test("repo tests use the canonical per-invocation sandbox runner", async () => {
   for (const script of [
     "check",
     "check:fast",
+    "check:legend",
     "conformance:adapters",
     "conformance:determinism",
     "conformance:external",
