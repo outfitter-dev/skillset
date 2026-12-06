@@ -61,13 +61,40 @@ const readerOptions = {
   target: ts.ScriptTarget.ES2022,
 } as const;
 
-/** Reader sources the build reads, relative to `legendDir`. A staged build needs each one. */
-export const legendReaderSources = ["src/read-hook-payload.ts"] as const;
+const readers = [
+  {
+    declaration:
+      '/** `readHookPayloadWith` bound to the legends in this package. */\nexport declare const readHookPayload: (target: "claude" | "codex" | "cursor", payload: unknown, options?: ReadHookPayloadOptions) => HookPayloadResult;\n',
+    implementation:
+      "export const readHookPayload = (target, payload, options) =>\n  readHookPayloadWith({ hooks, payloads }, target, payload, options);\n",
+    imports: 'import { payloads } from "./payloads.js";\n',
+    source: "src/read-hook-payload.ts",
+    subject: "hooks",
+  },
+  {
+    declaration:
+      "/** `readSessionEnvWith` bound to the legend in this package. */\nexport declare const readSessionEnv: (env: Readonly<Record<string, string | undefined>>, options?: ReadSessionEnvOptions) => SessionEnvResult;\n",
+    implementation:
+      "export const readSessionEnv = (env, options) =>\n  readSessionEnvWith(sessions, env, options);\n",
+    imports: "",
+    source: "src/read-session-env.ts",
+    subject: "sessions",
+  },
+] as const;
 
-const appendHooksReader = async (root: string, dist: string) => {
-  const [sourcePath] = legendReaderSources;
-  const fileName = path.basename(sourcePath);
-  const source = await readFile(path.join(root, legendDir, sourcePath), "utf-8");
+/** Reader sources the build reads, relative to `legendDir`. A staged build needs each one. */
+export const legendReaderSources = readers.map(({ source }) => source);
+
+const appendReader = async (
+  root: string,
+  dist: string,
+  reader: (typeof readers)[number]
+) => {
+  const fileName = path.basename(reader.source);
+  const source = await readFile(
+    path.join(root, legendDir, reader.source),
+    "utf-8"
+  );
   const js = ts.transpileModule(source, {
     compilerOptions: { ...readerOptions, removeComments: true },
     fileName,
@@ -80,18 +107,20 @@ const appendHooksReader = async (root: string, dist: string) => {
   if ((declarations.diagnostics?.length ?? 0) > 0) {
     throw new Error(`${fileName} needs explicit types on its exports.`);
   }
+  const jsPath = path.join(dist, `${reader.subject}.js`);
+  const typesPath = path.join(dist, `${reader.subject}.d.ts`);
   const [data, types] = await Promise.all([
-    readFile(path.join(dist, "hooks.js"), "utf-8"),
-    readFile(path.join(dist, "hooks.d.ts"), "utf-8"),
+    readFile(jsPath, "utf-8"),
+    readFile(typesPath, "utf-8"),
   ]);
   await Promise.all([
     writeFile(
-      path.join(dist, "hooks.js"),
-      `import { payloads } from "./payloads.js";\n${data}${js.outputText}export const readHookPayload = (target, payload, options) =>\n  readHookPayloadWith({ hooks, payloads }, target, payload, options);\n`
+      jsPath,
+      `${reader.imports}${data}${js.outputText}${reader.implementation}`
     ),
     writeFile(
-      path.join(dist, "hooks.d.ts"),
-      `${types}${declarations.outputText}/** \`readHookPayloadWith\` bound to the legends in this package. */\nexport declare const readHookPayload: (target: "claude" | "codex" | "cursor", payload: unknown, options?: ReadHookPayloadOptions) => HookPayloadResult;\n`
+      typesPath,
+      `${types}${declarations.outputText}${reader.declaration}`
     ),
   ]);
 };
@@ -106,7 +135,7 @@ export const buildLegend = async (root: string) => {
     copyFile(path.join(root, "LICENSE"), path.join(packageDir, "LICENSE")),
     ...legendSubjects.map((subject) => buildSubject(root, dist, subject)),
   ]);
-  await appendHooksReader(root, dist);
+  await Promise.all(readers.map((reader) => appendReader(root, dist, reader)));
 };
 
 if (import.meta.main) {

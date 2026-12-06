@@ -6,8 +6,11 @@ import type {
 } from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
 import type { PayloadsLegend } from "@skillset/legend/payloads";
-import { sessions } from "@skillset/legend/sessions";
-import type { SessionsLegend } from "@skillset/legend/sessions";
+import { readSessionEnv, sessions } from "@skillset/legend/sessions";
+import type {
+  SessionEnvReading,
+  SessionsLegend,
+} from "@skillset/legend/sessions";
 
 declare const key: string;
 const legend: HooksLegend = hooks;
@@ -55,4 +58,21 @@ void conversation?.value;
 // @ts-expect-error The target is one the legend covers.
 void readHookPayload("gemini", payload);
 
-export { conversationId, hookField, nativeFields, nativeName, version };
+declare const env: Record<string, string | undefined>;
+const sessionVar: SessionEnvReading | undefined = readSessionEnv(env, {
+  personal: false,
+}).providers.claude?.vars.CLAUDE_CODE_SESSION_ID;
+const sessionValue: string | undefined =
+  sessionVar?.status === "read" ? sessionVar.value : undefined;
+
+// @ts-expect-error Only a variable that was read has a value.
+void sessionVar?.value;
+
+export {
+  conversationId,
+  hookField,
+  nativeFields,
+  nativeName,
+  sessionValue,
+  version,
+};

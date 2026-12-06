@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 
 import { hooks, readHookPayload } from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
-import { sessions } from "@skillset/legend/sessions";
+import { readSessionEnv, sessions } from "@skillset/legend/sessions";
 
 const require = createRequire(import.meta.url);
 const packedJson = (file) =>
@@ -88,3 +88,13 @@ await Promise.all(
     );
   })
 );
+
+const session = readSessionEnv({
+  CLAUDECODE: "1",
+  CLAUDE_CODE_SESSION_ID: "c1",
+  CURSOR_USER_EMAIL: "someone@example.com",
+});
+assert.equal(session.providers.claude.distinctive, true);
+assert.equal(session.providers.claude.vars.CLAUDE_CODE_SESSION_ID.value, "c1");
+assert.equal(session.providers.cursor.vars.CURSOR_USER_EMAIL.status, "withheld");
+assert.equal(session.providers.codex.distinctive, false);

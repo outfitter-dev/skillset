@@ -140,4 +140,27 @@ console.log(sessionIds.map(([name]) => name));
 - `hookField` names the hook input field documented to hold the same value.
 - An inherited environment variable is not proof of where a process runs. A shared daemon or background job can carry another session's values.
 
+### Read A Session Environment
+
+`readSessionEnv` reads an environment against this legend and returns, for each provider, the listed variables that are set.
+
+```js
+import { readSessionEnv } from "@skillset/legend/sessions";
+
+const { providers } = readSessionEnv(process.env);
+const session = providers.claude?.vars.CLAUDE_CODE_SESSION_ID;
+if (session?.status === "read") {
+  console.log(session.role, session.value, session.evidence);
+}
+```
+
+- Pass the environment yourself. The reader never reads `process.env`, and it reads only exact names from the legend, so `claude_code_session_id` and unrelated variables are ignored. A variable that is not set is left out.
+- `read` carries the value with its `role`, the legend's `evidence` (`documented`, `source` or `unverified`) and `hookField` where the legend names one. `matchesRecordedValue` is present when the legend records the value the provider sets, such as `CLAUDECODE=1`.
+- `invalid` means the value is empty, longer than 4096 characters, or has a line break or control character. The value is not returned.
+- `withheld` means the variable holds personal data, such as `CURSOR_USER_EMAIL`. Pass `{ personal: true }` as the second argument to receive it.
+- `sharedWith` lists the other providers whose legend has the same name. `CLAUDE_PLUGIN_ROOT` is set by both Claude Code and Codex, so the name alone does not say which one started the process.
+- `distinctive` is true for a provider when a variable was read that only its legend lists, that has a `setIn`, and that is not `unverified`. It is a hint. More than one provider can be distinctive in the same environment, for example when one agent starts another, and an inherited value proves nothing about where the process runs now.
+
+The reader does no I/O. `readSessionEnvWith` is the same function with the legend passed in.
+
 Evidence in both legends carries a `retrieved` date instead of a content digest. Documentation URLs help you find the source, Codex source links are pinned to a full commit, and the Skillset SHA pins the legend facts.
