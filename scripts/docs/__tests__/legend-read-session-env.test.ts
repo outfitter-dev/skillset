@@ -86,6 +86,27 @@ test("reads only own string properties", () => {
   expect(read(inherited).codex?.vars).toEqual({});
 });
 
+test("ignores a differently cased name in an environment that resolves names without regard to case", () => {
+  const stored: Record<string, string> = { claude_code_session_id: "c1", CODEX_THREAD_ID: "t1" };
+  const find = (key: string | symbol) =>
+    typeof key === "string" ? Object.keys(stored).find((name) => name.toUpperCase() === key.toUpperCase()) : undefined;
+  const env = new Proxy(stored, {
+    get: (target, key) => {
+      const name = find(key);
+      return name === undefined ? undefined : target[name];
+    },
+    getOwnPropertyDescriptor: (target, key) => {
+      const name = find(key);
+      return name === undefined ? undefined : { configurable: true, enumerable: true, value: target[name], writable: true };
+    },
+    has: (_target, key) => find(key) !== undefined,
+  });
+  expect(Object.hasOwn(env, "CLAUDE_CODE_SESSION_ID")).toBe(true);
+  const { claude, codex } = read(env);
+  expect(claude).toEqual({ distinctive: false, vars: {} });
+  expect(codex?.vars.CODEX_THREAD_ID).toMatchObject({ status: "read", value: "t1" });
+});
+
 test("every personal role in the legend is withheld by default", () => {
   const personal = legend.targets.flatMap((target) =>
     Object.entries(legend.providers[target]?.envVars ?? {})

@@ -111,8 +111,8 @@ const sharedTargets = (
  * Read the session variables the legend lists out of `env`, grouped by
  * provider.
  *
- * Only exact names from the legend are read, and only own string properties of
- * `env`. A variable that is not set is left out. Pass the environment
+ * Only exact names from the legend are read, as `env` spells them, and only own
+ * string properties of `env`. A variable that is not set is left out. Pass the environment
  * explicitly, for example `process.env`; the reader never reads it itself.
  */
 export const readSessionEnvWith = (
@@ -120,13 +120,16 @@ export const readSessionEnvWith = (
   env: Readonly<Record<string, string | undefined>>,
   options: ReadSessionEnvOptions = {}
 ): SessionEnvResult => {
+  // Windows resolves environment lookups without regard to case, so an own
+  // property check alone would accept `claudecode` for `CLAUDECODE`.
+  const names = new Set(Object.getOwnPropertyNames(env));
   const providers: Record<string, SessionEnvProviderReading> = {};
   for (const target of legend.targets) {
     const vars: Record<string, SessionEnvReading> = {};
     let distinctive = false;
     const recorded = legend.providers[target]?.envVars ?? {};
     for (const [name, entry] of Object.entries(recorded)) {
-      const raw = Object.hasOwn(env, name) ? env[name] : undefined;
+      const raw = names.has(name) ? env[name] : undefined;
       if (typeof raw !== "string") {
         continue;
       }
