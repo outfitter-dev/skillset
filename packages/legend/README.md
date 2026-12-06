@@ -13,4 +13,6 @@ The package requires Node 18 or later for Node ESM consumers and also works in B
 
 `@skillset/legend/hooks` also exports `readHookPayload(target, payload)`, which reads one parsed hook payload into the legend's field names. Every field comes back with a status, and prompt or message text is withheld unless you pass `{ content: true }`. See [Read A Hook Payload](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#read-a-hook-payload).
 
+`@skillset/legend/sessions` also exports `readSessionEnv(env)`, which reports the session environment variables that are set, grouped by provider. You pass the environment in, and personal data such as the signed-in email is withheld unless you pass `{ personal: true }`. See [Read A Session Environment](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#read-a-session-environment).
+
 This package is currently available as a locally built tarball only. It is not in Skillset's active npm release set.

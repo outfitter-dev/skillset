@@ -36,6 +36,11 @@ test("the legend builds from its declared inputs alone", async () => {
     expect(await readFile(path.join(dist, "hooks.d.ts"), "utf-8")).toContain(
       "export declare const readHookPayload"
     );
+    const { readSessionEnv } = await import(path.join(dist, "sessions.js"));
+    expect(
+      readSessionEnv({ CLAUDE_CODE_SESSION_ID: "c1" }).providers.claude.vars
+        .CLAUDE_CODE_SESSION_ID.value
+    ).toBe("c1");
   } finally {
     await rm(staged, { force: true, recursive: true });
   }
