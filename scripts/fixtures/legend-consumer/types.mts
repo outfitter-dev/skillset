@@ -1,5 +1,9 @@
-import { hooks } from "@skillset/legend/hooks";
-import type { HooksLegend } from "@skillset/legend/hooks";
+import { hooks, readHookPayload } from "@skillset/legend/hooks";
+import type {
+  HookFieldReading,
+  HookPayloadResult,
+  HooksLegend,
+} from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
 import type { PayloadsLegend } from "@skillset/legend/payloads";
 import { sessions } from "@skillset/legend/sessions";
@@ -34,4 +38,21 @@ void payloadLegend.fields[key].providers;
 // @ts-expect-error A dynamic environment variable might not exist.
 void sessionLegend.providers.cursor.envVars[key].role;
 
-export { hookField, nativeFields, nativeName, version };
+declare const payload: unknown;
+const result: HookPayloadResult = readHookPayload("claude", payload, {
+  content: false,
+});
+const conversation: HookFieldReading | undefined = result.ok
+  ? result.fields.conversationId
+  : undefined;
+const conversationId: string | boolean | undefined =
+  conversation?.status === "read" ? conversation.value : undefined;
+
+// @ts-expect-error A failed read has no fields.
+void result.fields;
+// @ts-expect-error Only a field that was read has a value.
+void conversation?.value;
+// @ts-expect-error The target is one the legend covers.
+void readHookPayload("gemini", payload);
+
+export { conversationId, hookField, nativeFields, nativeName, version };

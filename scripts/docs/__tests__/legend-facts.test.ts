@@ -92,6 +92,35 @@ test("mapped payload fields appear in the hooks legend's field inventory where o
   expect([...unused]).toEqual([]);
 });
 
+test("event scopes name native events the hooks legend records", async () => {
+  type Scope = { only: string[] } | { except: string[] };
+  const [payloads, hooks]: [
+    { fields: Record<string, { providers: Record<string, { events?: Scope }> }> },
+    { providers: Record<string, { events: Record<string, unknown> }> },
+  ] = await Promise.all([readJson("payloads.json"), readJson("hooks.json")]);
+  // Native events the provider's source defines that the hooks legend does not record yet.
+  // Remove an entry once the hooks legend records it; an unused entry fails below.
+  const notYetRecorded = new Set(["codex:Interrupt", "codex:SessionEnd"]);
+  const unused = new Set(notYetRecorded);
+  for (const target of TARGETS) {
+    const known = new Set(Object.keys(hooks.providers[target]?.events ?? {}));
+    for (const { providers } of Object.values(payloads.fields)) {
+      const scope = providers[target]?.events;
+      if (!scope) continue;
+      const names = "only" in scope ? scope.only : scope.except;
+      expect(names.length).toBeGreaterThan(0);
+      expect(new Set(names).size).toBe(names.length);
+      for (const name of names) {
+        const id = `${target}:${name}`;
+        if (known.has(name)) continue;
+        expect(notYetRecorded.has(id)).toBe(true);
+        unused.delete(id);
+      }
+    }
+  }
+  expect([...unused]).toEqual([]);
+});
+
 test("session environment variables without evidence are marked unverified", async () => {
   const sessions: Sessions = await readJson("sessions.json");
   const used = new Set<string>();

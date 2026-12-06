@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import ts from "typescript";
 
 export const legendDir = "packages/legend";
 export const legendSource = "docs/reference/legend/v1";
@@ -50,6 +51,50 @@ const buildSubject = async (
   ]);
 };
 
+/**
+ * Readers ride in the subject's own module, so the tarball keeps one file set
+ * per subject. Each reader source has no imports; the entry binds it to the
+ * legend data shipped beside it.
+ */
+const readerOptions = {
+  module: ts.ModuleKind.ESNext,
+  target: ts.ScriptTarget.ES2022,
+} as const;
+
+const appendHooksReader = async (root: string, dist: string) => {
+  const fileName = "read-hook-payload.ts";
+  const source = await readFile(
+    path.join(root, legendDir, "src", fileName),
+    "utf-8"
+  );
+  const js = ts.transpileModule(source, {
+    compilerOptions: { ...readerOptions, removeComments: true },
+    fileName,
+  });
+  const declarations = ts.transpileDeclaration(source, {
+    compilerOptions: { ...readerOptions, declaration: true },
+    fileName,
+    reportDiagnostics: true,
+  });
+  if ((declarations.diagnostics?.length ?? 0) > 0) {
+    throw new Error(`${fileName} needs explicit types on its exports.`);
+  }
+  const [data, types] = await Promise.all([
+    readFile(path.join(dist, "hooks.js"), "utf-8"),
+    readFile(path.join(dist, "hooks.d.ts"), "utf-8"),
+  ]);
+  await Promise.all([
+    writeFile(
+      path.join(dist, "hooks.js"),
+      `import { payloads } from "./payloads.js";\n${data}${js.outputText}export const readHookPayload = (target, payload, options) =>\n  readHookPayloadWith({ hooks, payloads }, target, payload, options);\n`
+    ),
+    writeFile(
+      path.join(dist, "hooks.d.ts"),
+      `${types}${declarations.outputText}/** \`readHookPayloadWith\` bound to the legends in this package. */\nexport declare const readHookPayload: (target: "claude" | "codex" | "cursor", payload: unknown, options?: ReadHookPayloadOptions) => HookPayloadResult;\n`
+    ),
+  ]);
+};
+
 export const buildLegend = async (root: string) => {
   const packageDir = path.join(root, legendDir);
   const dist = path.join(packageDir, "dist");
@@ -60,6 +105,7 @@ export const buildLegend = async (root: string) => {
     copyFile(path.join(root, "LICENSE"), path.join(packageDir, "LICENSE")),
     ...legendSubjects.map((subject) => buildSubject(root, dist, subject)),
   ]);
+  await appendHooksReader(root, dist);
 };
 
 if (import.meta.main) {

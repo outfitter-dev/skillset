@@ -11,4 +11,6 @@ console.log(prompt?.providers.cursor.nativeName);
 
 The package requires Node 18 or later for Node ESM consumers and also works in Bun. Payload fields and session environment variables are exported the same way from `@skillset/legend/payloads` and `@skillset/legend/sessions`. Raw data and schema are available at `@skillset/legend/<name>.json` and `@skillset/legend/<name>.schema.json` for `hooks`, `payloads`, and `sessions`, matching the [commit-pinned Git contract](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend). Treat the exported data as read-only and check for absent keys when looking up dynamic names.
 
+`@skillset/legend/hooks` also exports `readHookPayload(target, payload)`, which reads one parsed hook payload into the legend's field names. Every field comes back with a status, and prompt or message text is withheld unless you pass `{ content: true }`. See [Read A Hook Payload](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#read-a-hook-payload).
+
 This package is currently available as a locally built tarball only. It is not in Skillset's active npm release set.

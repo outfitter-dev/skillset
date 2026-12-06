@@ -31,12 +31,21 @@
         "additionalProperties": false,
         "required": [
           "description",
+          "kind",
           "providers"
         ],
         "properties": {
           "description": {
             "type": "string",
             "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "token",
+              "path",
+              "boolean",
+              "text"
+            ]
           },
           "providers": {
             "type": "object",
@@ -77,6 +86,46 @@
                   "scope": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "events": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "only"
+                        ],
+                        "properties": {
+                          "only": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "except"
+                        ],
+                        "properties": {
+                          "except": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    ]
                   },
                   "reason": {
                     "type": "string",
@@ -133,6 +182,46 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "events": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "only"
+                        ],
+                        "properties": {
+                          "only": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "except"
+                        ],
+                        "properties": {
+                          "except": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    ]
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 1
@@ -187,6 +276,46 @@
                   "scope": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "events": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "only"
+                        ],
+                        "properties": {
+                          "only": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "except"
+                        ],
+                        "properties": {
+                          "except": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    ]
                   },
                   "reason": {
                     "type": "string",
