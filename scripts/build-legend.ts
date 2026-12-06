@@ -61,12 +61,13 @@ const readerOptions = {
   target: ts.ScriptTarget.ES2022,
 } as const;
 
+/** Reader sources the build reads, relative to `legendDir`. A staged build needs each one. */
+export const legendReaderSources = ["src/read-hook-payload.ts"] as const;
+
 const appendHooksReader = async (root: string, dist: string) => {
-  const fileName = "read-hook-payload.ts";
-  const source = await readFile(
-    path.join(root, legendDir, "src", fileName),
-    "utf-8"
-  );
+  const [sourcePath] = legendReaderSources;
+  const fileName = path.basename(sourcePath);
+  const source = await readFile(path.join(root, legendDir, sourcePath), "utf-8");
   const js = ts.transpileModule(source, {
     compilerOptions: { ...readerOptions, removeComments: true },
     fileName,

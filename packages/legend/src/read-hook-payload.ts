@@ -113,18 +113,11 @@ export type HookPayloadResult =
 
 const MAX_TOKEN = 256;
 const MAX_PATH = 4096;
-const FIRST_PRINTABLE = 32;
-const DELETE = 127;
+// Control characters, plus the two Unicode line separators.
+const CONTROL_OR_LINE_BREAK = /[\p{Cc}\u2028\u2029]/u;
 
-const hasControlCharacter = (value: string): boolean => {
-  for (const char of value) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code < FIRST_PRINTABLE || code === DELETE) {
-      return true;
-    }
-  }
-  return false;
-};
+const hasControlCharacter = (value: string): boolean =>
+  CONTROL_OR_LINE_BREAK.test(value);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

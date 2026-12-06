@@ -114,6 +114,9 @@ test("reports a malformed value as invalid without returning it", () => {
   expect(fields.turnId).toEqual({ nativeField: "turn_id", status: "invalid" });
   expect(fields.cwd).toEqual({ nativeField: "cwd", status: "invalid" });
   expect(fields.stopHookActive).toEqual({ nativeField: "stop_hook_active", status: "invalid" });
+  for (const separator of ["\u2028", "\u2029", "\u0085", "\u007f", "\t"]) {
+    expect(read("codex", { cwd: `/repo${separator}x`, hook_event_name: "Stop" }).fields.cwd?.status).toBe("invalid");
+  }
   expect(read("codex", { hook_event_name: "Stop", session_id: null }).fields.conversationId?.status).toBe("absent");
   expect(read("codex", { hook_event_name: "Stop", stop_hook_active: false }).fields.stopHookActive).toMatchObject({
     status: "read",
