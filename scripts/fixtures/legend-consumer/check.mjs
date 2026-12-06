@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { hooks } from "@skillset/legend/hooks";
+import { hooks, readHookPayload } from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
 import { sessions } from "@skillset/legend/sessions";
 
@@ -45,6 +45,26 @@ assert.equal(
   sessions.providers.cursor.envVars.CURSOR_CONVERSATION_ID.status,
   "unverified"
 );
+
+const reading = readHookPayload("cursor", {
+  conversation_id: "conv",
+  hook_event_name: "beforeSubmitPrompt",
+  prompt: "hello",
+  session_id: "not-a-cursor-field",
+});
+assert.equal(reading.ok, true);
+assert.deepEqual(reading.events, ["BeforeSubmitPrompt", "UserPromptSubmit"]);
+assert.deepEqual(reading.fields.conversationId, {
+  fidelity: "partial",
+  nativeField: "conversation_id",
+  status: "read",
+  value: "conv",
+});
+assert.deepEqual(reading.fields.prompt, {
+  nativeField: "prompt",
+  status: "withheld",
+});
+assert.equal(readHookPayload("cursor", "not an object").ok, false);
 
 const blockedPaths = [
   "",

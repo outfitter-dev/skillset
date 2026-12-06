@@ -95,6 +95,33 @@ for (const target of payloads.targets) {
 - `equivalent` means the native field carries the meaning throughout the stated scope. `partial` means it does so with the limit given in `reason`. `unavailable` is a reviewed absence, and `unknown` means no reviewed claim. Both leave `nativeFields` empty.
 - `values` lists the provider's own documented values. Providers that share a field name can still differ in values, as `sessionEndReason` shows.
 - The legend maps field names and meanings. It does not normalize values, and it is not a complete inventory of any provider's hook input.
+- `kind` says what a value looks like: a single-line `token`, a `path`, a `boolean`, or free `text` such as the prompt. `events`, where present, lists the native events that carry the field (`only`) or the ones that do not (`except`). `scope` says the same thing in prose.
+
+### Read A Hook Payload
+
+`readHookPayload` reads one parsed hook payload against these two legends and returns every legend field with a status.
+
+```js
+import { readHookPayload } from "@skillset/legend/hooks";
+
+const reading = readHookPayload("codex", JSON.parse(stdin));
+if (reading.ok) {
+  const conversation = reading.fields.conversationId;
+  if (conversation?.status === "read") {
+    console.log(reading.nativeEvent, conversation.value);
+  }
+}
+```
+
+- `read` carries the value, the native field it came from, and the mapping's fidelity. `absent` means the event should carry the field and the payload has none.
+- `outOfScope` means the legend says this event does not carry the field. The reader does not read a same-named key there, and `present` says whether one was sent. A payload without a valid event name has every event-scoped field out of scope.
+- `invalid` means the value is not of the field's kind: a token longer than 256 characters, a path longer than 4096, either with a line break or control character, or the wrong type. The value is not returned.
+- `withheld` means a `text` field was present. Pass `{ content: true }` as the third argument to receive prompt and message text; by default the result holds identifiers and paths only.
+- `unavailable` and `unknown` repeat the legend: the provider has no such field, or none has been reviewed.
+- `events` lists the legend events whose native name matches. It is empty for a native event the hooks legend does not record, and holds two names where a provider uses one native event for two legend events.
+- Only the native field names the legend lists for the target are read, so `sessionId` is never taken for `session_id`. A payload that is not an object, or a target the legend does not cover, returns `{ ok: false, error }`.
+
+The reader does no I/O and does not check where the payload came from. `readHookPayloadWith` is the same function with the two legends passed in, for a caller that pins its own copy of the data.
 
 ## Session Environment Variables
 

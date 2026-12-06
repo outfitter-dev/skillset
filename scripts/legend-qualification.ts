@@ -18,6 +18,7 @@ import {
   buildLegend,
   legendDir,
   legendJsonFiles,
+  legendReaderSources,
   legendSource,
 } from "./build-legend";
 import {
@@ -330,6 +331,10 @@ async function prepare(sourceSha: string, out: string) {
       path.join(root, legendDir, "README.md"),
       path.join(pkg, "README.md")
     );
+    for (const source of legendReaderSources) {
+      await mkdir(path.dirname(path.join(pkg, source)), { recursive: true });
+      await copyFile(path.join(root, legendDir, source), path.join(pkg, source));
+    }
     await buildLegend(scratch);
     const packed = await packLegend(pkg, scratch);
     await verifyTarball(
