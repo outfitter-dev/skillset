@@ -22,7 +22,7 @@
           "status": "documented",
           "setIn": "Bash and PowerShell tool subprocesses, hook command subprocesses and stdio MCP server subprocesses.",
           "hookField": "session_id",
-          "notes": "Updated on /clear for tools and hooks. A stdio MCP server keeps the ID it was spawned with.",
+          "notes": "Matches hook session_id for tools and hooks, and updates on /clear. A stdio MCP server keeps the ID it was spawned with. It receives the resumed ID on --resume <session-id>, but may receive the initial startup ID on --continue or --resume without an explicit ID.",
           "evidenceIds": [
             "claude:env-docs"
           ]
@@ -156,8 +156,8 @@
         "CODEX_SANDBOX": {
           "role": "sandbox",
           "status": "source",
-          "setIn": "Processes spawned under a sandbox.",
-          "value": "seatbelt on macOS",
+          "setIn": "Processes launched under the Seatbelt sandbox on macOS.",
+          "value": "seatbelt",
           "notes": "The source says the value may change.",
           "evidenceIds": [
             "codex:spawn"

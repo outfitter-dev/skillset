@@ -252,8 +252,8 @@
           "nativeFields": [
             "cwd"
           ],
-          "scope": "preToolUse, postToolUse, postToolUseFailure, beforeShellExecution and beforeMCPExecution input.",
-          "reason": "Documented on tool and execution events only. Every hook input carries workspace_roots, which is a list of roots and not a working directory.",
+          "scope": "preToolUse, postToolUse, postToolUseFailure and beforeShellExecution input.",
+          "reason": "Documented on tool events and shell execution only; beforeMCPExecution input has no cwd. Every hook input carries workspace_roots, which is a list of roots and not a working directory.",
           "evidenceIds": [
             "cursor:hooks-docs"
           ]
@@ -303,7 +303,7 @@
           "nativeFields": [
             "tool_name"
           ],
-          "scope": "Tool and permission events.",
+          "scope": "PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
           "evidenceIds": [
             "claude:hooks-docs"
           ]
@@ -338,7 +338,7 @@
           "nativeFields": [
             "tool_use_id"
           ],
-          "scope": "Tool events.",
+          "scope": "PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
           "evidenceIds": [
             "claude:hooks-docs"
           ]
@@ -463,7 +463,6 @@
             "resume",
             "logout",
             "prompt_input_exit",
-            "bypass_permissions_disabled",
             "other"
           ],
           "evidenceIds": [
@@ -626,7 +625,7 @@
           "nativeFields": [
             "last_assistant_message"
           ],
-          "scope": "Stop, SubagentStop and StopFailure input.",
+          "scope": "Stop and SubagentStop input. StopFailure reuses the field for the rendered API error text.",
           "evidenceIds": [
             "claude:hooks-docs"
           ]
