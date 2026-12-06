@@ -42,6 +42,8 @@ The unscoped `skillset` app, the scoped `@skillset/cli` app, and the five `@skil
 
 `bun run package-ownership:guard` rejects app-level package-internal facade files. Its allowlist is an exceptional boundary record, not a [target](../glossary.md#target) count to preserve.
 
+`bun run standalone-packages:guard` holds the opposite boundary for packages meant to be installed without the compiler, starting with `@skillset/legend`. Such a package declares no dependencies, imports only relative files inside itself, and takes explicit inputs instead of reading `process`, `Bun`, `fetch` or the file system. Nothing in it may import Core, Schema, Lint, Transforms, Toolkit or Workbench.
+
 ## Choosing a Public Core Export
 
 Promote a Core internal only when all of these are true:
@@ -86,6 +88,7 @@ Run the narrow ownership checks before the aggregate suite:
 ```bash
 rg -n "export .*@skillset/.*/internal" apps/skillset/src -g '*.ts'
 bun run package-ownership:guard
+bun run standalone-packages:guard
 bun run typecheck
 bun run changeset:check
 bun run check

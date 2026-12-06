@@ -71,6 +71,7 @@ bun run check:workflows
 bun run docs:check
 bun run docs:generate
 bun run package-ownership:guard
+bun run standalone-packages:guard
 bun run terminology:guard
 bun run cli-surface:guard
 bun run path-containment:guard
@@ -89,6 +90,8 @@ bun run process-gone:guard
 `bun run test:focused -- <path>` runs the named test files under the test sandbox; use it while iterating, then run `bun run check` before pushing. `bun run docs:generate` rebuilds generated documentation blocks and reference pages, and `bun run docs:check` (part of `bun run check`) fails when they are stale or a doc breaks the documentation system's rules. `bun run check:workflows` lints `.github/workflows/*.yml` with `actionlint` when it is installed and skips otherwise.
 
 `bun run package-ownership:guard` blocks app-level package facade files from returning under `apps/skillset/src/`. Prefer importing an owned package root API or a documented private workspace internal directly instead of adding `export * from "@skillset/<package>/internal/*"` shims in the CLI app.
+
+`bun run standalone-packages:guard` keeps `@skillset/legend` installable without the compiler. For each package listed in `STANDALONE_PACKAGES` in `scripts/standalone-package-guard.ts` it rejects any declared dependency, any import that is not a relative file inside the package (so no `@skillset/*`, `node:` or `bun:` modules; tests may import `bun:test`), and ambient runtime access through `Bun`, `process`, `fetch`, `require`, `Deno`, `import.meta` or the global object (`globalThis`). Readers in a standalone package take explicit inputs. Add `@skillset/writer` and `@skillset/env` to the list when they are created. The packed-tarball check in `bun run check:pack` covers what is published.
 
 `bun run terminology:guard` blocks retired compiler vocabulary (the render-result and `compile.unsupportedDestination` cutover, and the pre-ADR-0039 "instruction" spellings of rule source) from drifting back into active source, docs, generated guidance, CLI output, schema names, and tests. Agent Instructions and provider "instruction" words are not retired. It runs inside `bun run check`. When it fails, prefer fixing the source to use the derive/render/destination vocabulary; only extend the explicit allowlists in `scripts/terminology-guard.ts` for deliberate historical (ADR) or deferred-concept context.
 
