@@ -10,7 +10,8 @@
  *   specifier is a dependency, and `node:` or `bun:` modules are file, process
  *   or network access. Test files may import `bun:test`.
  * - Source does not reach for ambient runtime globals (`Bun`, `process`,
- *   `fetch`, `require`, `Deno`). Readers take explicit inputs.
+ *   `fetch`, `require`, `Deno`, the global object, `import.meta`). Readers take
+ *   explicit inputs.
  *
  * The packed-tarball check (`scripts/legend-smoke.ts`) covers what is published.
  */
@@ -134,6 +135,9 @@ export function scanStandaloneSource(
       } else {
         report(node, "import", "dynamic import with a computed specifier");
       }
+    } else if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
+      // `import.meta` carries `require`, `resolve`, `url`, `dir` and `env`: module loading and location.
+      report(node, "ambient-global", "import.meta is ambient runtime access; take the value as an input");
     } else if (ts.isIdentifier(node) && AMBIENT_GLOBALS.has(node.text) && isAmbientReference(node)) {
       if (!(isTest && node.text === "process")) {
         report(node, "ambient-global", `${node.text} is ambient runtime access; take the value as an input`);

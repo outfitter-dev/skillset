@@ -68,6 +68,14 @@ describe("standalone package guard", () => {
     expect(rules("export const env = global.process.env;")).toEqual(["ambient-global:1"]);
   });
 
+  test("rejects import.meta", () => {
+    expect(rules('export const fs = import.meta.require("node:fs");')).toEqual(["ambient-global:1"]);
+    expect(rules("export const here = import.meta.url;")).toEqual(["ambient-global:1"]);
+    expect(rules('export const path = import.meta.resolve("@skillset/core");')).toEqual([
+      "ambient-global:1",
+    ]);
+  });
+
   test("allows a local import that shares a global's name", () => {
     expect(
       rules(
