@@ -158,6 +158,7 @@ export function scanStandaloneSource(
 /** True when the identifier reads a global, not a property, key or declaration of that name. */
 function isAmbientReference(node: ts.Identifier): boolean {
   const { parent } = node;
+  if (isTypeOnlyPosition(node)) return false;
   if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
   if (ts.isQualifiedName(parent) && parent.right === node) return false;
   if (ts.isModuleDeclaration(parent) && parent.name === node) return false;
@@ -187,6 +188,24 @@ function isAmbientReference(node: ts.Identifier): boolean {
     return false;
   }
   return !declaredInFile(node);
+}
+
+/**
+ * True inside a type annotation, which is erased on emit: `(fetch: typeof globalThis.fetch) => …`
+ * names the global's type without reading it. A class `extends` clause is a runtime read.
+ */
+function isTypeOnlyPosition(node: ts.Node): boolean {
+  for (let current = node.parent; !ts.isSourceFile(current); current = current.parent) {
+    if (ts.isExpressionWithTypeArguments(current)) {
+      const clause = current.parent;
+      return (
+        ts.isHeritageClause(clause) &&
+        (clause.token === ts.SyntaxKind.ImplementsKeyword || ts.isInterfaceDeclaration(clause.parent))
+      );
+    }
+    if (ts.isTypeNode(current)) return true;
+  }
+  return false;
 }
 
 function declaredInFile(node: ts.Identifier): boolean {

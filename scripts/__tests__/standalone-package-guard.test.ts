@@ -161,6 +161,25 @@ describe("standalone package guard", () => {
     ).toEqual(["ambient-global:4"]);
   });
 
+  test("allows a global named only in a type annotation", () => {
+    expect(
+      rules("export const load = (fetch: typeof globalThis.fetch, url: string) => fetch(url);")
+    ).toEqual([]);
+    expect(
+      rules(
+        [
+          "export type Env = typeof process.env;",
+          "export interface Socket extends WebSocket {}",
+          "export const read = (input: unknown) => input as typeof Bun;",
+        ].join("\n")
+      )
+    ).toEqual([]);
+    expect(
+      rules("export const load = (url: string): ReturnType<typeof fetch> => globalThis.fetch(url);")
+    ).toEqual(["ambient-global:1"]);
+    expect(rules("export class Socket extends WebSocket {}")).toEqual(["ambient-global:1"]);
+  });
+
   test("lets tests use the test runner but not the compiler", () => {
     const testFile = "packages/legend/src/__tests__/hosts.test.ts";
     expect(rules('import { expect, test } from "bun:test";', testFile)).toEqual([]);
