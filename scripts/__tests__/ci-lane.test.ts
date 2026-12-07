@@ -7,27 +7,27 @@ const repoRoot = join(import.meta.dir, "..", "..");
 
 describe("CI lane selection", () => {
   test("a change inside the legend package selects the legend lane", () => {
-    expect(selectLane(["packages/legend/src/hosts.ts"])).toBe("legend");
+    expect(selectLane(["packages/legend/src/read-host-env.ts"])).toBe("legend");
     expect(selectLane(["packages/legend/README.md", "packages/legend/package.json", ""])).toBe(
       "legend"
     );
-    expect(selectLane(["packages/legend/src/hosts.ts", ".changeset/legend-hosts.md"])).toBe("legend");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", ".changeset/legend-hosts.md"])).toBe("legend");
   });
 
   test("anything outside the legend package selects the full lane", () => {
     expect(selectLane([])).toBe("full");
     expect(selectLane(["", "  "])).toBe("full");
     expect(selectLane([".changeset/legend-hosts.md"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", "packages/core/src/build.ts"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", "scripts/ci-lane.ts"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", ".github/workflows/ci.yml"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", "package.json"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", "docs/reference/legend/v1/hooks.json"])).toBe(
+    expect(selectLane(["packages/legend/src/read-host-env.ts", "packages/core/src/build.ts"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", "scripts/ci-lane.ts"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", ".github/workflows/ci.yml"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", "package.json"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", "docs/reference/legend/v1/hooks.json"])).toBe(
       "full"
     );
-    expect(selectLane(["packages/legend/src/hosts.ts", ".changeset/config.json"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", ".changeset/README.md"])).toBe("full");
-    expect(selectLane(["packages/legend/src/hosts.ts", ".changeset/nested/entry.md"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", ".changeset/config.json"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", ".changeset/README.md"])).toBe("full");
+    expect(selectLane(["packages/legend/src/read-host-env.ts", ".changeset/nested/entry.md"])).toBe("full");
     expect(selectLane(["packages/legendary/src/index.ts"])).toBe("full");
     expect(selectLane(['"packages/legend/sp ace.ts"'])).toBe("full");
   });
@@ -73,7 +73,7 @@ describe("CI workflow lane contract", () => {
       "bun run terminology:guard",
       "bun run typecheck",
       "scripts/__tests__/standalone-package-guard.test.ts",
-      "scripts/__tests__/provider-hosts.test.ts",
+      "scripts/docs/__tests__/legend-read-host-env.test.ts",
       "bun scripts/legend-smoke.ts",
       "bun run docs:check",
       "git diff --check",

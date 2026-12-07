@@ -8,6 +8,7 @@ export const legendSource = "docs/reference/legend/v1";
 /** One published subpath per subject: data, schema, ESM export and types. */
 export const legendSubjects = [
   { name: "hooks", type: "HooksLegend" },
+  { name: "hosts", type: "HostsLegend" },
   { name: "payloads", type: "PayloadsLegend" },
   { name: "placements", type: "PlacementsLegend" },
   { name: "sessions", type: "SessionsLegend" },
@@ -71,6 +72,15 @@ const readers = [
     imports: 'import { payloads } from "./payloads.js";\n',
     source: "src/read-hook-payload.ts",
     subject: "hooks",
+  },
+  {
+    declaration:
+      "/** `readHostEnvWith` bound to the legend in this package. */\nexport declare const readHostEnv: (env: Readonly<Record<string, string | undefined>>) => HostEnvResult;\n",
+    implementation:
+      "export const readHostEnv = (env) => readHostEnvWith(hosts, env);\n",
+    imports: "",
+    source: "src/read-host-env.ts",
+    subject: "hosts",
   },
   {
     declaration:

@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Skillset host app legend v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "locationFields",
+    "hosts"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "skillset.legend.hosts@1"
+    },
+    "locationFields": {
+      "description": "Every location field a host can map, in the order readers report them.",
+      "type": "array",
+      "items": {
+        "enum": [
+          "session",
+          "workspace",
+          "worktree",
+          "window",
+          "tab",
+          "pane",
+          "thread",
+          "path",
+          "socket"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "hosts": {
+      "description": "Apps a process can run inside, outermost kind first. The order is the order readers report hosts in.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "markers",
+          "fields",
+          "envPrefixes",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "markers": {
+            "description": "Environment variables that identify the host. Any one is enough. A string must be set; an object must equal the value.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "equals"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    },
+                    "equals": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "fields": {
+            "description": "The environment variables behind each location field. The first one that is set wins.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "session": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "workspace": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "worktree": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "window": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "tab": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "pane": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "thread": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "socket": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            }
+          },
+          "hides": {
+            "description": "Hosts this one is built on and would otherwise be reported as well.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "envPrefixes": {
+            "description": "Prefixes of the environment variable names the host sets. Empty when it has no prefix of its own.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "status"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "revision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "description": "inherited: carried over from an earlier observation and not checked against a current install.",
+                "enum": [
+                  "inherited"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

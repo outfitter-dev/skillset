@@ -6,7 +6,7 @@ import {
   scanStandaloneSource,
 } from "../standalone-package-guard";
 
-const file = "packages/legend/src/hosts.ts";
+const file = "packages/legend/src/read-host-env.ts";
 const rules = (content: string, path = file) =>
   scanStandaloneSource(path, content).map(({ rule, line }) => `${rule}:${line}`);
 

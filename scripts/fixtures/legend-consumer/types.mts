@@ -6,6 +6,8 @@ import type {
   HookPayloadResult,
   HooksLegend,
 } from "@skillset/legend/hooks";
+import { hosts, readHostEnv } from "@skillset/legend/hosts";
+import type { HostReading, HostsLegend } from "@skillset/legend/hosts";
 import { payloads } from "@skillset/legend/payloads";
 import type { PayloadsLegend } from "@skillset/legend/payloads";
 import { placements } from "@skillset/legend/placements";
@@ -79,6 +81,14 @@ const sessionValue: string | undefined =
 // @ts-expect-error Only a variable that was read has a value.
 void sessionVar?.value;
 
+const hostLegend: HostsLegend = hosts;
+const hostReading: HostReading | undefined = readHostEnv(env).hosts[0];
+const pane: string | undefined = hostReading?.fields.pane;
+const paneNames: string[] | undefined = hostLegend.hosts[0]?.fields.pane;
+void paneNames;
+// @ts-expect-error The environment is required.
+void readHostEnv();
+
 const claudeTarget: "claude" = target;
 const codexFidelity: string | undefined =
   codex.payloadFields[key]?.fidelity ?? codex.hookEvents[key]?.fidelity;
@@ -98,6 +108,7 @@ export {
   hookField,
   nativeFields,
   nativeName,
+  pane,
   sessionValue,
   version,
 };
