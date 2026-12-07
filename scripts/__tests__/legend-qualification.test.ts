@@ -14,8 +14,7 @@ import {
 const sourceSha = "a".repeat(40);
 const digest = createHash("sha512").update("reviewed archive").digest();
 const integrity = `sha512-${digest.toString("base64")}`;
-const tarball =
-  "https://registry.npmjs.org/@skillset/legend/-/legend-0.0.1-qualify.0.tgz";
+const tarball = `https://registry.npmjs.org/@skillset/legend/-/legend-${candidate.version}.tgz`;
 const predicateType = "https://slsa.dev/provenance/v1";
 const tagsBefore = {
   latest: "0.0.0-bootstrap.0",
@@ -45,10 +44,10 @@ function published(
 ) {
   return {
     ...vacant(),
-    "dist-tags": { ...tagsBefore, "legend-qualification": "0.0.1-qualify.0" },
+    "dist-tags": { ...tagsBefore, [candidate.tag]: candidate.version },
     versions: {
       ...vacant().versions,
-      "0.0.1-qualify.0": {
+      [candidate.version]: {
         dist: {
           integrity: overrides.integrity ?? integrity,
           tarball: overrides.tarball ?? tarball,
@@ -69,7 +68,7 @@ function statement() {
     predicateType,
     subject: [
       {
-        name: "pkg:npm/%40skillset/legend@0.0.1-qualify.0",
+        name: `pkg:npm/%40skillset/legend@${candidate.version}`,
         digest: { sha512: digest.toString("hex") },
       },
     ],
@@ -104,7 +103,7 @@ const bundle = (value: object) => ({
 });
 
 describe("legend qualification boundaries", () => {
-  test("requires the existing package, bootstrap and vacant candidate and tag", () => {
+  test("requires the existing package, the placeholder on latest and a vacant version", () => {
     expect(() => assertVacant(vacant())).not.toThrow();
     expect(() => assertVacant(null)).toThrow("package identity");
     expect(() => assertVacant({ ...vacant(), versions: {} })).toThrow(
@@ -114,10 +113,7 @@ describe("legend qualification boundaries", () => {
     expect(() =>
       assertVacant({
         ...vacant(),
-        "dist-tags": {
-          ...tagsBefore,
-          "legend-qualification": tagsBefore.bootstrap,
-        },
+        "dist-tags": { ...tagsBefore, [candidate.tag]: candidate.version },
       })
     ).toThrow("tag is occupied");
     for (const tag of ["latest", "bootstrap"]) {
@@ -169,18 +165,13 @@ describe("legend qualification boundaries", () => {
         receipt
       )
     ).toThrow("tarball URL");
-    expect(() =>
+    // The release exists but `latest` still names the placeholder: not done.
+    expect(
       hasPublishedMetadata(
-        {
-          ...published(),
-          "dist-tags": {
-            ...tagsBefore,
-            "legend-qualification": tagsBefore.bootstrap,
-          },
-        },
+        { ...published(), "dist-tags": { ...tagsBefore } },
         receipt
       )
-    ).toThrow("tag points to another version");
+    ).toBe(false);
   });
 
   test("requires the attested digest, repository, workflow and source commit", () => {
