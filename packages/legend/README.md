@@ -17,6 +17,6 @@ The package requires Node 18 or later for Node ESM consumers and also works in B
 
 `@skillset/legend/hosts` also exports `readHostEnv(env)`, which reports the terminal, multiplexer, editor or agent workspace app the environment says a process runs inside, with the session, window, tab or pane each one reports. See [Read A Host Environment](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#read-a-host-environment).
 
-This package is currently available as a locally built tarball only. It is not in Skillset's active npm release set.
+Install it with `npm install @skillset/legend` or `bun add @skillset/legend`. It is released on its own, apart from Skillset's coordinated npm release set, so pin an exact version.
 
 For one provider, `@skillset/legend/claude`, `/codex` and `/cursor` each export that provider's native hook facts, event and payload field mappings, and session environment variables. The package root exports the three as `claude`, `codex` and `cursor`. See [One Provider](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#one-provider).

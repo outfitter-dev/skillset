@@ -50,7 +50,7 @@ assert legend["events"]["BeforeSubmitPrompt"]["providers"]["cursor"]["fidelity"]
 
 ## Use A Local Package
 
-The npm package is not published. To test the data package, build and pack it from a Skillset checkout with dependencies installed:
+Released versions install from npm with `npm install @skillset/legend` or `bun add @skillset/legend`; see [Release the legend](../../development/package-releases.md#release-the-legend). To test data that is not released yet, build and pack it from a Skillset checkout with dependencies installed:
 
 ```bash
 bun run build:legend

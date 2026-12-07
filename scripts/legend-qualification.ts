@@ -42,8 +42,8 @@ const githubSource = `https://github.com/${repository}`;
 const nodeFloor = "v18.0.0";
 export const candidate = {
   name: "@skillset/legend",
-  version: "0.0.1-qualify.0",
-  tag: "legend-qualification",
+  version: "0.1.0",
+  tag: "latest",
 } as const;
 const packageSpec = `${candidate.name}@${candidate.version}`;
 const escapedName = encodeURIComponent(candidate.name);
@@ -90,9 +90,11 @@ function checkedTags(document: RegistryDocument | null) {
     "Legend bootstrap version is missing"
   );
   const { latest, bootstrap } = tags;
-  assert.deepEqual(
-    { latest, bootstrap },
-    baseline,
+  // The release moves `latest` off the placeholder, so both values are valid:
+  // the placeholder before publication and the release after it.
+  assert.ok(
+    bootstrap === baseline.bootstrap &&
+      (latest === baseline.latest || latest === candidate.version),
     "latest or bootstrap drifted"
   );
   return { tags, versions: document.versions };
@@ -102,11 +104,12 @@ export function assertVacant(document: RegistryDocument | null) {
   const { tags, versions } = checkedTags(document);
   assert.ok(
     !Object.hasOwn(versions, candidate.version),
-    "Qualification version is occupied"
+    "Release version is occupied"
   );
-  assert.ok(
-    !Object.hasOwn(tags, candidate.tag),
-    "Qualification tag is occupied"
+  assert.equal(
+    tags[candidate.tag],
+    baseline[candidate.tag],
+    "Release tag is occupied"
   );
 }
 
@@ -116,10 +119,6 @@ export function hasPublishedMetadata(
 ) {
   const { tags, versions } = checkedTags(document);
   const tagged = tags[candidate.tag];
-  assert.ok(
-    tagged === undefined || tagged === candidate.version,
-    "Qualification tag points to another version"
-  );
   const dist = versions[candidate.version]?.dist;
   if (!dist) return false;
   if (dist.integrity !== undefined) {
@@ -272,7 +271,7 @@ async function candidateManifest() {
   ).json();
   assert.ok(
     Bun.semver.order(candidate.version, product.version) < 0,
-    "Qualification version must be below the coordinated product version"
+    "Legend version must be below the coordinated product version"
   );
   return {
     ...manifest,
@@ -622,7 +621,7 @@ async function verifyConsumers(sourceSha: string, out: string) {
     }
     assert.ok(
       hasPublishedMetadata(await readRegistry(), receipt),
-      "Public qualification metadata changed during consumer verification"
+      "Public release metadata changed during consumer verification"
     );
     await writeReceipt(out, {
       ...receipt,
