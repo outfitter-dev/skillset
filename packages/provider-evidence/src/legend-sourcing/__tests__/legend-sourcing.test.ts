@@ -233,3 +233,53 @@ describe("grok", () => {
     expect(() => extractGrokInspectFacts([], "/home/fixture")).toThrow("not an object");
   });
 });
+
+describe("history", () => {
+  const at = (version: string, keys: readonly string[]) => ({
+    released: "2026-12-01",
+    snapshot: {
+      facts: keys.map((key) => ({ key, source: "inspect", subject: "hooks", value: true })),
+      provider: "grok",
+      release: { version },
+    },
+  });
+
+  test("ties each change to the release it was read from, oldest first", async () => {
+    const { rebuildHistory, firstSeen } = await import("../history");
+    const history = rebuildHistory(
+      "grok",
+      [at("1.0.10", ["Stop", "SubagentEnd"]), at("1.0.9", ["Stop"]), at("1.0.11", ["SubagentEnd"])],
+      ["1.0.9", "1.0.10", "1.0.11"]
+    );
+    expect(history.entries.map(({ release }) => release.version)).toEqual(["1.0.9", "1.0.10", "1.0.11"]);
+    expect(history.entries.map(({ gap }) => gap)).toEqual([false, false, false]);
+    expect(history.entries[1]?.previous).toBe("1.0.9");
+    expect(history.entries[1]?.added.map(({ key }) => key)).toEqual(["SubagentEnd"]);
+    expect(history.entries[2]?.removed.map(({ key }) => key)).toEqual(["Stop"]);
+    expect(firstSeen(history, "hooks", "SubagentEnd")).toEqual({ version: "1.0.10" });
+    expect(firstSeen(history, "hooks", "Stop")).toBeUndefined();
+  });
+
+  test("marks a gap when releases in between were not read, and a backfill closes it", async () => {
+    const { rebuildHistory } = await import("../history");
+    const known = ["2.0.1", "2.0.5", "2.0.13"];
+    const sparse = rebuildHistory("grok", [at("2.0.1", ["a"]), at("2.0.13", ["a", "b"])], known);
+    expect(sparse.entries[1]).toMatchObject({ gap: true, previous: "2.0.1" });
+    const filled = rebuildHistory(
+      "grok",
+      [at("2.0.1", ["a"]), at("2.0.13", ["a", "b"]), at("2.0.5", ["a", "b"])],
+      known
+    );
+    expect(filled.entries.map(({ gap }) => gap)).toEqual([false, false, false]);
+    expect(filled.entries[1]?.added.map(({ key }) => key)).toEqual(["b"]);
+    expect(filled.entries[2]?.added).toEqual([]);
+    const unlisted = rebuildHistory("grok", [at("2.0.1", ["a"]), at("2.0.13", ["a"])]);
+    expect(unlisted.entries[1]?.gap).toBe(true);
+  });
+
+  test("refuses a second snapshot of one release and another provider's snapshot", async () => {
+    const { rebuildHistory } = await import("../history");
+    expect(() => rebuildHistory("grok", [at("1", []), at("1", ["a"])])).toThrow("two snapshots");
+    expect(() => rebuildHistory("codex", [at("1", [])])).toThrow("in codex history");
+  });
+});
