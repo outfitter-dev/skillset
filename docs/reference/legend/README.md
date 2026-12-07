@@ -65,7 +65,7 @@ import { hooks } from "@skillset/legend/hooks";
 console.log(hooks.events["UserPromptSubmit"]?.providers.cursor.nativeName);
 ```
 
-TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields), [hook placements](#hook-placements), [session environment variables](#session-environment-variables) and [hosts](#hosts) legends follow the same pattern under `payloads`, `placements`, `sessions` and `hosts`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
+TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields), [hook placements](#hook-placements), [session environment variables](#session-environment-variables), [hosts](#hosts) and [worktree capabilities](#worktree-capabilities) legends follow the same pattern under `payloads`, `placements`, `sessions`, `hosts` and `worktrees`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
 
 `bun run check:pack` tests the tarball in clean consumers and compares every JSON file against `HEAD`. Set `SKILLSET_LEGEND_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
 
@@ -219,6 +219,26 @@ for (const { host, fields, sources } of readHostEnv(process.env).hosts) {
 - These are inherited claims. A multiplexer server or a background job can carry another pane's variables, so nothing here says the location is still alive.
 
 The reader does no I/O. `readHostEnvWith` is the same function with the legend passed in.
+
+## Worktree Capabilities
+
+The [worktrees legend](v1/worktrees.json) and its [JSON Schema](v1/worktrees.schema.json) say what each provider does when it creates or removes a worktree: run setup commands, run teardown commands, copy files Git ignores, and link directories from the main checkout.
+
+```js
+import { worktrees } from "@skillset/legend/worktrees";
+
+for (const target of worktrees.targets) {
+  const copy = worktrees.providers[target]?.capabilities["share.copy"];
+  console.log(target, copy?.support, copy?.activatingSurface);
+}
+```
+
+- `capabilities` has one entry for each key in `intents`: `setup`, `teardown`, `share.copy` and `share.link`.
+- `support` is `supported` when the provider documents the behavior for the stated boundary, `limited` when it documents it only for some paths or with conditions, `observed` when it was seen in a released app but is not documented, and `unsupported` when the provider documents no way to do it. An `observed` fact cites evidence with the `observed` basis.
+- `activatingSurface` names the file or setting that turns the behavior on, such as `.worktreeinclude` or `.cursor/worktrees.json`, and is `null` when the intent is unsupported. `lifecyclePath` says which provider path runs it, and `platformBoundary` which worktrees the fact covers. A Claude Code `SessionStart` hook runs for every session, not only in new worktrees, so its setup is `limited`.
+- `caveat` states the condition a consumer must handle, such as idempotent commands or a cleanup pass that removes worktrees with uncommitted work.
+
+Cursor's worktree documentation now redirects to docs.grok.com, and Grok Build reads the same `.cursor/worktrees.json` file. The legend records both targets with the same source page.
 
 ## Providers
 

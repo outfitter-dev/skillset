@@ -36,7 +36,11 @@
     "dist/sessions.d.ts",
     "dist/sessions.js",
     "dist/sessions.json",
-    "dist/sessions.schema.json"
+    "dist/sessions.schema.json",
+    "dist/worktrees.d.ts",
+    "dist/worktrees.js",
+    "dist/worktrees.json",
+    "dist/worktrees.schema.json"
   ],
   "type": "module",
   "sideEffects": false,
@@ -92,7 +96,13 @@
       "import": "./dist/sessions.js"
     },
     "./sessions.json": "./dist/sessions.json",
-    "./sessions.schema.json": "./dist/sessions.schema.json"
+    "./sessions.schema.json": "./dist/sessions.schema.json",
+    "./worktrees": {
+      "types": "./dist/worktrees.d.ts",
+      "import": "./dist/worktrees.js"
+    },
+    "./worktrees.json": "./dist/worktrees.json",
+    "./worktrees.schema.json": "./dist/worktrees.schema.json"
   },
   "engines": {
     "node": ">=18"

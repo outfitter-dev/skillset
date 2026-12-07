@@ -45,6 +45,8 @@ test("the legend builds from its declared inputs alone", async () => {
     expect(readHostEnv({ TMUX_PANE: "%1" }).hosts[0].fields.pane).toBe("%1");
     const { placements } = await import(path.join(dist, "placements.js"));
     expect(placements.providers.codex.pluginParity.events.parity).toBe("same");
+    const { worktrees } = await import(path.join(dist, "worktrees.js"));
+    expect(worktrees.providers.claude.capabilities["share.copy"].activatingSurface).toBe(".worktreeinclude");
     const { codex } = await import(path.join(dist, "index.js"));
     expect(codex.target).toBe("codex");
     expect(codex.envVars.CODEX_THREAD_ID.role).toBe("thread-id");
