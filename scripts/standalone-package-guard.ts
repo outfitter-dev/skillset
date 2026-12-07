@@ -1,14 +1,16 @@
 /**
  * Standalone package guard (SET-928).
  *
- * `@skillset/legend` (and later `@skillset/writer` and `@skillset/env`) must
+ * `@skillset/legend` and `@skillset/writer` (and later `@skillset/env`) must
  * install without bringing in the Skillset compiler. Three rules hold for every
  * package listed in `STANDALONE_PACKAGES`:
  *
- * - The manifest declares no dependencies of any kind.
- * - Source imports only relative files inside the package itself. A bare
- *   specifier is a dependency, and `node:` or `bun:` modules are file, process
- *   or network access. Test files may import `bun:test`.
+ * - The manifest declares no dependencies of any kind, except the runtime
+ *   `dependencies` named for that package in `ALLOWED_DEPENDENCIES`.
+ * - Source imports only relative files inside the package itself, plus the
+ *   exact specifiers `ALLOWED_DEPENDENCIES` lists. Any other bare specifier is
+ *   a dependency, and `node:` or `bun:` modules are file, process or network
+ *   access. Test files may import `bun:test`.
  * - Source does not reach for ambient runtime globals (`Bun`, `process`,
  *   `fetch`, `require`, `Deno`, the global object, `import.meta`). Readers take
  *   explicit inputs.
@@ -24,7 +26,21 @@ import ts from "typescript";
 
 import { gitSafeEnv } from "../apps/skillset/src/git-env";
 
-export const STANDALONE_PACKAGES = ["packages/legend"] as const;
+export const STANDALONE_PACKAGES = ["packages/legend", "packages/writer"] as const;
+
+/**
+ * The few runtime dependencies a standalone package may declare, each with the
+ * import specifiers its source may use. The design for the writer settled on
+ * jsonc-parser: it edits JSON in place, and Bun's JSONC support only parses.
+ */
+export const ALLOWED_DEPENDENCIES: Readonly<
+  Partial<Record<(typeof STANDALONE_PACKAGES)[number], Readonly<Record<string, readonly string[]>>>>
+> = {
+  "packages/writer": { "jsonc-parser": ["jsonc-parser/lib/esm/main.js"] },
+};
+
+const allowedFor = (packageDir: string): Readonly<Record<string, readonly string[]>> =>
+  Object.entries(ALLOWED_DEPENDENCIES).find(([dir]) => dir === packageDir)?.[1] ?? {};
 
 export interface StandalonePackageViolation {
   readonly file: string;
@@ -77,12 +93,25 @@ export function scanStandaloneManifest(
 ): readonly StandalonePackageViolation[] {
   const manifest: unknown = JSON.parse(content);
   if (typeof manifest !== "object" || manifest === null) return [];
-  return DEPENDENCY_FIELDS.filter((field) => Object.hasOwn(manifest, field)).map((field) => ({
-    file,
-    line: lineOf(content, `"${field}"`),
-    rule: "dependency",
-    text: `${field} is declared; a standalone package has no dependencies`,
-  }));
+  const allowed = Object.keys(allowedFor(posix.dirname(file)));
+  return DEPENDENCY_FIELDS.filter((field) => Object.hasOwn(manifest, field)).flatMap((field) => {
+    const declared: unknown = Object.getOwnPropertyDescriptor(manifest, field)?.value;
+    const names = typeof declared === "object" && declared !== null ? Object.keys(declared) : [];
+    if (field === "dependencies" && allowed.length > 0 && names.every((name) => allowed.includes(name))) {
+      return [];
+    }
+    return [
+      {
+        file,
+        line: lineOf(content, `"${field}"`),
+        rule: "dependency" as const,
+        text:
+          allowed.length === 0
+            ? `${field} is declared; a standalone package has no dependencies`
+            : `${field} is declared; this standalone package may depend only on ${allowed.join(", ")}`,
+      },
+    ];
+  });
 }
 
 export function scanStandaloneSource(
@@ -105,6 +134,7 @@ export function scanStandaloneSource(
 
   const checkSpecifier = (node: ts.Node, specifier: string): void => {
     if (isTest && specifier === "bun:test") return;
+    if (Object.values(allowedFor(packageDir)).some((specifiers) => specifiers.includes(specifier))) return;
     if (!specifier.startsWith(".")) {
       report(node, "import", `"${specifier}" is not a relative file inside ${packageDir}`);
       return;
@@ -325,7 +355,7 @@ async function main(): Promise<void> {
 
   if (violations.length === 0) {
     console.error(
-      `skillset: standalone package guard checked ${STANDALONE_PACKAGES.length} package manifest(s) and ${scanned} source file(s); no dependencies, outside imports or ambient runtime access found`
+      `skillset: standalone package guard checked ${STANDALONE_PACKAGES.length} package manifest(s) and ${scanned} source file(s); no undeclared dependencies, outside imports or ambient runtime access found`
     );
     return;
   }

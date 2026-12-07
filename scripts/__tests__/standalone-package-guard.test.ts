@@ -198,4 +198,20 @@ describe("standalone package guard", () => {
       ).map(({ rule, line, text }) => `${rule}:${line}:${text.split(" ")[0]}`)
     ).toEqual(["dependency:3:dependencies", "dependency:4:peerDependencies"]);
   });
+
+  test("allows only the writer's named dependency and its import", () => {
+    const writer = "packages/writer/package.json";
+    const manifest = (deps: string) => `{\n  "name": "@skillset/writer",\n  "dependencies": ${deps}\n}`;
+    expect(scanStandaloneManifest(writer, manifest('{ "jsonc-parser": "3.3.1" }'))).toEqual([]);
+    expect(
+      scanStandaloneManifest(writer, manifest('{ "jsonc-parser": "3.3.1", "zod": "4.0.0" }')).map(({ rule }) => rule)
+    ).toEqual(["dependency"]);
+    expect(scanStandaloneManifest("packages/legend/package.json", manifest('{ "jsonc-parser": "3.3.1" }'))).toHaveLength(1);
+
+    const source = "packages/writer/src/json.ts";
+    expect(rules('import { modify } from "jsonc-parser/lib/esm/main.js";', source)).toEqual([]);
+    expect(rules('import { modify } from "jsonc-parser";', source)).toEqual(["import:1"]);
+    expect(rules('import { modify } from "jsonc-parser/lib/esm/main.js";')).toEqual(["import:1"]);
+    expect(rules('import { readFile } from "node:fs/promises";', source)).toEqual(["import:1"]);
+  });
 });
