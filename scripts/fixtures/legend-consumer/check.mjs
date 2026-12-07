@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { claude, codex, cursor } from "@skillset/legend";
 import * as cursorModule from "@skillset/legend/cursor";
 import { hooks, readHookPayload } from "@skillset/legend/hooks";
+import { hosts, readHostEnv } from "@skillset/legend/hosts";
 import { payloads } from "@skillset/legend/payloads";
 import { placements } from "@skillset/legend/placements";
 import { readSessionEnv, sessions } from "@skillset/legend/sessions";
@@ -27,6 +28,7 @@ assert.equal(
 assert.equal(hooks.events["not-a-recorded-event"], undefined);
 
 for (const [name, legend] of [
+  ["hosts", hosts],
   ["payloads", payloads],
   ["placements", placements],
   ["sessions", sessions],
@@ -80,6 +82,7 @@ const blockedPaths = [
   "/gemini",
   "/dist/hooks.js",
   "/dist/hooks.json",
+  "/dist/hosts.js",
   "/dist/payloads.json",
   "/dist/sessions.js",
   "/provider-validation",
@@ -108,6 +111,26 @@ assert.equal(session.providers.claude.distinctive, true);
 assert.equal(session.providers.claude.vars.CLAUDE_CODE_SESSION_ID.value, "c1");
 assert.equal(session.providers.cursor.vars.CURSOR_USER_EMAIL.status, "withheld");
 assert.equal(session.providers.codex.distinctive, false);
+
+const located = readHostEnv({
+  TMUX: "/tmp/tmux-1/default,1,0",
+  TMUX_PANE: "%3",
+  ZED_TERM: "true",
+});
+assert.deepEqual(
+  located.hosts.map(({ host }) => host),
+  ["zed", "tmux"]
+);
+assert.equal(located.hosts[1].fields.pane, "%3");
+assert.equal(located.hosts[1].sources.pane, "TMUX_PANE");
+assert.equal(
+  readHookPayload("claude", {
+    hook_event_name: "Notification",
+    notification_type: "idle_prompt",
+    session_id: "c1",
+  }).fields.notificationType.value,
+  "idle_prompt"
+);
 
 assert.equal(cursorModule.cursor, cursor);
 assert.equal(cursor.target, "cursor");

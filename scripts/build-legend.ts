@@ -8,6 +8,7 @@ export const legendSource = "docs/reference/legend/v1";
 /** One published subpath per subject: data, schema, ESM export and types. */
 export const legendSubjects = [
   { name: "hooks", type: "HooksLegend" },
+  { name: "hosts", type: "HostsLegend" },
   { name: "payloads", type: "PayloadsLegend" },
   { name: "placements", type: "PlacementsLegend" },
   { name: "sessions", type: "SessionsLegend" },
@@ -43,7 +44,8 @@ const buildSubject = async (
     copyFile(schemaPath, path.join(dist, `${name}.schema.json`)),
     writeFile(
       path.join(dist, `${name}.js`),
-      `export const ${name} = JSON.parse(${JSON.stringify(data.trim())});\n`
+      // Marked pure so a bundler drops a legend the consumer never reads.
+      `export const ${name} = /* @__PURE__ */ JSON.parse(${JSON.stringify(data.trim())});\n`
     ),
     writeFile(
       path.join(dist, `${name}.d.ts`),
@@ -71,6 +73,15 @@ const readers = [
     imports: 'import { payloads } from "./payloads.js";\n',
     source: "src/read-hook-payload.ts",
     subject: "hooks",
+  },
+  {
+    declaration:
+      "/** `readHostEnvWith` bound to the legend in this package. */\nexport declare const readHostEnv: (env: Readonly<Record<string, string | undefined>>) => HostEnvResult;\n",
+    implementation:
+      "export const readHostEnv = (env) => readHostEnvWith(hosts, env);\n",
+    imports: "",
+    source: "src/read-host-env.ts",
+    subject: "hosts",
   },
   {
     declaration:

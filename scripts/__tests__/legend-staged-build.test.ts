@@ -41,6 +41,8 @@ test("the legend builds from its declared inputs alone", async () => {
       readSessionEnv({ CLAUDE_CODE_SESSION_ID: "c1" }).providers.claude.vars
         .CLAUDE_CODE_SESSION_ID.value
     ).toBe("c1");
+    const { readHostEnv } = await import(path.join(dist, "hosts.js"));
+    expect(readHostEnv({ TMUX_PANE: "%1" }).hosts[0].fields.pane).toBe("%1");
     const { placements } = await import(path.join(dist, "placements.js"));
     expect(placements.providers.codex.pluginParity.events.parity).toBe("same");
     const { codex } = await import(path.join(dist, "index.js"));

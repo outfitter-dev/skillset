@@ -860,6 +860,53 @@
           ]
         }
       }
+    },
+    "notificationType": {
+      "description": "Kind of notification the provider raised.",
+      "kind": "token",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "notification_type"
+          ],
+          "scope": "Notification input.",
+          "events": {
+            "only": [
+              "Notification"
+            ]
+          },
+          "values": [
+            "auth_success",
+            "elicitation_complete",
+            "elicitation_dialog",
+            "elicitation_response",
+            "idle_prompt",
+            "permission_prompt"
+          ],
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "unavailable",
+          "nativeFields": [],
+          "scope": "Every hook input.",
+          "reason": "The generated hook schemas define no notification event.",
+          "evidenceIds": [
+            "codex:hooks-schema"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unavailable",
+          "nativeFields": [],
+          "scope": "Every hook input.",
+          "reason": "The documented hook events include no notification event.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
     }
   },
   "evidence": {

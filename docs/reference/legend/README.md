@@ -65,7 +65,7 @@ import { hooks } from "@skillset/legend/hooks";
 console.log(hooks.events["UserPromptSubmit"]?.providers.cursor.nativeName);
 ```
 
-TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields), [hook placements](#hook-placements) and [session environment variables](#session-environment-variables) legends follow the same pattern under `payloads`, `placements` and `sessions`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
+TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields), [hook placements](#hook-placements), [session environment variables](#session-environment-variables) and [hosts](#hosts) legends follow the same pattern under `payloads`, `placements`, `sessions` and `hosts`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
 
 `bun run check:pack` tests the tarball in clean consumers and compares every JSON file against `HEAD`. Set `SKILLSET_LEGEND_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
 
@@ -183,6 +183,42 @@ if (session?.status === "read") {
 The reader does no I/O. `readSessionEnvWith` is the same function with the legend passed in.
 
 Evidence in both legends carries a `retrieved` date instead of a content digest. Documentation URLs help you find the source, Codex source links are pinned to a full commit, and the Skillset SHA pins the legend facts.
+
+## Hosts
+
+The [hosts legend](v1/hosts.json) and its [JSON Schema](v1/hosts.schema.json) list the apps an agent can run inside, such as a terminal, a multiplexer, an editor or an agent workspace app, with the environment variables each one sets.
+
+```js
+import { hosts } from "@skillset/legend/hosts";
+
+const tmux = hosts.hosts.find((host) => host.id === "tmux");
+console.log(tmux?.markers, tmux?.fields.pane);
+```
+
+- `markers` are the variables that say the host is present. A marker is a name, or a name with the exact value it must have.
+- `fields` maps a location field, such as `session`, `window`, `tab`, `pane` or `worktree`, to the variables that can hold it, in the order to try them. `locationFields` lists every field name in a fixed order.
+- `hides` names the hosts this one is built on. When both are detected, only the outer one is reported.
+- `envPrefixes` lists the name prefixes the host uses for its own variables, for a consumer that wants to pass a host's variables through to another process. It is not a filter for credentials: check names yourself before forwarding values.
+- `evidence.status` is `inherited` for every host. The names were carried over from the Treads project, with the source it used in `evidence.source`, and have not been reviewed against each app's own documentation.
+
+### Read A Host Environment
+
+`readHostEnv` reads an environment against this legend and returns the hosts it finds, with the location each one reports.
+
+```js
+import { readHostEnv } from "@skillset/legend/hosts";
+
+for (const { host, fields, sources } of readHostEnv(process.env).hosts) {
+  console.log(host, fields.pane, sources.pane);
+}
+```
+
+- Pass the environment yourself. The reader never reads `process.env`, and it reads only exact names from the legend.
+- Hosts come back in legend order. Values are trimmed and a blank value counts as unset.
+- A location value longer than 4096 characters, or with a line break or control character, is skipped and the next variable for that field is tried. `sources` names the variable each field came from.
+- These are inherited claims. A multiplexer server or a background job can carry another pane's variables, so nothing here says the location is still alive.
+
+The reader does no I/O. `readHostEnvWith` is the same function with the legend passed in.
 
 ## One Provider
 

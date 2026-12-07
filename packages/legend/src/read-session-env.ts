@@ -18,13 +18,14 @@ export interface SessionsLegendInput {
         readonly envVars: Readonly<
           Record<
             string,
-            {
-              readonly role: string;
-              readonly status: SessionEnvEvidence;
-              readonly setIn?: string;
-              readonly value?: string;
-              readonly hookField?: string;
-            }
+            | {
+                readonly role: string;
+                readonly status: SessionEnvEvidence;
+                readonly setIn?: string;
+                readonly value?: string;
+                readonly hookField?: string;
+              }
+            | undefined
           >
         >;
       }
@@ -130,7 +131,7 @@ export const readSessionEnvWith = (
     const recorded = legend.providers[target]?.envVars ?? {};
     for (const [name, entry] of Object.entries(recorded)) {
       const raw = names.has(name) ? env[name] : undefined;
-      if (typeof raw !== "string") {
+      if (entry === undefined || typeof raw !== "string") {
         continue;
       }
       const sharedWith = sharedTargets(legend, target, name);

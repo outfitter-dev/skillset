@@ -30,10 +30,11 @@ export interface PayloadsLegendInput {
   readonly fields: Readonly<
     Record<
       string,
-      {
-        readonly kind: HookFieldKind;
-        readonly providers: Readonly<Record<string, HookFieldMapping>>;
-      }
+      | {
+          readonly kind: HookFieldKind;
+          readonly providers: Readonly<Record<string, HookFieldMapping>>;
+        }
+      | undefined
     >
   >;
 }
@@ -43,11 +44,12 @@ export interface HooksLegendInput {
   readonly events: Readonly<
     Record<
       string,
-      {
-        readonly providers: Readonly<
-          Record<string, { readonly nativeName?: string }>
-        >;
-      }
+      | {
+          readonly providers: Readonly<
+            Record<string, { readonly nativeName?: string }>
+          >;
+        }
+      | undefined
     >
   >;
 }
@@ -219,7 +221,7 @@ const legendEvents = (
     return [];
   }
   return Object.entries(hooks.events)
-    .filter(([, event]) => event.providers[target]?.nativeName === nativeEvent)
+    .filter(([, event]) => event?.providers[target]?.nativeName === nativeEvent)
     .map(([name]) => name)
     .sort();
 };
@@ -242,7 +244,9 @@ export const readHookPayloadWith = (
   if (!isRecord(payload)) {
     return { error: "payload is not a JSON object", ok: false };
   }
-  const entries = Object.entries(legends.payloads.fields);
+  const entries = Object.entries(legends.payloads.fields).flatMap(
+    ([id, field]) => (field === undefined ? [] : [[id, field] as const])
+  );
   if (!entries.some(([, field]) => Object.hasOwn(field.providers, target))) {
     return { error: `unknown target: ${target}`, ok: false };
   }

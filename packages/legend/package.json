@@ -15,6 +15,10 @@
     "dist/hooks.js",
     "dist/hooks.json",
     "dist/hooks.schema.json",
+    "dist/hosts.d.ts",
+    "dist/hosts.js",
+    "dist/hosts.json",
+    "dist/hosts.schema.json",
     "dist/index.d.ts",
     "dist/index.js",
     "dist/payloads.d.ts",
@@ -31,6 +35,7 @@
     "dist/sessions.schema.json"
   ],
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -54,6 +59,12 @@
     },
     "./hooks.json": "./dist/hooks.json",
     "./hooks.schema.json": "./dist/hooks.schema.json",
+    "./hosts": {
+      "types": "./dist/hosts.d.ts",
+      "import": "./dist/hosts.js"
+    },
+    "./hosts.json": "./dist/hosts.json",
+    "./hosts.schema.json": "./dist/hosts.schema.json",
     "./payloads": {
       "types": "./dist/payloads.d.ts",
       "import": "./dist/payloads.js"
