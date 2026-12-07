@@ -102,6 +102,12 @@ export const setManagedBlock = (
   markers: BlockMarkers,
   body: string | null
 ): EditResult => {
+  if (
+    body !== null &&
+    (lineOffsets(body, markers.start).length > 0 || lineOffsets(body, markers.end).length > 0)
+  ) {
+    return { error: "the body contains one of its own marker lines", ok: false };
+  }
   const current = text ?? "";
   const span = findBlock(current, markers);
   if (typeof span === "string") return { error: span, ok: false };

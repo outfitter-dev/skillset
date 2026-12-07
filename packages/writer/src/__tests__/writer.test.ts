@@ -267,6 +267,15 @@ describe("managed Markdown blocks", () => {
     expect(() => defaultMarkers("bad id")).toThrow("not a block id");
   });
 
+  test("refuses a body that contains its own marker lines", () => {
+    expect(setManagedBlock(null, markers, `a\n${markers.end}\nb`)).toMatchObject({ ok: false });
+    expect(setManagedBlock(null, markers, `${markers.start}\n`)).toMatchObject({ ok: false });
+    const fenced = `\`\`\`\n${markers.start}\n\`\`\`\n`;
+    const result = setManagedBlock(null, markers, fenced);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(readManagedBlock(result.text, markers)).toEqual({ body: fenced });
+  });
+
   test("ignores markers shown inside fenced code", () => {
     const example = `Example:\n\n\`\`\`md\n${markers.start}\nsample\n${markers.end}\n\`\`\`\n`;
     expect(readManagedBlock(example, markers)).toEqual({ body: undefined });
