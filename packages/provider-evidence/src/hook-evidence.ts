@@ -209,14 +209,19 @@ const CODEX_EVENT_FACTS = [
   codexFact("PostToolUse", "post-tool-use", "tool", false),
   codexFact("PreCompact", "pre-compact", "compact-trigger", true, { matcherValues: ["manual", "auto"] }),
   codexFact("PostCompact", "post-compact", "compact-trigger", false, { matcherValues: ["manual", "auto"] }),
-  codexFact("SessionStart", "session-start", "session-source", false, { matcherValues: ["startup", "resume", "clear", "compact"] }),
+  codexFact("SessionStart", "session-start", "session-source", false, { matcherValues: ["startup", "resume", "clear", "compact", "fork"] }),
+  codexFact("SessionEnd", "session-end", "session-end-reason", false, { matcherValues: ["other"] }),
   codexFact("SubagentStart", "subagent-start", "agent-type", false),
   codexFact("SubagentStop", "subagent-stop", "agent-type", true),
   codexFact("UserPromptSubmit", "user-prompt-submit", "ignored", true),
   codexFact("Stop", "stop", "ignored", true),
+  codexFact("Interrupt", "interrupt", "ignored", false),
+  codexFact("PreModelRequest", "model-request", "ignored", false, { runtimeNotes: ["output-and-exit-code-ignored"] }),
+  codexFact("PostModelRequest", "model-request", "ignored", false, { runtimeNotes: ["output-and-exit-code-ignored"] }),
 ] as const;
 
 const CODEX_SUPPORTED_OUTPUT_FIELDS_BY_EVENT: Readonly<Record<string, readonly string[]>> = {
+  Interrupt: ["systemMessage"],
   PermissionRequest: ["hookSpecificOutput", "systemMessage"],
   PostCompact: ["continue", "stopReason", "systemMessage"],
   PostToolUse: ["continue", "decision", "hookSpecificOutput", "reason", "stopReason", "systemMessage"],
@@ -477,10 +482,8 @@ export function getCodexHookSchemaSummaries(event: string): {
 function pinnedCodexHookSchema(title: string): ProviderSchemaSetEntry | undefined {
   const summary = codexSchemaEntry(title);
   if (summary === undefined) return undefined;
-  // These revisions reproduce the recorded schema bytes. SessionStart input predates the rest.
-  const revision = title === "session-start.command.input"
-    ? "af49d38373d637c858b3510d9f0cd3da96c52856"
-    : "e444aa99d76beeb8b5b0610b793c0cdefe58da58";
+  // This revision reproduces the recorded schema bytes.
+  const revision = "6056f5980426da1a38a57067a34f2115b4ac249a";
   return { ...summary, url: summary.url.replace("/main/", `/${revision}/`) };
 }
 

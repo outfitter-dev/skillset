@@ -136,6 +136,8 @@ export const CURSOR_MARKETPLACE_METADATA_FIELD_TYPES = { description: "string" }
 
 
 const FETCHED_AT = "2026-06-23T09:51:15-04:00";
+// openai/codex 6056f5980426da1a38a57067a34f2115b4ac249a.
+const CODEX_HOOK_EVENTS_FETCHED_AT = "2026-12-07T11:55:00-05:00";
 
 const schemaSnapshots = [
   schemaSnapshot({
@@ -457,12 +459,12 @@ const schemaSnapshots = [
     destination: "hook-events",
     id: "codex-hook-event-schemas",
     provenance: {
-      contentHash: "sha256:93d7f080f1d1e20aa4ba3acb1aae3b6bb2d46d741711e2b522fa4098e9af0045",
-      fetchedAt: FETCHED_AT,
+      contentHash: "sha256:8dccd759cdec9c35f3fb2312320920cb80e44b5e0eb7a15b37c79f091f51069a",
+      fetchedAt: CODEX_HOOK_EVENTS_FETCHED_AT,
       rollingLatest: true,
       sources: [
         {
-          contentHash: "sha256:c60f0fbc16dff2e0c0eb3967db4a653b1e839fd9a98a3815d84c71fc14dda245",
+          contentHash: "sha256:7cd935df720ce78e5f2108d661bd4654704fcd405f6d3ff55ee82ae39b5a9f1c",
           note: "Directory listing for generated Codex hook event input/output schemas.",
           url: "https://api.github.com/repos/openai/codex/contents/codex-rs/hooks/schema/generated",
         },
@@ -470,17 +472,21 @@ const schemaSnapshots = [
     },
     summary: {
       entries: [
+        eventSchema("interrupt.command.input.schema.json", "interrupt.command.input", "sha256:be37402db3524543efe1e4058e6b9a3a53f7dd8f7791a9b75bb2accf7842196e", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "transcript_path", "turn_id"], ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "transcript_path", "turn_id"]),
+        eventSchema("interrupt.command.output.schema.json", "interrupt.command.output", "sha256:d9a3fe9ed8ffd9e920d8bf1e49d2c1af49cf63b0c3cf526e568511dc998f824a", [], ["systemMessage"]),
+        eventSchema("model-request.command.input.schema.json", "model-request.command.input", "sha256:5182c45dad9a6f6ece6ded590052323ccd80aaa9ae3649e04a107936fc7a13b0", ["attempt_number", "cwd", "kind", "model", "request_id", "session_id", "thread_id", "transcript_path", "turn_id"], ["agent_id", "agent_type", "attempt_number", "cwd", "kind", "model", "request_id", "session_id", "thread_id", "transcript_path", "turn_id"]),
         eventSchema("permission-request.command.input.schema.json", "permission-request.command.input", "sha256:75c73d7a38cfc0e73ef06bd1fc506a44d25874522069ec4fb85e0bf1e7d6b8fb", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "transcript_path", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "transcript_path", "turn_id"]),
         eventSchema("permission-request.command.output.schema.json", "permission-request.command.output", "sha256:749c73245b4b6d43537c3049f76720ab1c2bd48d7e4752b744b376925b9d57a1", [], ["continue", "hookSpecificOutput", "stopReason", "suppressOutput", "systemMessage"]),
         eventSchema("post-compact.command.input.schema.json", "post-compact.command.input", "sha256:4a4b3f3022c939a15ab12e95f5c5c17b18bb20f74fe962ae0a51b2a3e76e63f9", ["cwd", "hook_event_name", "model", "session_id", "transcript_path", "trigger", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "session_id", "transcript_path", "trigger", "turn_id"]),
         eventSchema("post-compact.command.output.schema.json", "post-compact.command.output", "sha256:48355bfcb568259cf396beb6ade2ac32827f50bf6a3c20b395c337dce184cbed", [], ["continue", "stopReason", "suppressOutput", "systemMessage"]),
-        eventSchema("post-tool-use.command.input.schema.json", "post-tool-use.command.input", "sha256:8ea1e4bccb262fad05b85c300d562d2653c5a64118d6a2c5704468fc4ea836a9", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "tool_response", "tool_use_id", "transcript_path", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "tool_response", "tool_use_id", "transcript_path", "turn_id"]),
+        eventSchema("post-tool-use.command.input.schema.json", "post-tool-use.command.input", "sha256:2e3308918aeabb8f104c57fb60561926d8c168905351b63ddc376af7c9a087d2", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "tool_response", "tool_use_id", "transcript_path", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "parent_tool_use_id", "permission_mode", "session_id", "tool_input", "tool_name", "tool_response", "tool_target_is_remote", "tool_use_id", "transcript_path", "turn_id", "workspace_cwd"]),
         eventSchema("post-tool-use.command.output.schema.json", "post-tool-use.command.output", "sha256:a823d0e2c941e98d7d3af825dfdb0b1dfa6a935696ff8b8529e8e83232a1b0c8", [], ["continue", "decision", "hookSpecificOutput", "reason", "stopReason", "suppressOutput", "systemMessage"]),
         eventSchema("pre-compact.command.input.schema.json", "pre-compact.command.input", "sha256:065f0ae3cd628ac9af8c0cf9bd1d5a673bcbd5ea1d7dcdc0c6437f34dd0189d9", ["cwd", "hook_event_name", "model", "session_id", "transcript_path", "trigger", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "session_id", "transcript_path", "trigger", "turn_id"]),
         eventSchema("pre-compact.command.output.schema.json", "pre-compact.command.output", "sha256:c392f3054ae6750f427d4dec07380fd67e8c58a7939a35d5c69bfa070c7ca032", [], ["continue", "stopReason", "suppressOutput", "systemMessage"]),
-        eventSchema("pre-tool-use.command.input.schema.json", "pre-tool-use.command.input", "sha256:fabed428f0fe75767c5700208b166da5faef4e031d601dfc8bff2f96d340c682", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "tool_use_id", "transcript_path", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "tool_use_id", "transcript_path", "turn_id"]),
+        eventSchema("pre-tool-use.command.input.schema.json", "pre-tool-use.command.input", "sha256:bebb53cd3102ec46b36126dd70c9251d22cf4c2a331582f7850fb7f89bf7075e", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "tool_input", "tool_name", "tool_use_id", "transcript_path", "turn_id"], ["agent_id", "agent_type", "cwd", "hook_event_name", "model", "parent_tool_use_id", "permission_mode", "review_only", "session_id", "tool_input", "tool_name", "tool_target_is_remote", "tool_use_id", "transcript_path", "turn_id", "workspace_cwd"]),
         eventSchema("pre-tool-use.command.output.schema.json", "pre-tool-use.command.output", "sha256:e684f81c63fbb5972892f6a848b49fec68c8ce137931651093d2dd1da56a1dd6", [], ["continue", "decision", "hookSpecificOutput", "reason", "stopReason", "suppressOutput", "systemMessage"]),
-        eventSchema("session-start.command.input.schema.json", "session-start.command.input", "sha256:690c0eef7c9f3ddcd41e24207b81b362101a300b4abec076b990a1cd79a66e20", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "source", "transcript_path"], ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "source", "transcript_path"]),
+        eventSchema("session-end.command.input.schema.json", "session-end.command.input", "sha256:23b1b69f92fa8ac29f8319478984b5aa5aaf09e5ca355ce90aa010452937e41c", ["cwd", "hook_event_name", "reason", "session_id", "transcript_path"], ["cwd", "hook_event_name", "reason", "session_id", "transcript_path"]),
+        eventSchema("session-start.command.input.schema.json", "session-start.command.input", "sha256:54168cf0bb3641bbc55dcdc58aa3803651d4f24499339061f3e9bb0ef9095633", ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "source", "transcript_path"], ["cwd", "hook_event_name", "model", "permission_mode", "session_id", "source", "transcript_path"]),
         eventSchema("session-start.command.output.schema.json", "session-start.command.output", "sha256:f375e6de1c59ecbabd8c1aff05a67976d0f3aa2ef061808838de4c7c20be1c71", [], ["continue", "hookSpecificOutput", "stopReason", "suppressOutput", "systemMessage"]),
         eventSchema("stop.command.input.schema.json", "stop.command.input", "sha256:7db4793c404b5c46b230c27b9507eb1a558fd958689d8715221c5dd81351a06a", ["cwd", "hook_event_name", "last_assistant_message", "model", "permission_mode", "session_id", "stop_hook_active", "transcript_path", "turn_id"], ["cwd", "hook_event_name", "last_assistant_message", "model", "permission_mode", "session_id", "stop_hook_active", "transcript_path", "turn_id"]),
         eventSchema("stop.command.output.schema.json", "stop.command.output", "sha256:dc2b30e84c97beca5825aa64ca46e1337e402781dc5a9142b67111d10523f15c", [], ["continue", "decision", "reason", "stopReason", "suppressOutput", "systemMessage"]),
@@ -492,7 +498,7 @@ const schemaSnapshots = [
         eventSchema("user-prompt-submit.command.output.schema.json", "user-prompt-submit.command.output", "sha256:5e290303db710f3ccc12f4a2744e8586e7749b3ca2b6bf9f57781ed75bf17b2b", [], ["continue", "decision", "hookSpecificOutput", "reason", "stopReason", "suppressOutput", "systemMessage"]),
       ],
       repositoryPath: "openai/codex/codex-rs/hooks/schema/generated",
-      schemaCount: 20,
+      schemaCount: 24,
     },
     target: "codex",
     title: "Codex Hook Event JSON Schema Set",
