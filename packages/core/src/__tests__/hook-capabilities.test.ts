@@ -85,11 +85,15 @@ describe("hook provider capabilities", () => {
     expect(hookEventSupported("claude", "Notification")).toBe(true);
     expect(hookEventSupported("codex", "Notification")).toBe(false);
     expect([...CODEX_HOOK_EVENTS].sort()).toEqual([
+      "Interrupt",
       "PermissionRequest",
       "PostCompact",
+      "PostModelRequest",
       "PostToolUse",
       "PreCompact",
+      "PreModelRequest",
       "PreToolUse",
+      "SessionEnd",
       "SessionStart",
       "Stop",
       "SubagentStart",
@@ -123,7 +127,9 @@ describe("hook provider capabilities", () => {
     expect(codex.matcherByEvent.Stop).toBe("ignored");
     expect(codex.matcherByEvent.UserPromptSubmit).toBe("ignored");
     expect(codex.matcherValuesByEvent.PreCompact).toEqual(["manual", "auto"]);
-    expect(codex.matcherValuesByEvent.SessionStart).toEqual(["startup", "resume", "clear", "compact"]);
+    expect(codex.matcherValuesByEvent.SessionStart).toEqual(["startup", "resume", "clear", "compact", "fork"]);
+    expect(codex.matcherByEvent.SessionEnd).toBe("session-end-reason");
+    expect(codex.matcherByEvent.Interrupt).toBe("ignored");
     expect(codex.runtimeNotesByEvent.PreToolUse).toContain("matcher-values-provider-native");
   });
 
