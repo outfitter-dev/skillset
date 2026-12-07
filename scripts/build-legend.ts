@@ -44,7 +44,8 @@ const buildSubject = async (
     copyFile(schemaPath, path.join(dist, `${name}.schema.json`)),
     writeFile(
       path.join(dist, `${name}.js`),
-      `export const ${name} = JSON.parse(${JSON.stringify(data.trim())});\n`
+      // Marked pure so a bundler drops a legend the consumer never reads.
+      `export const ${name} = /* @__PURE__ */ JSON.parse(${JSON.stringify(data.trim())});\n`
     ),
     writeFile(
       path.join(dist, `${name}.d.ts`),

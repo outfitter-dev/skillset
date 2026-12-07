@@ -35,6 +35,7 @@
     "dist/sessions.schema.json"
   ],
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

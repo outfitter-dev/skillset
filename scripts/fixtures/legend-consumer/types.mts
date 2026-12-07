@@ -1,18 +1,26 @@
 import { codex } from "@skillset/legend";
 import { envVars, target } from "@skillset/legend/claude";
-import { hooks, readHookPayload } from "@skillset/legend/hooks";
+import {
+  hooks,
+  readHookPayload,
+  readHookPayloadWith,
+} from "@skillset/legend/hooks";
 import type {
   HookFieldReading,
   HookPayloadResult,
   HooksLegend,
 } from "@skillset/legend/hooks";
-import { hosts, readHostEnv } from "@skillset/legend/hosts";
+import { hosts, readHostEnv, readHostEnvWith } from "@skillset/legend/hosts";
 import type { HostReading, HostsLegend } from "@skillset/legend/hosts";
 import { payloads } from "@skillset/legend/payloads";
 import type { PayloadsLegend } from "@skillset/legend/payloads";
 import { placements } from "@skillset/legend/placements";
 import type { PlacementsLegend } from "@skillset/legend/placements";
-import { readSessionEnv, sessions } from "@skillset/legend/sessions";
+import {
+  readSessionEnv,
+  readSessionEnvWith,
+  sessions,
+} from "@skillset/legend/sessions";
 import type {
   SessionEnvReading,
   SessionsLegend,
@@ -88,6 +96,12 @@ const paneNames: string[] | undefined = hostLegend.hosts[0]?.fields.pane;
 void paneNames;
 // @ts-expect-error The environment is required.
 void readHostEnv();
+
+// Each reader also takes the legend as an argument, and the shipped data fits.
+void readHookPayloadWith({ hooks, payloads }, "codex", payload);
+void readHookPayloadWith({ hooks: { events: {} }, payloads }, "codex", payload);
+void readSessionEnvWith(sessions, env);
+void readHostEnvWith(hosts, env);
 
 const claudeTarget: "claude" = target;
 const codexFidelity: string | undefined =
