@@ -307,6 +307,31 @@
       },
       "sources": [
         {
+          "id": "help",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "antigravity --help",
+          "subjects": [
+            "cli"
+          ],
+          "note": "Runs signed out. The updater manifest names the release archive and its sha512. Subcommands print their own help."
+        },
+        {
+          "id": "bundled-docs",
+          "kind": "documented",
+          "rung": 4,
+          "locator": "~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs",
+          "subjects": [
+            "hooks",
+            "settings",
+            "mcp",
+            "plugins",
+            "rules",
+            "skills"
+          ],
+          "note": "The release unpacks its built-in skills on first run, signed out. This skill carries hooks.md, json_configs.md, mcp_servers.md, plugins.md, rules.md and skills.md for that release."
+        },
+        {
           "id": "settings-schema",
           "kind": "schema",
           "rung": 5,
@@ -340,7 +365,7 @@
             "mcp",
             "cli"
           ],
-          "note": "The repository holds no source code. One section and one tag per release, back to 1.0.0. It dates a change to a release and is a second check on the version; it is not a list of current facts."
+          "note": "The repository holds no source code. One section and one tag per release, back to 1.0.0, and the same file ships in the release. It dates a change to a release and is a second check on the version; it is not a list of current facts."
         }
       ],
       "retrieved": "2026-12-07"
