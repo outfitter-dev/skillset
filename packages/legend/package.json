@@ -2,13 +2,21 @@
   "name": "@skillset/legend",
   "version": "0.0.0",
   "private": true,
-  "description": "Versioned Skillset provider legend data and schemas.",
+  "description": "Versioned Skillset provider legend data, schemas and readers.",
   "license": "MIT",
   "files": [
+    "dist/claude.d.ts",
+    "dist/claude.js",
+    "dist/codex.d.ts",
+    "dist/codex.js",
+    "dist/cursor.d.ts",
+    "dist/cursor.js",
     "dist/hooks.d.ts",
     "dist/hooks.js",
     "dist/hooks.json",
     "dist/hooks.schema.json",
+    "dist/index.d.ts",
+    "dist/index.js",
     "dist/payloads.d.ts",
     "dist/payloads.js",
     "dist/payloads.json",
@@ -20,6 +28,22 @@
   ],
   "type": "module",
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./claude": {
+      "types": "./dist/claude.d.ts",
+      "import": "./dist/claude.js"
+    },
+    "./codex": {
+      "types": "./dist/codex.d.ts",
+      "import": "./dist/codex.js"
+    },
+    "./cursor": {
+      "types": "./dist/cursor.d.ts",
+      "import": "./dist/cursor.js"
+    },
     "./hooks": {
       "types": "./dist/hooks.d.ts",
       "import": "./dist/hooks.js"

@@ -164,3 +164,23 @@ if (session?.status === "read") {
 The reader does no I/O. `readSessionEnvWith` is the same function with the legend passed in.
 
 Evidence in both legends carries a `retrieved` date instead of a content digest. Documentation URLs help you find the source, Codex source links are pinned to a full commit, and the Skillset SHA pins the legend facts.
+
+## One Provider
+
+Each provider has its own entry point for a consumer that works with one provider only. It holds that provider's part of each legend, with native names and no normalization.
+
+```js
+import { envVars, hookEvents, hooks, payloadFields } from "@skillset/legend/codex";
+
+console.log(Object.keys(hooks.events)); // Codex's native hook events
+console.log(hookEvents.UserPromptSubmit?.nativeName);
+console.log(payloadFields.conversationId?.nativeFields);
+console.log(envVars.CODEX_THREAD_ID?.role);
+```
+
+- `hooks` is the provider's entry in the hooks legend: config shape, handler types and native events.
+- `hookEvents` and `payloadFields` are keyed by the legend's event and field names. Each value is that provider's mapping, including `unavailable` and `unknown` entries, so a missing native name is a recorded fact and not a gap.
+- `envVars` is the provider's entry in the sessions legend.
+- `target` is the provider's name, and the module also exports all of the above as one object named after it.
+
+The package root exports those objects together: `import { claude, codex, cursor } from "@skillset/legend"`. The provider entry points are views over the same data as `@skillset/legend/hooks`, `/payloads` and `/sessions`, so `codex.envVars` and `sessions.providers.codex.envVars` are the same object.
