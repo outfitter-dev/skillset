@@ -97,3 +97,13 @@ test("returns only mapped values from the supplied environment", () => {
     { fields: { pane: "tab:leaf" }, host: "orca" },
   ]);
 });
+
+test("skips a location that only looks clean once trimmed", () => {
+  const [t3] = located({
+    T3CODE_PROJECT_ROOT: "/repos/project",
+    T3CODE_WORKTREE_PATH: "/repos/worktree\n",
+  });
+  expect(t3?.fields.path).toBe("/repos/project");
+  const [padded] = located({ T3CODE_THREAD_ID: "t1", T3CODE_WORKTREE_PATH: "  /repos/worktree  " });
+  expect(padded?.fields.path).toBe("/repos/worktree");
+});

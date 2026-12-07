@@ -84,12 +84,14 @@ export const readHostEnvWith = (
     const sources: Record<string, string> = {};
     for (const field of legend.locationFields) {
       for (const name of host.fields[field] ?? []) {
-        const value = read(name);
-        if (
-          value !== undefined &&
-          value.length <= MAX_VALUE &&
-          !CONTROL_OR_LINE_BREAK.test(value)
-        ) {
+        // Check the value as set: trimming first would hide a trailing line
+        // break and accept the altered value.
+        const raw = names.has(name) ? env[name] : undefined;
+        if (typeof raw !== "string" || CONTROL_OR_LINE_BREAK.test(raw)) {
+          continue;
+        }
+        const value = raw.trim();
+        if (value.length > 0 && value.length <= MAX_VALUE) {
           fields[field] = value;
           sources[field] = name;
           break;
