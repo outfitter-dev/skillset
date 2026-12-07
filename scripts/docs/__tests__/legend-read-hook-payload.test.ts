@@ -124,11 +124,17 @@ test("reports a malformed value as invalid without returning it", () => {
   });
 });
 
-test("an event the hooks legend does not record still reads unscoped fields", () => {
+test("reads a Codex session end against its recorded event", () => {
   const reading = read("codex", { hook_event_name: "SessionEnd", reason: "exit", session_id: "s1", turn_id: "t1" });
-  expect(reading.events).toEqual([]);
+  expect(reading.events).toEqual(["SessionEnd"]);
   expect(reading.fields.sessionEndReason).toMatchObject({ status: "read", value: "exit" });
   expect(reading.fields.turnId).toEqual({ present: true, status: "outOfScope" });
+});
+
+test("an event the hooks legend does not record still reads unscoped fields", () => {
+  const reading = read("codex", { hook_event_name: "NotRecordedYet", session_id: "s1" });
+  expect(reading.events).toEqual([]);
+  expect(reading.fields.conversationId).toMatchObject({ status: "read", value: "s1" });
 });
 
 test("rejects a payload that is not an object and a target the legend does not cover", () => {
