@@ -1,0 +1,15 @@
+{
+  "name": "@skillset/writer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Write owned files, keys and blocks without overwriting a person's edits.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1"
+  }
+}
