@@ -154,19 +154,22 @@ describe("snapshot diff", () => {
 });
 
 describe("grok", () => {
-  const fixture = new URL("fixtures/grok-inspect-1.0.104.json", import.meta.url);
+  const fixture = new URL("fixtures/grok-inspect-2.0.13.json", import.meta.url);
 
   test("parses the version line", () => {
     expect(parseGrokVersion("grok 1.0.104 (c886b8920efa)\n")).toEqual({
       build: "c886b8920efa",
       version: "1.0.104",
     });
+    expect(
+      parseGrokVersion("grok 2.0.13 (c886b8920efa, public 1.0.104) [unified]\n")
+    ).toEqual({ build: "c886b8920efa", version: "2.0.13" });
     expect(() => parseGrokVersion("grok: command not found")).toThrow();
   });
 
   test("reads facts about the app from inspect and none about the machine", async () => {
     const inspect = await readJson(fixture);
-    expect(grokInspectVersion(inspect)).toBe("1.0.104");
+    expect(grokInspectVersion(inspect)).toBe("2.0.13");
     const facts = extractGrokInspectFacts(inspect, "/home/fixture");
     expect(facts.map(({ subject, key }) => `${subject}/${key}`)).toEqual([
       "agents/builtin.explore",
@@ -186,12 +189,24 @@ describe("grok", () => {
       "compat/cursor.sessions",
       "compat/cursor.skills",
       "settings/config.managed",
-      "settings/config.user",
     ]);
+    expect(JSON.stringify(facts)).not.toContain("/home/fixture");
+  });
+
+  test("rewrites the home directory in a user config layer", async () => {
+    const inspect = await readJson(fixture);
+    const facts = extractGrokInspectFacts(
+      {
+        ...(inspect as object),
+        configSources: {
+          layers: [{ path: "/home/fixture/.grok/config.toml", role: "user" }],
+        },
+      },
+      "/home/fixture"
+    );
     expect(facts.find(({ key }) => key === "config.user")?.value).toEqual({
       path: "~/.grok/config.toml",
     });
-    expect(JSON.stringify(facts)).not.toContain("/home/fixture");
   });
 
   test("leaves out a compatibility cell the machine's config set", async () => {

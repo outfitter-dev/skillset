@@ -1,10 +1,10 @@
 {
-  "grokVersion": "1.0.104",
-  "channel": "unknown",
+  "grokVersion": "2.0.13",
+  "channel": "unified",
   "updateChannel": null,
   "cwd": "/home/fixture/empty",
   "projectRoot": null,
-  "projectTrusted": false,
+  "projectTrusted": true,
   "projectInstructions": [],
   "permissions": {
     "sources": [],
@@ -59,12 +59,7 @@
   "mcpServers": [],
   "lspServers": [],
   "configSources": {
-    "layers": [
-      {
-        "role": "user",
-        "path": "/home/fixture/.grok/config.toml"
-      }
-    ]
+    "layers": []
   },
   "experiments": [],
   "externalCompat": {

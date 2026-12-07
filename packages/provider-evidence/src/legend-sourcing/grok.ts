@@ -11,7 +11,12 @@ import { sortFacts, type SourcedFact, type SourcedRelease } from "./snapshot";
 
 const INSPECT_SOURCE = "inspect";
 
-const VERSION_LINE = /^grok ([0-9][0-9A-Za-z.+_-]*) \(([0-9a-f]{7,40})\)$/;
+/**
+ * `grok 2.0.13 (c886b8920efa, public 1.0.104) [unified]`. The legacy CLI
+ * printed `grok 1.0.104 (c886b8920efa)`.
+ */
+const VERSION_LINE =
+  /^grok ([0-9][0-9A-Za-z.+_-]*) \(([0-9a-f]{7,40})(?:, public [0-9][0-9A-Za-z.+_-]*)?\)(?: \[[a-z-]+\])?$/;
 
 /** Parses the one line `grok --version` prints. */
 export const parseGrokVersion = (output: string): SourcedRelease => {
