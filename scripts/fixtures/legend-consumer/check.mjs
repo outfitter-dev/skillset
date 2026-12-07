@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
+import { claude, codex, cursor } from "@skillset/legend";
+import * as cursorModule from "@skillset/legend/cursor";
 import { hooks, readHookPayload } from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
 import { readSessionEnv, sessions } from "@skillset/legend/sessions";
@@ -67,7 +69,8 @@ assert.deepEqual(reading.fields.prompt, {
 assert.equal(readHookPayload("cursor", "not an object").ok, false);
 
 const blockedPaths = [
-  "",
+  "/dist/index.js",
+  "/gemini",
   "/dist/hooks.js",
   "/dist/hooks.json",
   "/dist/payloads.json",
@@ -98,3 +101,22 @@ assert.equal(session.providers.claude.distinctive, true);
 assert.equal(session.providers.claude.vars.CLAUDE_CODE_SESSION_ID.value, "c1");
 assert.equal(session.providers.cursor.vars.CURSOR_USER_EMAIL.status, "withheld");
 assert.equal(session.providers.codex.distinctive, false);
+
+assert.equal(cursorModule.cursor, cursor);
+assert.equal(cursor.target, "cursor");
+assert.equal(cursor.hooks, hooks.providers.cursor);
+assert.equal(cursor.envVars, sessions.providers.cursor.envVars);
+assert.equal(
+  cursor.hookEvents.AfterAgentResponse,
+  hooks.events.AfterAgentResponse.providers.cursor
+);
+assert.equal(
+  codex.payloadFields.conversationId,
+  payloads.fields.conversationId.providers.codex
+);
+assert.deepEqual(Object.keys(claude.hookEvents), Object.keys(hooks.events));
+assert.deepEqual(Object.keys(claude.payloadFields), Object.keys(payloads.fields));
+assert.deepEqual(
+  Object.keys(cursorModule).sort(),
+  ["cursor", "envVars", "hookEvents", "hooks", "payloadFields", "target"]
+);

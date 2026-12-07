@@ -1,3 +1,5 @@
+import { codex } from "@skillset/legend";
+import { envVars, target } from "@skillset/legend/claude";
 import { hooks, readHookPayload } from "@skillset/legend/hooks";
 import type {
   HookFieldReading,
@@ -68,7 +70,21 @@ const sessionValue: string | undefined =
 // @ts-expect-error Only a variable that was read has a value.
 void sessionVar?.value;
 
+const claudeTarget: "claude" = target;
+const codexFidelity: string | undefined =
+  codex.payloadFields[key]?.fidelity ?? codex.hookEvents[key]?.fidelity;
+const handlerEnvelope: "flat" | "grouped" = codex.hooks.config.handlerEnvelope;
+
+// @ts-expect-error A dynamic environment variable might not exist.
+void envVars[key].role;
+// @ts-expect-error A provider module carries its own name only.
+const wrongTarget: "codex" = target;
+
 export {
+  claudeTarget,
+  codexFidelity,
+  handlerEnvelope,
+  wrongTarget,
   conversationId,
   hookField,
   nativeFields,

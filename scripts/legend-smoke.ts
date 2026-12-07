@@ -31,12 +31,19 @@ export const verifyTarball = async (
   const files = await new Bun.Archive(
     Bun.gunzipSync(await Bun.file(tarball).bytes())
   ).files();
+  const packedHooks: { targets: string[] } = await files
+    .get("package/dist/hooks.json")
+    ?.json();
+  const modules = ["index", ...packedHooks.targets];
   assert.deepEqual(
     [...files.keys()].toSorted(),
     [
       "package/LICENSE",
       "package/README.md",
       "package/package.json",
+      ...modules.flatMap((name) =>
+        [".d.ts", ".js"].map((extension) => `package/dist/${name}${extension}`)
+      ),
       ...legendSubjects.flatMap(({ name }) =>
         [".d.ts", ".js", ".json", ".schema.json"].map(
           (extension) => `package/dist/${name}${extension}`
@@ -49,16 +56,21 @@ export const verifyTarball = async (
   assert.deepEqual(manifest, expectedManifest);
   assert.deepEqual(
     manifest.exports,
-    Object.fromEntries(
-      legendSubjects.flatMap(({ name }) => [
+    Object.fromEntries([
+      [".", { types: "./dist/index.d.ts", import: "./dist/index.js" }],
+      ...packedHooks.targets.map((name) => [
+        `./${name}`,
+        { types: `./dist/${name}.d.ts`, import: `./dist/${name}.js` },
+      ]),
+      ...legendSubjects.flatMap(({ name }) => [
         [
           `./${name}`,
           { types: `./dist/${name}.d.ts`, import: `./dist/${name}.js` },
         ],
         [`./${name}.json`, `./dist/${name}.json`],
         [`./${name}.schema.json`, `./dist/${name}.schema.json`],
-      ])
-    )
+      ]),
+    ])
   );
   for (const key of [
     "bin",

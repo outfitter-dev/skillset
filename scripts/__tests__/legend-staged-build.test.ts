@@ -41,6 +41,9 @@ test("the legend builds from its declared inputs alone", async () => {
       readSessionEnv({ CLAUDE_CODE_SESSION_ID: "c1" }).providers.claude.vars
         .CLAUDE_CODE_SESSION_ID.value
     ).toBe("c1");
+    const { codex } = await import(path.join(dist, "index.js"));
+    expect(codex.target).toBe("codex");
+    expect(codex.envVars.CODEX_THREAD_ID.role).toBe("thread-id");
   } finally {
     await rm(staged, { force: true, recursive: true });
   }

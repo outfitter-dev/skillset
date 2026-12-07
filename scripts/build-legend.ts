@@ -125,6 +125,84 @@ const appendReader = async (
   ]);
 };
 
+/** The provider names the legend covers, read from the hooks legend. */
+export const legendTargets = async (root: string): Promise<string[]> => {
+  const hooks: { targets: string[] } = JSON.parse(
+    await readFile(path.join(root, legendSource, "hooks.json"), "utf-8")
+  );
+  return hooks.targets;
+};
+
+/**
+ * One module per provider, holding that provider's column of each legend, and
+ * a root module that names them. They are views over the subject modules, so
+ * each fact still ships once.
+ */
+const providerModule = (target: string) => {
+  const key = JSON.stringify(target);
+  const js = `// Generated. ${target}'s part of each legend.
+import { hooks as hooksLegend } from "./hooks.js";
+import { payloads } from "./payloads.js";
+import { sessions } from "./sessions.js";
+const column = (entries) =>
+  Object.fromEntries(
+    Object.entries(entries).map(([name, entry]) => [name, entry.providers[${key}]])
+  );
+export const target = ${key};
+export const hooks = hooksLegend.providers[${key}];
+export const hookEvents = column(hooksLegend.events);
+export const payloadFields = column(payloads.fields);
+export const envVars = sessions.providers[${key}].envVars;
+export const ${target} = { envVars, hookEvents, hooks, payloadFields, target };
+`;
+  const types = `// Generated. ${target}'s part of each legend.
+import type { HooksLegend } from "./hooks.js";
+import type { PayloadsLegend } from "./payloads.js";
+import type { SessionsLegend } from "./sessions.js";
+/** The provider's name in every legend. */
+export declare const target: ${key};
+/** Native hook config, handler and event facts. */
+export declare const hooks: HooksLegend["providers"][${key}];
+/** How each legend hook event relates to this provider, by legend event name. */
+export declare const hookEvents: {
+  [event: string]: NonNullable<HooksLegend["events"][string]>["providers"][${key}] | undefined;
+};
+/** The native hook payload fields behind each legend field, by legend field name. */
+export declare const payloadFields: {
+  [field: string]: NonNullable<PayloadsLegend["fields"][string]>["providers"][${key}] | undefined;
+};
+/** The session environment variables this provider sets, by variable name. */
+export declare const envVars: SessionsLegend["providers"][${key}]["envVars"];
+/** The exports above as one object. */
+export declare const ${target}: {
+  readonly envVars: typeof envVars;
+  readonly hookEvents: typeof hookEvents;
+  readonly hooks: typeof hooks;
+  readonly payloadFields: typeof payloadFields;
+  readonly target: typeof target;
+};
+`;
+  return { js, types };
+};
+
+const buildProviders = async (root: string, dist: string) => {
+  const targets = await legendTargets(root);
+  const index = targets
+    .map((target) => `export { ${target} } from "./${target}.js";\n`)
+    .join("");
+  await Promise.all([
+    writeFile(path.join(dist, "index.js"), index),
+    writeFile(path.join(dist, "index.d.ts"), index),
+    ...targets.flatMap((target) => {
+      const { js, types } = providerModule(target);
+      return [
+        writeFile(path.join(dist, `${target}.js`), js),
+        writeFile(path.join(dist, `${target}.d.ts`), types),
+      ];
+    }),
+  ]);
+};
+
 export const buildLegend = async (root: string) => {
   const packageDir = path.join(root, legendDir);
   const dist = path.join(packageDir, "dist");
@@ -136,6 +214,7 @@ export const buildLegend = async (root: string) => {
     ...legendSubjects.map((subject) => buildSubject(root, dist, subject)),
   ]);
   await Promise.all(readers.map((reader) => appendReader(root, dist, reader)));
+  await buildProviders(root, dist);
 };
 
 if (import.meta.main) {
