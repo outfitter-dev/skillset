@@ -38,9 +38,12 @@ const nativeFields: string[] | undefined =
   payloadLegend.fields[key]?.providers.codex.nativeFields;
 const sessionLegend: SessionsLegend = sessions;
 const placementLegend: PlacementsLegend = placements;
-const parity: "same" | "differs" | "undocumented" | undefined =
-  placementLegend.providers[key]?.pluginParity.trust.parity;
+const parity: "same" | "differs" | "undocumented" =
+  placementLegend.providers.codex.pluginParity.trust.parity;
+const location: string | undefined =
+  placementLegend.providers.claude.placements[key]?.location;
 void parity;
+void location;
 const hookField: string | undefined =
   sessionLegend.providers.claude.envVars[key]?.hookField;
 
