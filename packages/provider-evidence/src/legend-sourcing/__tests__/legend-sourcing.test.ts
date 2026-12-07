@@ -12,6 +12,11 @@ import {
   sortFacts,
   type SourcedSnapshot,
 } from "../snapshot";
+import {
+  extractAntigravityCliFacts,
+  extractAntigravityHookFacts,
+  parseAntigravityVersion,
+} from "../antigravity";
 import { parseChangelog, releasesMentioning } from "../changelog";
 import { resolveReleaseVersion, type SourcingFetch } from "../version";
 import { watchProviderVersions } from "../watch";
@@ -347,6 +352,116 @@ describe("changelog", () => {
   test("rejects a heading it cannot read as a release", () => {
     expect(() => parseChangelog("## 1.0.0\n- a\n## Unreleased\n- b\n")).toThrow(
       "unreadable release heading"
+    );
+  });
+});
+
+describe("antigravity", () => {
+  const help = [
+    "Usage of antigravity:",
+    "  --add-dir   Add a directory to the workspace",
+    "  -c          Short alias for --continue",
+    "",
+    "Available subcommands:",
+    "  acp             Start the ACP stdio server",
+    "  remote-control  Connect this machine",
+    "",
+  ].join("\n");
+
+  const hooksDoc = [
+    "# Lifecycle Hooks",
+    "",
+    "## Supported Event Types",
+    "",
+    "| Event          | When it fires   | Matcher target   | Structure     |",
+    "| :------------- | :-------------- | :--------------- | :------------ |",
+    "| `SessionStart` | Once when a new | N/A (ignored).   | Flat (list of |",
+    ":                : session starts. :                  : handlers).    :",
+    "| `PreToolUse`   | Before a tool   | Tool name (e.g., | Grouped.      |",
+    ":                : step executes.  : `run_command`).  :               :",
+    "",
+    "## Input/Output Contract",
+    "",
+    "### Common Input Fields",
+    "",
+    "```json",
+    '{ "cwd": "/somewhere", "conversationId": "abc" }',
+    "```",
+    "",
+    "### 1. `PreToolUse` Contract",
+    "",
+  ].join("\n");
+
+  test("reads the bare version", () => {
+    expect(parseAntigravityVersion("1.5.25\n")).toEqual({ version: "1.5.25" });
+    expect(() => parseAntigravityVersion("agy one")).toThrow("unrecognized");
+  });
+
+  test("reads flags and subcommands from the help text", () => {
+    const facts = extractAntigravityCliFacts(help);
+
+    expect(facts.map(({ key }) => key)).toEqual([
+      "command.acp",
+      "command.remote-control",
+      "flag.--add-dir",
+      "flag.-c",
+    ]);
+    expect(facts[0]).toEqual({
+      key: "command.acp",
+      source: "help",
+      subject: "cli",
+      value: { description: "Start the ACP stdio server" },
+    });
+  });
+
+  test("rejects help text with no list of subcommands", () => {
+    expect(() => extractAntigravityCliFacts("  --x   y\n")).toThrow(
+      "no list of subcommands"
+    );
+  });
+
+  test("reads hook events from the wrapped table and the common fields", () => {
+    const facts = extractAntigravityHookFacts(hooksDoc);
+
+    expect(facts).toEqual([
+      {
+        key: "event.PreToolUse",
+        source: "bundled-docs",
+        subject: "hooks",
+        value: {
+          matcher: "Tool name (e.g., `run_command`).",
+          structure: "Grouped.",
+          when: "Before a tool step executes.",
+        },
+      },
+      {
+        key: "event.SessionStart",
+        source: "bundled-docs",
+        subject: "hooks",
+        value: {
+          matcher: "N/A (ignored).",
+          structure: "Flat (list of handlers).",
+          when: "Once when a new session starts.",
+        },
+      },
+      {
+        key: "payload.common",
+        source: "bundled-docs",
+        subject: "hooks",
+        value: { fields: ["conversationId", "cwd"] },
+      },
+    ]);
+  });
+
+  test("rejects a hook table whose columns changed", () => {
+    const changed = hooksDoc.replace("Matcher target", "Matches on    ");
+
+    expect(() => extractAntigravityHookFacts(changed)).toThrow("new columns");
+  });
+
+  test("rejects a document with no event section", () => {
+    expect(() => extractAntigravityHookFacts("# Hooks\n")).toThrow(
+      'no "## Supported Event Types" section'
     );
   });
 });
