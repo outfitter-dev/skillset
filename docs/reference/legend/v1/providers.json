@@ -209,7 +209,7 @@
       "rendered": false,
       "version": {
         "via": "text",
-        "locator": "https://x.ai/cli/stable",
+        "locator": "https://x.ai/cli/unified/latest",
         "command": "grok --version"
       },
       "sources": [
@@ -219,6 +219,7 @@
           "rung": 1,
           "locator": "grok inspect --json",
           "subjects": [
+            "hooks",
             "skills",
             "rules",
             "agents",
@@ -385,12 +386,11 @@
           "rung": 1,
           "locator": "opencode serve, then GET /doc",
           "subjects": [
-            "hooks",
             "agents",
             "settings",
             "mcp"
           ],
-          "note": "Runs signed out. An OpenAPI 3.1 document that includes every event type."
+          "note": "Runs signed out. An OpenAPI 3.1 document for the HTTP API and its event stream. Plugin hook callbacks are in plugin-types."
         },
         {
           "id": "debug",
