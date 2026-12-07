@@ -276,6 +276,12 @@ describe("managed Markdown blocks", () => {
     if (result.ok) expect(readManagedBlock(result.text, markers)).toEqual({ body: fenced });
   });
 
+  test("refuses a block that would sit inside an unclosed fence", () => {
+    expect(setManagedBlock("# Notes\n\n```md\nunfinished example\n", markers, "live")).toMatchObject({ ok: false });
+    const live = `${markers.start}\nold\n${markers.end}\n`;
+    expect(setManagedBlock(live, markers, "```\nopen")).toMatchObject({ ok: false });
+  });
+
   test("ignores markers shown inside fenced code", () => {
     const example = `Example:\n\n\`\`\`md\n${markers.start}\nsample\n${markers.end}\n\`\`\`\n`;
     expect(readManagedBlock(example, markers)).toEqual({ body: undefined });

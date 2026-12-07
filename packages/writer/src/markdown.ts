@@ -97,6 +97,17 @@ const block = (markers: BlockMarkers, body: string): string =>
  * block is appended after a blank line. `text` is null for a file that does
  * not exist yet.
  */
+/**
+ * Accepts `result` only when the block reads back as one block: a body or a
+ * document that leaves a code fence open would hide the end marker.
+ */
+const readable = (result: string, markers: BlockMarkers): EditResult => {
+  const check = findBlock(result, markers);
+  return typeof check === "object"
+    ? { ok: true, text: result }
+    : { error: "the block would sit inside an unclosed code fence", ok: false };
+};
+
 export const setManagedBlock = (
   text: string | null,
   markers: BlockMarkers,
@@ -114,13 +125,10 @@ export const setManagedBlock = (
   if (span === undefined) {
     if (body === null) return { ok: true, text: current };
     const lead = current === "" ? "" : current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n";
-    return { ok: true, text: `${current}${lead}${block(markers, body)}\n` };
+    return readable(`${current}${lead}${block(markers, body)}\n`, markers);
   }
   if (body !== null) {
-    return {
-      ok: true,
-      text: `${current.slice(0, span.start)}${block(markers, body)}${current.slice(span.end)}`,
-    };
+    return readable(`${current.slice(0, span.start)}${block(markers, body)}${current.slice(span.end)}`, markers);
   }
   const before = current.slice(0, span.start);
   let after = current.slice(span.end).replace(/^\r?\n/, "");
