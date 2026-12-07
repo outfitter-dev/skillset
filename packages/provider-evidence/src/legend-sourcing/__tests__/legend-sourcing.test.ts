@@ -1,0 +1,220 @@
+import { describe, expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+
+import {
+  extractGrokInspectFacts,
+  grokInspectVersion,
+  parseGrokVersion,
+} from "../grok";
+import {
+  diffSnapshots,
+  isEmptyDiff,
+  sortFacts,
+  type SourcedSnapshot,
+} from "../snapshot";
+import { resolveReleaseVersion, type SourcingFetch } from "../version";
+import { watchProviderVersions } from "../watch";
+
+const readJson = async (url: URL): Promise<unknown> =>
+  JSON.parse(await readFile(url, "utf8"));
+
+const serve =
+  (bodies: Readonly<Record<string, string>>): SourcingFetch =>
+  async (url) => {
+    const body = bodies[url];
+    return {
+      ok: body !== undefined,
+      status: body === undefined ? 404 : 200,
+      text: async () => body ?? "",
+    };
+  };
+
+describe("release version", () => {
+  test("reads each kind of pointer", async () => {
+    const fetcher = serve({
+      "https://example.test/install": "curl https://downloads.example.test/lab/2026.12.04-3564be9/linux",
+      "https://example.test/manifest.json": '{"version":"2.4.0","url":"x"}',
+      "https://example.test/stable": "1.0.104\n",
+      "https://registry.npmjs.org/@scope/app/latest": '{"version":"0.72.1"}',
+    });
+    expect(
+      await resolveReleaseVersion({ locator: "@scope/app", via: "npm" }, fetcher)
+    ).toBe("0.72.1");
+    expect(
+      await resolveReleaseVersion(
+        { locator: "https://example.test/stable", via: "text" },
+        fetcher
+      )
+    ).toBe("1.0.104");
+    expect(
+      await resolveReleaseVersion(
+        { field: "version", locator: "https://example.test/manifest.json", via: "json" },
+        fetcher
+      )
+    ).toBe("2.4.0");
+    expect(
+      await resolveReleaseVersion(
+        { locator: "https://example.test/install", via: "script" },
+        fetcher,
+        /downloads\.example\.test\/lab\/([^/]+)\//
+      )
+    ).toBe("2026.12.04-3564be9");
+  });
+
+  test("rejects a body that is not a version, a failed fetch and a bad package name", async () => {
+    const fetcher = serve({
+      "https://example.test/stable": "<html>Sign in</html>",
+      "https://registry.npmjs.org/app/latest": '{"version":{"nested":true}}',
+    });
+    const text = { locator: "https://example.test/stable", via: "text" } as const;
+    await expect(resolveReleaseVersion(text, fetcher)).rejects.toThrow("did not yield a version");
+    await expect(
+      resolveReleaseVersion({ locator: "app", via: "npm" }, fetcher)
+    ).rejects.toThrow("did not yield a version");
+    await expect(
+      resolveReleaseVersion({ locator: "https://example.test/gone", via: "text" }, fetcher)
+    ).rejects.toThrow("answered 404");
+    await expect(
+      resolveReleaseVersion({ locator: "../evil", via: "npm" }, fetcher)
+    ).rejects.toThrow("not an npm package name");
+    await expect(
+      resolveReleaseVersion({ locator: "https://example.test/stable", via: "script" }, fetcher)
+    ).rejects.toThrow("needs an adapter pattern");
+  });
+});
+
+describe("watch", () => {
+  test("reports new, unchanged, changed and failed providers", async () => {
+    const pointer = (name: string) =>
+      ({ locator: `https://example.test/${name}`, via: "text" }) as const;
+    const statuses = await watchProviderVersions(
+      ["fresh", "same", "moved", "down"].map((id) => ({ id, version: pointer(id) })),
+      { down: "1.0.0", moved: "1.0.0", same: "1.0.0" },
+      serve({
+        "https://example.test/fresh": "0.1.0",
+        "https://example.test/moved": "1.1.0",
+        "https://example.test/same": "1.0.0",
+      })
+    );
+    expect(statuses).toEqual([
+      { id: "fresh", status: "new", version: "0.1.0" },
+      { id: "same", status: "unchanged", version: "1.0.0" },
+      { id: "moved", recorded: "1.0.0", status: "changed", version: "1.1.0" },
+      {
+        error: "https://example.test/down answered 404",
+        id: "down",
+        recorded: "1.0.0",
+        status: "error",
+      },
+    ]);
+  });
+});
+
+describe("snapshot diff", () => {
+  const snapshot = (facts: SourcedSnapshot["facts"]): SourcedSnapshot => ({
+    facts,
+    provider: "grok",
+    release: { version: "1" },
+  });
+  const fact = (key: string, value: boolean) => ({
+    key,
+    source: "inspect",
+    subject: "compat",
+    value: { enabledByDefault: value },
+  });
+
+  test("names added, removed and changed facts and ignores key order in values", () => {
+    const before = snapshot([fact("a", true), fact("b", true), fact("c", true)]);
+    const after = snapshot([fact("b", false), fact("c", true), fact("d", true)]);
+    const diff = diffSnapshots(before, after);
+    expect(diff.added.map(({ key }) => key)).toEqual(["d"]);
+    expect(diff.removed.map(({ key }) => key)).toEqual(["a"]);
+    expect(diff.changed).toEqual([
+      {
+        after: { enabledByDefault: false },
+        before: { enabledByDefault: true },
+        key: "b",
+        subject: "compat",
+      },
+    ]);
+    const reordered = snapshot([
+      { key: "k", source: "s", subject: "x", value: { one: 1, two: 2 } },
+    ]);
+    const original = snapshot([
+      { key: "k", source: "s", subject: "x", value: { two: 2, one: 1 } },
+    ]);
+    expect(isEmptyDiff(diffSnapshots(original, reordered))).toBe(true);
+  });
+
+  test("refuses two facts with one subject and key", () => {
+    expect(() => sortFacts([fact("a", true), fact("a", false)])).toThrow(
+      "duplicate fact compat/a"
+    );
+  });
+});
+
+describe("grok", () => {
+  const fixture = new URL("fixtures/grok-inspect-1.0.104.json", import.meta.url);
+
+  test("parses the version line", () => {
+    expect(parseGrokVersion("grok 1.0.104 (c886b8920efa)\n")).toEqual({
+      build: "c886b8920efa",
+      version: "1.0.104",
+    });
+    expect(() => parseGrokVersion("grok: command not found")).toThrow();
+  });
+
+  test("reads facts about the app from inspect and none about the machine", async () => {
+    const inspect = await readJson(fixture);
+    expect(grokInspectVersion(inspect)).toBe("1.0.104");
+    const facts = extractGrokInspectFacts(inspect, "/home/fixture");
+    expect(facts.map(({ subject, key }) => `${subject}/${key}`)).toEqual([
+      "agents/builtin.explore",
+      "agents/builtin.general-purpose",
+      "agents/builtin.plan",
+      "compat/claude.agents",
+      "compat/claude.hooks",
+      "compat/claude.mcps",
+      "compat/claude.rules",
+      "compat/claude.sessions",
+      "compat/claude.skills",
+      "compat/codex.sessions",
+      "compat/cursor.agents",
+      "compat/cursor.hooks",
+      "compat/cursor.mcps",
+      "compat/cursor.rules",
+      "compat/cursor.sessions",
+      "compat/cursor.skills",
+      "settings/config.managed",
+      "settings/config.user",
+    ]);
+    expect(facts.find(({ key }) => key === "config.user")?.value).toEqual({
+      path: "~/.grok/config.toml",
+    });
+    expect(JSON.stringify(facts)).not.toContain("/home/fixture");
+  });
+
+  test("leaves out a compatibility cell the machine's config set", async () => {
+    const inspect = await readJson(fixture);
+    const facts = extractGrokInspectFacts(
+      {
+        ...(inspect as object),
+        externalCompat: {
+          cells: [
+            { enabled: false, source: "user", surface: "skills", vendor: "claude" },
+          ],
+        },
+      },
+      "/home/fixture"
+    );
+    expect(facts.filter(({ subject }) => subject === "compat")).toEqual([]);
+  });
+
+  test("fails loudly when inspect changes shape", async () => {
+    const inspect = await readJson(fixture);
+    expect(() =>
+      extractGrokInspectFacts({ ...(inspect as object), agents: "none" }, "/home/fixture")
+    ).toThrow("agents is not a list of objects");
+    expect(() => extractGrokInspectFacts([], "/home/fixture")).toThrow("not an object");
+  });
+});
