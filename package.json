@@ -72,6 +72,7 @@
     "publish:release-check": "bun scripts/publish.ts release-check",
     "release:assets": "bun scripts/release-assets.ts",
     "release:signing-check": "bun scripts/release-signing.ts",
+    "legend:watch": "bun scripts/legend-sourcing.ts watch",
     "providers:check": "bun scripts/provider-maintenance.ts check",
     "providers:diff": "bun scripts/provider-maintenance.ts diff",
     "providers:update": "bun scripts/provider-maintenance.ts update",
