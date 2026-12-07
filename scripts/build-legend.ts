@@ -9,6 +9,7 @@ export const legendSource = "docs/reference/legend/v1";
 export const legendSubjects = [
   { name: "hooks", type: "HooksLegend" },
   { name: "payloads", type: "PayloadsLegend" },
+  { name: "placements", type: "PlacementsLegend" },
   { name: "sessions", type: "SessionsLegend" },
 ] as const;
 

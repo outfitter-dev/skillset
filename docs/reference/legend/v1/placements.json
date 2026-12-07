@@ -1,0 +1,480 @@
+{
+  "schemaVersion": "skillset.legend.placements@1",
+  "targets": [
+    "claude",
+    "codex",
+    "cursor"
+  ],
+  "aspects": {
+    "events": {
+      "description": "Which hook events fire for a hook shipped in a plugin."
+    },
+    "payload": {
+      "description": "The input a plugin hook receives for an event."
+    },
+    "handlers": {
+      "description": "Which handler types and command forms a plugin hook can use."
+    },
+    "outputs": {
+      "description": "How the provider treats a plugin hook's exit code and output."
+    },
+    "timeouts": {
+      "description": "Default and maximum run time of a plugin hook."
+    },
+    "trust": {
+      "description": "Review or trust steps before a plugin hook runs."
+    },
+    "policy": {
+      "description": "How administrator policy treats plugin hooks."
+    },
+    "environment": {
+      "description": "Environment variables a plugin hook process receives."
+    },
+    "workingDirectory": {
+      "description": "The directory a plugin hook command runs in."
+    },
+    "merging": {
+      "description": "Ordering and de-duplication of plugin hooks against hooks from config."
+    },
+    "loading": {
+      "description": "When plugin hooks become active in a session."
+    },
+    "surfaces": {
+      "description": "Product surfaces, such as cloud sessions, where plugin hooks run."
+    }
+  },
+  "providers": {
+    "claude": {
+      "placements": {
+        "user": {
+          "location": "~/.claude/settings.json",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "project": {
+          "location": ".claude/settings.json",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "local": {
+          "location": ".claude/settings.local.json",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "managed": {
+          "location": "Managed policy settings",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "plugin": {
+          "location": "hooks/hooks.json in the plugin root",
+          "notes": "The plugin manifest's hooks key can add files or inline config, which merge with hooks/hooks.json.",
+          "evidenceIds": [
+            "claude:hooks-docs",
+            "claude:plugins-reference"
+          ]
+        },
+        "skill": {
+          "location": "Skill frontmatter",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "subagent": {
+          "location": "Subagent frontmatter",
+          "notes": "Active while that subagent is running.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        }
+      },
+      "pluginParity": {
+        "events": {
+          "parity": "undocumented",
+          "detail": "The reference says an enabled plugin's hooks merge with user and project hooks. It does not say whether every event fires for plugin hooks.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "payload": {
+          "parity": "undocumented",
+          "detail": "The reference describes one input per event and states no difference for plugin hooks.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "handlers": {
+          "parity": "differs",
+          "detail": "Plugin hooks also substitute ${user_config.*} values, in exec form only; a shell-form plugin hook that references them fails. A plugin can also register in-process JavaScript function hooks.",
+          "evidenceIds": [
+            "claude:hooks-docs",
+            "claude:plugins-reference"
+          ]
+        },
+        "outputs": {
+          "parity": "differs",
+          "detail": "For a plugin's UserPromptSubmit hook, exit 2 with blank stdout and a missing-script message on stderr is treated as a non-blocking error.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "timeouts": {
+          "parity": "undocumented",
+          "detail": "Default timeouts are given per handler type and event, with no statement about plugin hooks.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "trust": {
+          "parity": "undocumented",
+          "detail": "Hooks from settings files wait for workspace trust in interactive sessions. The reference does not say whether plugin hooks do.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "policy": {
+          "parity": "differs",
+          "detail": "allowManagedHooksOnly blocks user, project, local and plugin hooks, except hooks from plugins force-enabled in managed enabledPlugins. strictPluginOnlyCustomization keeps plugin and managed hooks and stops hooks in the user's own settings files.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "environment": {
+          "parity": "differs",
+          "detail": "Plugin hook processes receive CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA and one CLAUDE_PLUGIN_OPTION_<KEY> per plugin option.",
+          "evidenceIds": [
+            "claude:hooks-docs",
+            "claude:plugins-reference"
+          ]
+        },
+        "workingDirectory": {
+          "parity": "undocumented",
+          "detail": "No statement about the directory a plugin hook runs in.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "merging": {
+          "parity": "differs",
+          "detail": "The same handler defined in more than one settings file runs once. A plugin's copy of that handler stays separate and also runs.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "loading": {
+          "parity": "differs",
+          "detail": "A plugin that finishes loading after the session starts can miss the first prompt, and its SessionStart initialUserMessage and sessionTitle are ignored.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "surfaces": {
+          "parity": "undocumented",
+          "detail": "Cloud sessions do not read the local ~/.claude/settings.json. The reference does not say whether plugin hooks run there.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        }
+      }
+    },
+    "codex": {
+      "placements": {
+        "system": {
+          "location": "/etc/codex/hooks.json on macOS and Linux; %ProgramData%\\OpenAI\\Codex\\hooks.json on Windows",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "user": {
+          "location": "$CODEX_HOME/hooks.json, by default ~/.codex/hooks.json",
+          "notes": "Loads in untrusted projects too.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "project": {
+          "location": ".codex/hooks.json",
+          "notes": "Loaded only from trusted project layers.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "managed": {
+          "location": "[hooks] in requirements.toml",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "plugin": {
+          "location": "hooks/hooks.json in the plugin root",
+          "notes": "A hooks entry in .codex-plugin/plugin.json replaces the default file.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        }
+      },
+      "pluginParity": {
+        "events": {
+          "parity": "same",
+          "detail": "Plugin hooks use the same event schema as other hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "payload": {
+          "parity": "same",
+          "detail": "Plugin hooks use the same event schema as other hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "handlers": {
+          "parity": "undocumented",
+          "detail": "No statement about handler types for plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "outputs": {
+          "parity": "undocumented",
+          "detail": "No statement about output handling for plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "timeouts": {
+          "parity": "undocumented",
+          "detail": "The default of 600 seconds is given with no statement about plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "trust": {
+          "parity": "differs",
+          "detail": "Every non-managed hook needs review and trust against its hash. For a plugin hook, an update that changes a bundled script also needs a new review, even when the hook definition is unchanged.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "policy": {
+          "parity": "same",
+          "detail": "allow_managed_hooks_only ignores user, project, session and plugin hooks alike.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "environment": {
+          "parity": "differs",
+          "detail": "Plugin hook commands receive PLUGIN_ROOT, PLUGIN_DATA, CLAUDE_PLUGIN_ROOT and CLAUDE_PLUGIN_DATA.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "workingDirectory": {
+          "parity": "undocumented",
+          "detail": "Commands run with the session cwd; no separate statement for plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "merging": {
+          "parity": "undocumented",
+          "detail": "Matching hooks from multiple files all run, and plugin hooks load alongside user, project and managed hooks. No ordering or de-duplication rule is stated for plugin hooks.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "loading": {
+          "parity": "undocumented",
+          "detail": "No statement about when plugin hooks become active.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "surfaces": {
+          "parity": "same",
+          "detail": "Cloud orchestration supports neither hooks from local configuration nor hooks from plugins.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        }
+      }
+    },
+    "cursor": {
+      "placements": {
+        "enterprise": {
+          "location": "/Library/Application Support/Cursor/hooks.json on macOS; /etc/cursor/hooks.json on Linux; C:\\ProgramData\\Cursor\\hooks.json on Windows",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "team": {
+          "location": "Configured in the web dashboard and synced to team members",
+          "notes": "Enterprise plans only.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "project": {
+          "location": ".cursor/hooks.json",
+          "notes": "Runs in any trusted workspace.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "user": {
+          "location": "~/.cursor/hooks.json",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "plugin": {
+          "location": "Not stated on the pages reviewed",
+          "notes": "Plugins with a .cursor-plugin/plugin.json manifest can carry hooks.",
+          "evidenceIds": [
+            "cursor:hooks-docs",
+            "cursor:plugins-docs"
+          ]
+        }
+      },
+      "pluginParity": {
+        "events": {
+          "parity": "undocumented",
+          "detail": "No statement about which events fire for plugin hooks.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "payload": {
+          "parity": "undocumented",
+          "detail": "No statement about the input plugin hooks receive.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "handlers": {
+          "parity": "differs",
+          "detail": "Plugin hooks run command hooks only.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "outputs": {
+          "parity": "same",
+          "detail": "All matching hooks from every source run and their responses merge the same way regardless of source: deny wins over ask, and ask wins over allow.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "timeouts": {
+          "parity": "undocumented",
+          "detail": "No statement about timeouts for plugin hooks.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "trust": {
+          "parity": "undocumented",
+          "detail": "Project hooks run without a separate trust step in the Agents Window. No statement for plugin hooks.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "policy": {
+          "parity": "undocumented",
+          "detail": "No statement about administrator policy for plugin hooks.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "environment": {
+          "parity": "differs",
+          "detail": "Plugin hooks receive CURSOR_PLUGIN_ROOT, the install directory of the plugin that provides the hook.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "workingDirectory": {
+          "parity": "differs",
+          "detail": "Plugin hooks run from the plugin's install directory, except stop and subagentStop, which run from the workspace root. Project hooks run from the project root and user hooks from ~/.cursor/.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "merging": {
+          "parity": "differs",
+          "detail": "Priority runs enterprise, team, project, user. Plugin hooks come after all of these.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        },
+        "loading": {
+          "parity": "undocumented",
+          "detail": "A workspaceOpen hook can return plugin paths to load. No statement about when a plugin's hooks become active.",
+          "evidenceIds": [
+            "cursor:hooks-docs",
+            "cursor:plugins-docs"
+          ]
+        },
+        "surfaces": {
+          "parity": "undocumented",
+          "detail": "Cloud agents load project, team and enterprise hooks and not user hooks; plugins are not mentioned. sessionStart, sessionEnd, the MCP execution hooks, the Tab hooks and workspaceOpen do not run in cloud agents from any placement.",
+          "evidenceIds": [
+            "cursor:hooks-docs"
+          ]
+        }
+      }
+    }
+  },
+  "evidence": {
+    "claude:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Hook locations, plugin hook behavior, workspace trust and managed hook settings.",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "claude:plugins-reference": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Plugin manifest hooks key, path variables and plugin option variables.",
+      "urls": [
+        "https://code.claude.com/docs/en/plugins-reference"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "codex:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "codex",
+      "scope": "Hook locations, review and trust, managed hooks and plugin-bundled hooks.",
+      "urls": [
+        "https://developers.openai.com/codex/hooks"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "cursor:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "cursor",
+      "scope": "Hook locations, priority, working directories, cloud agent support and hook environment variables, as the page describes the Agents Window surface.",
+      "urls": [
+        "https://cursor.com/docs/hooks"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "cursor:plugins-docs": {
+      "basis": "provider-docs",
+      "target": "cursor",
+      "scope": "What a plugin can carry and the workspaceOpen plugin paths.",
+      "urls": [
+        "https://cursor.com/docs/plugins"
+      ],
+      "retrieved": "2026-12-07"
+    }
+  }
+}

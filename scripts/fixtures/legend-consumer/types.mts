@@ -8,6 +8,8 @@ import type {
 } from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
 import type { PayloadsLegend } from "@skillset/legend/payloads";
+import { placements } from "@skillset/legend/placements";
+import type { PlacementsLegend } from "@skillset/legend/placements";
 import { readSessionEnv, sessions } from "@skillset/legend/sessions";
 import type {
   SessionEnvReading,
@@ -35,6 +37,10 @@ const payloadLegend: PayloadsLegend = payloads;
 const nativeFields: string[] | undefined =
   payloadLegend.fields[key]?.providers.codex.nativeFields;
 const sessionLegend: SessionsLegend = sessions;
+const placementLegend: PlacementsLegend = placements;
+const parity: "same" | "differs" | "undocumented" | undefined =
+  placementLegend.providers[key]?.pluginParity.trust.parity;
+void parity;
 const hookField: string | undefined =
   sessionLegend.providers.claude.envVars[key]?.hookField;
 

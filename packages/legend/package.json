@@ -21,6 +21,10 @@
     "dist/payloads.js",
     "dist/payloads.json",
     "dist/payloads.schema.json",
+    "dist/placements.d.ts",
+    "dist/placements.js",
+    "dist/placements.json",
+    "dist/placements.schema.json",
     "dist/sessions.d.ts",
     "dist/sessions.js",
     "dist/sessions.json",
@@ -56,6 +60,12 @@
     },
     "./payloads.json": "./dist/payloads.json",
     "./payloads.schema.json": "./dist/payloads.schema.json",
+    "./placements": {
+      "types": "./dist/placements.d.ts",
+      "import": "./dist/placements.js"
+    },
+    "./placements.json": "./dist/placements.json",
+    "./placements.schema.json": "./dist/placements.schema.json",
     "./sessions": {
       "types": "./dist/sessions.d.ts",
       "import": "./dist/sessions.js"
