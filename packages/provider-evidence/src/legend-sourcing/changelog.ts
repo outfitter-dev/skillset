@@ -22,9 +22,12 @@ export interface ChangelogRelease {
   readonly notes: readonly ChangelogNote[];
 }
 
-/** `## 1.5.25`, `## [1.5.25] - 2026-12-05`, `## v1.5.25 (2026-12-05)`. */
+/**
+ * `## 1.5.25`, `## [1.5.25] - 2026-12-05`, `## v1.5.25 (2026-12-05)`. Markdown
+ * lets a heading start with up to three spaces, and vendors do write that.
+ */
 const HEADING =
-  /^##\s+\[?v?([0-9][0-9A-Za-z.+_-]{0,63}?)\]?(?:\s*(?:-|–|\()\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\)?)?\s*$/;
+  /^ {0,3}##\s+\[?v?([0-9][0-9A-Za-z.+_-]{0,63}?)\]?(?:\s*(?:-|–|\()\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\)?)?\s*$/;
 
 const BULLET = /^[-*]\s+(.*)$/;
 
@@ -77,7 +80,7 @@ export const parseChangelog = (markdown: string): ChangelogRelease[] => {
     }
     const current = releases.at(-1);
     if (current === undefined) continue;
-    if (/^#{1,2}\s/.test(line)) {
+    if (/^ {0,3}#{1,2}\s/.test(line)) {
       throw new Error(`changelog: unreadable release heading: ${line.trim()}`);
     }
     const [, bullet] = BULLET.exec(line) ?? [];

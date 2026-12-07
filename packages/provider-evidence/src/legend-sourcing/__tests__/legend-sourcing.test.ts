@@ -343,6 +343,20 @@ describe("changelog", () => {
     expect(found.map(({ version }) => version)).toEqual(["1.0.9", "1.0.10"]);
   });
 
+  test("reads a heading indented by up to three spaces", () => {
+    const releases = parseChangelog(
+      "## 1.1.5\n- five `a`\n ## 1.1.4\n- four `b`\n    ## 1.1.3\n"
+    );
+
+    expect(releases.map(({ version }) => version)).toEqual(["1.1.5", "1.1.4"]);
+    expect(
+      releasesMentioning(releases, "b").map(({ version }) => version)
+    ).toEqual(["1.1.4"]);
+    expect(() => parseChangelog("## 1.0.0\n- a\n  ## Unreleased\n")).toThrow(
+      "unreadable release heading"
+    );
+  });
+
   test("rejects a release listed twice", () => {
     expect(() => parseChangelog("## 1.0.0\n- a\n## 1.0.0\n- b\n")).toThrow(
       "release 1.0.0 appears twice"
