@@ -65,14 +65,12 @@ test("mapped payload fields appear in the hooks legend's field inventory where o
   const [payloads, hooks]: [Payloads, { providers: Record<string, { events: Record<string, { input: { coverage: string; fields?: { name: string }[] } }> }> }] =
     await Promise.all([readJson("payloads.json"), readJson("hooks.json")]);
   // Fields the provider documents today that the hooks legend's older inventory does not record.
-  // Codex `reason` belongs to SessionEnd, which the inventory does not cover yet.
   // Remove an entry once the inventory records it; an unused entry fails below.
   const notYetInventoried = new Set([
     "claude:model",
     "claude:permission_mode",
     "claude:prompt_id",
     "claude:tool_use_id",
-    "codex:reason",
   ]);
   const unused = new Set(notYetInventoried);
   for (const target of TARGETS) {
@@ -100,7 +98,7 @@ test("event scopes name native events the hooks legend records", async () => {
   ] = await Promise.all([readJson("payloads.json"), readJson("hooks.json")]);
   // Native events the provider's source defines that the hooks legend does not record yet.
   // Remove an entry once the hooks legend records it; an unused entry fails below.
-  const notYetRecorded = new Set(["codex:Interrupt", "codex:SessionEnd"]);
+  const notYetRecorded = new Set<string>();
   const unused = new Set(notYetRecorded);
   for (const target of TARGETS) {
     const known = new Set(Object.keys(hooks.providers[target]?.events ?? {}));

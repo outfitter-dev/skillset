@@ -429,7 +429,7 @@ describe("lookupSkillsetReference", () => {
       views: ["events"],
     });
 
-    expect(snapshot?.summary).toMatchObject({ schemaCount: 20 });
+    expect(snapshot?.summary).toMatchObject({ schemaCount: 24 });
     expect(evidence.providerRef).toBe("claude-hooks-overlay");
     expect(report.diagnostics).toEqual([]);
     expect(report.events.map((event) => `${event.target}:${event.name}`)).toEqual(expect.arrayContaining([

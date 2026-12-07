@@ -686,6 +686,8 @@
           "scope": "Every hook input except model request, PreCompact, PostCompact and SessionEnd.",
           "events": {
             "except": [
+              "PreModelRequest",
+              "PostModelRequest",
               "PreCompact",
               "PostCompact",
               "SessionEnd"

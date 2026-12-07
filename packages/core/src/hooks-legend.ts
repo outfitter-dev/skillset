@@ -69,7 +69,7 @@ const reviewedEvents: Readonly<Record<string, ReviewedEvent>> = {
     meaning: "Runs as the user submits a prompt, before agent processing.",
     targets: {
       claude: { fidelity: "equivalent", scope: TRIGGER, reason: "Claude documents the prompt submission trigger before processing.", authorityHash: "sha256:6e9b3363ba282dc57efe7e189a6ceeab087caffb7a143e92b2fbd6b33d59038d" },
-      codex: { fidelity: "equivalent", scope: TRIGGER, reason: "Codex documents the prompt submission trigger before processing.", authorityHash: "sha256:20ab0afeefec68269210ba19dd813ec55a38d215babeb0951ab665df8f6b4770" },
+      codex: { fidelity: "equivalent", scope: TRIGGER, reason: "Codex documents the prompt submission trigger before processing.", authorityHash: "sha256:c666570a8b8c1da50ae241aa00a7b8e30b07e591d5b836598d4bc55f450ff129" },
       cursor: { fidelity: "equivalent", scope: TRIGGER, reason: "Cursor documents the pre-submission trigger and Core resolves the source alias.", authorityHash: "sha256:925bc86923a9d4f9efbd6d557023151f8097a78357fd522002fa93a17fa80c30" },
     },
   },
@@ -77,7 +77,7 @@ const reviewedEvents: Readonly<Record<string, ReviewedEvent>> = {
     meaning: "Runs before a tool call and can block it.",
     targets: {
       claude: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; Claude documents exact-list or regex matchers and multiple handler types.", authorityHash: "sha256:64919fd3e5fb65eaaf326169eb202ed3e9ae36cba6e858625ec12ca9dce4ff74" },
-      codex: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; pinned Codex evidence covers command handlers and leaves matcher values provider-native.", authorityHash: "sha256:6982953f032918c72be7adc37a24700900b6dbea77ba88f611abd64effb173a0" },
+      codex: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; pinned Codex evidence covers command handlers and leaves matcher values provider-native.", authorityHash: "sha256:c832edccf37b59a354d4269fc65d7c81ee25a4413cc9145000d2d177c5a55b98" },
       cursor: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; Cursor keeps matcher values provider-native and prompt handlers are not available in cloud.", authorityHash: "sha256:1cdb87dcddc29002b8f9ad40121b8d8eff80eb72819a07a775a76c7fab4b9374" },
     },
   },
