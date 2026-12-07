@@ -25,14 +25,53 @@ interface Span {
   readonly end: number;
 }
 
-/** Line-anchored occurrences: a marker counts only as a whole line. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/**
+ * Ranges covered by fenced code blocks, fence lines included. A fence closes
+ * on a line of the same character at least as long; an unclosed fence runs to
+ * the end of the text, as in CommonMark.
+ */
+const fencedSpans = (text: string): Span[] => {
+  const spans: Span[] = [];
+  let open: { readonly start: number; readonly fence: string } | undefined;
+  for (let at = 0; at < text.length; ) {
+    const newline = text.indexOf("\n", at);
+    const next = newline === -1 ? text.length : newline + 1;
+    const line = text.slice(at, next).replace(/\r?\n$/, "");
+    const fence = FENCE.exec(line)?.[1];
+    if (open === undefined) {
+      if (fence !== undefined && !(fence.startsWith("`") && line.slice(line.indexOf(fence) + fence.length).includes("`"))) {
+        open = { fence, start: at };
+      }
+    } else if (
+      fence !== undefined &&
+      fence[0] === open.fence[0] &&
+      fence.length >= open.fence.length &&
+      line.trim() === fence
+    ) {
+      spans.push({ end: next, start: open.start });
+      open = undefined;
+    }
+    at = next;
+  }
+  if (open !== undefined) spans.push({ end: text.length, start: open.start });
+  return spans;
+};
+
+/**
+ * Line-anchored occurrences outside fenced code: a marker counts only as a
+ * whole line, and markers shown inside a code example are not markers.
+ */
 const lineOffsets = (text: string, marker: string): number[] => {
+  const fenced = fencedSpans(text);
   const offsets: number[] = [];
   for (let at = text.indexOf(marker); at !== -1; at = text.indexOf(marker, at + 1)) {
     const lineStart = at === 0 || text[at - 1] === "\n";
     const after = text.slice(at + marker.length, at + marker.length + 2);
     const lineEnd = after === "" || after.startsWith("\n") || after === "\r\n";
-    if (lineStart && lineEnd) offsets.push(at);
+    const inFence = fenced.some((span) => at >= span.start && at < span.end);
+    if (lineStart && lineEnd && !inFence) offsets.push(at);
   }
   return offsets;
 };

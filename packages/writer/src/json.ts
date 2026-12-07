@@ -12,6 +12,7 @@ import {
   type ParseError,
 } from "jsonc-parser/lib/esm/main.js";
 
+import { appendAfterComment } from "./json-append";
 import { findDuplicateKey, removeNode } from "./json-nodes";
 
 export type JsonValue =
@@ -83,8 +84,18 @@ const valueAt = (root: unknown, path: JsonPath): unknown => {
 const same = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
-const setAt = (text: string, path: JsonPath, value: JsonValue, insert = false): string =>
-  applyEdits(text, modify(text, [...path], value, { ...FORMATTING, isArrayInsertion: insert }));
+const setAt = (text: string, path: JsonPath, value: JsonValue, insert = false): string => {
+  const result =
+    appendAfterComment(text, path, value) ??
+    applyEdits(text, modify(text, [...path], value, { ...FORMATTING, isArrayInsertion: insert }));
+  // `modify` moves an index past the end of an array, or into a new array, to
+  // the next free slot. A value that did not land at `path` is refused.
+  const landed = readValue(result);
+  if (!("error" in landed) && !same(valueAt(landed.value, path), value)) {
+    throw new Error("the path names an array index beyond the next free slot");
+  }
+  return result;
+};
 
 const removeAt = (text: string, path: JsonPath): string => {
   const root = parseTree(text, [], { allowTrailingComma: true });

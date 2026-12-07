@@ -207,6 +207,24 @@ describe("editJson", () => {
     });
   });
 
+  test("appends after a commented last item without moving the comment", () => {
+    expect(editJson('{\n  "a": 1 // about a\n}\n', [{ kind: "set", path: ["b"], value: 2 }])).toEqual({
+      ok: true,
+      text: '{\n  "a": 1, // about a\n  "b": 2\n}\n',
+    });
+    const list = '{\n  "x": [\n    1 /* one */\n  ]\n}\n';
+    expect(editJson(list, [{ entry: 2, isOwned: (element) => element === 2, kind: "ensure-entry", path: ["x"] }])).toEqual({
+      ok: true,
+      text: '{\n  "x": [\n    1, /* one */\n    2\n  ]\n}\n',
+    });
+  });
+
+  test("refuses an array index past the next free slot", () => {
+    expect(editJson('{"items":["old"]}', [{ kind: "set", path: ["items", 3], value: "new" }])).toMatchObject({ ok: false });
+    expect(editJson("{}", [{ kind: "set", path: ["items", 2], value: "new" }])).toMatchObject({ ok: false });
+    expect(editJson('{"items":["old"]}', [{ kind: "set", path: ["items", 1], value: "new" }])).toMatchObject({ ok: true });
+  });
+
   test("refuses invalid JSON, repeated keys and ambiguous ownership", () => {
     expect(editJson("{", [])).toEqual({ error: "the file is not valid JSON", ok: false });
     expect(editJson('{"a":1,"a":2}', [])).toEqual({ error: 'the file repeats the key "a"', ok: false });
@@ -247,5 +265,17 @@ describe("managed Markdown blocks", () => {
     const quoted = `Use \`${markers.start}\` to mark it.\n`;
     expect(setManagedBlock(quoted, markers, "x").ok).toBe(true);
     expect(() => defaultMarkers("bad id")).toThrow("not a block id");
+  });
+
+  test("ignores markers shown inside fenced code", () => {
+    const example = `Example:\n\n\`\`\`md\n${markers.start}\nsample\n${markers.end}\n\`\`\`\n`;
+    expect(readManagedBlock(example, markers)).toEqual({ body: undefined });
+    const added = setManagedBlock(example, markers, "live");
+    expect(added).toEqual({ ok: true, text: `${example}\n${markers.start}\nlive\n${markers.end}\n` });
+    if (!added.ok) throw new Error("expected an edit");
+    expect(readManagedBlock(added.text, markers)).toEqual({ body: "live\n" });
+    expect(setManagedBlock(added.text, markers, null)).toEqual({ ok: true, text: example });
+    const tilde = `~~~~\n${markers.start}\n~~~\nstill code\n${markers.end}\n`;
+    expect(readManagedBlock(tilde, markers)).toEqual({ body: undefined });
   });
 });
