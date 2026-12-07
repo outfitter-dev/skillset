@@ -324,6 +324,23 @@
           "subjects": [
             "hooks"
           ]
+        },
+        {
+          "id": "changelog",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://github.com/google-antigravity/antigravity-cli/blob/main/CHANGELOG.md",
+          "subjects": [
+            "hooks",
+            "env",
+            "skills",
+            "rules",
+            "plugins",
+            "settings",
+            "mcp",
+            "cli"
+          ],
+          "note": "The repository holds no source code. One section and one tag per release, back to 1.0.0. It dates a change to a release and is a second check on the version; it is not a list of current facts."
         }
       ],
       "retrieved": "2026-12-07"

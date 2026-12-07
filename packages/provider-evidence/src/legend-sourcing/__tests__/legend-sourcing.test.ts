@@ -12,6 +12,7 @@ import {
   sortFacts,
   type SourcedSnapshot,
 } from "../snapshot";
+import { parseChangelog, releasesMentioning } from "../changelog";
 import { resolveReleaseVersion, type SourcingFetch } from "../version";
 import { watchProviderVersions } from "../watch";
 
@@ -281,5 +282,71 @@ describe("history", () => {
     const { rebuildHistory } = await import("../history");
     expect(() => rebuildHistory("grok", [at("1", []), at("1", ["a"])])).toThrow("two snapshots");
     expect(() => rebuildHistory("codex", [at("1", [])])).toThrow("in codex history");
+  });
+});
+
+describe("changelog", () => {
+  const markdown = [
+    "# Example CLI Changelog",
+    "",
+    "Intro text with a `name` that belongs to no release.",
+    "",
+    "## 1.0.10",
+    "",
+    "- Changed `PreToolUse` hooks in `hooks.json` to fail open.",
+    "- Fixed a crash.",
+    "",
+    "```",
+    "## 9.9.9",
+    "- not a release",
+    "```",
+    "",
+    "## [1.0.9] - 2026-11-30",
+    "",
+    "- Added `hooks.json` support,",
+    "  with `PostToolUse` too.",
+    "Loose prose is ignored.",
+    "",
+  ].join("\n");
+
+  test("reads one release per heading, newest first", () => {
+    const releases = parseChangelog(markdown);
+
+    expect(releases.map(({ version }) => version)).toEqual(["1.0.10", "1.0.9"]);
+    expect(releases[0]?.notes).toEqual([
+      {
+        mentions: ["PreToolUse", "hooks.json"],
+        text: "Changed `PreToolUse` hooks in `hooks.json` to fail open.",
+      },
+      { mentions: [], text: "Fixed a crash." },
+    ]);
+    expect(releases[1]).toEqual({
+      notes: [
+        {
+          mentions: ["hooks.json", "PostToolUse"],
+          text: "Added `hooks.json` support, with `PostToolUse` too.",
+        },
+      ],
+      released: "2026-11-30",
+      version: "1.0.9",
+    });
+  });
+
+  test("finds the releases that mention a name, oldest first", () => {
+    const found = releasesMentioning(parseChangelog(markdown), "hooks.json");
+
+    expect(found.map(({ version }) => version)).toEqual(["1.0.9", "1.0.10"]);
+  });
+
+  test("rejects a release listed twice", () => {
+    expect(() => parseChangelog("## 1.0.0\n- a\n## 1.0.0\n- b\n")).toThrow(
+      "release 1.0.0 appears twice"
+    );
+  });
+
+  test("rejects a heading it cannot read as a release", () => {
+    expect(() => parseChangelog("## 1.0.0\n- a\n## Unreleased\n- b\n")).toThrow(
+      "unreadable release heading"
+    );
   });
 });
