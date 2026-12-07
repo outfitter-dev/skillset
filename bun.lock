@@ -111,6 +111,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@skillset/schema": "workspace:*",
+        "typescript": "^6.0.3",
       },
     },
     "packages/schema": {

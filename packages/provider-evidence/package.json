@@ -12,6 +12,7 @@
     "./standard-compatibility": "./src/standard-compatibility.ts"
   },
   "dependencies": {
-    "@skillset/schema": "workspace:*"
+    "@skillset/schema": "workspace:*",
+    "typescript": "^6.0.3"
   }
 }
