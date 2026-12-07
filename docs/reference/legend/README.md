@@ -65,7 +65,7 @@ import { hooks } from "@skillset/legend/hooks";
 console.log(hooks.events["UserPromptSubmit"]?.providers.cursor.nativeName);
 ```
 
-TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields) and [session environment variables](#session-environment-variables) legends follow the same pattern under `payloads` and `sessions`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
+TypeScript declarations come with the ESM export. Dynamic lookups can return `undefined`; guard a key before using its value. Resolve the raw files through `@skillset/legend/hooks.json` and `@skillset/legend/hooks.schema.json`. These are byte-for-byte copies of the Git files. The [payload fields](#payload-fields), [hook placements](#hook-placements) and [session environment variables](#session-environment-variables) legends follow the same pattern under `payloads`, `placements` and `sessions`. No other subpaths are public. Bun can also read package metadata directly; it is not a registry API.
 
 `bun run check:pack` tests the tarball in clean consumers and compares every JSON file against `HEAD`. Set `SKILLSET_LEGEND_NODE` to a Node executable to check a specific version, such as the 18.0.0 floor.
 
@@ -122,6 +122,25 @@ if (reading.ok) {
 - Only the native field names the legend lists for the target are read, so `sessionId` is never taken for `session_id`. A payload that is not an object, or a target the legend does not cover, returns `{ ok: false, error }`.
 
 The reader does no I/O and does not check where the payload came from. `readHookPayloadWith` is the same function with the two legends passed in, for a caller that pins its own copy of the data.
+
+## Hook Placements
+
+The [placements legend](v1/placements.json) and its [JSON Schema](v1/placements.schema.json) list the places each provider reads hooks from, and say whether a hook that ships in a plugin behaves the same as one written in a settings or config file.
+
+```js
+import { placements } from "@skillset/legend/placements";
+
+const { pluginParity } = placements.providers.codex;
+const differences = Object.entries(pluginParity).filter(([, entry]) => entry.parity === "differs");
+console.log(differences.map(([aspect, entry]) => `${aspect}: ${entry.detail}`));
+```
+
+- `placements` names each hook location the provider documents, such as `user`, `project`, `managed` and `plugin`. The names are the provider's own, so they differ between providers.
+- `pluginParity` has one entry for each key in `aspects`, such as `events`, `handlers`, `trust`, `environment` and `merging`.
+- `parity` is `same` when the provider documents the same behavior for plugin hooks, `differs` when it documents a difference, and `undocumented` when the provider's documentation does not say. `undocumented` is not `same`: test the behavior before relying on it.
+- `detail` states the documented behavior, and `evidenceIds` point at the provider pages it came from.
+
+The legend records what the provider documentation says on the date in each evidence record. It was not checked against a running provider.
 
 ## Session Environment Variables
 

@@ -6,6 +6,7 @@ import { claude, codex, cursor } from "@skillset/legend";
 import * as cursorModule from "@skillset/legend/cursor";
 import { hooks, readHookPayload } from "@skillset/legend/hooks";
 import { payloads } from "@skillset/legend/payloads";
+import { placements } from "@skillset/legend/placements";
 import { readSessionEnv, sessions } from "@skillset/legend/sessions";
 
 const require = createRequire(import.meta.url);
@@ -27,6 +28,7 @@ assert.equal(hooks.events["not-a-recorded-event"], undefined);
 
 for (const [name, legend] of [
   ["payloads", payloads],
+  ["placements", placements],
   ["sessions", sessions],
 ]) {
   assert.deepEqual(legend, packedJson(`${name}.json`));
@@ -47,6 +49,11 @@ assert.equal(
   sessions.providers.cursor.envVars.CURSOR_CONVERSATION_ID.status,
   "unverified"
 );
+assert.equal(
+  placements.providers.cursor.pluginParity.workingDirectory.parity,
+  "differs"
+);
+assert.equal(placements.providers["not-a-recorded-target"], undefined);
 
 const reading = readHookPayload("cursor", {
   conversation_id: "conv",

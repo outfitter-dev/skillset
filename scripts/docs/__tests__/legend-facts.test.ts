@@ -32,8 +32,8 @@ const expectPublicEvidence = (evidence: Evidence, usedIds: ReadonlySet<string>) 
   }
 };
 
-test("payload and session legends match their schemas", async () => {
-  for (const name of ["payloads", "sessions"]) {
+test("payload, placement and session legends match their schemas", async () => {
+  for (const name of ["payloads", "placements", "sessions"]) {
     const [legend, schema] = await Promise.all([readJson(`${name}.json`), readJson(`${name}.schema.json`)]);
     const validate = new Ajv2020({ strict: true }).compile(schema);
     expect(validate(legend)).toBe(true);
@@ -138,4 +138,38 @@ test("session environment variables without evidence are marked unverified", asy
     }
   }
   expectPublicEvidence(sessions.evidence, used);
+});
+
+test("every provider states plugin parity for every aspect and names its evidence", async () => {
+  type Parity = { parity: "same" | "differs" | "undocumented"; detail: string; evidenceIds: string[] };
+  type Placement = { location: string; evidenceIds: string[] };
+  const placements: {
+    aspects: Record<string, { description: string }>;
+    providers: Record<string, { placements: Record<string, Placement>; pluginParity: Record<string, Parity> }>;
+    evidence: Evidence;
+  } = await readJson("placements.json");
+  const aspects = Object.keys(placements.aspects);
+  const used = new Set<string>();
+  const cite = (target: string, ids: string[]) => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      expect(placements.evidence[id]?.target).toBe(target);
+      used.add(id);
+    }
+  };
+  for (const target of TARGETS) {
+    const provider = placements.providers[target];
+    if (!provider) throw new Error(`no ${target} placements`);
+    expect(provider.placements.plugin).toBeDefined();
+    for (const placement of Object.values(provider.placements)) {
+      expect(placement.location.length).toBeGreaterThan(0);
+      cite(target, placement.evidenceIds);
+    }
+    expect(Object.keys(provider.pluginParity)).toEqual(aspects);
+    for (const entry of Object.values(provider.pluginParity)) {
+      expect(entry.detail.length).toBeGreaterThan(0);
+      cite(target, entry.evidenceIds);
+    }
+  }
+  expectPublicEvidence(placements.evidence, used);
 });
