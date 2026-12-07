@@ -29,6 +29,10 @@
     "dist/placements.js",
     "dist/placements.json",
     "dist/placements.schema.json",
+    "dist/providers.d.ts",
+    "dist/providers.js",
+    "dist/providers.json",
+    "dist/providers.schema.json",
     "dist/sessions.d.ts",
     "dist/sessions.js",
     "dist/sessions.json",
@@ -77,6 +81,12 @@
     },
     "./placements.json": "./dist/placements.json",
     "./placements.schema.json": "./dist/placements.schema.json",
+    "./providers": {
+      "types": "./dist/providers.d.ts",
+      "import": "./dist/providers.js"
+    },
+    "./providers.json": "./dist/providers.json",
+    "./providers.schema.json": "./dist/providers.schema.json",
     "./sessions": {
       "types": "./dist/sessions.d.ts",
       "import": "./dist/sessions.js"

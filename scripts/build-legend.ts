@@ -11,6 +11,7 @@ export const legendSubjects = [
   { name: "hosts", type: "HostsLegend" },
   { name: "payloads", type: "PayloadsLegend" },
   { name: "placements", type: "PlacementsLegend" },
+  { name: "providers", type: "ProvidersLegend" },
   { name: "sessions", type: "SessionsLegend" },
 ] as const;
 

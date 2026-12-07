@@ -220,6 +220,24 @@ for (const { host, fields, sources } of readHostEnv(process.env).hosts) {
 
 The reader does no I/O. `readHostEnvWith` is the same function with the legend passed in.
 
+## Providers
+
+The [providers legend](v1/providers.json) and its [JSON Schema](v1/providers.schema.json) list every agent app the legend knows about. It includes apps Skillset does not render to, and for each one it says where the release version and the facts about the app can be read.
+
+```js
+import { providers } from "@skillset/legend/providers";
+
+const grok = providers.providers.find((provider) => provider.id === "grok");
+console.log(grok?.version.locator, grok?.sources[0]?.locator);
+```
+
+- `rendered` is true for the providers Skillset renders output for. Those are the `targets` of the other legends. A provider with `rendered: false` has no column in the hooks, payloads, sessions or placements legends.
+- `version` says where the current release version is read from in one fetch: an npm package (`npm`), a URL whose body is the version (`text`), a URL returning JSON with the version at `field` (`json`), or an install script with the version written into it (`script`). `command` is the app's own command that prints its version, when it has one.
+- `sources` lists where facts can be read, best first. `kind` says what the source is: `cli` (the released app describes itself), `schema` (a published JSON Schema or OpenAPI document), `types` (type declarations shipped in a released package), `source` (source code at a commit), `documented` (vendor documentation) or `observed` (payloads captured from a running app). `rung` orders sources by fidelity, 1 highest. `subjects` names the kinds of fact the source can supply.
+- `retrieved` is the day the version pointer and sources were last checked to exist.
+
+This legend lists sources. It holds no facts read from them, and a listed source does not mean the other legends carry facts for that provider.
+
 ## One Provider
 
 Each provider has its own entry point for a consumer that works with one provider only. It holds that provider's part of each legend, with native names and no normalization.

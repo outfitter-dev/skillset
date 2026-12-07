@@ -1,0 +1,420 @@
+{
+  "schemaVersion": "skillset.legend.providers@1",
+  "kinds": [
+    "cli",
+    "schema",
+    "types",
+    "source",
+    "documented",
+    "observed"
+  ],
+  "subjects": [
+    "hooks",
+    "env",
+    "skills",
+    "rules",
+    "agents",
+    "plugins",
+    "settings",
+    "mcp",
+    "compat",
+    "cli",
+    "features"
+  ],
+  "providers": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "vendor": "Anthropic",
+      "rendered": true,
+      "version": {
+        "via": "npm",
+        "locator": "@anthropic-ai/claude-code",
+        "command": "claude --version"
+      },
+      "sources": [
+        {
+          "id": "agent-sdk-types",
+          "kind": "types",
+          "rung": 2,
+          "locator": "npm:@anthropic-ai/claude-agent-sdk/sdk.d.ts",
+          "subjects": [
+            "hooks",
+            "agents"
+          ],
+          "note": "HOOK_EVENTS and the hook input types."
+        },
+        {
+          "id": "sdk-tools-types",
+          "kind": "types",
+          "rung": 2,
+          "locator": "npm:@anthropic-ai/claude-code/sdk-tools.d.ts",
+          "subjects": [
+            "cli"
+          ],
+          "note": "Built-in tool input types."
+        },
+        {
+          "id": "hooks-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://code.claude.com/docs/en/hooks",
+          "subjects": [
+            "hooks",
+            "env"
+          ]
+        },
+        {
+          "id": "env-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://code.claude.com/docs/en/env-vars",
+          "subjects": [
+            "env"
+          ]
+        },
+        {
+          "id": "plugins-reference",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://code.claude.com/docs/en/plugins-reference",
+          "subjects": [
+            "plugins"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "vendor": "OpenAI",
+      "rendered": true,
+      "version": {
+        "via": "npm",
+        "locator": "@openai/codex",
+        "command": "codex --version"
+      },
+      "sources": [
+        {
+          "id": "app-server-schema",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "codex app-server generate-json-schema --out <dir>",
+          "subjects": [
+            "hooks",
+            "plugins",
+            "settings",
+            "mcp"
+          ],
+          "note": "Runs signed out."
+        },
+        {
+          "id": "features-list",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "codex features list",
+          "subjects": [
+            "features"
+          ],
+          "note": "Runs signed out."
+        },
+        {
+          "id": "repository",
+          "kind": "source",
+          "rung": 3,
+          "locator": "https://github.com/openai/codex",
+          "subjects": [
+            "hooks",
+            "env"
+          ]
+        },
+        {
+          "id": "hooks-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://developers.openai.com/codex/hooks",
+          "subjects": [
+            "hooks",
+            "env"
+          ]
+        },
+        {
+          "id": "plugins-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://developers.openai.com/plugins/build/plugins",
+          "subjects": [
+            "plugins"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "vendor": "Anysphere",
+      "rendered": true,
+      "version": {
+        "via": "script",
+        "locator": "https://cursor.com/install",
+        "command": "cursor-agent --version"
+      },
+      "sources": [
+        {
+          "id": "plugin-schema",
+          "kind": "schema",
+          "rung": 3,
+          "locator": "https://github.com/cursor/plugins/blob/main/schemas/plugin.schema.json",
+          "subjects": [
+            "plugins"
+          ]
+        },
+        {
+          "id": "marketplace-schema",
+          "kind": "schema",
+          "rung": 3,
+          "locator": "https://github.com/cursor/plugins/blob/main/schemas/marketplace.schema.json",
+          "subjects": [
+            "plugins"
+          ]
+        },
+        {
+          "id": "hooks-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://cursor.com/docs/hooks",
+          "subjects": [
+            "hooks",
+            "env"
+          ]
+        },
+        {
+          "id": "plugins-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://cursor.com/docs/plugins",
+          "subjects": [
+            "plugins"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "grok",
+      "name": "Grok Build",
+      "vendor": "xAI",
+      "rendered": false,
+      "version": {
+        "via": "text",
+        "locator": "https://x.ai/cli/stable",
+        "command": "grok --version"
+      },
+      "sources": [
+        {
+          "id": "inspect",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "grok inspect --json",
+          "subjects": [
+            "skills",
+            "rules",
+            "agents",
+            "plugins",
+            "settings",
+            "mcp",
+            "compat"
+          ],
+          "note": "Runs signed out. Reports what the app discovers in the current folder."
+        },
+        {
+          "id": "help",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "grok help",
+          "subjects": [
+            "cli"
+          ]
+        },
+        {
+          "id": "repository",
+          "kind": "source",
+          "rung": 3,
+          "locator": "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-hooks/src/event.rs",
+          "subjects": [
+            "hooks"
+          ],
+          "note": "The public repository trails the released app. Record the repository's own version with each fact."
+        },
+        {
+          "id": "hooks-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://docs.grok.com/build/features/hooks.md",
+          "subjects": [
+            "hooks",
+            "env"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "vendor": "Google",
+      "rendered": false,
+      "version": {
+        "via": "npm",
+        "locator": "@google/gemini-cli",
+        "command": "gemini --version"
+      },
+      "sources": [
+        {
+          "id": "core-hook-types",
+          "kind": "types",
+          "rung": 2,
+          "locator": "npm:@google/gemini-cli-core/dist/src/hooks/types.d.ts",
+          "subjects": [
+            "hooks"
+          ]
+        },
+        {
+          "id": "settings-schema",
+          "kind": "schema",
+          "rung": 3,
+          "locator": "https://github.com/google-gemini/gemini-cli/blob/main/schemas/settings.schema.json",
+          "subjects": [
+            "settings",
+            "hooks"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "vendor": "Google",
+      "rendered": false,
+      "version": {
+        "via": "json",
+        "locator": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+        "field": "version"
+      },
+      "sources": [
+        {
+          "id": "settings-schema",
+          "kind": "schema",
+          "rung": 5,
+          "locator": "https://antigravity.google/schemas/v1/settings.json",
+          "subjects": [
+            "settings"
+          ],
+          "note": "Served from the documentation site, with no app version."
+        },
+        {
+          "id": "hooks-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://antigravity.google/docs/hooks",
+          "subjects": [
+            "hooks"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "devin",
+      "name": "Devin",
+      "vendor": "Cognition",
+      "rendered": false,
+      "version": {
+        "via": "json",
+        "locator": "https://static.devin.ai/cli/current/manifest.json",
+        "field": "version"
+      },
+      "sources": [
+        {
+          "id": "bundled-docs",
+          "kind": "documented",
+          "rung": 4,
+          "locator": "release:share/devin/docs",
+          "subjects": [
+            "hooks",
+            "skills",
+            "rules",
+            "settings",
+            "plugins",
+            "mcp"
+          ],
+          "note": "Documentation files inside the release archive the manifest points at."
+        },
+        {
+          "id": "web-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://docs.devin.ai/llms.txt",
+          "subjects": [
+            "hooks",
+            "skills",
+            "rules",
+            "settings"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-07"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "vendor": "SST",
+      "rendered": false,
+      "version": {
+        "via": "npm",
+        "locator": "opencode-ai",
+        "command": "opencode --version"
+      },
+      "sources": [
+        {
+          "id": "openapi",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "opencode serve, then GET /doc",
+          "subjects": [
+            "hooks",
+            "agents",
+            "settings",
+            "mcp"
+          ],
+          "note": "Runs signed out. An OpenAPI 3.1 document that includes every event type."
+        },
+        {
+          "id": "debug",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "opencode debug paths | config | skill",
+          "subjects": [
+            "settings",
+            "skills"
+          ]
+        },
+        {
+          "id": "plugin-types",
+          "kind": "types",
+          "rung": 2,
+          "locator": "npm:@opencode-ai/plugin/dist/index.d.ts",
+          "subjects": [
+            "hooks",
+            "plugins"
+          ],
+          "note": "The Hooks interface."
+        }
+      ],
+      "retrieved": "2026-12-07"
+    }
+  ]
+}
