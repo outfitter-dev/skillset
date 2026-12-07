@@ -185,20 +185,21 @@
       "placements": {
         "system": {
           "location": "/etc/codex/hooks.json on macOS and Linux; %ProgramData%\\OpenAI\\Codex\\hooks.json on Windows",
+          "notes": "Hooks can also be declared inline under [hooks] in config.toml in the same directory; when both are present, both load.",
           "evidenceIds": [
             "codex:hooks-docs"
           ]
         },
         "user": {
           "location": "$CODEX_HOME/hooks.json, by default ~/.codex/hooks.json",
-          "notes": "Loads in untrusted projects too.",
+          "notes": "Loads in untrusted projects too. Hooks can also be declared inline under [hooks] in config.toml in the same directory; when both are present, both load.",
           "evidenceIds": [
             "codex:hooks-docs"
           ]
         },
         "project": {
           "location": ".codex/hooks.json",
-          "notes": "Loaded only from trusted project layers.",
+          "notes": "Loaded only from trusted project layers. Hooks can also be declared inline under [hooks] in config.toml in the same directory; when both are present, both load.",
           "evidenceIds": [
             "codex:hooks-docs"
           ]
