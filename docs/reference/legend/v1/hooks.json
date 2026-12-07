@@ -4627,6 +4627,14 @@
                 "required": true
               },
               {
+                "name": "error",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
                 "name": "kind",
                 "required": true
               },
@@ -4639,11 +4647,23 @@
                 "required": true
               },
               {
+                "name": "response_id",
+                "required": true
+              },
+              {
                 "name": "session_id",
                 "required": true
               },
               {
+                "name": "status",
+                "required": true
+              },
+              {
                 "name": "thread_id",
+                "required": true
+              },
+              {
+                "name": "token_usage",
                 "required": true
               },
               {
@@ -4957,6 +4977,10 @@
               },
               {
                 "name": "cwd",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
                 "required": true
               },
               {
@@ -7165,7 +7189,7 @@
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/model-request.command.input.schema.json"
       ],
-      "contentHash": "sha256:83dc07a9a777e03d59d97885267ab7935da0b0a20db5e9e7239f8091c51f2d05"
+      "contentHash": "sha256:41ed10862d3a4a9b6af2457d84c730c0d20902a14ccaaf8b2b35ee345392af7c"
     },
     "codex:PostToolUse": {
       "basis": "provider-schema",
@@ -7200,7 +7224,7 @@
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/model-request.command.input.schema.json"
       ],
-      "contentHash": "sha256:afa0451d983531f44d2e4fcce3493a7b47c47b19e79d3b75fb69e3b3f254821f"
+      "contentHash": "sha256:62349db2254d2d190d18fbe8a3029dc91f375a051f506e6784c2749aa320a9ff"
     },
     "codex:PreToolUse": {
       "basis": "provider-schema",
@@ -7293,7 +7317,7 @@
         "https://developers.openai.com/codex/hooks",
         "https://json.schemastore.org/codex-hooks.json"
       ],
-      "contentHash": "sha256:846abcb488210bc5d28a0e9e19c672b945ab53602e2dc3bf50e296f7b0016838"
+      "contentHash": "sha256:d8392d0763625955588ecdfeb40097709cc555572f95fc84fd59b0e9697b3b49"
     },
     "cursor:AfterAgentResponse": {
       "basis": "provider-docs",

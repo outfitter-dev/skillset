@@ -216,8 +216,14 @@ const CODEX_EVENT_FACTS = [
   codexFact("UserPromptSubmit", "user-prompt-submit", "ignored", true),
   codexFact("Stop", "stop", "ignored", true),
   codexFact("Interrupt", "interrupt", "ignored", false),
-  codexFact("PreModelRequest", "model-request", "ignored", false, { runtimeNotes: ["output-and-exit-code-ignored"] }),
-  codexFact("PostModelRequest", "model-request", "ignored", false, { runtimeNotes: ["output-and-exit-code-ignored"] }),
+  codexFact("PreModelRequest", "model-request", "ignored", false, {
+    runtimeNotes: ["output-and-exit-code-ignored"],
+    variantInputFields: ["hook_event_name"],
+  }),
+  codexFact("PostModelRequest", "model-request", "ignored", false, {
+    runtimeNotes: ["output-and-exit-code-ignored"],
+    variantInputFields: ["error", "hook_event_name", "response_id", "status", "token_usage"],
+  }),
 ] as const;
 
 const CODEX_SUPPORTED_OUTPUT_FIELDS_BY_EVENT: Readonly<Record<string, readonly string[]>> = {
@@ -411,6 +417,8 @@ function codexFact(
   options: {
     readonly matcherValues?: readonly string[];
     readonly runtimeNotes?: readonly string[];
+    /** Required fields the schema declares in this event's `oneOf` branch, which the snapshot summary does not carry. */
+    readonly variantInputFields?: readonly string[];
   } = {}
 ): {
   readonly canBlock: boolean;
@@ -419,6 +427,7 @@ function codexFact(
   readonly name: string;
   readonly runtimeNotes: readonly string[];
   readonly schemaPrefix: string;
+  readonly variantInputFields: readonly string[];
 } {
   return {
     canBlock,
@@ -427,6 +436,7 @@ function codexFact(
     name,
     runtimeNotes: options.runtimeNotes ?? [],
     schemaPrefix,
+    variantInputFields: options.variantInputFields ?? [],
   };
 }
 
@@ -446,7 +456,9 @@ function codexEvent(fact: (typeof CODEX_EVENT_FACTS)[number]): ProviderHookEvent
     canBlock: fact.canBlock,
     evidenceKind: "schema-backed",
     handlerTypes: ["command"],
-    inputFields: input === undefined ? [] : fields(input.properties, input.required),
+    inputFields: input === undefined
+      ? []
+      : fields([...input.properties, ...fact.variantInputFields], [...input.required, ...fact.variantInputFields]),
     matcherEvaluation,
     matcherKind: fact.matcherKind,
     matcherValues: fact.matcherValues,

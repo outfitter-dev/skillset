@@ -475,6 +475,14 @@ describe("@skillset/provider-evidence hook evidence", () => {
     expect(codexPreToolUse?.unsupportedOutputFields).toEqual(["continue", "stopReason", "suppressOutput"]);
     expect(codexPreCompact?.matcherValues).toEqual(["manual", "auto"]);
     expect(codexSessionStart?.matcherValues).toEqual(["startup", "resume", "clear", "compact", "fork"]);
+    const codexEvent = (name: string) => codex.events.find((event) => event.name === name);
+    expect(codexEvent("SessionEnd")).toMatchObject({ canBlock: false, matcherKind: "session-end-reason", matcherValues: ["other"], outputFields: [] });
+    expect(codexEvent("Interrupt")).toMatchObject({ canBlock: false, matcherKind: "ignored", outputFields: ["systemMessage"] });
+    expect(codexEvent("PreModelRequest")).toMatchObject({ canBlock: false, matcherKind: "ignored", outputFields: [], runtimeNotes: ["output-and-exit-code-ignored"] });
+    expect(codexEvent("PreModelRequest")?.inputFields.map(({ name }) => name)).toContain("hook_event_name");
+    expect(codexEvent("PostModelRequest")?.inputFields.filter(({ required }) => required).map(({ name }) => name)).toEqual(
+      expect.arrayContaining(["error", "hook_event_name", "response_id", "status", "token_usage"])
+    );
     expect(cursorBeforeSubmitPrompt).toMatchObject({
       canBlock: true,
       evidenceKind: "docs-backed-overlay",
