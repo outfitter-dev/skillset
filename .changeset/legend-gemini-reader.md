@@ -1,4 +1,4 @@
 ---
 ---
 
-Add a Gemini CLI reader to the legend sourcing engine.
+Add Gemini CLI and Devin CLI readers to the legend sourcing engine.

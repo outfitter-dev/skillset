@@ -397,6 +397,16 @@
           "note": "Documentation files inside the release archive the manifest points at."
         },
         {
+          "id": "man-pages",
+          "kind": "documented",
+          "rung": 4,
+          "locator": "release:share/man/man1",
+          "subjects": [
+            "cli"
+          ],
+          "note": "One manual page per command, inside the release archive the manifest points at."
+        },
+        {
           "id": "web-docs",
           "kind": "documented",
           "rung": 5,
