@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { gitRepositoryTargetingKeys } from "../../packages/core/src/git-env";
+import { isolatedGitEnv } from "../../packages/env/src/git-env";
 import { isGitEnvSourcePath, scanGitEnvSource } from "../git-env-guard";
 
 describe("git env guard", () => {
@@ -134,5 +136,27 @@ Bun.spawn(["git", "status"], { env: { ...gitSafeEnv(), GIT_DIR: ".git" } });
     expect(isGitEnvSourcePath("packages/core/src/__tests__/render-project-hooks.test.ts")).toBe(true);
     expect(isGitEnvSourcePath("scripts/test-sandbox.ts")).toBe(true);
     expect(isGitEnvSourcePath("docs/project/tenets.md")).toBe(false);
+  });
+
+  test("the standalone env package's isolatedGitEnv strips every key gitSafeEnv strips", () => {
+    const targeting = [
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_COMMON_DIR",
+      "GIT_DIR",
+      "GIT_GRAFT_FILE",
+      "GIT_IMPLICIT_WORK_TREE",
+      "GIT_INDEX_FILE",
+      "GIT_NAMESPACE",
+      "GIT_NO_REPLACE_OBJECTS",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_PREFIX",
+      "GIT_REPLACE_REF_BASE",
+      "GIT_SHALLOW_FILE",
+      "GIT_WORK_TREE",
+    ];
+    const inherited = Object.fromEntries([...targeting, "HOME"].map((key) => [key, "/x"]));
+    expect(gitRepositoryTargetingKeys(inherited)).toEqual(targeting);
+    expect(gitRepositoryTargetingKeys(isolatedGitEnv(inherited))).toEqual([]);
+    expect(isolatedGitEnv(inherited)["HOME"]).toBe("/x");
   });
 });

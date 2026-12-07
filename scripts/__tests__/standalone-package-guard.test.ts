@@ -214,4 +214,33 @@ describe("standalone package guard", () => {
     expect(rules('import { modify } from "jsonc-parser/lib/esm/main.js";')).toEqual(["import:1"]);
     expect(rules('import { readFile } from "node:fs/promises";', source)).toEqual(["import:1"]);
   });
+
+  test("lets the env package use the runtime but nothing else from outside", () => {
+    const env = "packages/env/src/ownership/identity.ts";
+    expect(rules('import { spawnSync } from "node:child_process";', env)).toEqual([]);
+    expect(rules('const toml = Bun.TOML.parse(text); const home = process.env["HOME"];', env)).toEqual([]);
+    expect(rules('import picomatch from "picomatch";\nimport { z } from "zod";', env)).toEqual([]);
+    expect(rules('import path from "path";', env)).toEqual(["import:1"]);
+    expect(rules('import { build } from "@skillset/core";', env)).toEqual(["import:1"]);
+    expect(rules('import { gitSafeEnv } from "../../../core/src/git-env";', env)).toEqual(["import:1"]);
+    expect(rules('import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";', env)).toEqual([
+      "import:1",
+    ]);
+  });
+
+  test("lets the env package's tests import the shared test helpers", () => {
+    const support = "packages/env/tests/support/fixture.ts";
+    const helper = 'import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";';
+    expect(rules(helper, support)).toEqual([]);
+    expect(rules('import { check } from "../../../../scripts/check";', support)).toEqual(["import:1"]);
+    expect(rules(helper, "packages/legend/tests/support/fixture.ts")).toEqual(["import:1"]);
+  });
+
+  test("holds the env package to its named dependencies", () => {
+    const env = "packages/env/package.json";
+    const manifest = (field: string, body: string) => `{\n  "name": "@skillset/env",\n  "${field}": ${body}\n}`;
+    expect(scanStandaloneManifest(env, manifest("dependencies", '{ "picomatch": "4.0.5", "zod": "4.6.7" }'))).toEqual([]);
+    expect(scanStandaloneManifest(env, manifest("dependencies", '{ "smol-toml": "1.0.0" }'))).toHaveLength(1);
+    expect(scanStandaloneManifest(env, manifest("devDependencies", '{ "@types/picomatch": "4.0.3" }'))).toHaveLength(1);
+  });
 });

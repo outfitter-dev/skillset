@@ -1,0 +1,215 @@
+/**
+ * Projection assembly and write planning.
+ *
+ * `compileProjection` is a pure function of (config, adapters, biner.toml
+ * source) — layer 1 of the determinism contract. `planWrites` folds in the
+ * committed pre-existing files — layer 2. Neither touches XDG state, the
+ * environment, or the clock; the filesystem enters only through the injected
+ * `readFile`.
+ */
+
+import { ok } from "../config/result";
+import type { Result } from "../config/result";
+import type { BinerConfig } from "../config/schema";
+import { planJsonWrite } from "./project-json";
+import { inputHash } from "./provenance";
+import { EMITTER_FORMAT_VERSION } from "./types";
+import type {
+  EmitterAdapter,
+  ManagedProjection,
+  NativeSurfaceCompiler,
+  PlannedSurface,
+} from "./types";
+
+/** Compile config through the adapters for its selected targets. */
+// oxlint-disable-next-line complexity -- preserve the verified Biner compatibility branches
+export const compileProjection = (
+  config: BinerConfig,
+  adapters: readonly EmitterAdapter[],
+  binerTomlSource: string,
+  surfaceCompilers: readonly NativeSurfaceCompiler[] = []
+): Result<ManagedProjection> => {
+  const hash = inputHash(binerTomlSource);
+  const byTarget = new Map(adapters.map((a) => [a.target, a]));
+  const surfaces: PlannedSurface[] = [];
+  const errors: string[] = [];
+  const seenPaths = new Map<string, string>();
+  const compilerIds = new Set<string>();
+  for (const compiler of surfaceCompilers) {
+    if (compilerIds.has(compiler.id)) {
+      errors.push(`surface:${compiler.id} is registered more than once`);
+    }
+    compilerIds.add(compiler.id);
+  }
+
+  const activeSurfaceIds = new Set<string>();
+  for (const target of config.targets) {
+    for (const id of byTarget.get(target)?.activates ?? []) {
+      if (!compilerIds.has(id)) {
+        errors.push(
+          `target:${target} activates unregistered surface:${id} — refusing projection`
+        );
+      }
+      activeSurfaceIds.add(id);
+    }
+  }
+
+  // Registry mistakes must fail before any compiler can plan retirement.
+  if (errors.length > 0) {
+    return { errors, ok: false };
+  }
+
+  const collect = (owner: string, planned: readonly PlannedSurface[]): void => {
+    for (const surface of planned) {
+      const previous = seenPaths.get(surface.path);
+      if (previous !== undefined) {
+        errors.push(
+          `${previous} and ${owner} both claim ${surface.path} — ownership conflict`
+        );
+        continue;
+      }
+      seenPaths.set(surface.path, owner);
+      surfaces.push(surface);
+    }
+  };
+
+  for (const compiler of surfaceCompilers) {
+    const owner = `surface:${compiler.id}`;
+    if (!activeSurfaceIds.has(compiler.id)) {
+      collect(owner, compiler.retire({ inputHash: hash }));
+      continue;
+    }
+    const planned = compiler.plan(config, { inputHash: hash });
+    if (!planned.ok) {
+      errors.push(...planned.errors);
+      continue;
+    }
+    collect(owner, planned.value);
+  }
+
+  for (const target of config.targets) {
+    const adapter = byTarget.get(target);
+    if (adapter === undefined) {
+      errors.push(`no emitter adapter available for target "${target}"`);
+      continue;
+    }
+    const planned = adapter.plan(config, { inputHash: hash });
+    if (!planned.ok) {
+      errors.push(...planned.errors);
+      continue;
+    }
+    collect(`target:${target}`, planned.value);
+  }
+
+  for (const adapter of adapters) {
+    if (!config.targets.includes(adapter.target)) {
+      collect(
+        `target:${adapter.target}`,
+        adapter.retire?.({ inputHash: hash }) ?? []
+      );
+    }
+  }
+
+  if (errors.length > 0) {
+    return { errors, ok: false };
+  }
+  return ok({
+    emitterFormatVersion: EMITTER_FORMAT_VERSION,
+    inputHash: hash,
+    surfaces,
+  });
+};
+
+/** One surface resolved against the committed pre-existing file. */
+export interface ResolvedWrite {
+  readonly path: string;
+  /** The exact bytes the surface should contain after apply. */
+  readonly content: string;
+  /** The committed pre-existing text, or null when the file is absent. */
+  readonly existing: string | null;
+  /** Whether apply would change the file. */
+  readonly changed: boolean;
+  /** Whole-file surfaces are biner-owned formats; json-fields share ownership. */
+  readonly kind: "file" | "json-fields";
+  /** Adapter-supplied recognition of unmarked foreign content (whole files). */
+  readonly classifyForeign?: (content: string) => "respect" | "refuse";
+  readonly claudeLinks?: readonly string[] | null;
+  /** Destructive shared-field cleanup needs state or in-band proof. */
+  readonly requiresOwnershipProof?: boolean;
+  /** This write reconciles a target that is no longer selected. */
+  readonly retirement?: boolean;
+  /** Target-specific in-band proof for managed shared/retired content. */
+  readonly hasManagedProvenance?: (content: string) => boolean;
+}
+
+/**
+ * Fold the projection over the working tree (layer 2: shared-file results).
+ * `readFile` returns the current text of a repo-relative path or null.
+ */
+export const planWrites = (
+  projection: ManagedProjection,
+  readFile: (path: string) => string | null
+): Result<readonly ResolvedWrite[]> => {
+  const writes: ResolvedWrite[] = [];
+  const errors: string[] = [];
+
+  for (const surface of projection.surfaces) {
+    const existing = readFile(surface.path);
+    if (surface.kind === "retire-file") {
+      if (existing === null) {
+        continue;
+      }
+      writes.push({
+        changed: true,
+        content: "",
+        existing,
+        kind: "file",
+        path: surface.path,
+        retirement: true,
+        ...(surface.hasManagedProvenance
+          ? { hasManagedProvenance: surface.hasManagedProvenance }
+          : {}),
+      });
+    } else if (surface.kind === "file") {
+      if (existing === null && surface.createWhenMissing === false) {
+        continue;
+      }
+      let { content } = surface;
+      if (existing !== null && surface.mergeExisting !== undefined) {
+        const merged = surface.mergeExisting(existing, surface.content);
+        if (!merged.ok) {
+          errors.push(...merged.errors);
+          continue;
+        }
+        content = merged.value;
+      }
+      writes.push({
+        changed: existing !== content,
+        content,
+        existing,
+        kind: surface.kind,
+        path: surface.path,
+        ...(surface.classifyForeign
+          ? { classifyForeign: surface.classifyForeign }
+          : {}),
+        ...(surface.hasManagedProvenance
+          ? { hasManagedProvenance: surface.hasManagedProvenance }
+          : {}),
+      });
+    } else {
+      const planned = planJsonWrite(surface, existing);
+      if (!planned.ok) {
+        errors.push(...planned.errors);
+        continue;
+      }
+      if (planned.value !== null) {
+        writes.push(planned.value);
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    return { errors, ok: false };
+  }
+  return ok(writes);
+};

@@ -1,9 +1,9 @@
 /**
  * Standalone package guard (SET-928).
  *
- * `@skillset/legend` and `@skillset/writer` (and later `@skillset/env`) must
- * install without bringing in the Skillset compiler. Three rules hold for every
- * package listed in `STANDALONE_PACKAGES`:
+ * `@skillset/legend`, `@skillset/writer` and `@skillset/env` must install
+ * without bringing in the Skillset compiler. Three rules hold for every package
+ * listed in `STANDALONE_PACKAGES`:
  *
  * - The manifest declares no dependencies of any kind, except the runtime
  *   `dependencies` named for that package in `ALLOWED_DEPENDENCIES`.
@@ -14,6 +14,12 @@
  * - Source does not reach for ambient runtime globals (`Bun`, `process`,
  *   `fetch`, `require`, `Deno`, the global object, `import.meta`). Readers take
  *   explicit inputs.
+ *
+ * A package in `RUNTIME_PACKAGES` reads and writes files and runs Git, so the
+ * second and third rules relax for it: `node:` and `bun:` modules and the
+ * runtime globals are allowed, and its tests may import the repository's
+ * shared test helpers under `scripts/test-helpers/`. The dependency rule and
+ * the ban on any other outside import still hold.
  *
  * The packed-tarball check (`scripts/legend-smoke.ts`) covers what is published.
  */
@@ -26,7 +32,12 @@ import ts from "typescript";
 
 import { gitSafeEnv } from "../apps/skillset/src/git-env";
 
-export const STANDALONE_PACKAGES = ["packages/legend", "packages/writer"] as const;
+export const STANDALONE_PACKAGES = ["packages/legend", "packages/writer", "packages/env"] as const;
+
+/** Standalone packages that may use the runtime: they read and write files and run Git. */
+export const RUNTIME_PACKAGES: ReadonlySet<(typeof STANDALONE_PACKAGES)[number]> = new Set(["packages/env"]);
+
+const TEST_HELPERS_DIR = "scripts/test-helpers";
 
 /**
  * The few runtime dependencies a standalone package may declare, each with the
@@ -36,6 +47,13 @@ export const STANDALONE_PACKAGES = ["packages/legend", "packages/writer"] as con
 export const ALLOWED_DEPENDENCIES: Readonly<
   Partial<Record<(typeof STANDALONE_PACKAGES)[number], Readonly<Record<string, readonly string[]>>>>
 > = {
+  "packages/env": {
+    "@skillset/legend": ["@skillset/legend", "@skillset/legend/worktrees"],
+    "@skillset/writer": ["@skillset/writer"],
+    "jsonc-parser": ["jsonc-parser/lib/esm/main.js"],
+    picomatch: ["picomatch"],
+    zod: ["zod"],
+  },
   "packages/writer": { "jsonc-parser": ["jsonc-parser/lib/esm/main.js"] },
 };
 
@@ -122,7 +140,8 @@ export function scanStandaloneSource(
   if (packageDir === undefined) return [];
   const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
   const violations: StandalonePackageViolation[] = [];
-  const isTest = TEST_PATTERN.test(file);
+  const runtime = RUNTIME_PACKAGES.has(packageDir as (typeof STANDALONE_PACKAGES)[number]);
+  const isTest = TEST_PATTERN.test(file) || (runtime && file.startsWith(`${packageDir}/tests/`));
   const report = (node: ts.Node, rule: StandalonePackageViolation["rule"], text: string): void => {
     violations.push({
       file,
@@ -135,11 +154,13 @@ export function scanStandaloneSource(
   const checkSpecifier = (node: ts.Node, specifier: string): void => {
     if (isTest && specifier === "bun:test") return;
     if (Object.values(allowedFor(packageDir)).some((specifiers) => specifiers.includes(specifier))) return;
+    if (runtime && /^(?:node|bun):/u.test(specifier)) return;
     if (!specifier.startsWith(".")) {
       report(node, "import", `"${specifier}" is not a relative file inside ${packageDir}`);
       return;
     }
     const resolved = posix.normalize(posix.join(posix.dirname(file), specifier));
+    if (runtime && isTest && resolved.startsWith(`${TEST_HELPERS_DIR}/`)) return;
     if (!resolved.startsWith(`${packageDir}/`)) {
       report(node, "import", `"${specifier}" resolves outside ${packageDir}`);
     }
@@ -171,6 +192,8 @@ export function scanStandaloneSource(
       } else {
         report(node, "import", "dynamic import with a computed specifier");
       }
+    } else if (runtime && (ts.isMetaProperty(node) || ts.isIdentifier(node))) {
+      // A runtime package may read the runtime directly.
     } else if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
       // `import.meta` carries `require`, `resolve`, `url`, `dir` and `env`: module loading and location.
       report(node, "ambient-global", "import.meta is ambient runtime access; take the value as an input");

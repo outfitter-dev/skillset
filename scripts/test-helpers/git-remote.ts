@@ -217,7 +217,7 @@ async function readGitPath(
   return realpath(resolve(cwd, output));
 }
 
-function testGitEnv(): Record<string, string> {
+export function testGitEnv(): Record<string, string> {
   const env = gitSafeEnv();
   for (const key of Object.keys(env)) {
     if (

@@ -28,7 +28,9 @@ export interface GitEnvViolation {
   readonly text: string;
 }
 
-const SANITIZER_NAMES = new Set(["gitReadOnlyEnv", "gitSafeEnv", "testGitEnv"]);
+// `isolatedGitEnv` is the standalone `@skillset/env` package's own copy, which
+// cannot import `@skillset/core`; a test holds it to a superset of `gitSafeEnv`.
+const SANITIZER_NAMES = new Set(["gitReadOnlyEnv", "gitSafeEnv", "isolatedGitEnv", "testGitEnv"]);
 const SPAWN_CALLEES = new Set([
   "exec",
   "execFile",

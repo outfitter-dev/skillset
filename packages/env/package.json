@@ -1,0 +1,16 @@
+{
+  "name": "@skillset/env",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Compile one environment config into each agent host's worktree setup, teardown and share files.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1",
+    "picomatch": "4.0.5",
+    "zod": "4.6.7"
+  }
+}

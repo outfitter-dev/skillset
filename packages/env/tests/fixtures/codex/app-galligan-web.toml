@@ -1,0 +1,15 @@
+version = 1
+name = "galligan/web"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "Start web server"
+icon = "run"
+command = "bun run dev"
+
+[[actions]]
+name = "Restart web server"
+icon = "run"
+command = "lsof -tiTCP:4321 -sTCP:LISTEN | while read -r pid; do kill \"$pid\"; done; bun run dev"
