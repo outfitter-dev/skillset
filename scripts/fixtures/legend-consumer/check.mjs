@@ -117,6 +117,6 @@ assert.equal(
 assert.deepEqual(Object.keys(claude.hookEvents), Object.keys(hooks.events));
 assert.deepEqual(Object.keys(claude.payloadFields), Object.keys(payloads.fields));
 assert.deepEqual(
-  Object.keys(cursorModule).toSorted(),
+  Object.keys(cursorModule).sort(),
   ["cursor", "envVars", "hookEvents", "hooks", "payloadFields", "target"]
 );
