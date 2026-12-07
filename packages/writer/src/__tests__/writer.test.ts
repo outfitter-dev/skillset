@@ -75,7 +75,11 @@ describe("planWrites", () => {
   });
 });
 
-const memoryFs = (files: Record<string, string>, failOn?: string): WriterFs & { files: Map<string, string> } => {
+const memoryFs = (
+  files: Record<string, string>,
+  failOn?: string,
+  onWrite?: (path: string, map: Map<string, string>) => void
+): WriterFs & { files: Map<string, string> } => {
   const map = new Map(Object.entries(files));
   return {
     files: map,
@@ -84,6 +88,7 @@ const memoryFs = (files: Record<string, string>, failOn?: string): WriterFs & { 
       map.delete(path);
     },
     write: async (path, content) => {
+      onWrite?.(path, map);
       if (path === failOn) throw new Error("disk full");
       map.set(path, content);
     },
@@ -125,6 +130,32 @@ describe("applyWrites", () => {
     expect(failure).toBeInstanceOf(WriteSetError);
     expect(failure).toMatchObject({ path: "c", unrestored: [] });
     expect(Object.fromEntries(fs.files)).toEqual({ a: "a1" });
+  });
+
+  test("stops and undoes earlier writes when a target is edited mid-set", async () => {
+    const fs = memoryFs({ a: "a1", b: "b1" }, undefined, (path, map) => {
+      if (path === "a") map.set("b", "edited");
+    });
+    const writes = [
+      { content: "a2", expected: "a1", path: "a" },
+      { content: "b2", expected: "b1", path: "b" },
+    ];
+    const failure = await applyWrites(writes, fs).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "StaleTargetError", path: "b" });
+    expect(Object.fromEntries(fs.files)).toEqual({ a: "a1", b: "edited" });
+  });
+
+  test("leaves a file edited after its write when undoing", async () => {
+    const fs = memoryFs({ a: "a1" }, "b", (path, map) => {
+      if (path === "b") map.set("a", "edited");
+    });
+    const writes = [
+      { content: "a2", expected: "a1", path: "a" },
+      { content: "b", expected: null, path: "b" },
+    ];
+    const failure = await applyWrites(writes, fs).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "WriteSetError", path: "b", unrestored: ["a"] });
+    expect(Object.fromEntries(fs.files)).toEqual({ a: "edited" });
   });
 });
 
