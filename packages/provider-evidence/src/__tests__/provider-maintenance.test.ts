@@ -377,7 +377,7 @@ describe("SET-335 evidence-owned provider maintenance", () => {
     expect(formatSnapshotUnion).toBe(expectedFormatSnapshotUnion);
     expect(formatSnapshotUnion).toContain('| "claude-hooks"');
     expect(hashText(source)).toBe(
-      "sha256:1fe0bf5a4b0f50a5bd84d075b88300fef3ae6d9263baddb42b7ffdb2801f7f99"
+      "sha256:495fcfde94f1ba698d416def1279774e9507b611b9985e733cab95e9231075de"
     );
     await writeFile(path, source);
     expect(typeDiagnostics(path)).toEqual([]);

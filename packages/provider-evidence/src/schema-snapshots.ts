@@ -459,12 +459,12 @@ const schemaSnapshots = [
     destination: "hook-events",
     id: "codex-hook-event-schemas",
     provenance: {
-      contentHash: "sha256:8dccd759cdec9c35f3fb2312320920cb80e44b5e0eb7a15b37c79f091f51069a",
+      contentHash: "sha256:ea6848efc5308b733edf910c8711e5cb9791ec3e36601f2ba2ecf1ddc168354d",
       fetchedAt: CODEX_HOOK_EVENTS_FETCHED_AT,
       rollingLatest: true,
       sources: [
         {
-          contentHash: "sha256:7cd935df720ce78e5f2108d661bd4654704fcd405f6d3ff55ee82ae39b5a9f1c",
+          contentHash: "sha256:c57132811734ca496ef0ca7cf08fb80b4637131040ea0b48ab0f9b3aee532cbd",
           note: "Directory listing for generated Codex hook event input/output schemas.",
           url: "https://api.github.com/repos/openai/codex/contents/codex-rs/hooks/schema/generated",
         },

@@ -131,6 +131,15 @@ test("reads a Codex session end against its recorded event", () => {
   expect(reading.fields.turnId).toEqual({ present: true, status: "outOfScope" });
 });
 
+test("a Codex model request carries no permission mode", () => {
+  for (const event of ["PreModelRequest", "PostModelRequest"]) {
+    const reading = read("codex", { hook_event_name: event, session_id: "s1", turn_id: "t1" });
+    expect(reading.events).toEqual([event]);
+    expect(reading.fields.permissionMode).toEqual({ present: false, status: "outOfScope" });
+    expect(reading.fields.turnId).toMatchObject({ status: "read", value: "t1" });
+  }
+});
+
 test("an event the hooks legend does not record still reads unscoped fields", () => {
   const reading = read("codex", { hook_event_name: "NotRecordedYet", session_id: "s1" });
   expect(reading.events).toEqual([]);
