@@ -94,8 +94,8 @@
       },
       "pluginParity": {
         "events": {
-          "parity": "undocumented",
-          "detail": "The reference says an enabled plugin's hooks merge with user and project hooks. It does not say whether every event fires for plugin hooks.",
+          "parity": "differs",
+          "detail": "When Claude Code starts with --worktree and --tmux, it creates the worktree before it loads plugins, so a plugin's WorktreeCreate hook does not run for that worktree while a settings-file hook does. The reference states no other event difference for plugin hooks.",
           "evidenceIds": [
             "claude:hooks-docs"
           ]
@@ -123,8 +123,8 @@
           ]
         },
         "timeouts": {
-          "parity": "undocumented",
-          "detail": "Default timeouts are given per handler type and event, with no statement about plugin hooks.",
+          "parity": "differs",
+          "detail": "For SessionEnd, the highest per-hook timeout in settings files raises the overall shutdown budget, up to 60 seconds. Timeouts set on plugin-provided hooks do not raise that budget. Default timeouts are otherwise given per handler type and event, with no statement about plugin hooks.",
           "evidenceIds": [
             "claude:hooks-docs"
           ]
@@ -212,9 +212,10 @@
         },
         "plugin": {
           "location": "hooks/hooks.json in the plugin root",
-          "notes": "A hooks entry in .codex-plugin/plugin.json replaces the default file.",
+          "notes": "A hooks entry under extensions.com.openai in the root plugin.json, or in a legacy .codex-plugin/plugin.json, replaces discovery of the default file rather than adding to it.",
           "evidenceIds": [
-            "codex:hooks-docs"
+            "codex:hooks-docs",
+            "codex:plugins-docs"
           ]
         }
       },
@@ -456,6 +457,15 @@
       "scope": "Hook locations, review and trust, managed hooks and plugin-bundled hooks.",
       "urls": [
         "https://developers.openai.com/codex/hooks"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "codex:plugins-docs": {
+      "basis": "provider-docs",
+      "target": "codex",
+      "scope": "Plugin manifests and how a plugin points at its bundled lifecycle hooks.",
+      "urls": [
+        "https://developers.openai.com/plugins/build/plugins"
       ],
       "retrieved": "2026-12-07"
     },
