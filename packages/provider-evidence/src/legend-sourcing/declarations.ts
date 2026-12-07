@@ -11,23 +11,35 @@ import {
   type Node,
   type SourceFile,
   type TypeAliasDeclaration,
+  type TypeNode,
   ScriptTarget,
   SyntaxKind,
   createSourceFile,
   isEnumDeclaration,
+  isFunctionTypeNode,
   isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
   isPropertySignature,
   isStringLiteral,
   isTypeAliasDeclaration,
+  isTypeLiteralNode,
   isUnionTypeNode,
 } from "typescript";
+
+export interface DeclaredParameter {
+  readonly name: string;
+  readonly type: string;
+  /** The property names, when the parameter's type is written out as an object. */
+  readonly fields?: readonly DeclaredField[];
+}
 
 export interface DeclaredField {
   readonly name: string;
   readonly optional: boolean;
   readonly type: string;
+  /** Present when the field's type is a function. */
+  readonly parameters?: readonly DeclaredParameter[];
 }
 
 export interface DeclaredInterface {
@@ -63,6 +75,44 @@ const enumValues = (node: EnumDeclaration): string[] =>
     return initializer.text;
   });
 
+interface Members {
+  readonly members: InterfaceDeclaration["members"];
+}
+
+const fieldsOf = ({ members }: Members, file: SourceFile): DeclaredField[] =>
+  members.flatMap((member): DeclaredField[] => {
+    if (
+      !isPropertySignature(member) ||
+      !(isIdentifier(member.name) || isStringLiteral(member.name)) ||
+      member.type === undefined
+    ) {
+      return [];
+    }
+    const parameters = parametersOf(member.type, file);
+    return [
+      {
+        name: member.name.text,
+        optional: member.questionToken !== undefined,
+        type: oneLine(member.type.getText(file)),
+        ...(parameters === undefined ? {} : { parameters }),
+      },
+    ];
+  });
+
+const parametersOf = (
+  type: TypeNode,
+  file: SourceFile
+): DeclaredParameter[] | undefined =>
+  isFunctionTypeNode(type)
+    ? type.parameters.map((parameter) => ({
+        name: parameter.name.getText(file),
+        type: oneLine(parameter.type?.getText(file) ?? "unknown"),
+        ...(parameter.type !== undefined && isTypeLiteralNode(parameter.type)
+          ? { fields: fieldsOf(parameter.type, file) }
+          : {}),
+      }))
+    : undefined;
+
 const interfaceShape = (
   node: InterfaceDeclaration,
   file: SourceFile
@@ -70,19 +120,7 @@ const interfaceShape = (
   extends: (node.heritageClauses ?? []).flatMap((clause) =>
     clause.types.map((type) => type.expression.getText(file))
   ),
-  fields: node.members.flatMap((member): DeclaredField[] =>
-    isPropertySignature(member) &&
-    (isIdentifier(member.name) || isStringLiteral(member.name)) &&
-    member.type !== undefined
-      ? [
-          {
-            name: member.name.text,
-            optional: member.questionToken !== undefined,
-            type: oneLine(member.type.getText(file)),
-          },
-        ]
-      : []
-  ),
+  fields: fieldsOf(node, file),
 });
 
 const literalUnion = (node: TypeAliasDeclaration): string[] | undefined => {
