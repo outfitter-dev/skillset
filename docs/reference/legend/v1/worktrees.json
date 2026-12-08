@@ -40,14 +40,15 @@
           ]
         },
         "teardown": {
-          "support": "unsupported",
-          "activatingSurface": null,
-          "lifecyclePath": "none",
-          "platformBoundary": "all Claude paths",
-          "caveat": "SessionEnd is session termination, not worktree removal. WorktreeRemove fires only for worktrees a WorktreeCreate hook made, and that pair replaces the default git behavior.",
+          "support": "limited",
+          "activatingSurface": ".claude/settings.json",
+          "lifecyclePath": "WorktreeRemove on documented removal paths",
+          "platformBoundary": "Claude worktrees a WorktreeCreate hook created",
+          "caveat": "Needs a WorktreeCreate hook, which replaces default git creation, so .worktreeinclude is skipped and default git worktrees get no teardown command. Runs on exit-and-remove, ExitWorktree, background-session delete and clean remote-control exits, not when a subagent or workflow agent finishes. The hook must delete the directory itself. SessionEnd is session termination, not worktree removal.",
           "evidenceIds": [
-            "claude:hooks-sessionend",
-            "claude:hooks-worktreeremove"
+            "claude:hooks-worktreeremove",
+            "claude:hooks-worktreecreate",
+            "claude:hooks-sessionend"
           ]
         },
         "share.copy": {
@@ -86,13 +87,13 @@
           ]
         },
         "teardown": {
-          "support": "observed",
-          "activatingSurface": ".codex/environments/environment.toml",
-          "lifecyclePath": "selected Desktop local-environment cleanup",
-          "platformBoundary": "ChatGPT desktop app managed local worktrees only",
-          "caveat": "The app writes a [cleanup] section, but the docs describe no cleanup script; the app deletes managed worktrees itself after saving a snapshot.",
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Codex paths",
+          "caveat": "The docs describe no cleanup command. ChatGPT desktop app 26.727.51351 (build 6119) writes a [cleanup] section to .codex/environments/environment.toml, but nothing has shown it running; the app deletes managed worktrees itself after saving a snapshot.",
           "evidenceIds": [
-            "codex:environment-cleanup",
+            "codex:local-environment",
             "codex:git-worktrees"
           ]
         },
@@ -240,11 +241,11 @@
     "claude:hooks-worktreeremove": {
       "basis": "provider-docs",
       "target": "claude",
-      "scope": "WorktreeRemove runs only for worktrees a WorktreeCreate hook created",
+      "scope": "WorktreeRemove runs project commands when Claude Code removes a worktree a WorktreeCreate hook created, on the listed removal paths",
       "urls": [
         "https://code.claude.com/docs/en/hooks#worktreeremove"
       ],
-      "retrieved": "2026-12-07"
+      "retrieved": "2026-12-08"
     },
     "claude:worktrees": {
       "basis": "provider-docs",
@@ -279,15 +280,6 @@
       "scope": "Managed worktrees, .worktreeinclude and worktree cleanup",
       "urls": [
         "https://learn.chatgpt.com/docs/environments/git-worktrees"
-      ],
-      "retrieved": "2026-12-07"
-    },
-    "codex:environment-cleanup": {
-      "basis": "observed",
-      "target": "codex",
-      "scope": "[cleanup] section in environment.toml written by ChatGPT desktop app 26.727.51351 (build 6119); not in the linked docs",
-      "urls": [
-        "https://learn.chatgpt.com/docs/environments/local-environment"
       ],
       "retrieved": "2026-12-07"
     },
