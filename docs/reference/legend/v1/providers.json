@@ -19,7 +19,8 @@
     "mcp",
     "compat",
     "cli",
-    "features"
+    "features",
+    "worktrees"
   ],
   "providers": [
     {
@@ -80,6 +81,15 @@
           "locator": "https://code.claude.com/docs/en/plugins-reference",
           "subjects": [
             "plugins"
+          ]
+        },
+        {
+          "id": "worktrees-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://code.claude.com/docs/en/worktrees",
+          "subjects": [
+            "worktrees"
           ]
         }
       ],
@@ -147,6 +157,15 @@
           "subjects": [
             "plugins"
           ]
+        },
+        {
+          "id": "worktrees-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://learn.chatgpt.com/docs/environments/git-worktrees",
+          "subjects": [
+            "worktrees"
+          ]
         }
       ],
       "retrieved": "2026-12-07"
@@ -197,6 +216,15 @@
           "locator": "https://cursor.com/docs/plugins",
           "subjects": [
             "plugins"
+          ]
+        },
+        {
+          "id": "worktrees-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://docs.grok.com/build/agents-window/configuration/worktrees",
+          "subjects": [
+            "worktrees"
           ]
         }
       ],
@@ -257,6 +285,15 @@
           "subjects": [
             "hooks",
             "env"
+          ]
+        },
+        {
+          "id": "worktrees-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://docs.grok.com/build/features/worktrees",
+          "subjects": [
+            "worktrees"
           ]
         }
       ],

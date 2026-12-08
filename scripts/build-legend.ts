@@ -13,6 +13,7 @@ export const legendSubjects = [
   { name: "placements", type: "PlacementsLegend" },
   { name: "providers", type: "ProvidersLegend" },
   { name: "sessions", type: "SessionsLegend" },
+  { name: "worktrees", type: "WorktreesLegend" },
 ] as const;
 
 export const legendJsonFiles = legendSubjects.flatMap(({ name }) => [

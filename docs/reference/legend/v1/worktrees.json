@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "skillset.legend.worktrees@1",
+  "targets": [
+    "claude",
+    "codex",
+    "cursor",
+    "grok"
+  ],
+  "intents": {
+    "setup": {
+      "description": "Run project commands when the provider creates a worktree, such as installing dependencies."
+    },
+    "teardown": {
+      "description": "Run project commands when the provider removes a worktree."
+    },
+    "share.copy": {
+      "description": "Copy files Git ignores, such as .env, from the main checkout into a new worktree."
+    },
+    "share.link": {
+      "description": "Link directories from the main checkout into a new worktree instead of copying them."
+    }
+  },
+  "supportLevels": {
+    "supported": "The provider documents the behavior for the stated boundary.",
+    "limited": "The provider documents the behavior, but only for part of its paths or with conditions a consumer must handle.",
+    "observed": "Seen in a released app but not documented, so it may change without notice.",
+    "unsupported": "The provider documents no way to do this."
+  },
+  "providers": {
+    "claude": {
+      "capabilities": {
+        "setup": {
+          "support": "limited",
+          "activatingSurface": ".claude/settings.json",
+          "lifecyclePath": "startup-scoped SessionStart",
+          "platformBoundary": "Claude-created local worktrees",
+          "caveat": "Best-effort startup only; failures do not block startup and commands must be idempotent.",
+          "evidenceIds": [
+            "claude:hooks-sessionstart"
+          ]
+        },
+        "teardown": {
+          "support": "limited",
+          "activatingSurface": ".claude/settings.json",
+          "lifecyclePath": "WorktreeRemove on documented removal paths",
+          "platformBoundary": "Claude worktrees a WorktreeCreate hook created",
+          "caveat": "Needs a WorktreeCreate hook, which replaces default git creation, so .worktreeinclude is skipped and default git worktrees get no teardown command. Runs on exit-and-remove, ExitWorktree, background-session delete and clean remote-control exits, not when a subagent or workflow agent finishes. The hook must delete the directory itself. SessionEnd is session termination, not worktree removal.",
+          "evidenceIds": [
+            "claude:hooks-worktreeremove",
+            "claude:hooks-worktreecreate",
+            "claude:hooks-sessionend"
+          ]
+        },
+        "share.copy": {
+          "support": "supported",
+          "activatingSurface": ".worktreeinclude",
+          "lifecyclePath": "Claude worktree creation",
+          "platformBoundary": "Claude-created local worktrees",
+          "caveat": "A custom WorktreeCreate hook replaces the default worktree creation, so .worktreeinclude is not processed.",
+          "evidenceIds": [
+            "claude:worktrees",
+            "claude:hooks-worktreecreate"
+          ]
+        },
+        "share.link": {
+          "support": "supported",
+          "activatingSurface": ".claude/settings.json",
+          "lifecyclePath": "worktree.symlinkDirectories",
+          "platformBoundary": "Claude-created local worktrees",
+          "caveat": "Claude owns link creation and removal.",
+          "evidenceIds": [
+            "claude:settings-symlink-directories"
+          ]
+        }
+      }
+    },
+    "codex": {
+      "capabilities": {
+        "setup": {
+          "support": "limited",
+          "activatingSurface": ".codex/environments/environment.toml",
+          "lifecyclePath": "selected Desktop local-environment setup",
+          "platformBoundary": "ChatGPT desktop app managed local worktrees only",
+          "caveat": "Runs when the app creates a worktree for a new chat with a local environment selected; not the CLI, worktrees created by hand, or cloud environments.",
+          "evidenceIds": [
+            "codex:local-environment"
+          ]
+        },
+        "teardown": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Codex paths",
+          "caveat": "The docs describe no cleanup command. ChatGPT desktop app 26.727.51351 (build 6119) writes a [cleanup] section to .codex/environments/environment.toml, but nothing has shown it running; the app deletes managed worktrees itself after saving a snapshot.",
+          "evidenceIds": [
+            "codex:local-environment",
+            "codex:git-worktrees"
+          ]
+        },
+        "share.copy": {
+          "support": "limited",
+          "activatingSurface": ".worktreeinclude",
+          "lifecyclePath": "ChatGPT desktop app managed local worktree creation",
+          "platformBoundary": "ChatGPT desktop app managed local worktrees only",
+          "caveat": "Copies ignored matches only; source symlinks are skipped, files already in the new checkout are kept, and an ignored AGENTS.override.md is copied without being listed. Ordering relative to setup is not documented.",
+          "evidenceIds": [
+            "codex:git-worktrees"
+          ]
+        },
+        "share.link": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Codex paths",
+          "caveat": "Codex documents no way to link directories into a worktree.",
+          "evidenceIds": [
+            "codex:git-worktrees"
+          ]
+        }
+      }
+    },
+    "cursor": {
+      "capabilities": {
+        "setup": {
+          "support": "supported",
+          "activatingSurface": ".cursor/worktrees.json",
+          "lifecyclePath": "worktree creation (Agents Window, IDE /worktree and /best-of-n, CLI)",
+          "platformBoundary": "Cursor-created local worktrees",
+          "caveat": "setup-worktree-unix and setup-worktree-windows take precedence over setup-worktree on their platforms; commands run in the new worktree and $ROOT_WORKTREE_PATH names the main checkout.",
+          "evidenceIds": [
+            "cursor:worktrees"
+          ]
+        },
+        "teardown": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Cursor paths",
+          "caveat": "Cleanup is machine-wide garbage collection with no teardown script, and it does not read git status, so uncommitted work in a removed worktree is lost.",
+          "evidenceIds": [
+            "cursor:worktrees"
+          ]
+        },
+        "share.copy": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Cursor paths",
+          "caveat": "No ignored-file copy surface; the docs copy files such as .env with a setup command from $ROOT_WORKTREE_PATH instead.",
+          "evidenceIds": [
+            "cursor:worktrees"
+          ]
+        },
+        "share.link": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Cursor paths",
+          "caveat": "The docs advise against symlinking dependencies into a worktree.",
+          "evidenceIds": [
+            "cursor:worktrees"
+          ]
+        }
+      }
+    },
+    "grok": {
+      "capabilities": {
+        "setup": {
+          "support": "supported",
+          "activatingSurface": ".cursor/worktrees.json",
+          "lifecyclePath": "worktree creation (Agents Window, IDE, TUI)",
+          "platformBoundary": "Grok Build-created local worktrees",
+          "caveat": "Grok Build reads the same .cursor/worktrees.json keys as Cursor.",
+          "evidenceIds": [
+            "grok:agents-window-worktrees"
+          ]
+        },
+        "teardown": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Grok Build paths",
+          "caveat": "TUI worktrees are collected by a garbage-collection pass that keeps any worktree still holding work; there is no teardown script.",
+          "evidenceIds": [
+            "grok:tui-worktrees"
+          ]
+        },
+        "share.copy": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Grok Build paths",
+          "caveat": "No ignored-file copy surface is documented.",
+          "evidenceIds": [
+            "grok:tui-worktrees",
+            "grok:agents-window-worktrees"
+          ]
+        },
+        "share.link": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all Grok Build paths",
+          "caveat": "No link surface is documented.",
+          "evidenceIds": [
+            "grok:tui-worktrees",
+            "grok:agents-window-worktrees"
+          ]
+        }
+      }
+    }
+  },
+  "evidence": {
+    "claude:hooks-sessionstart": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "SessionStart hook contract",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks#sessionstart"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "claude:hooks-sessionend": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "SessionEnd hook contract",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks#sessionend"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "claude:hooks-worktreecreate": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "WorktreeCreate hook replaces the default git worktree behavior",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks#worktreecreate"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "claude:hooks-worktreeremove": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "WorktreeRemove runs project commands when Claude Code removes a worktree a WorktreeCreate hook created, on the listed removal paths",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks#worktreeremove"
+      ],
+      "retrieved": "2026-12-08"
+    },
+    "claude:worktrees": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": ".worktreeinclude copies gitignored files into new worktrees",
+      "urls": [
+        "https://code.claude.com/docs/en/worktrees"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "claude:settings-symlink-directories": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "worktree.symlinkDirectories setting",
+      "urls": [
+        "https://code.claude.com/docs/en/settings-reference#worktree-symlinkdirectories"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "codex:local-environment": {
+      "basis": "provider-docs",
+      "target": "codex",
+      "scope": "Local environment setup scripts",
+      "urls": [
+        "https://learn.chatgpt.com/docs/environments/local-environment"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "codex:git-worktrees": {
+      "basis": "provider-docs",
+      "target": "codex",
+      "scope": "Managed worktrees, .worktreeinclude and worktree cleanup",
+      "urls": [
+        "https://learn.chatgpt.com/docs/environments/git-worktrees"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "cursor:worktrees": {
+      "basis": "provider-docs",
+      "target": "cursor",
+      "scope": "worktrees.json setup keys and worktree cleanup; cursor.com/docs/configuration/worktrees now redirects here",
+      "urls": [
+        "https://docs.grok.com/build/agents-window/configuration/worktrees"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "grok:agents-window-worktrees": {
+      "basis": "provider-docs",
+      "target": "grok",
+      "scope": "worktrees.json setup keys, read for Agents Window, IDE and TUI worktrees",
+      "urls": [
+        "https://docs.grok.com/build/agents-window/configuration/worktrees"
+      ],
+      "retrieved": "2026-12-07"
+    },
+    "grok:tui-worktrees": {
+      "basis": "provider-docs",
+      "target": "grok",
+      "scope": "Terminal UI worktrees and housekeeping",
+      "urls": [
+        "https://docs.grok.com/build/features/worktrees"
+      ],
+      "retrieved": "2026-12-07"
+    }
+  }
+}

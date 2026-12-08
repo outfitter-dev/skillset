@@ -43,7 +43,8 @@
           "mcp",
           "compat",
           "cli",
-          "features"
+          "features",
+          "worktrees"
         ]
       },
       "uniqueItems": true
@@ -168,7 +169,8 @@
                       "mcp",
                       "compat",
                       "cli",
-                      "features"
+                      "features",
+                      "worktrees"
                     ]
                   },
                   "uniqueItems": true
