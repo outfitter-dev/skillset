@@ -140,6 +140,8 @@ export interface ResolvedWrite {
   readonly retirement?: boolean;
   /** Target-specific in-band proof for managed shared/retired content. */
   readonly hasManagedProvenance?: (content: string) => boolean;
+  /** The surface merges foreign content from the existing file into its output. */
+  readonly mergesForeignContent?: true;
 }
 
 /**
@@ -189,6 +191,9 @@ export const planWrites = (
         existing,
         kind: surface.kind,
         path: surface.path,
+        ...(surface.mergeExisting === undefined
+          ? {}
+          : { mergesForeignContent: true as const }),
         ...(surface.classifyForeign
           ? { classifyForeign: surface.classifyForeign }
           : {}),

@@ -17,6 +17,12 @@ export interface RepoIdentity {
   readonly remote: string | null;
   /** Resolved git common directory (shared by all worktrees of a checkout). */
   readonly gitCommonDir: string;
+  /**
+   * Resolved per-worktree git directory. A linked worktree has its own, so
+   * its generated files keep their own history; for the main checkout it
+   * equals `gitCommonDir` and may be omitted.
+   */
+  readonly gitDir?: string;
   /** Human-readable repo name (remote tail or directory basename). */
   readonly name: string;
 }
@@ -123,11 +129,16 @@ export const gatherRepoIdentity = (
   if (commonDirRaw === null) {
     throw new Error(`${repoRoot} is not a git repository (no common dir)`);
   }
+  const gitDirRaw = git(repoRoot, ["rev-parse", "--git-dir"], env);
+  if (gitDirRaw === null) {
+    throw new Error(`${repoRoot} is not a git repository (no git dir)`);
+  }
   const commonDir = realpathSync(gitCommonDirPath(repoRoot, commonDirRaw));
+  const gitDir = realpathSync(gitCommonDirPath(repoRoot, gitDirRaw));
   const remote = remoteRaw === null ? null : normalizeRemoteUrl(remoteRaw);
   const name =
     remote?.split("/").at(-1) ?? path.basename(realpathSync(repoRoot));
-  return { gitCommonDir: commonDir, name, remote };
+  return { gitCommonDir: commonDir, gitDir, name, remote };
 };
 
 /** `<slug>-<hash12>` — readable, collision-resistant, filesystem-safe. */
@@ -139,10 +150,15 @@ export const stateKey = (identity: RepoIdentity): string => {
       .replaceAll(/[^a-z0-9]+/gu, "-")
       .replaceAll(/^-|-$/gu, "")
       .slice(0, 40) || "repo";
-  const material =
+  const shared =
     identity.remote === null
       ? `local\u0000${identity.gitCommonDir}`
       : `remote\u0000${identity.remote}\u0000${identity.gitCommonDir}`;
+  // The main checkout keeps its key; each linked worktree gets its own.
+  const material =
+    identity.gitDir === undefined || identity.gitDir === identity.gitCommonDir
+      ? shared
+      : `${shared}\u0000worktree\u0000${identity.gitDir}`;
   const hasher = createHash("sha256");
   hasher.update(material);
   return `${slug}-${hasher.digest("hex").slice(0, 12)}`;

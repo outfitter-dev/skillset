@@ -109,7 +109,8 @@ export const apply = (
         manifestAfterApply(
           EMITTER_FORMAT_VERSION,
           repo.projection.inputHash,
-          owned
+          owned,
+          repo.state
         )
       );
     } catch (error) {

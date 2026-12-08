@@ -50,6 +50,42 @@ describe("drift classification", () => {
       reason: "provenance-marker",
     });
   });
+  test("a marked whole file edited since the last apply is refused", () => {
+    const emitted = `${provenanceLine("#", inputHash("x"))}\nbun install\n`;
+    const edited = `${provenanceLine("#", inputHash("x"))}\nbun ci\n`;
+    const state: StateManifest = {
+      emitterFormatVersion: 1,
+      files: { gen: { kind: "file", lastEmittedHash: contentHash(emitted) } },
+      generator: "biner",
+      inputHash: inputHash("x"),
+    };
+    const report = classifyWrites(
+      [write({ content: emitted, existing: edited, path: "gen" })],
+      state
+    );
+    expect(report.files[0]?.status.kind).toBe("refuse-foreign");
+    expect(report.refusals.join(",")).toMatch(/edited by hand/u);
+    expect(report.refusals.join(",")).toMatch(/- bun ci/u);
+  });
+  test("a marked whole file untouched since the last apply follows a source change", () => {
+    const emitted = `${provenanceLine("#", inputHash("x"))}\nbun install\n`;
+    const next = `${provenanceLine("#", inputHash("y"))}\nbun ci\n`;
+    const state: StateManifest = {
+      emitterFormatVersion: 1,
+      files: { gen: { kind: "file", lastEmittedHash: contentHash(emitted) } },
+      generator: "biner",
+      inputHash: inputHash("x"),
+    };
+    const report = classifyWrites(
+      [write({ content: next, existing: emitted, path: "gen" })],
+      state
+    );
+    expect(report.files[0]?.status).toEqual({
+      kind: "update-managed",
+      reason: "provenance-marker",
+    });
+    expect(report.refusals).toEqual([]);
+  });
   test("unmarked foreign file refuses conservatively without history", () => {
     const report = classifyWrites(
       [write({ existing: "hand-made\n", path: "gen" })],

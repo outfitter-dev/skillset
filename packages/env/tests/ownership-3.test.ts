@@ -6,6 +6,7 @@ import nodePath from "node:path";
 import {
   gatherRepoIdentity,
   gitCommonDirPath,
+  stateKey,
 } from "../src/ownership/identity";
 import { describeWithGit, SLOW } from "./support/slow";
 import { sandbox } from "./support/pipeline";
@@ -38,6 +39,21 @@ describe("repo identity gathering", () => {
         expect(identity.remote).toBe("github.com/example/thing");
         expect(identity.name).toBe("thing");
         expect(identity.gitCommonDir.endsWith(".git")).toBe(true);
+        expect(identity.gitDir).toBe(identity.gitCommonDir);
+      },
+      SLOW
+    );
+    test(
+      "a linked worktree has its own git dir and state key",
+      () => {
+        using fixture = createScratch({ layers: [] });
+        const linked = nodePath.join(fixture.root, "linked");
+        fixture.repo.git("worktree", "add", "-q", "--detach", linked);
+        const main = gatherRepoIdentity(fixture.repo.dir, fixture.env);
+        const other = gatherRepoIdentity(linked, fixture.env);
+        expect(other.gitCommonDir).toBe(main.gitCommonDir);
+        expect(other.gitDir).not.toBe(main.gitDir);
+        expect(stateKey(other)).not.toBe(stateKey(main));
       },
       SLOW
     );

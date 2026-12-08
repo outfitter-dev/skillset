@@ -104,6 +104,23 @@ const matchesHistory = (
   );
 };
 
+/**
+ * A plain generated whole file whose bytes differ from the last recorded
+ * emission was edited by hand. Formats that keep foreign content in the file
+ * (a merge step or in-band managed provenance) can differ legitimately, so
+ * only files the generator writes entirely are held to their recorded hash.
+ */
+const editedSinceEmission = (
+  write: ResolvedWrite,
+  record: FileRecord | undefined
+): write is ResolvedWrite & { readonly existing: string } =>
+  write.kind === "file" &&
+  write.mergesForeignContent !== true &&
+  write.hasManagedProvenance === undefined &&
+  write.existing !== null &&
+  record?.kind === "file" &&
+  record.lastEmittedHash !== contentHash(write.existing);
+
 const retiredClaudeLinks = (
   write: ResolvedWrite,
   record: FileRecord | undefined
@@ -169,6 +186,13 @@ export const classifyWrites = (
       // The merge is surgical: only biner-managed fields can differ, foreign
       // fields ride along untouched. Managed drift by construction.
       status = { kind: "update-managed", reason: "shared-fields" };
+    } else if (markerMatches && editedSinceEmission(write, stateRecord)) {
+      const diff = renderDiff(write.existing, write.content);
+      status = { diff, kind: "refuse-foreign" };
+      refusals.push(
+        `${write.path}: this generated file was edited by hand since the last apply. ` +
+          `biner will not overwrite the edit; move it into the environment source or restore the file, then re-run.\n${diff}`
+      );
     } else if (markerMatches) {
       status = { kind: "update-managed", reason: "provenance-marker" };
     } else if (stateMatches) {
@@ -196,20 +220,51 @@ export const classifyWrites = (
   };
 };
 
+const sameLinks = (
+  a: readonly string[] | null | undefined,
+  b: readonly string[] | null | undefined
+): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * The Claude link list this apply may record as its own. Equality is not
+ * ownership: a list that already held the proposed value is claimed only when
+ * history already proved ownership of that exact value. A list this apply
+ * created or replaced is owned, because replacing a foreign list needs proof.
+ */
+const recordedClaudeLinks = (
+  write: ResolvedWrite,
+  previous: FileRecord | undefined
+): readonly string[] | null | undefined => {
+  if (write.claudeLinks === undefined || write.claudeLinks === null) {
+    return write.claudeLinks;
+  }
+  const before = write.existing === null ? null : currentLinks(write);
+  if (!sameLinks(before, write.claudeLinks)) {
+    return write.claudeLinks;
+  }
+  const prior = previous?.claudeLinks;
+  return Array.isArray(prior) && sameLinks(prior, before)
+    ? write.claudeLinks
+    : null;
+};
+
 /** Build the post-apply state manifest (last-emitted hashes). */
 export const manifestAfterApply = (
   emitterFormatVersion: number,
   inputHash: string,
-  writes: readonly ResolvedWrite[]
+  writes: readonly ResolvedWrite[],
+  previous: StateManifest | null = null
 ): Omit<StateManifest, "generator"> => {
   const files: Record<string, FileRecord> = {};
   for (const write of writes) {
+    const claudeLinks = recordedClaudeLinks(
+      write,
+      previous?.files[write.path]
+    );
     files[write.path] = {
       kind: write.kind,
       lastEmittedHash: contentHash(write.content),
-      ...(write.claudeLinks === undefined
-        ? {}
-        : { claudeLinks: write.claudeLinks }),
+      ...(claudeLinks === undefined ? {} : { claudeLinks }),
     };
   }
   return { emitterFormatVersion, files, inputHash };

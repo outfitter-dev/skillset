@@ -28,6 +28,18 @@ describe("state key", () => {
     expect(stateKey(local)).not.toBe(stateKey(base));
     expect(stateKey(local)).toMatch(/^biner-[0-9a-f]{12}$/u);
   });
+  test("the main checkout keeps its key when its git dir is recorded", () => {
+    expect(stateKey({ ...base, gitDir: base.gitCommonDir })).toBe(
+      stateKey(base)
+    );
+  });
+  test("each linked worktree gets its own key", () => {
+    const one = { ...base, gitDir: "/Users/a/repo/.git/worktrees/one" };
+    const two = { ...base, gitDir: "/Users/a/repo/.git/worktrees/two" };
+    expect(stateKey(one)).not.toBe(stateKey(base));
+    expect(stateKey(one)).not.toBe(stateKey(two));
+    expect(stateKey(one)).toMatch(/^biner-[0-9a-f]{12}$/u);
+  });
   test("slug is sanitized", () => {
     const weird = { ...base, name: "My Répo!!" };
     expect(stateKey(weird)).toMatch(/^my-r-po-[0-9a-f]{12}$/u);
