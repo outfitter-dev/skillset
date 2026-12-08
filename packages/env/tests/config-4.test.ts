@@ -75,6 +75,21 @@ describe("path validation", () => {
       rmSync(repo, { force: true, recursive: true });
     }
   });
+  test("containment: rejects a symlink that resolves into Git metadata", () => {
+    const repo = scratchDir("biner-repo-");
+    try {
+      mkdirSync(nodePath.join(repo, ".git", "hooks"), { recursive: true });
+      symlinkSync(nodePath.join(repo, ".git", "hooks"), nodePath.join(repo, ".claude"));
+      expectErrors(
+        resolveContained(repo, ".claude/settings.json"),
+        /resolves into Git metadata/u
+      );
+      symlinkSync(nodePath.join(repo, ".git"), nodePath.join(repo, "meta"));
+      expectErrors(resolveContained(repo, "meta"), /resolves into Git metadata/u);
+    } finally {
+      rmSync(repo, { force: true, recursive: true });
+    }
+  });
   test("containment: symlink inside the repo is allowed", () => {
     const repo = scratchDir("biner-repo-");
     try {

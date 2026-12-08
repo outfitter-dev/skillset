@@ -101,6 +101,23 @@ export const findCaseCollisions = (
  * not exist yet) is rejected rather than trusted — a write through it could
  * otherwise land outside the repo once the target appears.
  */
+/** True when a contained path lands beneath a `.git` directory once resolved. */
+const insideGitDir = (rootReal: string, resolved: string): boolean =>
+  resolved !== rootReal &&
+  resolved
+    .slice(rootReal.length + 1)
+    .split(sep)
+    .some((segment) => segment.toLowerCase() === ".git");
+
+const refuseGitDir = (
+  declared: string,
+  rootReal: string,
+  resolved: string
+): Result<string> =>
+  insideGitDir(rootReal, resolved)
+    ? err(`path ${declared} resolves into Git metadata (${resolved}) — refusing`)
+    : ok(resolved);
+
 export const resolveContained = (
   repoRoot: string,
   declared: string
@@ -126,7 +143,7 @@ export const resolveContained = (
       if (resolved !== rootReal && !resolved.startsWith(rootReal + sep)) {
         return err(`path ${declared} escapes the repository (${resolved})`);
       }
-      return ok(resolved);
+      return refuseGitDir(declared, rootReal, resolved);
     }
     if (isSymlink) {
       let real: string;
@@ -147,5 +164,5 @@ export const resolveContained = (
       current = candidate;
     }
   }
-  return ok(current);
+  return refuseGitDir(declared, rootReal, current);
 };
