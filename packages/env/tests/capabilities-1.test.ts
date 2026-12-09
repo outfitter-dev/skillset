@@ -12,7 +12,7 @@ import type { Target } from "../src/config/schema";
 
 describe("portable-intent capabilities", () => {
   test("records exactly one complete fact for every target x intent pair", () => {
-    expect(CAPABILITY_FACTS).toHaveLength(16);
+    expect(CAPABILITY_FACTS).toHaveLength(TARGETS.length * 4);
     for (const target of TARGETS) {
       for (const intent of [
         "setup",
@@ -64,9 +64,19 @@ describe("portable-intent capabilities", () => {
     expect(capability("cursor", "share.copy").caveat).toMatch(
       /No ignored-file copy surface/u
     );
-    for (const target of ["codex", "bb", "cursor"] satisfies Target[]) {
+    for (const target of [
+      "codex",
+      "bb",
+      "cursor",
+      "t3code",
+    ] satisfies Target[]) {
       expect(capability(target, "share.link").support).toBe("unsupported");
     }
+    expect(capability("t3code", "setup").support).toBe("limited");
+    expect(capability("t3code", "setup").activatingSurface).toBe("t3.json");
+    expect(capability("t3code", "teardown").support).toBe("limited");
+    expect(capability("t3code", "teardown").activatingSurface).toBe("t3.json");
+    expect(capability("t3code", "share.copy").support).toBe("unsupported");
   });
   test("freezes the exported table and every shared fact", () => {
     expect(Object.isFrozen(CAPABILITY_FACTS)).toBe(true);
