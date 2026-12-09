@@ -1,8 +1,7 @@
-import { parseToml as parse } from "../toml";
-
 import { err, ok } from "../config/result";
 import type { Result } from "../config/result";
 import { CODEX_ENV_PATH } from "../surfaces/codex-environment";
+import { parseToml as parse } from "../toml";
 import { tomlString } from "./codex-string";
 
 /**
@@ -22,17 +21,16 @@ const ACTION_KEY_ORDER = ["name", "icon", "command"];
 const serializeScalar = (value: unknown): string | null => {
   if (typeof value === "string") {
     if (value === "inf" || value === "nan") {
-      // Bun currently parses bare TOML inf/nan as these strings, so their
-      // original type cannot be distinguished from a quoted string.
+      // Keep the previous conservative refusal for strings that an older
+      // parser could not distinguish from bare TOML numeric tokens.
       return null;
     }
     return tomlString(value);
   }
   if (typeof value === "number") {
-    // Bun's TOML parser intentionally returns JavaScript numbers, which loses
-    // the source distinction between integers, floats, exponent notation,
-    // infinities, and underflow. Refuse foreign numbers until their original
-    // token can be preserved; reserializing the parsed value is not lossless.
+    // JavaScript numbers lose the source distinction between integers, floats,
+    // exponent notation, infinities, and underflow. Refuse foreign numbers
+    // until their original token can be preserved losslessly.
     return null;
   }
   if (typeof value === "boolean") {

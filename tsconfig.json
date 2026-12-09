@@ -17,6 +17,8 @@
     "apps/**/*.ts",
     "packages/**/*.ts",
     "scripts/build-package.ts",
+    "scripts/build-env.ts",
+    "scripts/env-smoke.ts",
     "scripts/legend-smoke.ts",
     "scripts/docs-reference.ts",
     "scripts/docs.ts",

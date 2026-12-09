@@ -48,10 +48,12 @@ export const ALLOWED_DEPENDENCIES: Readonly<
   Partial<Record<(typeof STANDALONE_PACKAGES)[number], Readonly<Record<string, readonly string[]>>>>
 > = {
   "packages/env": {
+    "@js-temporal/polyfill": ["@js-temporal/polyfill"],
     "@skillset/legend": ["@skillset/legend", "@skillset/legend/worktrees"],
     "@skillset/writer": ["@skillset/writer"],
     "jsonc-parser": ["jsonc-parser/lib/esm/main.js"],
     picomatch: ["picomatch"],
+    toml: ["toml"],
     zod: ["zod"],
   },
   "packages/writer": { "jsonc-parser": ["jsonc-parser/lib/esm/main.js"] },
