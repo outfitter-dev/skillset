@@ -8,11 +8,13 @@
         "@changesets/cli": "^2.31.0",
         "@clack/prompts": "^1.9.0",
         "@skillset/core": "workspace:*",
+        "@skillset/legend": "workspace:*",
         "@skillset/lint": "workspace:*",
         "@skillset/provider-evidence": "workspace:*",
         "@skillset/schema": "workspace:*",
         "@skillset/toolkit": "workspace:*",
         "@skillset/transforms": "workspace:*",
+        "@skillset/writer": "workspace:*",
         "@types/bun": "^1.4.5",
         "@types/commonmark": "0.27.10",
         "@types/picomatch": "4.0.3",
@@ -32,7 +34,7 @@
     },
     "apps/cli": {
       "name": "@skillset/cli",
-      "version": "0.32.1",
+      "version": "0.33.0",
       "bin": {
         "skillset": "dist/cli.js",
       },
@@ -51,36 +53,36 @@
     },
     "apps/native-darwin-arm64": {
       "name": "@skillset/native-darwin-arm64",
-      "version": "0.32.1",
+      "version": "0.33.0",
     },
     "apps/native-darwin-x64": {
       "name": "@skillset/native-darwin-x64",
-      "version": "0.32.1",
+      "version": "0.33.0",
     },
     "apps/native-linux-arm64-glibc": {
       "name": "@skillset/native-linux-arm64-glibc",
-      "version": "0.32.1",
+      "version": "0.33.0",
     },
     "apps/native-linux-x64-glibc": {
       "name": "@skillset/native-linux-x64-glibc",
-      "version": "0.32.1",
+      "version": "0.33.0",
     },
     "apps/native-windows-x64": {
       "name": "@skillset/native-win32-x64",
-      "version": "0.32.1",
+      "version": "0.33.0",
     },
     "apps/skillset": {
       "name": "skillset",
-      "version": "0.32.1",
+      "version": "0.33.0",
       "bin": {
         "skillset": "dist/cli.js",
       },
       "optionalDependencies": {
-        "@skillset/native-darwin-arm64": "0.32.1",
-        "@skillset/native-darwin-x64": "0.32.1",
-        "@skillset/native-linux-arm64-glibc": "0.32.1",
-        "@skillset/native-linux-x64-glibc": "0.32.1",
-        "@skillset/native-win32-x64": "0.32.1",
+        "@skillset/native-darwin-arm64": "0.33.0",
+        "@skillset/native-darwin-x64": "0.33.0",
+        "@skillset/native-linux-arm64-glibc": "0.33.0",
+        "@skillset/native-linux-x64-glibc": "0.33.0",
+        "@skillset/native-win32-x64": "0.33.0",
       },
     },
     "packages/core": {
@@ -98,7 +100,7 @@
     },
     "packages/env": {
       "name": "@skillset/env",
-      "version": "0.32.1",
+      "version": "0.33.0",
       "dependencies": {
         "@js-temporal/polyfill": "0.5.1",
         "jsonc-parser": "3.3.1",

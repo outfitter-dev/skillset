@@ -8,7 +8,11 @@ describe("cold-start guard", () => {
   test("emit modules import no runtime-external packages beyond bundled deps", () => {
     // emit/ may reach for anything else at runtime.
 
-    const allowed = new Set(["jsonc-parser/lib/esm/main.js", "zod"]);
+    const allowed = new Set([
+      "@skillset/writer",
+      "jsonc-parser/lib/esm/main.js",
+      "zod",
+    ]);
     const dir = nodePath.join(
       import.meta.dir,
       "../src/emit"

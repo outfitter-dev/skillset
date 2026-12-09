@@ -40,12 +40,12 @@ describeWithGit("doctor", () => {
         expect(report.configOk).toBe(true);
         const notes = report.notes.join("\n");
         expect(notes).toMatch(/teardown.*not compiled/u);
-        expect(notes).toMatch(/Desktop-managed local environments only/u);
+        expect(notes).toMatch(/ChatGPT desktop app managed local worktrees only/u);
         expect(notes).toMatch(
-          /ordinary Local, CLI\/manual\/external worktrees, or remote\/cloud/u
+          /not the CLI, worktrees created by hand, or cloud environments/u
         );
         expect(notes).toMatch(
-          /source symlinks are skipped.*occupied destinations are preserved.*ordering.*unknown/iu
+          /source symlinks are skipped.*files already in the new checkout are kept.*Ordering.*not documented/iu
         );
         expect(notes).toMatch(/idempotent/u);
       } finally {

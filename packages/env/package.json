@@ -16,7 +16,6 @@
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
-      "bun": "./src/index.ts",
       "default": "./dist/index.js"
     }
   },

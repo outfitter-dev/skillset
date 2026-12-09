@@ -126,7 +126,7 @@ describe("init", () => {
       expect(
         shared?.possibleConsumers.find((c) => c.target === "codex")
           ?.lifecycleScope
-      ).toMatch(/Desktop app-managed local worktrees only/u);
+      ).toMatch(/desktop app managed local worktrees only/iu);
     } finally {
       box.cleanup();
     }

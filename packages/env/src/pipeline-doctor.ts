@@ -108,10 +108,10 @@ export const doctor = (
     }
   }
   if (cfg.targets.includes("codex")) {
+    const codexSetup = capability("codex", "setup");
     notes.push(
-      `codex: setup and observed cleanup apply to ${capability("codex", "setup").platformBoundary}. ` +
-        "They do not apply to ordinary Local, CLI/manual/external worktrees, or remote/cloud environments; " +
-        "run [setup] manually there."
+      `codex: setup and observed cleanup apply to ${codexSetup.platformBoundary}. ` +
+        `${codexSetup.caveat} Run [setup] manually outside that boundary.`
     );
     if (cfg.share.copy.length > 0) {
       notes.push(
