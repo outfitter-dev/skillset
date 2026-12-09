@@ -1,6 +1,7 @@
 import { worktrees } from "@skillset/legend/worktrees";
 
 import type { CapabilityFact, PortableIntent } from "./capabilities";
+import { TARGETS } from "./config/schema-types";
 import type { Target } from "./config/schema-types";
 
 type LegendTarget = Extract<Target, keyof typeof worktrees.providers>;
@@ -12,7 +13,10 @@ const INTENTS: readonly PortableIntent[] = [
   "share.link",
 ];
 
-const LEGEND_TARGETS: readonly LegendTarget[] = ["claude", "codex", "cursor"];
+const isLegendTarget = (target: Target): target is LegendTarget =>
+  Object.hasOwn(worktrees.providers, target);
+
+const LEGEND_TARGETS: readonly LegendTarget[] = TARGETS.filter(isLegendTarget);
 
 const normalizeSurface = (surface: string | null): string | null =>
   surface === ".worktreeinclude" ? "worktreeinclude" : surface;
