@@ -1,5 +1,13 @@
 # skillset
 
+## 0.33.0
+
+### Patch Changes
+
+- 4c72bcb: Record the Codex hook events `SessionEnd`, `Interrupt`, `PreModelRequest` and `PostModelRequest`, the `fork` session start source, and the hook schemas at a newer Codex revision. The hooks legend in `@skillset/legend` gains the same events.
+- 12b0c4c: The hook data that `@skillset/legend` ships is now called the hooks legend. The exported type is `HooksLegend` (was `HookCatalog`), and the schema title and package description use the new name. Two activation messages now say "recorded evidence" and "provider inspector" where they said "registry". The schema ID `skillset.registry.hooks@1` is unchanged.
+- fae9071: Lint messages for skill description length say providers enforce the 1024-character limit, where they said harnesses.
+
 ## 0.32.1
 
 ### Patch Changes

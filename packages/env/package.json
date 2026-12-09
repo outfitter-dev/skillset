@@ -1,6 +1,6 @@
 {
   "name": "@skillset/env",
-  "version": "0.32.1",
+  "version": "0.33.0",
   "description": "Compile one environment config into each agent host's worktree setup, teardown and share files.",
   "license": "MIT",
   "files": [
