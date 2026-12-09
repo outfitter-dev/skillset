@@ -120,11 +120,13 @@ export function isPackageAffectingPath(path: string) {
   if (/^apps\/native-[^/]+\/package\.json$/.test(path)) return true;
   if (path === "scripts/build-package.ts") return true;
   if (path === "scripts/build-legend.ts") return true;
+  if (path === "scripts/build-env.ts") return true;
   if (path === "scripts/native-packages.ts") return true;
   if (path === "bun.lock" || path === "bun.lockb") return true;
 
   if (isRuntimeSourcePath(path, "apps/skillset/src")) return true;
   if (isRuntimeSourcePath(path, "packages/core/src")) return true;
+  if (isRuntimeSourcePath(path, "packages/env/src")) return true;
   if (isRuntimeSourcePath(path, "packages/lint/src")) return true;
   if (isRuntimeSourcePath(path, "packages/provider-evidence/src")) return true;
   if (isRuntimeSourcePath(path, "packages/schema/src")) return true;
@@ -133,6 +135,10 @@ export function isPackageAffectingPath(path: string) {
 
   return (
     path === "packages/core/package.json" ||
+    path === "packages/env/package.json" ||
+    path === "packages/env/README.md" ||
+    path === "packages/env/LICENSE" ||
+    path === "packages/env/NOTICE.md" ||
     path === "packages/lint/package.json" ||
     path === "packages/provider-evidence/package.json" ||
     path === "packages/legend/package.json" ||

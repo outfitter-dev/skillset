@@ -31,6 +31,7 @@ try {
     "NOTICE.md",
     "src/index.ts",
     "dist/index.js",
+    "dist/types/index.d.ts",
     "dist/jsonc-parser-LICENSE.md",
   ]) {
     assert.ok(files.has(`package/${file}`), `Missing packed ${file}`);
@@ -50,7 +51,8 @@ try {
   const packedManifest = files.get("package/package.json");
   assert.ok(packedManifest);
   const manifest = await packedManifest.json();
-  assert.equal(manifest.private, true, "Env publishing is not enabled");
+  assert.notEqual(manifest.private, true, "Env must be publishable");
+  assert.equal(manifest.publishConfig?.access, "public");
   assert.equal(manifest.dependencies["@skillset/core"], undefined);
 
   await Promise.all(
@@ -75,6 +77,28 @@ try {
     })
   );
   const nodeConsumer = path.join(smoke, "node");
+  await copyFile(
+    path.join(root, "scripts/fixtures/env-consumer/check.ts"),
+    path.join(nodeConsumer, "check.ts")
+  );
+  const compiler = path.join(
+    path.dirname(Bun.resolveSync("typescript/package.json", root)),
+    "bin/tsc"
+  );
+  const bunTypes = path.dirname(Bun.resolveSync("@types/bun/package.json", root));
+  const nodeTypes = path.dirname(
+    Bun.resolveSync("@types/node/package.json", bunTypes)
+  );
+  for (const resolution of ["nodenext", "bundler"]) {
+    const module = resolution === "nodenext" ? "nodenext" : "esnext";
+    await Bun.$`bun ${compiler} --strict --noEmit --target es2023 --module ${module} --moduleResolution ${resolution} --types node --typeRoots ${path.dirname(nodeTypes)} check.ts`.cwd(
+      nodeConsumer
+    );
+    console.error(
+      `skillset: packed @skillset/env passed the strict ${resolution} TypeScript consumer`
+    );
+  }
+
   const bundledRun = path.join(smoke, "bundled-run");
   await mkdir(bundledRun);
   const bundledEntry = path.join(bundledRun, "check.mjs");

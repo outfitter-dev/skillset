@@ -47,6 +47,23 @@ describe("changeset guard", () => {
     expect(isPackageAffectingPath("scripts/native-packages.ts")).toBe(true);
   });
 
+  test("requires release intent for the public environment compiler payload", () => {
+    const paths = [
+      "packages/env/package.json",
+      "packages/env/README.md",
+      "packages/env/LICENSE",
+      "packages/env/NOTICE.md",
+      "packages/env/src/pipeline-apply.ts",
+      "scripts/build-env.ts",
+    ];
+
+    for (const path of paths) {
+      expect(isPackageAffectingPath(path)).toBe(true);
+      expect(evaluateChangesetGuard([{ path, status: "M" }]).ok).toBe(false);
+    }
+    expect(isPackageAffectingPath("packages/env/tests/pipeline-1.test.ts")).toBe(false);
+  });
+
   test("passes package payload changes with an active changeset", () => {
     const result = evaluateChangesetGuard([
       { path: "packages/core/src/build.ts", status: "M" },

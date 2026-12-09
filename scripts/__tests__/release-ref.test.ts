@@ -6,7 +6,7 @@ import {
 } from "../release-ref";
 
 describe("release version commit", () => {
-  test("requires the exact seven manifests at one product version", () => {
+  test("requires the exact eight manifests at one product version", () => {
     const manifests = Object.fromEntries(
       RELEASE_MANIFEST_PATHS.map((path) => [path, { version: "0.23.0" }])
     );

@@ -10,7 +10,7 @@ const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
 export interface ReleasePackageSpec {
   readonly directory: string;
   readonly name: string;
-  readonly role: "cli" | "launcher" | "native";
+  readonly role: "cli" | "launcher" | "library" | "native";
 }
 
 export interface ReleaseRegistryState {
@@ -48,6 +48,7 @@ const nativeReleasePackages: readonly ReleasePackageSpec[] =
 
 export const RELEASE_PACKAGE_SPECS: readonly ReleasePackageSpec[] = [
   ...nativeReleasePackages,
+  { directory: "packages/env", name: "@skillset/env", role: "library" },
   { directory: "apps/cli", name: "@skillset/cli", role: "cli" },
   { directory: "apps/skillset", name: "skillset", role: "launcher" },
 ];

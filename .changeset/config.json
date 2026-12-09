@@ -6,6 +6,7 @@
     [
       "skillset",
       "@skillset/cli",
+      "@skillset/env",
       "@skillset/native-darwin-arm64",
       "@skillset/native-darwin-x64",
       "@skillset/native-linux-arm64-glibc",

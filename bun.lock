@@ -98,7 +98,7 @@
     },
     "packages/env": {
       "name": "@skillset/env",
-      "version": "0.0.0",
+      "version": "0.32.1",
       "dependencies": {
         "@js-temporal/polyfill": "0.5.1",
         "jsonc-parser": "3.3.1",

@@ -2111,7 +2111,7 @@
           "fromPath": "docs/adrs/drafts/20261203-provider-host-resolution.md"
         },
         {
-          "context": "The unscoped `skillset` app, the scoped `@skillset/cli` app, and the five `@skillset/native-*` packages make up the active release set. `@skillset/cli` ships the bundled JS CLI; the unscoped `skillset",
+          "context": "The unscoped `skillset` app, the scoped `@skillset/cli` app, the standalone `@skillset/env` library, and the five `@skillset/native-*` packages make up the active release set. `@skillset/cli` ships th",
           "from": "package-ownership",
           "fromPath": "docs/development/package-ownership.md"
         },

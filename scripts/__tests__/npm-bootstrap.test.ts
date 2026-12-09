@@ -375,7 +375,9 @@ describe("one-time npm package bootstrap", () => {
     const stage = join(root, "stage");
     await mkdir(source, { recursive: true });
     const packages: StagedReleaseTarball[] = [];
-    for (const [index, spec] of RELEASE_PACKAGE_SPECS.entries()) {
+    for (const [index, spec] of RELEASE_PACKAGE_SPECS.filter(
+      (entry) => entry.role !== "library"
+    ).entries()) {
       packages.push(await packFixture(source, index, spec));
     }
 

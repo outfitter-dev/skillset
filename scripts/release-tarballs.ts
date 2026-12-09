@@ -33,8 +33,27 @@ export function tarballIntegrity(bytes: Uint8Array): string {
 }
 
 export function expectedReleaseTarballFiles(
-  spec: ReleasePackageSpec
+  spec: ReleasePackageSpec,
+  rootPath = join(import.meta.dir, "..")
 ): readonly string[] {
+  if (spec.role === "library") {
+    const sourceFiles = [...new Bun.Glob("src/**/*.ts").scanSync({
+      cwd: join(rootPath, spec.directory),
+      onlyFiles: true,
+    })];
+    return [
+      "LICENSE",
+      "NOTICE.md",
+      "README.md",
+      "dist/index.js",
+      "dist/jsonc-parser-LICENSE.md",
+      "package.json",
+      ...sourceFiles,
+      ...sourceFiles.map((source) =>
+        source.replace(/^src\//, "dist/types/").replace(/\.ts$/, ".d.ts")
+      ),
+    ].toSorted();
+  }
   if (spec.role !== "native") {
     return ["LICENSE", "README.md", "dist/cli.js", "package.json"];
   }
@@ -97,7 +116,7 @@ async function packOne(
     throw new Error(`Expected npm pack to create one tarball for ${spec.name}`);
   }
   const path = join(stageDir, filename);
-  const expectedFiles = [...expectedReleaseTarballFiles(spec)].sort();
+  const expectedFiles = [...expectedReleaseTarballFiles(spec, rootPath)].sort();
   const actualFiles = (result[0]?.files ?? [])
     .map((entry) => entry.path)
     .filter((entry): entry is string => typeof entry === "string")
@@ -137,6 +156,7 @@ export async function stageReleaseTarballs(options: {
   }
 
   await capture(["bun", "run", "build:npm"], options.rootPath);
+  await capture(["bun", "scripts/build-env.ts"], options.rootPath);
   await buildNativePackages({
     nativeOutputDir: options.nativeOutputDir,
     targets: REQUIRED_NATIVE_TARGETS,
