@@ -35,13 +35,14 @@ function registryStates(
 }
 
 describe("coordinated release package set", () => {
-  test("publishes five native packages, the Bun CLI, and the launcher in that order", () => {
+  test("publishes native packages, the environment library, the Bun CLI, and the launcher in that order", () => {
     expect(packageNames).toEqual([
       "@skillset/native-darwin-arm64",
       "@skillset/native-darwin-x64",
       "@skillset/native-linux-arm64-glibc",
       "@skillset/native-linux-x64-glibc",
       "@skillset/native-win32-x64",
+      "@skillset/env",
       "@skillset/cli",
       "skillset",
     ]);
@@ -83,6 +84,16 @@ describe("coordinated release package set", () => {
     ).toThrow(
       "skillset@0.23.0 is already published while prerequisite release packages are missing"
     );
+  });
+
+  test("refuses a completed launcher set that omits the environment library", () => {
+    expect(() =>
+      planCoordinatedRelease(
+        registryStates(packageNames.filter((name) => name !== "@skillset/env"), "0.33.0"),
+        "0.33.0",
+        "latest"
+      )
+    ).toThrow("prerequisite release packages are missing");
   });
 
   test("blocks non-prefix registry states and dist-tag drift", () => {
@@ -145,11 +156,21 @@ describe("coordinated release package set", () => {
     );
   });
 
-  test("pins the exact four-file payload for every staged package", () => {
+  test("pins each staged executable payload and the environment library source and build", () => {
     for (const spec of RELEASE_PACKAGE_SPECS) {
-      expect(expectedReleaseTarballFiles(spec)).toHaveLength(4);
+      if (spec.role !== "library")
+        expect(expectedReleaseTarballFiles(spec)).toHaveLength(4);
       expect(expectedReleaseTarballFiles(spec)).toContain("package.json");
     }
+    const library = RELEASE_PACKAGE_SPECS.find((spec) => spec.role === "library")!;
+    const libraryFiles = expectedReleaseTarballFiles(library);
+    expect(libraryFiles).toContain("dist/index.js");
+    expect(libraryFiles).toContain("dist/jsonc-parser-LICENSE.md");
+    expect(libraryFiles).toContain("src/index.ts");
+    expect(libraryFiles).toContain("dist/types/index.d.ts");
+    expect(libraryFiles).toContain("NOTICE.md");
+    expect(libraryFiles.some((file) => file.startsWith("tests/"))).toBe(false);
+    expect(libraryFiles).not.toContain("dist/cli.js");
     expect(expectedReleaseTarballFiles(RELEASE_PACKAGE_SPECS.at(-1)!)).toEqual([
       "LICENSE",
       "README.md",

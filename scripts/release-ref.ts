@@ -89,10 +89,10 @@ export async function resolveReleaseVersionCommit(
       assertReleaseManifestVersions(manifests, version);
       return commit;
     } catch {
-      // Continue until all seven manifests first share the requested version.
+      // Continue until all eight manifests first share the requested version.
     }
   }
   throw new Error(
-    `Could not resolve a commit where all seven release manifests are version ${version}`
+    `Could not resolve a commit where all eight release manifests are version ${version}`
   );
 }

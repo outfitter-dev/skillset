@@ -12,6 +12,14 @@ It never imports the Skillset compiler. Unlike `@skillset/legend` and `@skillset
 - **Start a source** with `init` and `buildInit`: import an existing host setup into a new environment source.
 - **Track ownership** with `loadState`, `saveState` and `contentHash`, keyed by `gatherRepoIdentity` and `stateKey`.
 
+## Install
+
+```sh
+npm install @skillset/env
+```
+
+The package shares Skillset's coordinated version and release workflow. Stable releases use the npm `latest` tag, and previews use `@skillset/env@next`. Pin an exact version when upgrading a consumer so its ownership and rendering behavior can be verified together.
+
 ## Example
 
 ```ts
@@ -37,6 +45,6 @@ If a pull updates both a generated BB setup script and its environment declarati
 
 ## Runtimes and packed consumers
 
-The package supports Bun and Node 20 or newer. Bun uses the TypeScript source export. A packed install exposes built ESM to Node. The Node entry bundles the JSONC implementation and its MIT notice so consumers can bundle the package again. Its other runtime dependencies install separately. `bun pm pack` builds that entry through the package's `prepack` script. The archive includes the source, MIT license and Biner/Climb attribution.
+The package supports Bun and Node 20 or newer. Bun uses the TypeScript source export. A packed install exposes built ESM to Node and declarations compatible with TypeScript Bundler and NodeNext resolution. The Node entry bundles the JSONC implementation and its MIT notice so consumers can bundle the package again. Its other runtime dependencies install separately. `bun pm pack` builds that entry through the package's `prepack` script. The archive includes the source, MIT license and Biner/Climb attribution.
 
 `bun scripts/env-smoke.ts` packs and installs the archive outside the workspace and exercises its public API under both runtimes. It checks multiline TOML quote preservation, repeated Codex apply and refusal to rewrite foreign date/time values.

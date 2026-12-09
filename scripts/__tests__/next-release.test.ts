@@ -67,7 +67,7 @@ describe("next prerelease channel", () => {
     expect(distTagForVersion("1.0.0-next.12")).toBe("next");
   });
 
-  test("applies one exact version to all seven manifests and launcher pins", () => {
+  test("applies one exact version to all eight manifests and launcher pins", () => {
     const updated = applyNextVersionToManifests(
       releaseManifests("0.28.0"),
       "0.29.0-next.2"

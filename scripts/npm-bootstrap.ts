@@ -36,7 +36,9 @@ const manifestName = "npm-bootstrap-packages.json";
 
 export const NPM_BOOTSTRAP_VERSION = "0.22.2" as const;
 export const NPM_BOOTSTRAP_PACKAGE_SPECS: readonly ReleasePackageSpec[] =
-  RELEASE_PACKAGE_SPECS.filter((spec) => spec.role !== "launcher");
+  RELEASE_PACKAGE_SPECS.filter(
+    (spec) => spec.role === "native" || spec.role === "cli"
+  );
 
 export interface NpmBootstrapRegistryState {
   readonly integrity?: string | undefined;

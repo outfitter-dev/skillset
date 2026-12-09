@@ -34,6 +34,16 @@ async function readWorkflow(name: string): Promise<Workflow> {
 }
 
 describe("generated release PR workflow contract", () => {
+  test("waits for pending public package changesets before planning a stable publish", async () => {
+    const workflow = await readWorkflow("release.yml");
+    expect(workflow.jobs?.["publish-plan"]?.needs).toBe("version");
+    expect(workflow.jobs?.["publish-plan"]?.if).toContain(
+      "needs.version.outputs.has_changesets == 'false'"
+    );
+    const versionSteps = workflow.jobs?.version?.steps ?? [];
+    expect(versionSteps.some((step) => step.run?.includes("has_changesets=$has_releases"))).toBe(true);
+  });
+
   test("repository checks fetch the Git history required by documentation validation", async () => {
     const workflow = await readWorkflow("ci.yml");
     const steps = workflow.jobs?.check?.steps ?? [];

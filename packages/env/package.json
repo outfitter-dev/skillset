@@ -1,11 +1,11 @@
 {
   "name": "@skillset/env",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.32.1",
   "description": "Compile one environment config into each agent host's worktree setup, teardown and share files.",
   "license": "MIT",
   "files": [
     "dist/index.js",
+    "dist/types",
     "dist/jsonc-parser-LICENSE.md",
     "src",
     "LICENSE",
@@ -15,7 +15,7 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/types/index.d.ts",
       "bun": "./src/index.ts",
       "default": "./dist/index.js"
     }
@@ -33,5 +33,17 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/outfitter-dev/skillset.git",
+    "directory": "packages/env"
+  },
+  "homepage": "https://github.com/outfitter-dev/skillset/tree/main/packages/env#readme",
+  "bugs": {
+    "url": "https://github.com/outfitter-dev/skillset/issues"
   }
 }

@@ -17,7 +17,7 @@ import {
 import { readCiPassed } from "./release-policy";
 
 /**
- * The `next` channel publishes the coordinated seven-package set as
+ * The `next` channel publishes the coordinated eight-package set as
  * `<pending stable version>-next.<n>` from `main` while Changesets are still
  * pending. The prerelease version is applied to the package manifests inside
  * CI only; it is never committed, so the generated version PR and the stable
@@ -59,7 +59,7 @@ export function isNextVersion(version: string): boolean {
 
 /**
  * Returns the first unused `<base>-next.<n>` across every registry version
- * already seen for the release packages. Counting all seven packages, not
+ * already seen for the release packages. Counting all eight packages, not
  * only the launcher, means an abandoned partial prerelease is skipped rather
  * than recovered with different bytes.
  */
@@ -118,7 +118,7 @@ export function decideNextPublish(input: {
 }
 
 /**
- * Rewrites the seven release manifests to one exact `next` version, including
+ * Rewrites the coordinated release manifests to one exact `next` version, including
  * the launcher's exact native optional dependencies.
  */
 export function applyNextVersionToManifests(

@@ -368,7 +368,7 @@ jobs:
           tag="v$VERSION"
           echo "channel=$DIST_TAG" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          notes="Published the seven-package Skillset $VERSION set to npm with dist-tag \`$DIST_TAG\`."
+          notes="Published the eight-package Skillset $VERSION set to npm with dist-tag \`$DIST_TAG\`."
           git fetch --force --tags origin
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             tag_target="$(git rev-list -n 1 "$tag")"
