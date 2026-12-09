@@ -4,7 +4,8 @@
     "claude",
     "codex",
     "cursor",
-    "grok"
+    "grok",
+    "t3code"
   ],
   "intents": {
     "setup": {
@@ -208,6 +209,55 @@
           ]
         }
       }
+    },
+    "t3code": {
+      "capabilities": {
+        "setup": {
+          "support": "limited",
+          "activatingSurface": "t3.json",
+          "lifecyclePath": "worktree creation (imported t3.json runOnWorktreeCreate script, or approved worktreeLayout.create)",
+          "platformBoundary": "T3 Code-created local worktrees",
+          "caveat": "t3.json scripts must be imported into project actions in Settings rather than auto-running from the repository file, and runOnWorktreeCreate is skipped for agent-initiated worktrees below Full access. Set async: false to wait before starting the agent; worktreeLayout.create requires explicit approval. $T3CODE_PROJECT_ROOT names the main checkout and $T3CODE_WORKTREE_PATH names the new worktree.",
+          "evidenceIds": [
+            "t3code:t3-json",
+            "t3code:t3-json-schema"
+          ]
+        },
+        "teardown": {
+          "support": "limited",
+          "activatingSurface": "t3.json",
+          "lifecyclePath": "thread settlement (imported t3.json runOnSettle script) or approved worktreeLayout.remove",
+          "platformBoundary": "T3 Code-created local worktrees",
+          "caveat": "runOnSettle runs in the thread's worktree when the thread settles (skipped in main checkouts) rather than when the worktree is deleted, and must be imported into project actions. Automatic storage cleanup has no teardown hook; worktreeLayout.remove applies only to custom-layout worktrees and requires approval.",
+          "evidenceIds": [
+            "t3code:t3-json",
+            "t3code:project-settings",
+            "t3code:t3-json-schema"
+          ]
+        },
+        "share.copy": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all T3 Code paths",
+          "caveat": "No native ignored-file copy surface (.worktreeinclude is not supported); copy files such as .env in a setup script using $T3CODE_PROJECT_ROOT.",
+          "evidenceIds": [
+            "t3code:t3-json",
+            "t3code:project-settings"
+          ]
+        },
+        "share.link": {
+          "support": "unsupported",
+          "activatingSurface": null,
+          "lifecyclePath": "none",
+          "platformBoundary": "all T3 Code paths",
+          "caveat": "No declarative directory-link surface; link files or directories in a setup script using $T3CODE_PROJECT_ROOT.",
+          "evidenceIds": [
+            "t3code:t3-json",
+            "t3code:project-settings"
+          ]
+        }
+      }
     }
   },
   "evidence": {
@@ -309,6 +359,33 @@
         "https://docs.grok.com/build/features/worktrees"
       ],
       "retrieved": "2026-12-07"
+    },
+    "t3code:t3-json": {
+      "basis": "provider-docs",
+      "target": "t3code",
+      "scope": "t3.json project actions (runOnWorktreeCreate, async, runOnSettle) and worktreeLayout",
+      "urls": [
+        "https://github.com/pingdotgg/t3code/blob/cad0096a90225e119b53c895bb62120db7c2935c/docs/user/t3-json.md"
+      ],
+      "retrieved": "2026-12-09"
+    },
+    "t3code:t3-json-schema": {
+      "basis": "provider-docs",
+      "target": "t3code",
+      "scope": "Published JSON Schema for t3.json project configuration and scripts",
+      "urls": [
+        "https://t3.codes/schema/t3.json"
+      ],
+      "retrieved": "2026-12-09"
+    },
+    "t3code:project-settings": {
+      "basis": "provider-docs",
+      "target": "t3code",
+      "scope": "Worktree settings, inheritance, and automatic storage cleanup",
+      "urls": [
+        "https://github.com/pingdotgg/t3code/blob/cad0096a90225e119b53c895bb62120db7c2935c/docs/user/project-settings.md"
+      ],
+      "retrieved": "2026-12-09"
     }
   }
 }

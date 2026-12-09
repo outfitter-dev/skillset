@@ -24,7 +24,8 @@
           "claude",
           "codex",
           "cursor",
-          "grok"
+          "grok",
+          "t3code"
         ]
       }
     },
@@ -255,6 +256,39 @@
               }
             }
           }
+        },
+        "t3code": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "capabilities"
+          ],
+          "properties": {
+            "capabilities": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setup",
+                "teardown",
+                "share.copy",
+                "share.link"
+              ],
+              "properties": {
+                "setup": {
+                  "$ref": "#/$defs/capability"
+                },
+                "teardown": {
+                  "$ref": "#/$defs/capability"
+                },
+                "share.copy": {
+                  "$ref": "#/$defs/capability"
+                },
+                "share.link": {
+                  "$ref": "#/$defs/capability"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -283,7 +317,8 @@
               "claude",
               "codex",
               "cursor",
-              "grok"
+              "grok",
+              "t3code"
             ]
           },
           "scope": {

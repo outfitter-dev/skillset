@@ -242,16 +242,17 @@ Cursor's worktree documentation now redirects to docs.grok.com, and Grok Build r
 
 ## Providers
 
-The [providers legend](v1/providers.json) and its [JSON Schema](v1/providers.schema.json) list every agent app the legend knows about. It includes apps Skillset does not render to, and for each one it says where the release version and the facts about the app can be read.
+The [providers legend](v1/providers.json) and its [JSON Schema](v1/providers.schema.json) list every agent app and workspace host the legend knows about, including ones Skillset does not render to. Each entry records its capabilities under the provider umbrella, where its release version can be read, and its fact sources in fidelity order.
 
 ```js
 import { providers } from "@skillset/legend/providers";
 
-const grok = providers.providers.find((provider) => provider.id === "grok");
-console.log(grok?.version.locator, grok?.sources[0]?.locator);
+const t3code = providers.providers.find((provider) => provider.id === "t3code");
+console.log(t3code?.capabilities, t3code?.version.locator, t3code?.sources[0]?.locator);
 ```
 
-- `rendered` is true for the providers Skillset renders output for. Those are the `targets` of the other legends. A provider with `rendered: false` has no column in the hooks, payloads, sessions or placements legends.
+- `rendered` is true for the providers Skillset renders output for. Those are the `targets` of the hooks, payloads, sessions and placements legends. A provider with `rendered: false` has no column in those four legends.
+- `capabilities` expresses what the provider does under the broader provider umbrella: `agent` (runs an AI coding agent runtime directly), `host` (wraps or orchestrates agents as a workspace host and sets markers recorded in the `hosts` legend), `hooks` (exposes lifecycle hooks), and `worktrees` (manages Git worktrees with facts recorded in the `worktrees` legend).
 - `version` says where the current release version is read from in one fetch: an npm package (`npm`), a URL whose body is the version (`text`), a URL returning JSON with the version at `field` (`json`), or an install script with the version written into it (`script`). `command` is the app's own command that prints its version, when it has one.
 - `sources` lists where facts can be read, best first. `kind` says what the source is: `cli` (the released app describes itself), `schema` (a published JSON Schema or OpenAPI document), `types` (type declarations shipped in a released package), `source` (source code at a commit), `documented` (vendor documentation) or `observed` (payloads captured from a running app). `rung` orders sources by fidelity, 1 highest. `subjects` names the kinds of fact the source can supply.
 - `retrieved` is the day the version pointer and sources were last checked to exist.

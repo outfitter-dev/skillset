@@ -20,6 +20,13 @@
     "compat",
     "cli",
     "features",
+    "worktrees",
+    "hosts"
+  ],
+  "capabilities": [
+    "agent",
+    "host",
+    "hooks",
     "worktrees"
   ],
   "providers": [
@@ -28,6 +35,11 @@
       "name": "Claude Code",
       "vendor": "Anthropic",
       "rendered": true,
+      "capabilities": [
+        "agent",
+        "hooks",
+        "worktrees"
+      ],
       "version": {
         "via": "npm",
         "locator": "@anthropic-ai/claude-code",
@@ -100,6 +112,11 @@
       "name": "Codex",
       "vendor": "OpenAI",
       "rendered": true,
+      "capabilities": [
+        "agent",
+        "hooks",
+        "worktrees"
+      ],
       "version": {
         "via": "npm",
         "locator": "@openai/codex",
@@ -175,6 +192,11 @@
       "name": "Cursor",
       "vendor": "Anysphere",
       "rendered": true,
+      "capabilities": [
+        "agent",
+        "hooks",
+        "worktrees"
+      ],
       "version": {
         "via": "script",
         "locator": "https://cursor.com/install",
@@ -235,6 +257,11 @@
       "name": "Grok Build",
       "vendor": "xAI",
       "rendered": false,
+      "capabilities": [
+        "agent",
+        "hooks",
+        "worktrees"
+      ],
       "version": {
         "via": "text",
         "locator": "https://x.ai/cli/unified/latest",
@@ -304,6 +331,10 @@
       "name": "Gemini CLI",
       "vendor": "Google",
       "rendered": false,
+      "capabilities": [
+        "agent",
+        "hooks"
+      ],
       "version": {
         "via": "npm",
         "locator": "@google/gemini-cli",
@@ -337,6 +368,10 @@
       "name": "Antigravity",
       "vendor": "Google",
       "rendered": false,
+      "capabilities": [
+        "agent",
+        "hooks"
+      ],
       "version": {
         "via": "json",
         "locator": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
@@ -412,6 +447,10 @@
       "name": "Devin",
       "vendor": "Cognition",
       "rendered": false,
+      "capabilities": [
+        "agent",
+        "hooks"
+      ],
       "version": {
         "via": "json",
         "locator": "https://static.devin.ai/cli/current/manifest.json",
@@ -463,6 +502,10 @@
       "name": "OpenCode",
       "vendor": "SST",
       "rendered": false,
+      "capabilities": [
+        "agent",
+        "hooks"
+      ],
       "version": {
         "via": "npm",
         "locator": "opencode-ai",
@@ -504,6 +547,87 @@
         }
       ],
       "retrieved": "2026-12-07"
+    },
+    {
+      "id": "t3code",
+      "name": "T3 Code",
+      "vendor": "T3 Tools",
+      "rendered": false,
+      "capabilities": [
+        "host",
+        "worktrees"
+      ],
+      "version": {
+        "via": "npm",
+        "locator": "t3",
+        "command": "t3 --version"
+      },
+      "sources": [
+        {
+          "id": "project-file-source",
+          "kind": "source",
+          "rung": 3,
+          "locator": "https://github.com/pingdotgg/t3code/blob/main/packages/contracts/src/t3ProjectFile.ts",
+          "subjects": [
+            "settings",
+            "worktrees"
+          ],
+          "note": "Effect Schema defining t3.json fields, project scripts, and worktreeLayout."
+        },
+        {
+          "id": "project-scripts-source",
+          "kind": "source",
+          "rung": 3,
+          "locator": "https://github.com/pingdotgg/t3code/blob/main/packages/shared/src/projectScripts.ts",
+          "subjects": [
+            "env",
+            "hosts",
+            "worktrees"
+          ],
+          "note": "T3CODE_PROJECT_ROOT and T3CODE_WORKTREE_PATH injection and script selection."
+        },
+        {
+          "id": "t3-json-schema",
+          "kind": "schema",
+          "rung": 5,
+          "locator": "https://t3.codes/schema/t3.json",
+          "subjects": [
+            "settings",
+            "worktrees"
+          ],
+          "note": "Served from t3.codes, with no app version."
+        },
+        {
+          "id": "t3-json-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-json.md",
+          "subjects": [
+            "settings",
+            "worktrees"
+          ]
+        },
+        {
+          "id": "worktree-settings-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://github.com/pingdotgg/t3code/blob/main/docs/user/project-settings.md",
+          "subjects": [
+            "settings",
+            "worktrees"
+          ]
+        },
+        {
+          "id": "cli-docs",
+          "kind": "documented",
+          "rung": 5,
+          "locator": "https://github.com/pingdotgg/t3code/blob/main/docs/user/cli.md",
+          "subjects": [
+            "cli"
+          ]
+        }
+      ],
+      "retrieved": "2026-12-09"
     }
   ]
 }

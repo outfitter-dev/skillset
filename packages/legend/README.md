@@ -17,7 +17,7 @@ The package requires Node 18 or later for Node ESM consumers and also works in B
 
 `@skillset/legend/hosts` also exports `readHostEnv(env)`, which reports the terminal, multiplexer, editor or agent workspace app the environment says a process runs inside, with the session, window, tab or pane each one reports. See [Read A Host Environment](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#read-a-host-environment).
 
-`@skillset/legend/providers` lists every agent app the legend knows about, including ones Skillset does not render to, with where each app's release version and facts can be read. See [Providers](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#providers).
+`@skillset/legend/providers` lists every agent app and workspace host the legend knows about, including ones Skillset does not render to, with each provider's capabilities and where its release version and facts can be read. See [Providers](https://github.com/outfitter-dev/skillset/tree/main/docs/reference/legend#providers).
 
 Install it with `npm install @skillset/legend` or `bun add @skillset/legend`. It is released on its own, apart from Skillset's coordinated npm release set, so pin an exact version.
 

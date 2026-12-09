@@ -14,9 +14,11 @@ interface Source {
 interface Provider {
   id: string;
   rendered: boolean;
+  capabilities: string[];
   sources: Source[];
 }
 interface ProvidersLegend {
+  capabilities: string[];
   kinds: string[];
   providers: Provider[];
   subjects: string[];
@@ -70,4 +72,48 @@ test("the rendered providers are exactly the targets of the hooks legend", async
   const hooks: { targets: string[] } = await readJson("hooks.json");
   const rendered = legend.providers.filter(({ rendered }) => rendered).map(({ id }) => id);
   expect(rendered.toSorted()).toEqual(hooks.targets.toSorted());
+});
+
+test("provider capabilities use the declared vocabulary and align with the worktrees and hosts legends", async () => {
+  const worktrees: { targets: string[] } = await readJson("worktrees.json");
+  const hosts: { hosts: { id: string }[] } = await readJson("hosts.json");
+  const hostIds = new Set(hosts.hosts.map(({ id }) => id));
+
+  for (const { capabilities, id } of legend.providers) {
+    expect(capabilities.length).toBeGreaterThan(0);
+    for (const capability of capabilities) {
+      expect(legend.capabilities).toContain(capability);
+    }
+    if (capabilities.includes("host")) {
+      expect(hostIds.has(id)).toBe(true);
+    }
+  }
+
+  const withWorktrees = legend.providers
+    .filter(({ capabilities }) => capabilities.includes("worktrees"))
+    .map(({ id }) => id);
+  expect(withWorktrees.toSorted()).toEqual(worktrees.targets.toSorted());
+});
+
+// Providers recorded before every provider required a legend-sourcing adapter
+// (tracked in SET-956, SET-957, SET-958, SET-959 under SET-948).
+// Remove an entry once its adapter lands; an unused entry fails below.
+const ADAPTER_BACKLOG = new Set(["claude", "codex", "cursor", "t3code"]);
+
+test("every provider has a legend-sourcing adapter unless tracked in the backlog", async () => {
+  const sourcingDir = new URL(
+    "../../../packages/provider-evidence/src/legend-sourcing/",
+    import.meta.url
+  );
+  const unused = new Set(ADAPTER_BACKLOG);
+  for (const { id } of legend.providers) {
+    const adapterExists = await Bun.file(new URL(`${id}.ts`, sourcingDir)).exists();
+    if (adapterExists) {
+      expect(ADAPTER_BACKLOG.has(id)).toBe(false);
+      continue;
+    }
+    expect(ADAPTER_BACKLOG.has(id)).toBe(true);
+    unused.delete(id);
+  }
+  expect([...unused]).toEqual([]);
 });
