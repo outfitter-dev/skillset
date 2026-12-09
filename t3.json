@@ -4,25 +4,25 @@
   "scripts": [
     {
       "name": "Setup Worktree",
-      "command": "./scripts/bootstrap.sh t3code",
+      "command": "bash scripts/bootstrap.sh t3code",
       "icon": "configure",
       "runOnWorktreeCreate": true,
       "async": false
     },
     {
       "name": "Teardown Worktree",
-      "command": "./scripts/bootstrap.sh teardown",
+      "command": "bash scripts/bootstrap.sh teardown",
       "icon": "build",
       "runOnSettle": true
     },
     {
       "name": "Check (Fast)",
-      "command": "bun run check:fast",
+      "command": "bash scripts/bootstrap.sh exec bun run check:fast",
       "icon": "test"
     },
     {
       "name": "Check",
-      "command": "bun run check",
+      "command": "bash scripts/bootstrap.sh exec bun run check",
       "icon": "test"
     }
   ]

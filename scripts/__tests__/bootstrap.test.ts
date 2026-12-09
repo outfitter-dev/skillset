@@ -133,10 +133,10 @@ const makeShellBootstrapFixture = async (): Promise<{
 
 const runShellBootstrapFixture = (
   fixture: Awaited<ReturnType<typeof makeShellBootstrapFixture>>,
-  command: string
+  ...args: string[]
 ) =>
   Bun.spawnSync({
-    cmd: ["bash", join(fixture.root, "scripts", "bootstrap.sh"), command],
+    cmd: ["bash", join(fixture.root, "scripts", "bootstrap.sh"), ...args],
     cwd: fixture.root,
     env: {
       ...process.env,
@@ -327,6 +327,40 @@ describe("bootstrap dispatcher", () => {
       expect(diagnosticReport.args).toEqual([command]);
       expect(diagnosticReport.which).toBe(report.path);
     }
+  });
+
+  test("exec runs commands with cached pinned Bun in a separate Bun-free process and t3.json uses bash", async () => {
+    const fixture = await makeShellBootstrapFixture();
+    const setup = runShellBootstrapFixture(fixture, "t3code");
+    expect(setup.exitCode).toBe(0);
+    expect(await readFile(fixture.installLog, "utf-8")).toBe("used\n");
+
+    const followUp = runShellBootstrapFixture(
+      fixture,
+      "exec",
+      "bun",
+      "--version"
+    );
+    expect(followUp.exitCode).toBe(0);
+    expect(followUp.stdout.toString().trim()).toBe(Bun.version);
+    // Reused the private cache without reinstalling or touching global Bun.
+    expect(await readFile(fixture.installLog, "utf-8")).toBe("used\n");
+    expect(
+      await Bun.file(join(fixture.home, ".bun", "bin", "bun")).exists()
+    ).toBe(false);
+
+    const t3Config = JSON.parse(
+      await readFile(join(repoRoot, "t3.json"), "utf-8")
+    ) as { scripts: { name: string; command: string }[] };
+    for (const script of t3Config.scripts) {
+      expect(script.command.startsWith("bash scripts/bootstrap.sh ")).toBe(true);
+    }
+    expect(
+      t3Config.scripts.find((s) => s.name === "Check (Fast)")?.command
+    ).toBe("bash scripts/bootstrap.sh exec bun run check:fast");
+    expect(t3Config.scripts.find((s) => s.name === "Check")?.command).toBe(
+      "bash scripts/bootstrap.sh exec bun run check"
+    );
   });
 
   test("cold session bootstrap falls back to the npm registry package when the installer is unreachable", async () => {

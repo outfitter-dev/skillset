@@ -4,6 +4,7 @@
 #
 # Usage:
 #   ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|t3code|doctor|teardown] [--force] [--update]
+#   ./scripts/bootstrap.sh exec [--] <command> [args...]
 #   ./scripts/bootstrap.sh sweep     # legacy alias for teardown
 #   ./scripts/bootstrap.sh --force   # legacy alias for repo --force
 #   ./scripts/bootstrap.sh --update  # legacy alias for repo --update
@@ -32,6 +33,7 @@ Commands:
   t3code   T3 Code workspace bootstrap with worktree-aware root detection
   doctor   Diagnostics only; no install, cleanup, or mutation
   teardown Conservative cleanup of configured local artifacts only
+  exec     Run a command with the pinned cached Bun first on PATH
 
 Compatibility:
   ./scripts/bootstrap.sh --force
@@ -41,7 +43,7 @@ Compatibility:
 
 SUBCOMMAND="${1:-repo}"
 case "$SUBCOMMAND" in
-  repo|agent|codex|claude|cursor|t3code|doctor|sweep|teardown)
+  repo|agent|codex|claude|cursor|t3code|doctor|sweep|teardown|exec)
     ;;
   --force|--update)
     SUBCOMMAND="repo"
@@ -212,5 +214,16 @@ hash -r 2>/dev/null || true
 if [[ -n "${bootstrap_seed:-}" ]]; then
   rm -rf -- "$bootstrap_seed"
   trap - EXIT
+fi
+if [[ "$SUBCOMMAND" == "exec" ]]; then
+  shift
+  if [[ "${1:-}" == "--" ]]; then
+    shift
+  fi
+  if [[ "$#" -eq 0 ]]; then
+    echo "Usage: ./scripts/bootstrap.sh exec [--] <command> [args...]" >&2
+    exit 2
+  fi
+  exec "$@"
 fi
 exec "$pinned_bun" "$SCRIPT_DIR/bootstrap/main.ts" "$@"
