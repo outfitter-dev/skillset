@@ -18,9 +18,25 @@ It never imports the Skillset compiler. Unlike `@skillset/legend` and `@skillset
 import { apply, check } from "@skillset/env";
 
 const result = check(process.cwd(), process.env);
-if (result.ok && result.value.report.dirty && result.value.report.refusals.length === 0) {
+if (
+  result.ok &&
+  result.value.report.dirty &&
+  result.value.report.refusals.length === 0
+) {
   apply(process.cwd(), process.env);
 }
 ```
 
 The engine came from Climb, which took it from Biner. See [NOTICE.md](NOTICE.md).
+
+## Upgrading from Climb
+
+Climb supplies a checkout-specific state directory. When a linked worktree first uses the per-worktree key, the compiler can read that checkout's earlier Climb manifest. A preview only reads history. A successful apply records the current key. Sibling worktrees keep separate histories.
+
+If a pull updates both a generated BB setup script and its environment declaration, apply the matching declaration once before editing it again. Matching output refreshes local ownership without rewriting the script. If you already edited the declaration, save that change first, apply the version matching the pulled script, then reapply your change. Reconcile hand edits to the generated script in the environment source.
+
+## Runtimes and packed consumers
+
+The package supports Bun and Node 20 or newer. Bun uses the TypeScript source export. A packed install exposes built ESM to Node. The Node entry bundles the JSONC implementation and its MIT notice so consumers can bundle the package again. Its other runtime dependencies install separately. `bun pm pack` builds that entry through the package's `prepack` script. The archive includes the source, MIT license and Biner/Climb attribution.
+
+`bun scripts/env-smoke.ts` packs and installs the archive outside the workspace and exercises its public API under both runtimes. It checks multiline TOML quote preservation, repeated Codex apply and refusal to rewrite foreign date/time values.

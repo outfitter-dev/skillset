@@ -190,8 +190,12 @@ export const classifyWrites = (
       const diff = renderDiff(write.existing, write.content);
       status = { diff, kind: "refuse-foreign" };
       refusals.push(
-        `${write.path}: this generated file was edited by hand since the last apply. ` +
-          `biner will not overwrite the edit; move it into the environment source or restore the file, then re-run.\n${diff}`
+        `${write.path}: this generated file differs from the last recorded local apply. ` +
+          "It may have been edited by hand or regenerated in another checkout. " +
+          "biner will not overwrite the mismatch. After pulling regenerated output, " +
+          "apply its matching environment declaration before changing it. This refreshes " +
+          "history without rewriting output. Move any authored edit into the environment " +
+          `source or restore the file before retrying.\n${diff}`
       );
     } else if (markerMatches) {
       status = { kind: "update-managed", reason: "provenance-marker" };
@@ -257,10 +261,7 @@ export const manifestAfterApply = (
 ): Omit<StateManifest, "generator"> => {
   const files: Record<string, FileRecord> = {};
   for (const write of writes) {
-    const claudeLinks = recordedClaudeLinks(
-      write,
-      previous?.files[write.path]
-    );
+    const claudeLinks = recordedClaudeLinks(write, previous?.files[write.path]);
     files[write.path] = {
       kind: write.kind,
       lastEmittedHash: contentHash(write.content),

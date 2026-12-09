@@ -70,9 +70,36 @@ const stateSchema = z.object({
   inputHash: z.string(),
 });
 
-export const loadState = (
+/** Read old keys only from Climb's own checkout-scoped history. */
+const readPreviousClimbState = (
   key: string,
   env: Readonly<Record<string, string | undefined>>
+): StateManifest | null => {
+  const scope = env["CLIMB_ENVIRONMENT_STATE_HOME"];
+  if (
+    scope === undefined ||
+    !path.isAbsolute(scope) ||
+    !/^[a-z0-9-]+-[a-f0-9]{12}$/u.test(key)
+  ) {
+    return null;
+  }
+  try {
+    const raw: unknown = JSON.parse(
+      readFileSync(path.join(stateDir(key, env), "state.json"), "utf-8")
+    );
+    const parsed = stateSchema.safeParse(raw);
+    return parsed.success && parsed.data.generator === "climb environment v1"
+      ? parsed.data
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+export const loadState = (
+  key: string,
+  env: Readonly<Record<string, string | undefined>>,
+  previousClimbKey?: string
 ): StateManifest | null => {
   try {
     let raw: string;
@@ -88,6 +115,12 @@ export const loadState = (
         env["CLIMB_ENVIRONMENT_STATE_HOME"] === undefined
       ) {
         return null;
+      }
+      if (previousClimbKey !== undefined && previousClimbKey !== key) {
+        const previous = readPreviousClimbState(previousClimbKey, env);
+        if (previous !== null) {
+          return previous;
+        }
       }
       const legacy = { ...env };
       delete legacy["CLIMB_ENVIRONMENT_STATE_HOME"];

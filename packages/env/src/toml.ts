@@ -1,10 +1,14 @@
-/**
- * TOML parsing through Bun's built-in parser.
- *
- * Climb's engine used a patched smol-toml; Bun's parser handles the patched
- * multiline-string case correctly, so the package needs no TOML dependency.
- * Date and time values come back as Temporal objects (`Instant`, `PlainDate`,
- * `PlainTime`, `PlainDateTime`), which are not plain tables, so code that
- * refuses to carry non-plain values keeps refusing them.
- */
-export const parseToml = (text: string): Record<string, unknown> => Bun.TOML.parse(text) as Record<string, unknown>;
+import { Temporal } from "@js-temporal/polyfill";
+import { parse } from "toml";
+import { z } from "zod";
+
+const table = z.custom<Record<string, unknown>>(
+  (value) =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+);
+
+/** Retain TOML date/time types consistently, including Node without Temporal. */
+export const parseToml = (text: string): Record<string, unknown> => {
+  const value: unknown = parse(text, { temporal: Temporal, useTemporal: true });
+  return table.parse(value);
+};

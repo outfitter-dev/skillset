@@ -9,7 +9,11 @@ import { err, ok } from "./config/result";
 import type { Result } from "./config/result";
 import { parseBinerConfig, parseBinerValue } from "./config/schema";
 import { compileProjection, planWrites } from "./emit/project";
-import { gatherRepoIdentity, stateKey } from "./ownership/identity";
+import {
+  gatherRepoIdentity,
+  previousClimbStateKey,
+  stateKey,
+} from "./ownership/identity";
 import { loadState } from "./ownership/state";
 import type { StateManifest } from "./ownership/state";
 import { fsError, errorCode, readRepoFileResult } from "./pipeline-io";
@@ -102,8 +106,9 @@ export const loadRepo = (
   let key: string | null = null;
   let state: StateManifest | null = null;
   try {
-    key = stateKey(gatherRepoIdentity(repoRoot, env));
-    state = loadState(key, env);
+    const identity = gatherRepoIdentity(repoRoot, env);
+    key = stateKey(identity);
+    state = loadState(key, env, previousClimbStateKey(identity));
   } catch {
     // Not a git repo: no local history; classification stays conservative.
   }

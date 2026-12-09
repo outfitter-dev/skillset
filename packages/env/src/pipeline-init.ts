@@ -7,8 +7,12 @@ import type { Result } from "./config/result";
 import { writeFileAtomic } from "./emit/atomic";
 import { inputHash } from "./emit/provenance";
 import { EMITTER_FORMAT_VERSION } from "./emit/types";
-import { gatherRepoIdentity, stateKey } from "./ownership/identity";
-import { contentHash, saveState, stateDir } from "./ownership/state";
+import {
+  gatherRepoIdentity,
+  previousClimbStateKey,
+  stateKey,
+} from "./ownership/identity";
+import { contentHash, loadState, saveState, stateDir } from "./ownership/state";
 import type { FileRecord, StateManifest } from "./ownership/state";
 import { buildInit } from "./pipeline-init-build";
 import type { InitOptions, InitResult } from "./pipeline-init-build";
@@ -52,8 +56,10 @@ export const init = (
     | undefined;
   if (adopted.length > 0) {
     try {
-      const key = stateKey(gatherRepoIdentity(repoRoot, env));
-      const files: Record<string, FileRecord> = {};
+      const identity = gatherRepoIdentity(repoRoot, env);
+      const key = stateKey(identity);
+      const previous = loadState(key, env, previousClimbStateKey(identity));
+      const files: Record<string, FileRecord> = { ...previous?.files };
       for (const path of adopted) {
         const bytes = readRepoFile(repoRoot, path);
         if (bytes !== null) {

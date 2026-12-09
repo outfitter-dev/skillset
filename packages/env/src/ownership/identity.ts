@@ -163,3 +163,11 @@ export const stateKey = (identity: RepoIdentity): string => {
   hasher.update(material);
   return `${slug}-${hasher.digest("hex").slice(0, 12)}`;
 };
+
+/** Previous Climb history already lived inside a checkout-specific directory. */
+export const previousClimbStateKey = (identity: RepoIdentity): string =>
+  stateKey({
+    gitCommonDir: identity.gitCommonDir,
+    name: identity.name,
+    remote: identity.remote,
+  });
