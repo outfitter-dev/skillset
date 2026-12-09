@@ -182,7 +182,57 @@ test("a persistent canonical gap times out before any npm publication", async ()
   expect(probe.calls).toEqual([]);
 });
 
-function delayedVisibilityHarness(visibleAfter: ReadonlyMap<string, number>) {
+test("an invisible Windows version leaves a prefix the protected release can resume", async () => {
+  const windows = "@skillset/native-win32-x64";
+  const previousVersion = "0.24.0";
+  const windowsIndex = RELEASE_PACKAGE_SPECS.findIndex(
+    ({ name }) => name === windows
+  );
+  const probe = releaseHarness(windowsIndex);
+  let elapsed = 0;
+  const io = {
+    ...probe.io,
+    now: () => elapsed,
+    sleep: async (ms: number) => {
+      elapsed += ms;
+    },
+    read: async (name: string) =>
+      name === windows
+        ? {
+            "dist-tags": { [tag]: previousVersion },
+            versions: { [previousVersion]: { dist: { integrity } } },
+          }
+        : probe.io.read(name),
+  };
+
+  await expect(
+    publishReleasePackages({ version, tag }, probe.initialPlan, packages, io)
+  ).rejects.toThrow(`${windows}@${version} did not become visible within`);
+  expect(elapsed).toBe(PROPAGATION_WINDOW_MS);
+  expect(probe.calls).toEqual([windows]);
+
+  // Recovery planning succeeds even while npm still hides the Windows version.
+  const states = await readReleaseRegistryStates(
+    RELEASE_PACKAGE_SPECS.map(({ name }) => ({ name, version, tag })),
+    io
+  );
+  const retryPlan = planCoordinatedRelease(states, version, tag);
+  expect(retryPlan.mode).toBe("recover");
+  expect(retryPlan.missing).toEqual([windows, "@skillset/cli", "skillset"]);
+
+  // If Windows appears after planning, the publisher skips its occupied version.
+  expect(
+    await publishReleasePackages(
+      { version, tag },
+      retryPlan,
+      packages,
+      probe.io
+    )
+  ).toBe(true);
+  expect(probe.calls).toEqual([windows, "@skillset/cli", "skillset"]);
+});
+
+function delayedProvenanceHarness(visibleAfter: ReadonlyMap<string, number>) {
   const probe = releaseHarness(0);
   const publishedAt = new Map<string, number>();
   let now = 0;
@@ -197,8 +247,11 @@ function delayedVisibilityHarness(visibleAfter: ReadonlyMap<string, number>) {
   const io = {
     ...probe.io,
     states: async () => ({ states: states(), version, tag }),
-    read: async (name: string) =>
-      visible(name) ? probe.io.read(name) : Promise.resolve(null),
+    read: async (name: string) => {
+      const document = await probe.io.read(name);
+      if (!document || visible(name)) return document;
+      return { ...document, versions: { [version]: { dist: { integrity } } } };
+    },
     publish: async (
       spec: (typeof RELEASE_PACKAGE_SPECS)[number],
       path: string
@@ -220,9 +273,9 @@ function delayedVisibilityHarness(visibleAfter: ReadonlyMap<string, number>) {
   return { ...probe, io, publishedAt, elapsed: () => now };
 }
 
-test("a prerequisite slower than the former five-minute window does not hold up the rest of the set", async () => {
+test("slow prerequisite provenance does not hold up the other prerequisites", async () => {
   const slow = RELEASE_PACKAGE_SPECS[0]!.name;
-  const probe = delayedVisibilityHarness(new Map([[slow, 600_000]]));
+  const probe = delayedProvenanceHarness(new Map([[slow, 600_000]]));
   expect(
     await publishReleasePackages(
       { version, tag },
@@ -239,9 +292,9 @@ test("a prerequisite slower than the former five-minute window does not hold up 
   expect(probe.elapsed()).toBeLessThan(PROPAGATION_WINDOW_MS);
 });
 
-test("every prerequisite that never appears is reported and the launcher is withheld", async () => {
+test("every prerequisite with missing provenance is reported and the launcher is withheld", async () => {
   const [first, second] = RELEASE_PACKAGE_SPECS;
-  const probe = delayedVisibilityHarness(
+  const probe = delayedProvenanceHarness(
     new Map([
       [first!.name, Number.POSITIVE_INFINITY],
       [second!.name, Number.POSITIVE_INFINITY],

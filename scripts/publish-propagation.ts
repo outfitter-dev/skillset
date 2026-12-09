@@ -65,9 +65,14 @@ export function isImmutableVersionConflict(
 async function waitForPublication(
   publication: Omit<Publication, "integrity"> & { readonly integrity?: string },
   io: Omit<PublicationIO, "publish">,
-  initialDocument?: RegistryDocument
+  initialDocument?: RegistryDocument,
+  target: "version" | "verified" = "verified"
 ): Promise<RegistryDocument> {
   const { name, version, tag, integrity } = publication;
+  const requirement =
+    target === "version"
+      ? "the version to appear"
+      : `registry integrity, npm provenance, and dist-tag ${tag}`;
   const started = io.now();
   let delay = 3000;
   while (true) {
@@ -94,24 +99,25 @@ async function waitForPublication(
       );
     }
     if (
-      typeof published?.dist?.integrity === "string" &&
-      (integrity === undefined || published.dist.integrity === integrity) &&
-      published.dist.attestations?.provenance?.predicateType ===
-        NPM_PROVENANCE_PREDICATE &&
-      document?.["dist-tags"]?.[tag] === version
+      published &&
+      (target === "version" ||
+        (typeof published.dist?.integrity === "string" &&
+          published.dist.attestations?.provenance?.predicateType ===
+            NPM_PROVENANCE_PREDICATE &&
+          document?.["dist-tags"]?.[tag] === version))
     )
       return document!;
     const elapsed = io.now() - started;
     if (elapsed >= PROPAGATION_WINDOW_MS) break;
     const wait = Math.min(delay, PROPAGATION_WINDOW_MS - elapsed);
     io.log(
-      `skillset: waiting for ${name}@${version} registry integrity, provenance, and ${tag} propagation (${elapsed / 1000}/${propagationWindowSeconds}s; next check in ${wait / 1000}s)`
+      `skillset: waiting for ${name}@${version} propagation (${requirement}; ${elapsed / 1000}/${propagationWindowSeconds}s; next check in ${wait / 1000}s)`
     );
     await io.sleep(wait);
     delay = Math.min(delay * 2, 30_000);
   }
   throw new Error(
-    `${name}@${version} did not become visible with required integrity, npm provenance, and dist-tag ${tag} within ${propagationWindowSeconds}s; the version may already be published. Retry the protected release after checking registry state; do not republish manually.`
+    `${name}@${version} did not become visible${target === "version" ? "" : ` with required integrity, npm provenance, and dist-tag ${tag}`} within ${propagationWindowSeconds}s; the version may already be published. Retry the protected release after checking registry state; do not republish manually.`
   );
 }
 
@@ -140,7 +146,7 @@ export interface PendingPublication {
  * Publish at most once without waiting for registry visibility. An occupied
  * version is not success until `verifyPublication` proves it.
  */
-export async function publishOnce(
+async function publishOnce(
   publication: Publication,
   io: PublicationIO
 ): Promise<PendingPublication> {
@@ -164,6 +170,16 @@ export async function publishOnce(
     );
   }
   return { publication, published: result.exitCode === 0 };
+}
+
+/** Keep the published prerequisite set recoverable while npm exposes the rest of its metadata. */
+export async function publishAndWaitForVersion(
+  publication: Publication,
+  io: PublicationIO
+): Promise<PendingPublication> {
+  const pending = await publishOnce(publication, io);
+  await waitForPublication(publication, io, pending.document, "version");
+  return pending;
 }
 
 export async function verifyPublication(
