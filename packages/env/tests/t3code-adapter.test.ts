@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import {
+  T3_MAX_SCRIPTS,
   T3_PROJECT_PATH,
   T3_SCHEMA_URL,
   t3codeAdapter,
@@ -14,6 +16,10 @@ import { detectHost } from "../src/host";
 import { classifyWrites } from "../src/ownership/drift";
 import { apply, check, doctor } from "../src/pipeline";
 import { buildInit } from "../src/pipeline-init-build";
+import {
+  hasT3ProjectProvenance,
+  parseT3ProjectJsonc,
+} from "../src/surfaces/native";
 import { isolatedSurfaceRegistry, unwrap } from "./support/cursor-adapter";
 import { sandbox } from "./support/pipeline";
 
@@ -23,6 +29,8 @@ const planFor = (toml: string) => {
     compileProjection(config, [t3codeAdapter], toml, isolatedSurfaceRegistry)
   );
 };
+
+const hasFish = spawnSync("fish", ["--version"], { stdio: "ignore" }).status === 0;
 
 describe("t3code adapter — t3.json", () => {
   test("compiles setup and teardown into deterministic t3.json bytes", () => {
@@ -48,13 +56,13 @@ run = ["./scripts/bootstrap.sh teardown"]
           scripts: [
             {
               async: false,
-              command: `: biner-setup fmt-v${EMITTER_FORMAT_VERSION}; ./scripts/bootstrap.sh`,
+              command: `: biner-setup fmt-v${EMITTER_FORMAT_VERSION}; sh -c './scripts/bootstrap.sh'`,
               icon: "configure",
               name: "Setup Worktree",
               runOnWorktreeCreate: true,
             },
             {
-              command: `: biner-teardown fmt-v${EMITTER_FORMAT_VERSION}; ./scripts/bootstrap.sh teardown`,
+              command: `: biner-teardown fmt-v${EMITTER_FORMAT_VERSION}; sh -c './scripts/bootstrap.sh teardown'`,
               icon: "build",
               name: "Teardown Worktree",
               runOnSettle: true,
@@ -87,8 +95,79 @@ run = ["linux"]
     };
     expect(parsed.scripts).toHaveLength(1);
     expect(parsed.scripts[0]?.command).toContain(
-      `case "$(uname -s)" in Darwin) {\n:\nmac\n} ;; Linux) {\n:\nlinux\n} ;; *) {\n:\ndefault\n} ;; esac`
+      `sh -c 'case "$(uname -s)" in Darwin) {\n:\nmac\n} ;; Linux) {\n:\nlinux\n} ;; *) {\n:\ndefault\n} ;; esac'`
     );
+  });
+
+  test("generated commands execute platform overrides, failure stops, and quotes in sh and fish", () => {
+    const osProjection = planFor(`version = 1
+targets = ["t3code"]
+[setup]
+run = ["echo fallback"]
+[setup.macos]
+run = ["echo ran-macos"]
+[setup.linux]
+run = ["echo ran-linux"]
+`);
+    const osSurface = osProjection.surfaces[0];
+    if (osSurface?.kind !== "file") {
+      throw new Error("expected file surface");
+    }
+    const osCommand = (
+      JSON.parse(osSurface.content) as { scripts: { command: string }[] }
+    ).scripts[0]!.command;
+
+    const failProjection = planFor(`version = 1
+targets = ["t3code"]
+[setup]
+run = ["exit 7", "echo should-not-run"]
+`);
+    const failSurface = failProjection.surfaces[0];
+    if (failSurface?.kind !== "file") {
+      throw new Error("expected file surface");
+    }
+    const failCommand = (
+      JSON.parse(failSurface.content) as { scripts: { command: string }[] }
+    ).scripts[0]!.command;
+
+    const quotedProjection = planFor(`version = 1
+targets = ["t3code"]
+[setup]
+run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
+`);
+    const quotedSurface = quotedProjection.surfaces[0];
+    if (quotedSurface?.kind !== "file") {
+      throw new Error("expected file surface");
+    }
+    const quotedCommand = (
+      JSON.parse(quotedSurface.content) as { scripts: { command: string }[] }
+    ).scripts[0]!.command;
+
+    const expectedOsOutput =
+      process.platform === "darwin"
+        ? "ran-macos"
+        : process.platform === "linux"
+          ? "ran-linux"
+          : "fallback";
+
+    const shells = hasFish ? ["sh", "fish"] : ["sh"];
+    for (const shell of shells) {
+      const osRun = spawnSync(shell, ["-c", osCommand], { encoding: "utf-8" });
+      expect(osRun.status).toBe(0);
+      expect(osRun.stdout.trim()).toBe(expectedOsOutput);
+
+      const failRun = spawnSync(shell, ["-c", failCommand], {
+        encoding: "utf-8",
+      });
+      expect(failRun.status).toBe(7);
+      expect(failRun.stdout).not.toContain("should-not-run");
+
+      const quotedRun = spawnSync(shell, ["-c", quotedCommand], {
+        encoding: "utf-8",
+      });
+      expect(quotedRun.status).toBe(0);
+      expect(quotedRun.stdout.trim()).toBe("quoted \\ok");
+    }
   });
 
   test("refuses Windows setup because the composition is POSIX-only", () => {
@@ -191,11 +270,146 @@ run = ["linux"]
     expect(parsed.defaultThreadEnvMode).toBe("worktree");
     expect(parsed.iconPath).toBe("assets/icon.png");
     expect(parsed.scripts).toHaveLength(2);
-    expect(parsed.scripts[0]?.command).toContain("new-setup");
-    expect(parsed.scripts[1]).toMatchObject({
+    expect(parsed.scripts.find((s) => s.name === "Setup Worktree")?.command).toContain(
+      "new-setup"
+    );
+    expect(parsed.scripts.find((s) => s.name === "Dev")).toMatchObject({
       command: "bun run dev",
       name: "Dev",
     });
+  });
+
+  test("recognizes and preserves JSONC comments, trailing commas, and UTF-8 BOM", () => {
+    const commented = `\uFEFF{
+  "$schema": "${T3_SCHEMA_URL}",
+  // keep this maintainer note
+  "iconPath": "assets/icon.png",
+  "scripts": [
+    /* keep user action */
+    {
+      "name": "Dev",
+      "command": "bun run dev",
+    },
+    {
+      "async": false,
+      "command": ": biner-setup fmt-v${EMITTER_FORMAT_VERSION}; sh -c 'old-setup'",
+      "icon": "configure",
+      "name": "Setup Worktree",
+      "runOnWorktreeCreate": true,
+    },
+  ],
+}
+`;
+    expect(hasT3ProjectProvenance(commented)).toBe(true);
+
+    const projection = planFor(
+      `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["new-setup"]\n`
+    );
+    const writes = unwrap(
+      planWrites(projection, (path) =>
+        path === T3_PROJECT_PATH ? commented : null
+      )
+    );
+    expect(classifyWrites(writes, null).files[0]?.status.kind).toBe(
+      "update-managed"
+    );
+    const updated = writes[0]?.content ?? "";
+    expect(updated.startsWith("\uFEFF")).toBe(true);
+    expect(updated).toContain("// keep this maintainer note");
+    expect(updated).toContain("/* keep user action */");
+    expect(updated).toContain("new-setup");
+    const parsed = parseT3ProjectJsonc(updated) as {
+      iconPath: string;
+      scripts: { command: string; name: string }[];
+    };
+    expect(parsed.iconPath).toBe("assets/icon.png");
+    expect(parsed.scripts).toHaveLength(2);
+    expect(parsed.scripts.find((s) => s.name === "Dev")?.command).toBe(
+      "bun run dev"
+    );
+  });
+
+  test("accepts a 50-script merge and refuses a 51-script merge without mutating disk", () => {
+    const makeForeignScripts = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        command: `echo user-${index}`,
+        name: `User ${index}`,
+      }));
+
+    // 48 foreign + setup + teardown = 50 (accepted)
+    const sbOk = sandbox(true);
+    try {
+      const existing50 = `${JSON.stringify(
+        {
+          $schema: T3_SCHEMA_URL,
+          scripts: [
+            {
+              async: false,
+              command: `: biner-setup fmt-v${EMITTER_FORMAT_VERSION}; sh -c 'old'`,
+              icon: "configure",
+              name: "Setup Worktree",
+              runOnWorktreeCreate: true,
+            },
+            ...makeForeignScripts(T3_MAX_SCRIPTS - 2),
+          ],
+        },
+        null,
+        2
+      )}\n`;
+      writeFileSync(nodePath.join(sbOk.repo, T3_PROJECT_PATH), existing50);
+      writeFileSync(
+        nodePath.join(sbOk.repo, "biner.toml"),
+        `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["new-setup"]\n[teardown]\nrun = ["new-teardown"]\n`
+      );
+      const applied = unwrap(apply(sbOk.repo, sbOk.env));
+      expect(applied.written).toEqual([T3_PROJECT_PATH]);
+      const after = JSON.parse(
+        readFileSync(nodePath.join(sbOk.repo, T3_PROJECT_PATH), "utf-8")
+      ) as { scripts: unknown[] };
+      expect(after.scripts).toHaveLength(T3_MAX_SCRIPTS);
+    } finally {
+      sbOk.cleanup();
+    }
+
+    // 49 foreign + setup + teardown = 51 (refused, existing file untouched)
+    const sbOver = sandbox(true);
+    try {
+      const existing49Foreign = `${JSON.stringify(
+        {
+          $schema: T3_SCHEMA_URL,
+          scripts: [
+            {
+              async: false,
+              command: `: biner-setup fmt-v${EMITTER_FORMAT_VERSION}; sh -c 'old'`,
+              icon: "configure",
+              name: "Setup Worktree",
+              runOnWorktreeCreate: true,
+            },
+            ...makeForeignScripts(T3_MAX_SCRIPTS - 1),
+          ],
+        },
+        null,
+        2
+      )}\n`;
+      writeFileSync(
+        nodePath.join(sbOver.repo, T3_PROJECT_PATH),
+        existing49Foreign
+      );
+      writeFileSync(
+        nodePath.join(sbOver.repo, "biner.toml"),
+        `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["new-setup"]\n[teardown]\nrun = ["new-teardown"]\n`
+      );
+      const refused = apply(sbOver.repo, sbOver.env);
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) {
+        expect(refused.errors.join("\n")).toContain("at most 50 scripts");
+      }
+      expect(
+        readFileSync(nodePath.join(sbOver.repo, T3_PROJECT_PATH), "utf-8")
+      ).toBe(existing49Foreign);
+    } finally {
+      sbOver.cleanup();
+    }
   });
 
   test("pipeline apply, check, doctor, and init refusal work end-to-end", () => {
@@ -253,6 +467,7 @@ run = ["linux"]
   test("detectHost recognizes T3 Code markers", () => {
     expect(detectHost({ T3CODE_THREAD_ID: "t-1" }).harness).toBe("t3code");
     expect(detectHost({ T3CODE_PROJECT_ROOT: "/repo" }).harness).toBe("t3code");
+    expect(detectHost({ T3CODE_WORKTREE_PATH: "/wt" }).harness).toBe("t3code");
     expect(
       detectHost({ CLAUDECODE: "1", T3CODE_THREAD_ID: "t-1" }).harness
     ).toBe("t3code");

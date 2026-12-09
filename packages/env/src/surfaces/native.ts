@@ -1,3 +1,5 @@
+import { parse } from "jsonc-parser/lib/esm/main.js";
+import type { ParseError } from "jsonc-parser/lib/esm/main.js";
 import { z } from "zod";
 /**
  * Native-surface identity: the consumer-neutral inventory behind discovery.
@@ -62,17 +64,45 @@ export const hasCursorWorktreesProvenance = (content: string): boolean => {
   );
 };
 
-export const isManagedT3Script = (entry: unknown): boolean => {
+export const stripUtf8Bom = (content: string): string =>
+  content.startsWith("\uFEFF") ? content.slice(1) : content;
+
+/**
+ * Parse `t3.json` using T3 Code's lenient JSONC rules (comments, trailing
+ * commas, optional leading UTF-8 BOM). Returns null on any parse error.
+ */
+export const parseT3ProjectJsonc = (content: string): unknown | null => {
+  const errors: ParseError[] = [];
+  const parsed: unknown = parse(stripUtf8Bom(content), errors, {
+    allowTrailingComma: true,
+  });
+  return errors.length > 0 ? null : parsed;
+};
+
+export const isManagedT3SetupScript = (entry: unknown): boolean => {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
     return false;
   }
   const command = (entry as Record<string, unknown>)["command"];
   return (
     typeof command === "string" &&
-    (command.startsWith(`${SETUP_MARKER_PREFIX} `) ||
-      command.startsWith(`${TEARDOWN_MARKER_PREFIX} `))
+    command.startsWith(`${SETUP_MARKER_PREFIX} `)
   );
 };
+
+export const isManagedT3TeardownScript = (entry: unknown): boolean => {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    return false;
+  }
+  const command = (entry as Record<string, unknown>)["command"];
+  return (
+    typeof command === "string" &&
+    command.startsWith(`${TEARDOWN_MARKER_PREFIX} `)
+  );
+};
+
+export const isManagedT3Script = (entry: unknown): boolean =>
+  isManagedT3SetupScript(entry) || isManagedT3TeardownScript(entry);
 
 /**
  * Biner owns `t3.json` only when a managed marker leads a `command` inside
@@ -80,12 +110,7 @@ export const isManagedT3Script = (entry: unknown): boolean => {
  * ownership.
  */
 export const hasT3ProjectProvenance = (content: string): boolean => {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return false;
-  }
+  const parsed = parseT3ProjectJsonc(content);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return false;
   }

@@ -8,10 +8,14 @@ import { z } from "zod";
  * - `[teardown]` compiles into a `scripts` entry with `runOnSettle: true`
  *   (runs in the thread's worktree when the thread settles, skipped in main
  *   checkouts).
+ * - Each generated lifecycle payload runs through an explicit POSIX `sh`
+ *   invocation that behaves identically in POSIX shells (`sh`, `bash`, `zsh`)
+ *   and Fish.
  * - Provenance rides in-band via `: biner-setup` / `: biner-teardown` no-op
- *   prefixes inside the managed `command` strings so foreign top-level fields
- *   (`iconPath`, `defaultThreadEnvMode`, `worktreeLayout`, etc.) and
- *   user-authored `scripts` entries survive managed rewrites.
+ *   prefixes inside the managed `command` strings, and edits use surgical
+ *   JSONC field updates (`@skillset/writer`) so comments, trailing commas,
+ *   foreign top-level fields, and user-authored `scripts` survive managed
+ *   rewrites.
  * - Unmarked `t3.json` files are user-authored executable configuration —
  *   never overwritten, and adoption stays refuse-only.
  */
@@ -20,12 +24,22 @@ import { activatingSurfaces } from "../capabilities";
 import { err, ok } from "../config/result";
 import type { Result } from "../config/result";
 import type { BinerConfig } from "../config/schema";
+import { applyJsonOps } from "../emit/json-merge";
 import { EMITTER_FORMAT_VERSION } from "../emit/types";
-import type { EmitterAdapter, PlannedSurface } from "../emit/types";
+import type {
+  EmitterAdapter,
+  JsonOp,
+  JsonValue,
+  PlannedSurface,
+} from "../emit/types";
 import {
   hasT3ProjectProvenance,
   isManagedT3Script,
+  isManagedT3SetupScript,
+  isManagedT3TeardownScript,
+  parseT3ProjectJsonc,
   SETUP_MARKER_PREFIX,
+  stripUtf8Bom,
   T3_PROJECT_PATH,
   T3_SCHEMA_URL,
   TEARDOWN_MARKER_PREFIX,
@@ -33,6 +47,9 @@ import {
 import { composePosixCommand } from "./os-command";
 
 export { T3_PROJECT_PATH, T3_SCHEMA_URL } from "../surfaces/native";
+
+/** T3 Code's contract (`packages/contracts/src/t3ProjectFile.ts`) caps `scripts` at 50 entries. */
+export const T3_MAX_SCRIPTS = 50;
 
 export interface T3ManagedScript {
   readonly name: string;
@@ -43,35 +60,61 @@ export interface T3ManagedScript {
   readonly runOnSettle?: true;
 }
 
+const toJsonObject = (script: T3ManagedScript): { readonly [key: string]: JsonValue } => ({
+  ...(script.async === undefined ? {} : { async: script.async }),
+  command: script.command,
+  icon: script.icon,
+  name: script.name,
+  ...(script.runOnSettle === undefined ? {} : { runOnSettle: script.runOnSettle }),
+  ...(script.runOnWorktreeCreate === undefined
+    ? {}
+    : { runOnWorktreeCreate: script.runOnWorktreeCreate }),
+});
+
+/**
+ * Wrap a POSIX shell script so it runs through `/bin/sh` identically in POSIX
+ * shells (`sh`, `bash`, `zsh`) and Fish:
+ * - Single-quoted strings without `'` or `\` parse identically in POSIX shells
+ *   and Fish, so normal commands and composed `case` switches stay readable.
+ * - Scripts containing `'` or `\` (where Fish and POSIX single-quote escaping
+ *   diverge) pass an unquoted base64 payload (`[A-Za-z0-9+/=]`) to `base64 -d | sh`.
+ */
+const invokePosixShell = (command: string): string => {
+  if (!command.includes("'") && !command.includes("\\")) {
+    return `sh -c '${command}'`;
+  }
+  const encoded = Buffer.from(command, "utf8").toString("base64");
+  return `printf %s ${encoded} | base64 -d | sh`;
+};
+
 const managedSetupCommand = (command: string): string =>
-  `${SETUP_MARKER_PREFIX} fmt-v${EMITTER_FORMAT_VERSION}; ${command}`;
+  `${SETUP_MARKER_PREFIX} fmt-v${EMITTER_FORMAT_VERSION}; ${invokePosixShell(command)}`;
 
 const managedTeardownCommand = (command: string): string =>
-  `${TEARDOWN_MARKER_PREFIX} fmt-v${EMITTER_FORMAT_VERSION}; ${command}`;
+  `${TEARDOWN_MARKER_PREFIX} fmt-v${EMITTER_FORMAT_VERSION}; ${invokePosixShell(command)}`;
 
 const serializeT3Project = (document: Record<string, unknown>): string =>
   `${JSON.stringify(document, null, 2)}\n`;
 
 /**
- * Carry foreign top-level fields and user-authored `scripts` entries through
- * managed rewrites: `$schema` first, other foreign top-level keys sorted,
- * `scripts` last (managed scripts followed by preserved foreign scripts).
+ * Carry comments, trailing commas, foreign top-level fields, and user-authored
+ * `scripts` entries through managed rewrites while enforcing T3 Code's 50-script
+ * maximum.
  */
 export const mergeForeignT3ProjectContent = (
   existing: string,
   planned: string,
-  managedScripts: readonly T3ManagedScript[]
+  setupScript: T3ManagedScript | null,
+  teardownScript: T3ManagedScript | null
 ): Result<string> => {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(existing);
-  } catch {
+  const parsed = parseT3ProjectJsonc(existing);
+  if (parsed === null) {
     return err(
       `${T3_PROJECT_PATH}: existing file is not parseable JSON — biner cannot prove ` +
         "foreign content is preserved; refusing to rewrite it"
     );
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (typeof parsed !== "object" || Array.isArray(parsed)) {
     return ok(planned);
   }
   const record = z.record(z.string(), z.unknown()).parse(parsed);
@@ -81,20 +124,57 @@ export const mergeForeignT3ProjectContent = (
       `${T3_PROJECT_PATH}: existing "scripts" field is not an array — refusing to rewrite it`
     );
   }
-  const foreignScripts = (existingScripts ?? []).filter(
+  const foreignCount = (existingScripts ?? []).filter(
     (entry) => !isManagedT3Script(entry)
-  );
-  const merged: Record<string, unknown> = {
-    $schema:
-      typeof record["$schema"] === "string" ? record["$schema"] : T3_SCHEMA_URL,
-  };
-  for (const key of Object.keys(record)
-    .filter((k) => k !== "$schema" && k !== "scripts")
-    .toSorted()) {
-    merged[key] = record[key];
+  ).length;
+  const managedCount =
+    (setupScript === null ? 0 : 1) + (teardownScript === null ? 0 : 1);
+  const totalScripts = foreignCount + managedCount;
+  if (totalScripts > T3_MAX_SCRIPTS) {
+    return err(
+      `${T3_PROJECT_PATH}: T3 Code allows at most ${T3_MAX_SCRIPTS} scripts — refusing to write ${totalScripts}`
+    );
   }
-  merged["scripts"] = [...managedScripts, ...foreignScripts];
-  return ok(serializeT3Project(merged));
+
+  const ops: JsonOp[] = [];
+  if (typeof record["$schema"] !== "string") {
+    ops.push({ keyPath: ["$schema"], kind: "set", value: T3_SCHEMA_URL });
+  }
+  if (setupScript !== null) {
+    ops.push({
+      entry: toJsonObject(setupScript),
+      isManaged: isManagedT3SetupScript,
+      keyPath: ["scripts"],
+      kind: "ensure-entry",
+    });
+  } else {
+    ops.push({
+      isManaged: isManagedT3SetupScript,
+      keyPath: ["scripts"],
+      kind: "remove-entry",
+    });
+  }
+  if (teardownScript !== null) {
+    ops.push({
+      entry: toJsonObject(teardownScript),
+      isManaged: isManagedT3TeardownScript,
+      keyPath: ["scripts"],
+      kind: "ensure-entry",
+    });
+  } else {
+    ops.push({
+      isManaged: isManagedT3TeardownScript,
+      keyPath: ["scripts"],
+      kind: "remove-entry",
+    });
+  }
+
+  const hasBom = existing.startsWith("\uFEFF");
+  const edited = applyJsonOps(stripUtf8Bom(existing), T3_PROJECT_PATH, ops);
+  if (!edited.ok) {
+    return edited;
+  }
+  return ok(hasBom ? `\uFEFF${edited.value}` : edited.value);
 };
 
 const retirementSurface = (): PlannedSurface => ({
@@ -115,24 +195,30 @@ export const t3codeAdapter: EmitterAdapter = {
       return teardown;
     }
 
-    const managedScripts: T3ManagedScript[] = [];
-    if (setup.value !== null) {
-      managedScripts.push({
-        async: false,
-        command: managedSetupCommand(setup.value),
-        icon: "configure",
-        name: "Setup Worktree",
-        runOnWorktreeCreate: true,
-      });
-    }
-    if (teardown.value !== null) {
-      managedScripts.push({
-        command: managedTeardownCommand(teardown.value),
-        icon: "build",
-        name: "Teardown Worktree",
-        runOnSettle: true,
-      });
-    }
+    const setupScript: T3ManagedScript | null =
+      setup.value === null
+        ? null
+        : {
+            async: false,
+            command: managedSetupCommand(setup.value),
+            icon: "configure",
+            name: "Setup Worktree",
+            runOnWorktreeCreate: true,
+          };
+    const teardownScript: T3ManagedScript | null =
+      teardown.value === null
+        ? null
+        : {
+            command: managedTeardownCommand(teardown.value),
+            icon: "build",
+            name: "Teardown Worktree",
+            runOnSettle: true,
+          };
+
+    const managedScripts = [
+      ...(setupScript === null ? [] : [setupScript]),
+      ...(teardownScript === null ? [] : [teardownScript]),
+    ];
 
     if (managedScripts.length === 0) {
       return ok([retirementSurface()]);
@@ -148,7 +234,12 @@ export const t3codeAdapter: EmitterAdapter = {
         kind: "file",
         mergeExisting: (existing, planned) =>
           hasT3ProjectProvenance(existing)
-            ? mergeForeignT3ProjectContent(existing, planned, managedScripts)
+            ? mergeForeignT3ProjectContent(
+                existing,
+                planned,
+                setupScript,
+                teardownScript
+              )
             : ok(planned),
         path: T3_PROJECT_PATH,
       },

@@ -67,8 +67,13 @@ const legendRow = (
  *   section in environment.toml for Climb parity.
  * - cursor/setup: @skillset/env emits setup-worktree-unix only, so Windows
  *   worktrees receive no compiled setup.
+ * - t3code/setup & t3code/teardown: @skillset/env compiles POSIX commands via
+ *   `sh` (macOS/Linux POSIX and Fish terminals, not Windows PowerShell/cmd)
+ *   into `t3.json` project actions (`runOnWorktreeCreate` and `runOnSettle`).
  */
 const cursorSetupLegend = legendRow("cursor", "setup");
+const t3codeSetupLegend = legendRow("t3code", "setup");
+const t3codeTeardownLegend = legendRow("t3code", "teardown");
 
 const COMPILER_OVERRIDES: Partial<
   Record<`${LegendTarget}:${PortableIntent}`, CapabilityFact>
@@ -100,6 +105,19 @@ const COMPILER_OVERRIDES: Partial<
     caveat:
       `Compiled into setup-worktree-unix only, so Windows worktrees receive no compiled setup. ${cursorSetupLegend.caveat}`,
     platformBoundary: "Cursor-created local worktrees on macOS and Linux",
+  },
+  "t3code:setup": {
+    ...t3codeSetupLegend,
+    caveat:
+      `Compiled into a POSIX sh invocation (supported in POSIX shells and Fish on macOS and Linux; Windows PowerShell/cmd shells are unsupported). ${t3codeSetupLegend.caveat}`,
+    platformBoundary: "T3 Code-created local worktrees on macOS and Linux",
+  },
+  "t3code:teardown": {
+    ...t3codeTeardownLegend,
+    caveat:
+      `Compiled into an imported t3.json runOnSettle action running via POSIX sh on macOS and Linux (Windows PowerShell/cmd shells are unsupported); runs on thread settlement even when the worktree stays, rather than via custom worktreeLayout.remove. ${t3codeTeardownLegend.caveat}`,
+    lifecyclePath: "thread settlement (imported t3.json runOnSettle action)",
+    platformBoundary: "T3 Code-created local worktrees on macOS and Linux",
   },
 };
 
