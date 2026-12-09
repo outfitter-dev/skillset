@@ -194,6 +194,12 @@ describe("bootstrap dispatcher", () => {
       provider: "cursor",
       update: false,
     });
+    expect(parseBootstrapArgs(["t3code"])).toEqual({
+      command: "t3code",
+      force: false,
+      provider: "t3code",
+      update: false,
+    });
     expect(parseBootstrapArgs(["doctor"])).toEqual({
       command: "doctor",
       force: false,
@@ -224,8 +230,44 @@ describe("bootstrap dispatcher", () => {
 
     expect(proc.exitCode).toBe(0);
     expect(proc.stdout.toString()).toContain(
-      "repo|agent|codex|claude|cursor|doctor|teardown"
+      "repo|agent|codex|claude|cursor|t3code|doctor|teardown"
     );
+  });
+
+  test("detectHost and resolveRepoRoot support T3 Code worktrees", async () => {
+    const config = loadBootstrapConfig();
+    const projectRoot = await makeRepoRoot();
+    const worktreeRoot = await makeRepoRoot();
+    try {
+      expect(
+        detectHost({ T3CODE_PROJECT_ROOT: projectRoot }, config).provider
+      ).toBe("t3code");
+      expect(
+        detectHost({ CLAUDECODE: "1", T3CODE_THREAD_ID: "t1" }, config).provider
+      ).toBe("t3code");
+      expect(
+        resolveRepoRoot(
+          "/nonexistent",
+          {
+            T3CODE_PROJECT_ROOT: projectRoot,
+            T3CODE_WORKTREE_PATH: worktreeRoot,
+          },
+          config,
+          "t3code"
+        )
+      ).toBe(worktreeRoot);
+      expect(
+        resolveRepoRoot(
+          "/nonexistent",
+          { T3CODE_PROJECT_ROOT: projectRoot },
+          config,
+          "t3code"
+        )
+      ).toBe(projectRoot);
+    } finally {
+      rmSync(projectRoot, { force: true, recursive: true });
+      rmSync(worktreeRoot, { force: true, recursive: true });
+    }
   });
 
   test("doctor reports a missing git instead of crashing", async () => {

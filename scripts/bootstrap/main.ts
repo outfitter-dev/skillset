@@ -9,7 +9,7 @@ import { runTeardown } from "./teardown";
 export interface ParsedBootstrapArgs {
   readonly command: BootstrapCommand;
   readonly force: boolean;
-  readonly provider: "claude" | "codex" | "cursor" | undefined;
+  readonly provider: "claude" | "codex" | "cursor" | "t3code" | undefined;
   readonly update: boolean;
 }
 
@@ -21,6 +21,7 @@ const COMMANDS: ReadonlySet<string> = new Set([
   "doctor",
   "repo",
   "sweep",
+  "t3code",
   "teardown",
 ]);
 
@@ -58,7 +59,10 @@ export const parseBootstrapArgs = (
     command: command as BootstrapCommand,
     force,
     provider:
-      command === "claude" || command === "codex" || command === "cursor"
+      command === "claude" ||
+      command === "codex" ||
+      command === "cursor" ||
+      command === "t3code"
         ? command
         : undefined,
     update,
@@ -66,7 +70,7 @@ export const parseBootstrapArgs = (
 };
 
 export const printUsage = (): void => {
-  console.error(`Usage: ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|doctor|teardown] [--force] [--update]
+  console.error(`Usage: ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|t3code|doctor|teardown] [--force] [--update]
 
 Commands:
   repo     Make this checkout runnable (default)
@@ -74,6 +78,7 @@ Commands:
   codex    Codex agent bootstrap with provider-specific root detection
   claude   Claude agent bootstrap with provider-specific root detection
   cursor   Cursor agent bootstrap with provider-specific root detection
+  t3code   T3 Code workspace bootstrap with worktree-aware root detection
   doctor   Diagnostics only; no install, cleanup, or mutation
   teardown Conservative cleanup of configured local artifacts only
 
@@ -115,7 +120,8 @@ const runMain = async (): Promise<void> => {
     case "agent":
     case "codex":
     case "claude":
-    case "cursor": {
+    case "cursor":
+    case "t3code": {
       await runAgentBootstrap({
         config,
         force: parsed.force,

@@ -83,7 +83,7 @@ bun run change-stream:guard
 bun run generated-merge-policy:guard
 bun run git-env:guard
 bun run process-gone:guard
-./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|doctor|teardown]
+./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|t3code|doctor|teardown]
 ```
 
 `./scripts/bootstrap.sh sweep` still works as a legacy alias for `teardown`.
@@ -119,6 +119,8 @@ Source control: use plain git for a single branch and `gh stack` (the `github/gh
 `bun run generated-merge-policy:guard` sorts every tracked file into generated snapshot (from the committed `skillset.lock` files), append-only ledger, or authored, and checks that `.gitattributes` gives each the `merge` attribute its category needs: `union` for the change trunk streams, and the default for generated output and authored files. Generated output merges as ordinary text (ADR-0045): per-entry lock provenance means branches that change different units merge cleanly, and a true conflict (both sides changed the same unit) is regenerated with `skillset resolve`. Never add a `-merge` pattern back; GitHub's server-side merge ignores it.
 
 `bun run target-topology:guard` uses the TypeScript AST and the canonical schema target registry to reject hand-enumerated target collections, same-subject target equality subsets, and implicit multi-target dispatch fallbacks. Deliberate schema declarations, historical migrations, and provider-native format boundaries require exact per-match allowlist evidence.
+
+Every provider added to `docs/reference/legend/v1/providers.json` (agent runtimes and workspace hosts alike) must ship with a legend-sourcing adapter under `packages/provider-evidence/src/legend-sourcing/<id>.ts` and a matching `recorded-versions.json` entry so legend facts stay versioned and mechanically diffable instead of becoming a drift magnet. `scripts/docs/__tests__/legend-providers.test.ts` enforces this rule against an explicit, shrinking backlog allowlist; never add a new provider without either landing its sourcing adapter or recording an explicit follow-up issue and backlog entry.
 
 `bun run skillset:check:ci` runs `skillset check --ci`, the gate behind the `skillset-ci` job in `.github/workflows/ci.yml`: lint, change-entry coverage, and generated drift. Pass `--fix` to rebuild stale generated output mechanically; CI does that on boundary pull requests and stays read-only on PRs that have stacked children. The same workflow runs `bun run check` and Changesets coverage (`changeset:check`) as separate jobs, so a green `skillset:check:ci` alone is not a green CI. Draft pull requests run `bun run check:fast` in place of `bun run check`; the full check runs once a pull request is ready for review and again on the merge queue's candidate commit. A ready pull request that changes only `packages/legend/` (Changeset entries may ride along) runs the short `bun run check:legend` inside the same required `check` job: the standalone-package and terminology guards, typecheck, the legend tests, the packed-tarball check, `docs:check` and the whitespace check. `scripts/ci-lane.ts` picks the lane and only pull requests call it, so the merge queue still runs the full check on every candidate commit, legend-only or not. Content repos scaffold the equivalent workflow with `skillset init --include ci`.
 

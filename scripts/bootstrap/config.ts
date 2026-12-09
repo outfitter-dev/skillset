@@ -5,6 +5,7 @@ export type BootstrapCommand =
   | "cursor"
   | "doctor"
   | "repo"
+  | "t3code"
   | "teardown";
 export type BunPolicy = "compatible" | "strict";
 
@@ -54,6 +55,8 @@ export const loadBootstrapConfig = (): BootstrapConfig => ({
   },
   root: {
     envVars: [
+      "T3CODE_WORKTREE_PATH",
+      "T3CODE_PROJECT_ROOT",
       "CODEX_WORKTREE_PATH",
       "CLAUDE_PROJECT_DIR",
       "GITHUB_WORKSPACE",
