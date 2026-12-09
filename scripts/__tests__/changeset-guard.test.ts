@@ -54,6 +54,9 @@ describe("changeset guard", () => {
       "packages/env/LICENSE",
       "packages/env/NOTICE.md",
       "packages/env/src/pipeline-apply.ts",
+      "docs/reference/legend/v1/worktrees.json",
+      "packages/writer/src/json.ts",
+      "packages/writer/package.json",
       "scripts/build-env.ts",
     ];
 
@@ -62,6 +65,8 @@ describe("changeset guard", () => {
       expect(evaluateChangesetGuard([{ path, status: "M" }]).ok).toBe(false);
     }
     expect(isPackageAffectingPath("packages/env/tests/pipeline-1.test.ts")).toBe(false);
+    expect(isPackageAffectingPath("packages/writer/tests/json.test.ts")).toBe(false);
+    expect(isPackageAffectingPath("docs/reference/legend/v1/hooks.json")).toBe(false);
   });
 
   test("passes package payload changes with an active changeset", () => {

@@ -76,6 +76,30 @@ describeWithGit("doctor", () => {
     SLOW
   );
   test(
+    "reports Cursor's narrowed macOS/Linux setup boundary in doctor coverage",
+    () => {
+      const box = sandbox(true);
+      try {
+        writeFileSync(
+          nodePath.join(box.repo, "biner.toml"),
+          `version = 1\ntargets = ["cursor"]\n[setup]\nrun = ["bun install"]\n`
+        );
+        const report = doctor(box.repo, box.env);
+        const setup = report.coverage.find((entry) => entry.intent === "setup");
+        const cursor = setup?.consumers.find((c) => c.target === "cursor");
+        expect(cursor?.platformBoundary).toBe(
+          "Cursor-created local worktrees on macOS and Linux"
+        );
+        expect(cursor?.caveat).toContain(
+          "Windows worktrees receive no compiled setup"
+        );
+      } finally {
+        box.cleanup();
+      }
+    },
+    SLOW
+  );
+  test(
     "doctor remains stable after attempted capability mutation",
     () => {
       const box = sandbox(true);

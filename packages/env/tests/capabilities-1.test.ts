@@ -50,8 +50,14 @@ describe("portable-intent capabilities", () => {
     expect(capability("cursor", "setup").activatingSurface).toBe(
       ".cursor/worktrees.json"
     );
+    expect(capability("cursor", "setup").platformBoundary).toBe(
+      "Cursor-created local worktrees on macOS and Linux"
+    );
     expect(capability("cursor", "setup").caveat).toContain(
       "setup-worktree-unix"
+    );
+    expect(capability("cursor", "setup").caveat).toContain(
+      "Windows worktrees receive no compiled setup"
     );
     expect(capability("cursor", "teardown").support).toBe("unsupported");
     expect(capability("cursor", "share.copy").support).toBe("unsupported");

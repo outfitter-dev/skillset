@@ -65,7 +65,11 @@ const legendRow = (
  *   WorktreeCreate hook), so WorktreeRemove teardown is unavailable.
  * - codex/teardown: @skillset/env still emits the observed Desktop [cleanup]
  *   section in environment.toml for Climb parity.
+ * - cursor/setup: @skillset/env emits setup-worktree-unix only, so Windows
+ *   worktrees receive no compiled setup.
  */
+const cursorSetupLegend = legendRow("cursor", "setup");
+
 const COMPILER_OVERRIDES: Partial<
   Record<`${LegendTarget}:${PortableIntent}`, CapabilityFact>
 > = {
@@ -90,6 +94,12 @@ const COMPILER_OVERRIDES: Partial<
     platformBoundary: "ChatGPT Desktop-managed local environments only",
     support: "observed",
     target: "codex",
+  },
+  "cursor:setup": {
+    ...cursorSetupLegend,
+    caveat:
+      `Compiled into setup-worktree-unix only, so Windows worktrees receive no compiled setup. ${cursorSetupLegend.caveat}`,
+    platformBoundary: "Cursor-created local worktrees on macOS and Linux",
   },
 };
 
