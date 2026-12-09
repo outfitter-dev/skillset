@@ -217,19 +217,21 @@
           "activatingSurface": "t3.json",
           "lifecyclePath": "worktree creation (imported t3.json runOnWorktreeCreate script, or approved worktreeLayout.create)",
           "platformBoundary": "T3 Code-created local worktrees",
-          "caveat": "t3.json scripts must be imported into project actions in Settings rather than auto-running from the repository file, and runOnWorktreeCreate is skipped for agent-initiated worktrees below Full access. Set async: false to wait before starting the agent; worktreeLayout.create requires explicit approval. $T3CODE_PROJECT_ROOT names the main checkout and $T3CODE_WORKTREE_PATH names the new worktree.",
+          "caveat": "t3.json scripts must be imported into project actions in Settings rather than auto-running from the repository file, and runOnWorktreeCreate is skipped for agent-initiated worktrees below Full access; project actions receive $T3CODE_PROJECT_ROOT (main checkout) and $T3CODE_WORKTREE_PATH (new worktree), and set async: false to wait before starting the agent. Custom worktreeLayout.create commands require explicit approval and use a separate variable namespace (such as $T3_WORKTREE_PROJECT_PATH) rather than $T3CODE_*.",
           "evidenceIds": [
             "t3code:t3-json",
-            "t3code:t3-json-schema"
+            "t3code:t3-json-schema",
+            "t3code:custom-worktree-layout"
           ]
         },
         "teardown": {
           "support": "limited",
           "activatingSurface": "t3.json",
-          "lifecyclePath": "thread settlement (imported t3.json runOnSettle script) or approved worktreeLayout.remove",
-          "platformBoundary": "T3 Code-created local worktrees",
-          "caveat": "runOnSettle runs in the thread's worktree when the thread settles (skipped in main checkouts) rather than when the worktree is deleted, and must be imported into project actions. Automatic storage cleanup has no teardown hook; worktreeLayout.remove applies only to custom-layout worktrees and requires approval.",
+          "lifecyclePath": "worktree removal via approved worktreeLayout.remove (including automatic storage cleanup for eligible custom-layout worktrees)",
+          "platformBoundary": "T3 Code custom-layout worktrees",
+          "caveat": "Applies only to custom worktreeLayout.remove commands after explicit approval, including when automatic storage cleanup removes an eligible custom-layout worktree; default-layout worktrees have no removal teardown hook. Imported t3.json runOnSettle actions are a separate thread-settlement trigger that runs in a worktree even when the worktree is kept.",
           "evidenceIds": [
+            "t3code:custom-worktree-layout",
             "t3code:t3-json",
             "t3code:project-settings",
             "t3code:t3-json-schema"
@@ -384,6 +386,15 @@
       "scope": "Worktree settings, inheritance, and automatic storage cleanup",
       "urls": [
         "https://github.com/pingdotgg/t3code/blob/cad0096a90225e119b53c895bb62120db7c2935c/docs/user/project-settings.md"
+      ],
+      "retrieved": "2026-12-09"
+    },
+    "t3code:custom-worktree-layout": {
+      "basis": "provider-docs",
+      "target": "t3code",
+      "scope": "Custom worktreeLayout create/remove commands and $T3_WORKTREE_* environment variables",
+      "urls": [
+        "https://github.com/pingdotgg/t3code/blob/cad0096a90225e119b53c895bb62120db7c2935c/docs/user/multi-repo-projects.md#custom-worktree-layout"
       ],
       "retrieved": "2026-12-09"
     }
