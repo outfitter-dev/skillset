@@ -1,5 +1,7 @@
 # @skillset/native-darwin-x64
 
+## 0.34.0
+
 ## 0.33.0
 
 ## 0.32.1

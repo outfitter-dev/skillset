@@ -1,6 +1,6 @@
 {
   "name": "@skillset/cli",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "description": "Bun distribution of the Skillset source-first compiler.",
   "keywords": [
     "agents",
