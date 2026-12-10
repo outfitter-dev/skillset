@@ -171,6 +171,24 @@ export const doctor = (
       );
     }
   }
+  if (cfg.targets.includes("t3code")) {
+    if (
+      cfg.setup.run.length > 0 ||
+      cfg.setup.macos !== undefined ||
+      cfg.setup.linux !== undefined
+    ) {
+      const setupFact = capability("t3code", "setup");
+      notes.push(
+        `t3code: setup runs via ${setupFact.lifecyclePath}. ${setupFact.caveat}`
+      );
+    }
+    if (cfg.teardown.run.length > 0) {
+      const teardownFact = capability("t3code", "teardown");
+      notes.push(
+        `t3code: teardown runs via ${teardownFact.lifecyclePath}. ${teardownFact.caveat}`
+      );
+    }
+  }
 
   const checked = check(repoRoot, env, input);
   return {

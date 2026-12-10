@@ -10,6 +10,7 @@ export type Harness =
   | "cursor"
   | "factory"
   | "github"
+  | "t3code"
   | "generic";
 
 export interface HostInfo {
@@ -30,6 +31,7 @@ export const detectHost = (
         "cursor",
         "factory",
         "github",
+        "t3code",
         "generic",
       ];
       const match = known.find((h) => h === override);
@@ -37,6 +39,13 @@ export const detectHost = (
         return match;
       }
       return "generic";
+    }
+    if (
+      env["T3CODE_THREAD_ID"] !== undefined ||
+      env["T3CODE_PROJECT_ROOT"] !== undefined ||
+      env["T3CODE_WORKTREE_PATH"] !== undefined
+    ) {
+      return "t3code";
     }
     if (
       env["CLAUDECODE"] !== undefined ||

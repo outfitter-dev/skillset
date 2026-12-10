@@ -19,6 +19,7 @@ import {
   CURSOR_WORKTREES_PATH,
   NATIVE_SURFACES,
   possibleConsumersFor,
+  T3_PROJECT_PATH,
 } from "./surfaces/native";
 import type { PossibleConsumer, SurfaceShape } from "./surfaces/native";
 import { WORKTREEINCLUDE_PATH } from "./surfaces/worktreeinclude";
@@ -42,6 +43,7 @@ export interface DiscoveredSurfaces {
   readonly codexEnvironment: string | null;
   readonly codexAppOwned: boolean;
   readonly cursorWorktrees: string | null;
+  readonly t3Project: string | null;
   readonly errors: readonly string[];
 }
 
@@ -100,6 +102,7 @@ export const discoverSurfaces = (repoRoot: string): DiscoveredSurfaces => {
     cursorWorktrees: contentByPath.get(CURSOR_WORKTREES_PATH) ?? null,
     errors,
     surfaces,
+    t3Project: contentByPath.get(T3_PROJECT_PATH) ?? null,
     worktreeinclude: contentByPath.get(WORKTREEINCLUDE_PATH) ?? null,
   };
 };

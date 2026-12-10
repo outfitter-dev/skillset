@@ -4,6 +4,7 @@ import { bbAdapter } from "./adapters/bb";
 import { claudeAdapter } from "./adapters/claude";
 import { codexAdapter } from "./adapters/codex";
 import { cursorAdapter } from "./adapters/cursor";
+import { t3codeAdapter } from "./adapters/t3code";
 import { resolveContained } from "./config/paths";
 import { err, ok } from "./config/result";
 import type { Result } from "./config/result";
@@ -20,7 +21,13 @@ import { fsError, errorCode, readRepoFileResult } from "./pipeline-io";
 import type { Env, LoadedRepo, SourceInput } from "./pipeline-types";
 import { SURFACE_COMPILERS } from "./surfaces/worktreeinclude";
 
-const ADAPTERS = [claudeAdapter, codexAdapter, bbAdapter, cursorAdapter];
+const ADAPTERS = [
+  claudeAdapter,
+  codexAdapter,
+  bbAdapter,
+  cursorAdapter,
+  t3codeAdapter,
+];
 /** Load config, compile, plan against the working tree, read local history. */
 export const loadRepo = (
   repoRoot: string,

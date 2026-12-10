@@ -3,6 +3,7 @@ import { claudeLinkDirectories } from "./adapters/claude-existing";
 import { claudeAdapter } from "./adapters/claude";
 import { codexAdapter } from "./adapters/codex";
 import { cursorAdapter } from "./adapters/cursor";
+import { t3codeAdapter } from "./adapters/t3code";
 import { capability } from "./capabilities";
 import { err, ok } from "./config/result";
 import type { Result } from "./config/result";
@@ -16,7 +17,11 @@ import {
   CODEX_ENV_PATH,
   proveEnvironmentRoundTrip,
 } from "./surfaces/codex-environment";
-import { BB_SETUP_PATH, CURSOR_WORKTREES_PATH } from "./surfaces/native";
+import {
+  BB_SETUP_PATH,
+  CURSOR_WORKTREES_PATH,
+  T3_PROJECT_PATH,
+} from "./surfaces/native";
 import {
   parseWorktreeincludePatterns,
   proveWorktreeincludeAdoption,
@@ -25,7 +30,13 @@ import {
   WORKTREEINCLUDE_SURFACE_ID,
 } from "./surfaces/worktreeinclude";
 
-const ADAPTERS = [claudeAdapter, codexAdapter, bbAdapter, cursorAdapter];
+const ADAPTERS = [
+  claudeAdapter,
+  codexAdapter,
+  bbAdapter,
+  cursorAdapter,
+  t3codeAdapter,
+];
 export interface InitOptions {
   /** Explicit selection — discovery suggests, the user decides. */
   readonly targets: readonly Target[];
@@ -88,6 +99,15 @@ export const buildInit = (
   ) {
     return err(
       `${CURSOR_WORKTREES_PATH} cannot prove a lossless import — refusing without writing anything.`
+    );
+  }
+  if (
+    opts.adopt &&
+    opts.targets.includes("t3code") &&
+    discovered.t3Project !== null
+  ) {
+    return err(
+      `${T3_PROJECT_PATH} cannot prove a lossless import — refusing without writing anything.`
     );
   }
   if (

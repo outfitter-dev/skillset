@@ -1,7 +1,13 @@
 import { z } from "zod";
 
-export type Target = "claude" | "codex" | "bb" | "cursor";
-export const TARGETS: readonly Target[] = ["claude", "codex", "bb", "cursor"];
+export type Target = "claude" | "codex" | "bb" | "cursor" | "t3code";
+export const TARGETS: readonly Target[] = [
+  "claude",
+  "codex",
+  "bb",
+  "cursor",
+  "t3code",
+];
 
 const command = z.string().min(1, "commands must not be empty");
 const commandList = z.array(command);
