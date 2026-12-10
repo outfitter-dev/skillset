@@ -122,6 +122,7 @@ export function isPackageAffectingPath(path: string) {
   if (path === "scripts/build-legend.ts") return true;
   if (path === "scripts/build-env.ts") return true;
   if (path === "scripts/native-packages.ts") return true;
+  if (path === "docs/reference/legend/v1/worktrees.json") return true;
   if (path === "bun.lock" || path === "bun.lockb") return true;
 
   if (isRuntimeSourcePath(path, "apps/skillset/src")) return true;
@@ -132,6 +133,7 @@ export function isPackageAffectingPath(path: string) {
   if (isRuntimeSourcePath(path, "packages/schema/src")) return true;
   if (isRuntimeSourcePath(path, "packages/toolkit/src")) return true;
   if (isRuntimeSourcePath(path, "packages/transforms/src")) return true;
+  if (isRuntimeSourcePath(path, "packages/writer/src")) return true;
 
   return (
     path === "packages/core/package.json" ||
@@ -144,7 +146,8 @@ export function isPackageAffectingPath(path: string) {
     path === "packages/legend/package.json" ||
     path === "packages/schema/package.json" ||
     path === "packages/toolkit/package.json" ||
-    path === "packages/transforms/package.json"
+    path === "packages/transforms/package.json" ||
+    path === "packages/writer/package.json"
   );
 }
 

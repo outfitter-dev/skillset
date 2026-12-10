@@ -40,23 +40,29 @@ describe("portable-intent capabilities", () => {
     expect(capability("bb", "setup").caveat).toContain("POSIX");
     expect(capability("bb", "teardown").support).toBe("unsupported");
     expect(capability("codex", "setup").platformBoundary).toContain(
-      "Desktop-managed"
+      "ChatGPT desktop app managed"
     );
     expect(capability("codex", "teardown").support).toBe("observed");
     expect(capability("codex", "share.copy").caveat).toMatch(
-      /ignored matches.*symlinks.*occupied destinations.*ordering.*unknown/iu
+      /ignored matches.*symlinks.*Ordering.*not documented/iu
     );
     expect(capability("cursor", "setup").support).toBe("supported");
     expect(capability("cursor", "setup").activatingSurface).toBe(
       ".cursor/worktrees.json"
     );
+    expect(capability("cursor", "setup").platformBoundary).toBe(
+      "Cursor-created local worktrees on macOS and Linux"
+    );
     expect(capability("cursor", "setup").caveat).toContain(
       "setup-worktree-unix"
+    );
+    expect(capability("cursor", "setup").caveat).toContain(
+      "Windows worktrees receive no compiled setup"
     );
     expect(capability("cursor", "teardown").support).toBe("unsupported");
     expect(capability("cursor", "share.copy").support).toBe("unsupported");
     expect(capability("cursor", "share.copy").caveat).toMatch(
-      /open Cursor feature request/u
+      /No ignored-file copy surface/u
     );
     for (const target of ["codex", "bb", "cursor"] satisfies Target[]) {
       expect(capability(target, "share.link").support).toBe("unsupported");

@@ -8,6 +8,8 @@
  * bytes that would be written.
  */
 
+import { classifyTarget, lineDiff } from "@skillset/writer";
+
 import { claudeLinkDirectories } from "../adapters/claude-existing";
 import type { ResolvedWrite } from "../emit/project";
 import { hasProvenanceMarker } from "../emit/provenance";
@@ -51,32 +53,7 @@ export const renderDiff = (
   actual: string,
   expected: string,
   maxLines = 20
-): string => {
-  const a = actual.split("\n");
-  const b = expected.split("\n");
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) {
-    head += 1;
-  }
-  let tailA = a.length - 1;
-  let tailB = b.length - 1;
-  while (tailA >= head && tailB >= head && a[tailA] === b[tailB]) {
-    tailA -= 1;
-    tailB -= 1;
-  }
-  const lines: string[] = [];
-  for (const line of a.slice(head, tailA + 1)) {
-    lines.push(`- ${line}`);
-  }
-  for (const line of b.slice(head, tailB + 1)) {
-    lines.push(`+ ${line}`);
-  }
-  const shown = lines.slice(0, maxLines);
-  if (lines.length > maxLines) {
-    shown.push(`… ${lines.length - maxLines} more differing lines`);
-  }
-  return shown.join("\n");
-};
+): string => lineDiff(actual, expected, maxLines);
 
 const currentLinks = (write: ResolvedWrite) => {
   if (write.path !== ".claude/settings.json" || write.existing === null) {
@@ -148,6 +125,26 @@ export const classifyWrites = (
       ((write.kind === "file" && hasProvenanceMarker(write.existing)) ||
         write.hasManagedProvenance?.(write.existing) === true);
 
+    const targetRecord =
+      stateRecord?.kind === write.kind
+        ? { fingerprint: stateRecord.lastEmittedHash }
+        : undefined;
+    const isWholeFileHandEdit =
+      markerMatches && editedSinceEmission(write, stateRecord);
+    const classification = classifyTarget(
+      {
+        desired: write.retirement && write.kind === "file" ? null : write.content,
+        existing: write.existing,
+        marked:
+          write.retirement && write.kind === "file"
+            ? markerMatches
+            : markerMatches && (!write.changed || !isWholeFileHandEdit),
+        path: write.path,
+        record: targetRecord,
+      },
+      contentHash
+    );
+
     if (retiredClaudeLinks(write, stateRecord)) {
       status = { diff: "", kind: "refuse-foreign" };
       refusals.push(
@@ -159,12 +156,12 @@ export const classifyWrites = (
       write.existing !== null
     ) {
       status = { diff: "", kind: "refuse-foreign" };
-      if (markerMatches || stateMatches) {
+      if (classification.kind === "remove") {
         refusals.push(
           `${write.path}: biner no longer projects this whole-file surface. ` +
             "Whole files are never auto-deleted; review and remove it manually, then re-run."
         );
-      } else if (stateRecord === undefined) {
+      } else if (classification.kind === "foreign") {
         status = { kind: "respect-foreign" };
       } else {
         refusals.push(
@@ -172,11 +169,12 @@ export const classifyWrites = (
             "since the last recorded emission. Biner will not delete foreign edits; reconcile it manually."
         );
       }
-    } else if (write.existing === null) {
+    } else if (classification.kind === "create") {
       status = { kind: "create" };
     } else if (
       !write.changed &&
-      (write.kind === "json-fields" || markerMatches || stateMatches)
+      (write.kind === "json-fields" ||
+        (classification.kind === "unchanged" && classification.owned))
     ) {
       // Equality is not ownership proof for whole files. Shared fields are
       // safe by construction, while a whole file must still have provenance
@@ -186,7 +184,7 @@ export const classifyWrites = (
       // The merge is surgical: only biner-managed fields can differ, foreign
       // fields ride along untouched. Managed drift by construction.
       status = { kind: "update-managed", reason: "shared-fields" };
-    } else if (markerMatches && editedSinceEmission(write, stateRecord)) {
+    } else if (isWholeFileHandEdit && classification.kind === "hand-edited") {
       const diff = renderDiff(write.existing, write.content);
       status = { diff, kind: "refuse-foreign" };
       refusals.push(
@@ -197,14 +195,17 @@ export const classifyWrites = (
           "history without rewriting output. Move any authored edit into the environment " +
           `source or restore the file before retrying.\n${diff}`
       );
-    } else if (markerMatches) {
+    } else if (classification.kind === "update" && markerMatches) {
       status = { kind: "update-managed", reason: "provenance-marker" };
     } else if (stateMatches) {
       status = { kind: "update-managed", reason: "state-history" };
-    } else if (write.classifyForeign?.(write.existing) === "respect") {
+    } else if (
+      write.existing !== null &&
+      write.classifyForeign?.(write.existing) === "respect"
+    ) {
       status = { kind: "respect-foreign" };
     } else {
-      const diff = renderDiff(write.existing, write.content);
+      const diff = renderDiff(write.existing ?? "", write.content);
       status = { diff, kind: "refuse-foreign" };
       refusals.push(
         `${write.path}: an unmanaged file exists here and biner cannot prove it emitted it ` +

@@ -4,9 +4,13 @@ import path from "node:path";
 import ts from "typescript";
 
 import manifest from "../packages/env/package.json";
+import { buildLegend } from "./build-legend";
 
 const root = path.join(import.meta.dir, "..");
 const packageDir = path.join(root, "packages/env");
+
+// Build the workspace legend data before bundling and emitting declarations.
+await buildLegend(root);
 const result = await Bun.build({
   entrypoints: [path.join(packageDir, "src/index.ts")],
   external: Object.keys(manifest.dependencies).filter(

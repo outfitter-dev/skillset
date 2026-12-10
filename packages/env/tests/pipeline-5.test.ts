@@ -40,12 +40,12 @@ describeWithGit("doctor", () => {
         expect(report.configOk).toBe(true);
         const notes = report.notes.join("\n");
         expect(notes).toMatch(/teardown.*not compiled/u);
-        expect(notes).toMatch(/Desktop-managed local environments only/u);
+        expect(notes).toMatch(/ChatGPT desktop app managed local worktrees only/u);
         expect(notes).toMatch(
-          /ordinary Local, CLI\/manual\/external worktrees, or remote\/cloud/u
+          /not the CLI, worktrees created by hand, or cloud environments/u
         );
         expect(notes).toMatch(
-          /source symlinks are skipped.*occupied destinations are preserved.*ordering.*unknown/iu
+          /source symlinks are skipped.*files already in the new checkout are kept.*Ordering.*not documented/iu
         );
         expect(notes).toMatch(/idempotent/u);
       } finally {
@@ -68,6 +68,30 @@ describeWithGit("doctor", () => {
         expect(notes).toMatch(/POSIX-only.*native Windows refuses/iu);
         expect(notes).toMatch(
           /teardown.*not compiled.*owns worktree cleanup/iu
+        );
+      } finally {
+        box.cleanup();
+      }
+    },
+    SLOW
+  );
+  test(
+    "reports Cursor's narrowed macOS/Linux setup boundary in doctor coverage",
+    () => {
+      const box = sandbox(true);
+      try {
+        writeFileSync(
+          nodePath.join(box.repo, "biner.toml"),
+          `version = 1\ntargets = ["cursor"]\n[setup]\nrun = ["bun install"]\n`
+        );
+        const report = doctor(box.repo, box.env);
+        const setup = report.coverage.find((entry) => entry.intent === "setup");
+        const cursor = setup?.consumers.find((c) => c.target === "cursor");
+        expect(cursor?.platformBoundary).toBe(
+          "Cursor-created local worktrees on macOS and Linux"
+        );
+        expect(cursor?.caveat).toContain(
+          "Windows worktrees receive no compiled setup"
         );
       } finally {
         box.cleanup();

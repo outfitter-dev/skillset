@@ -1,65 +1,89 @@
-import type { CapabilityFact } from "./capabilities";
+import { worktrees } from "@skillset/legend/worktrees";
+
+import type { CapabilityFact, PortableIntent } from "./capabilities";
+import { TARGETS } from "./config/schema-types";
+import type { Target } from "./config/schema-types";
+
+type LegendTarget = Extract<Target, keyof typeof worktrees.providers>;
+
+const INTENTS: readonly PortableIntent[] = [
+  "setup",
+  "teardown",
+  "share.copy",
+  "share.link",
+];
+
+const isLegendTarget = (target: Target): target is LegendTarget =>
+  Object.hasOwn(worktrees.providers, target);
+
+const LEGEND_TARGETS: readonly LegendTarget[] = TARGETS.filter(isLegendTarget);
+
+const normalizeSurface = (surface: string | null): string | null =>
+  surface === ".worktreeinclude" ? "worktreeinclude" : surface;
+
+const resolveEvidence = (evidenceIds: readonly string[]): string => {
+  const urls: string[] = [];
+  for (const id of evidenceIds) {
+    const entry = worktrees.evidence[id];
+    if (entry === undefined) {
+      continue;
+    }
+    for (const url of entry.urls) {
+      if (!urls.includes(url)) {
+        urls.push(url);
+      }
+    }
+  }
+  return urls.length > 0 ? urls.join(" and ") : evidenceIds.join(", ");
+};
+
+const legendRow = (
+  target: LegendTarget,
+  intent: PortableIntent
+): CapabilityFact => {
+  const provider = worktrees.providers[target];
+  if (provider === undefined) {
+    throw new Error(`missing worktrees legend provider: ${target}`);
+  }
+  const entry = provider.capabilities[intent];
+  return {
+    activatingSurface: normalizeSurface(entry.activatingSurface),
+    caveat: entry.caveat,
+    evidence: resolveEvidence(entry.evidenceIds),
+    intent,
+    lifecyclePath: entry.lifecyclePath,
+    platformBoundary: entry.platformBoundary,
+    support: entry.support,
+    target,
+  };
+};
 
 /**
- * Static target capability evidence. This is deliberately a small table, not
- * runtime detection: selecting a target never proves which consumer path will
- * create a particular workspace.
+ * Compiler-scoped capability overrides where @skillset/env intentionally
+ * narrows or extends the provider's general legend row:
+ * - claude/teardown: @skillset/env compiles Claude in native mode (no
+ *   WorktreeCreate hook), so WorktreeRemove teardown is unavailable.
+ * - codex/teardown: @skillset/env still emits the observed Desktop [cleanup]
+ *   section in environment.toml for Climb parity.
+ * - cursor/setup: @skillset/env emits setup-worktree-unix only, so Windows
+ *   worktrees receive no compiled setup.
  */
-export const CAPABILITY_ROWS: readonly CapabilityFact[] = [
-  {
-    activatingSurface: ".claude/settings.json",
-    caveat:
-      "Best-effort startup only; failures do not block startup and commands must be idempotent.",
-    evidence: "Claude Code SessionStart contract and Biner native-mode fixture",
-    intent: "setup",
-    lifecyclePath: "startup-scoped SessionStart",
-    platformBoundary: "Claude-created local worktrees",
-    support: "limited",
-    target: "claude",
-  },
-  {
+const cursorSetupLegend = legendRow("cursor", "setup");
+
+const COMPILER_OVERRIDES: Partial<
+  Record<`${LegendTarget}:${PortableIntent}`, CapabilityFact>
+> = {
+  "claude:teardown": {
     activatingSurface: null,
     caveat: "SessionEnd is session termination, not worktree removal.",
-    evidence: "Claude Code SessionEnd contract",
+    evidence: resolveEvidence(["claude:hooks-sessionend"]),
     intent: "teardown",
     lifecyclePath: "none",
     platformBoundary: "all Claude paths",
     support: "unsupported",
     target: "claude",
   },
-  {
-    activatingSurface: "worktreeinclude",
-    caveat:
-      "A custom WorktreeCreate hook disables native .worktreeinclude processing.",
-    evidence: "Claude Code .worktreeinclude contract",
-    intent: "share.copy",
-    lifecyclePath: "Claude worktree creation",
-    platformBoundary: "Claude-created local worktrees",
-    support: "supported",
-    target: "claude",
-  },
-  {
-    activatingSurface: ".claude/settings.json",
-    caveat: "Claude owns link creation and removal.",
-    evidence: "Claude Code worktree.symlinkDirectories contract",
-    intent: "share.link",
-    lifecyclePath: "worktree.symlinkDirectories",
-    platformBoundary: "Claude-created local worktrees",
-    support: "supported",
-    target: "claude",
-  },
-  {
-    activatingSurface: ".codex/environments/environment.toml",
-    caveat:
-      "Not ordinary Local, CLI/manual/external worktrees, or remote/cloud environments.",
-    evidence: "https://learn.chatgpt.com/docs/environments/local-environment",
-    intent: "setup",
-    lifecyclePath: "selected Desktop local-environment setup",
-    platformBoundary: "ChatGPT Desktop-managed local environments only",
-    support: "limited",
-    target: "codex",
-  },
-  {
+  "codex:teardown": {
     activatingSurface: ".codex/environments/environment.toml",
     caveat:
       "The current [cleanup] fixture is observed, not a preservation guarantee.",
@@ -71,28 +95,16 @@ export const CAPABILITY_ROWS: readonly CapabilityFact[] = [
     support: "observed",
     target: "codex",
   },
-  {
-    activatingSurface: "worktreeinclude",
+  "cursor:setup": {
+    ...cursorSetupLegend,
     caveat:
-      "Copies ignored matches only; source symlinks are skipped, occupied destinations are preserved, and ordering relative to setup is unknown pending the live probe.",
-    evidence:
-      "https://learn.chatgpt.com/docs/environments/git-worktrees#copy-ignored-local-files-into-managed-worktrees and https://github.com/openai/codex/blob/main/.worktreeinclude",
-    intent: "share.copy",
-    lifecyclePath: "ChatGPT Desktop app-managed local worktree creation",
-    platformBoundary: "ChatGPT Desktop app-managed local worktrees only",
-    support: "limited",
-    target: "codex",
+      `Compiled into setup-worktree-unix only, so Windows worktrees receive no compiled setup. ${cursorSetupLegend.caveat}`,
+    platformBoundary: "Cursor-created local worktrees on macOS and Linux",
   },
-  {
-    activatingSurface: null,
-    caveat: "Codex exposes no verified native share-by-link surface.",
-    evidence: "https://learn.chatgpt.com/docs/environments/local-environment",
-    intent: "share.link",
-    lifecyclePath: "none",
-    platformBoundary: "all Codex paths",
-    support: "unsupported",
-    target: "codex",
-  },
+};
+
+/** Local facts for bb, which has no public provider docs in @skillset/legend. */
+const BB_ROWS: readonly CapabilityFact[] = [
   {
     activatingSurface: ".bb-env-setup.sh",
     caveat: "The setup hook is POSIX-only; native Windows refuses.",
@@ -133,51 +145,19 @@ export const CAPABILITY_ROWS: readonly CapabilityFact[] = [
     support: "unsupported",
     target: "bb",
   },
-  {
-    activatingSurface: ".cursor/worktrees.json",
-    caveat:
-      "Compiled into setup-worktree-unix, so Windows worktrees receive no setup; commands must " +
-      "be idempotent, and a gitignored .cursor directory is not copied into new worktrees, so " +
-      "the file must stay tracked.",
-    evidence: "https://cursor.com/docs/configuration/worktrees",
-    intent: "setup",
-    lifecyclePath:
-      "Cursor worktree creation (Agents window, /worktree, /best-of-n, Cursor CLI)",
-    platformBoundary: "Cursor-created local worktrees on macOS and Linux",
-    support: "supported",
-    target: "cursor",
-  },
-  {
-    activatingSurface: null,
-    caveat:
-      "Cursor's worktree cleanup is machine-scoped garbage collection, not a per-worktree teardown script.",
-    evidence: "https://cursor.com/docs/configuration/worktrees",
-    intent: "teardown",
-    lifecyclePath: "none",
-    platformBoundary: "all Cursor paths",
-    support: "unsupported",
-    target: "cursor",
-  },
-  {
-    activatingSurface: null,
-    caveat:
-      "Cursor exposes no native ignored-file copy surface; .worktreeinclude support is an open Cursor feature request.",
-    evidence:
-      "https://forum.cursor.com/t/support-for-a-worktreeinclude-file/169513",
-    intent: "share.copy",
-    lifecyclePath: "none",
-    platformBoundary: "all Cursor paths",
-    support: "unsupported",
-    target: "cursor",
-  },
-  {
-    activatingSurface: null,
-    caveat: "Cursor exposes no verified native share-by-link surface.",
-    evidence: "https://cursor.com/docs/configuration/worktrees",
-    intent: "share.link",
-    lifecyclePath: "none",
-    platformBoundary: "all Cursor paths",
-    support: "unsupported",
-    target: "cursor",
-  },
+];
+
+/**
+ * Static target capability evidence sourced from `@skillset/legend/worktrees`,
+ * plus compiler-scoped overrides and local `bb` facts. Selecting a target
+ * never proves which consumer path will create a particular workspace.
+ */
+export const CAPABILITY_ROWS: readonly CapabilityFact[] = [
+  ...LEGEND_TARGETS.flatMap((target) =>
+    INTENTS.map(
+      (intent) =>
+        COMPILER_OVERRIDES[`${target}:${intent}`] ?? legendRow(target, intent)
+    )
+  ),
+  ...BB_ROWS,
 ];
