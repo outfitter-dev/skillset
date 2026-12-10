@@ -11,7 +11,10 @@ Use this map after reading `docs/development/package-ownership.md`; that documen
 | `apps/native-*` | Per-platform `@skillset/native-*` packages that carry the compiled executable the launcher selects |
 | `@skillset/core` | Source resolution, compiler operations, rendering, diagnostics, provenance, conformance, and structured operation results |
 | `@skillset/schema` | Shared config and frontmatter shape, value contracts, structural validation, examples, and JSON Schema artifacts |
-| `@skillset/provider-evidence` | Deterministic provider and schema snapshots, runtime evidence, and provider-format migrations |
+| `@skillset/provider-evidence` | Deterministic provider and schema snapshots, runtime evidence, legend-sourcing adapters, and provider-format migrations |
+| `@skillset/legend` | Standalone versioned provider legends (`providers`, `hosts`, `sessions`, `hooks`, `payloads`, `placements`, `worktrees`), schemas, and pure readers; no compiler dependency |
+| `@skillset/writer` | Standalone surgical JSONC editing (`editJson`), managed-block updates, bounded line diffs, and target ownership classification; no compiler dependency |
+| `@skillset/env` | Standalone worktree environment compiler (`@skillset/env`) for Node and Bun consumers, sourcing worktree facts from `@skillset/legend/worktrees` and delegating edits/classification to `@skillset/writer` |
 | `@skillset/workbench` | Authoring diagnostics, parsing, Markdown analysis, compatibility views, presets, and fixtures |
 | `@skillset/lint` | Lint registry, rule types, shell, and source-unit rules |
 | `@skillset/transforms` | Source-text transform recognition and adaptation |
@@ -31,6 +34,9 @@ Use this map after reading `docs/development/package-ownership.md`; that documen
 - `argv`, prompts, stdin, stdout/stderr, colors, tables, or exit codes: CLI app.
 - Shared structural config/frontmatter rule: Schema.
 - Provider fact used to justify a support decision: provider evidence consumed by Core.
+- Versioned cross-provider catalog/capability fact (agent runtime or workspace host): `docs/reference/legend/v1/*` and `@skillset/legend`, backed by a sourcing adapter in `@skillset/provider-evidence`.
+- Standalone file ownership, diffing, or surgical JSONC edit primitive: `@skillset/writer`.
+- Worktree environment compilation (`biner.toml` -> host setup/teardown/share files): `@skillset/env`.
 - Authoring-only analysis that does not change compiler validity: Workbench.
 
 Promote a Core internal only for a narrow, stable operation needed by more than one legitimate package consumer. Do not create app-level re-export facades to shorten private imports.

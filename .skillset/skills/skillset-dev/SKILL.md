@@ -16,13 +16,13 @@ version: 0.1.0
 
 Use the narrowest specialist that owns the change:
 
-- **Compiler behavior, rendering, commands, or package placement:** use `skillset-dev-compiler`.
+- **Compiler behavior, rendering, commands, standalone packages (`@skillset/legend`, `@skillset/writer`, `@skillset/env`), or package placement:** use `skillset-dev-compiler`.
 - **Config, frontmatter, source vocabulary, or shared validation:** use `skillset-dev-schema`.
 - **Tests, fixtures, conformance, or verification strategy:** use `skillset-dev-testing`.
 
 Use more than one specialist only when the change crosses their ownership boundaries. Keep one semantic owner and let the other specialist supply verification or integration guidance.
 
-For ADR lifecycle work, use `skillset-adrs`, then follow `docs/adrs/README.md` and the repository ADR helper. For provider evidence, read the official provider material before changing a support claim. Dedicated provider, documentation, and release specialists are separate follow-up work; do not invent them inside another skill.
+For ADR lifecycle work, use `skillset-adrs`, then follow `docs/adrs/README.md` and the repository ADR helper. For provider evidence, read the official provider material before changing a support claim. Every provider added to `docs/reference/legend/v1/providers.json` (agent runtimes and workspace hosts alike) must ship with a legend-sourcing adapter under `packages/provider-evidence/src/legend-sourcing/<id>.ts` and a `recorded-versions.json` entry (`scripts/docs/__tests__/legend-providers.test.ts` enforces this against an explicit shrinking backlog). Dedicated provider, documentation, and release specialists are separate follow-up work; do not invent them inside another skill.
 
 ## Preserve The Boundary
 
