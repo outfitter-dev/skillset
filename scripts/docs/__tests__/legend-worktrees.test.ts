@@ -6,7 +6,8 @@ const LEGEND = new URL("../../../docs/reference/legend/v1/", import.meta.url);
 const readJson = async (name: string) => JSON.parse(await readFile(new URL(name, LEGEND), "utf8"));
 
 /** Hosts that serve each target's own documentation. Cursor's worktree docs now redirect to docs.grok.com. */
-const DOC_HOSTS = new Set(["code.claude.com", "learn.chatgpt.com", "docs.grok.com"]);
+const DOC_HOSTS = new Set(["code.claude.com", "learn.chatgpt.com", "docs.grok.com", "t3.codes"]);
+const PINNED = /^\/[\w.-]+\/[\w.-]+\/(?:blob|tree)\/[0-9a-f]{40}\//u;
 
 interface Capability {
   support: "supported" | "limited" | "observed" | "unsupported";
@@ -70,6 +71,11 @@ test("facts cite their own target's evidence, observed facts cite an observation
   expect(new Set(Object.keys(legend.evidence))).toEqual(used);
   for (const [id, { target, urls }] of Object.entries(legend.evidence)) {
     expect(id.startsWith(`${target}:`)).toBe(true);
-    for (const value of urls) expect(DOC_HOSTS.has(new URL(value).hostname)).toBe(true);
+    for (const value of urls) {
+      const url = new URL(value);
+      expect(
+        DOC_HOSTS.has(url.hostname) || (url.hostname === "github.com" && PINNED.test(url.pathname))
+      ).toBe(true);
+    }
   }
 });

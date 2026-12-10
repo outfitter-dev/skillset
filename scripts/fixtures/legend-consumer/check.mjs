@@ -8,7 +8,9 @@ import { hooks, readHookPayload } from "@skillset/legend/hooks";
 import { hosts, readHostEnv } from "@skillset/legend/hosts";
 import { payloads } from "@skillset/legend/payloads";
 import { placements } from "@skillset/legend/placements";
+import { providers } from "@skillset/legend/providers";
 import { readSessionEnv, sessions } from "@skillset/legend/sessions";
+import { worktrees } from "@skillset/legend/worktrees";
 
 const require = createRequire(import.meta.url);
 const packedJson = (file) =>
@@ -31,7 +33,9 @@ for (const [name, legend] of [
   ["hosts", hosts],
   ["payloads", payloads],
   ["placements", placements],
+  ["providers", providers],
   ["sessions", sessions],
+  ["worktrees", worktrees],
 ]) {
   assert.deepEqual(legend, packedJson(`${name}.json`));
   assert.equal(
@@ -56,6 +60,10 @@ assert.equal(
   "differs"
 );
 assert.equal(placements.providers["not-a-recorded-target"], undefined);
+const t3Provider = providers.providers.find((provider) => provider.id === "t3code");
+assert.ok(t3Provider);
+assert.deepEqual(t3Provider.capabilities, ["host", "worktrees"]);
+assert.equal(worktrees.providers.t3code.capabilities.setup.activatingSurface, "t3.json");
 
 const reading = readHookPayload("cursor", {
   conversation_id: "conv",

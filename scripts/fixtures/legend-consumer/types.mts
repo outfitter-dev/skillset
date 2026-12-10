@@ -16,6 +16,8 @@ import { payloads } from "@skillset/legend/payloads";
 import type { PayloadsLegend } from "@skillset/legend/payloads";
 import { placements } from "@skillset/legend/placements";
 import type { PlacementsLegend } from "@skillset/legend/placements";
+import { providers } from "@skillset/legend/providers";
+import type { ProvidersLegend } from "@skillset/legend/providers";
 import {
   readSessionEnv,
   readSessionEnvWith,
@@ -25,6 +27,8 @@ import type {
   SessionEnvReading,
   SessionsLegend,
 } from "@skillset/legend/sessions";
+import { worktrees } from "@skillset/legend/worktrees";
+import type { WorktreesLegend } from "@skillset/legend/worktrees";
 
 declare const key: string;
 const legend: HooksLegend = hooks;
@@ -90,6 +94,15 @@ const sessionValue: string | undefined =
 void sessionVar?.value;
 
 const hostLegend: HostsLegend = hosts;
+const providersLegend: ProvidersLegend = providers;
+const t3Capabilities:
+  | ("agent" | "host" | "hooks" | "worktrees")[]
+  | undefined = providersLegend.providers[0]?.capabilities;
+const worktreesLegend: WorktreesLegend = worktrees;
+const t3WorktreeSurface: string | null | undefined =
+  worktreesLegend.providers.t3code?.capabilities.setup.activatingSurface;
+void t3Capabilities;
+void t3WorktreeSurface;
 const hostReading: HostReading | undefined = readHostEnv(env).hosts[0];
 const pane: string | undefined = hostReading?.fields.pane;
 const paneNames: string[] | undefined = hostLegend.hosts[0]?.fields.pane;
