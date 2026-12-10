@@ -3,7 +3,8 @@
 # bootstrap.sh - cold-start helper for Skillset repo lifecycle commands.
 #
 # Usage:
-#   ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|doctor|teardown] [--force] [--update]
+#   ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|t3code|doctor|teardown] [--force] [--update]
+#   ./scripts/bootstrap.sh exec [--] <command> [args...]
 #   ./scripts/bootstrap.sh sweep     # legacy alias for teardown
 #   ./scripts/bootstrap.sh --force   # legacy alias for repo --force
 #   ./scripts/bootstrap.sh --update  # legacy alias for repo --update
@@ -21,7 +22,7 @@ REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 BUN_VERSION_FILE="$REPO_ROOT/.bun-version"
 
 usage() {
-  printf '%s\n' 'Usage: ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|doctor|teardown] [--force] [--update]
+  printf '%s\n' 'Usage: ./scripts/bootstrap.sh [repo|agent|codex|claude|cursor|t3code|doctor|teardown] [--force] [--update]
 
 Commands:
   repo     Make this checkout runnable (default)
@@ -29,8 +30,10 @@ Commands:
   codex    Codex agent bootstrap with provider-specific root detection
   claude   Claude agent bootstrap with provider-specific root detection
   cursor   Cursor agent bootstrap with provider-specific root detection
+  t3code   T3 Code workspace bootstrap with worktree-aware root detection
   doctor   Diagnostics only; no install, cleanup, or mutation
   teardown Conservative cleanup of configured local artifacts only
+  exec     Run a command with the pinned cached Bun first on PATH
 
 Compatibility:
   ./scripts/bootstrap.sh --force
@@ -40,7 +43,7 @@ Compatibility:
 
 SUBCOMMAND="${1:-repo}"
 case "$SUBCOMMAND" in
-  repo|agent|codex|claude|cursor|doctor|sweep|teardown)
+  repo|agent|codex|claude|cursor|t3code|doctor|sweep|teardown|exec)
     ;;
   --force|--update)
     SUBCOMMAND="repo"
@@ -211,5 +214,16 @@ hash -r 2>/dev/null || true
 if [[ -n "${bootstrap_seed:-}" ]]; then
   rm -rf -- "$bootstrap_seed"
   trap - EXIT
+fi
+if [[ "$SUBCOMMAND" == "exec" ]]; then
+  shift
+  if [[ "${1:-}" == "--" ]]; then
+    shift
+  fi
+  if [[ "$#" -eq 0 ]]; then
+    echo "Usage: ./scripts/bootstrap.sh exec [--] <command> [args...]" >&2
+    exit 2
+  fi
+  exec "$@"
 fi
 exec "$pinned_bun" "$SCRIPT_DIR/bootstrap/main.ts" "$@"

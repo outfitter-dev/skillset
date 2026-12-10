@@ -8,6 +8,7 @@ export type HostProvider =
   | "codex"
   | "cursor"
   | "devin"
+  | "t3code"
   | "generic";
 
 export interface HostInfo {
@@ -29,6 +30,13 @@ const detectProvider = (env: NodeJS.ProcessEnv): HostProvider => {
     | undefined;
   if (explicitProvider !== undefined) {
     return explicitProvider;
+  }
+  if (
+    env["T3CODE_WORKTREE_PATH"] !== undefined ||
+    env["T3CODE_PROJECT_ROOT"] !== undefined ||
+    env["T3CODE_THREAD_ID"] !== undefined
+  ) {
+    return "t3code";
   }
   if (env["CODEX_WORKTREE_PATH"] !== undefined) {
     return "codex";
@@ -60,6 +68,9 @@ const providerRootEnvVars = (
     }
     case "devin": {
       return ["GITHUB_WORKSPACE"];
+    }
+    case "t3code": {
+      return ["T3CODE_WORKTREE_PATH", "T3CODE_PROJECT_ROOT"];
     }
     // Cursor agents run from the checked-out working directory and expose no
     // root-pointing env var, so fall through to cwd / git-root resolution.
