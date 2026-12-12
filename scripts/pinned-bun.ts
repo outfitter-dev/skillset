@@ -161,7 +161,8 @@ export async function replaceWindowsBunx(
   stagedPath: string,
   bunxPath: string,
   isPublished: () => Promise<boolean>,
-  renameFile: (from: string, to: string) => Promise<void> = rename
+  renameFile: (from: string, to: string) => Promise<void> = rename,
+  delay: (milliseconds: number) => Promise<void> = Bun.sleep
 ): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -170,19 +171,58 @@ export async function replaceWindowsBunx(
     } catch (error) {
       if (!isWindowsReplaceContention(error)) throw error;
       if (await isPublished()) return;
-      if (attempt >= WINDOWS_REPLACE_ATTEMPTS) throw error;
+      if (attempt >= WINDOWS_REPLACE_ATTEMPTS) {
+        throw new WindowsBunxContentionError(bunxPath, attempt, error);
+      }
       await chmod(bunxPath, 0o755).catch(() => {});
-      await Bun.sleep(50 * attempt);
+      await delay(50 * attempt);
     }
   }
 }
 
-function isWindowsReplaceContention(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return false;
+class WindowsBunxContentionError extends Error {
+  readonly code: string;
+
+  constructor(path: string, attempts: number, cause: unknown) {
+    const code = errorCode(cause) ?? "UNKNOWN";
+    super(
+      `could not replace pinned bunx at ${path} after ${attempts} attempts because it remains in use or otherwise locked (${code})`,
+      { cause }
+    );
+    this.name = "WindowsBunxContentionError";
+    this.code = code;
   }
-  const { code } = error;
-  return typeof code === "string" && WINDOWS_REPLACE_CONTENTION.has(code);
+}
+
+function isWindowsReplaceContention(error: unknown): boolean {
+  const code = errorCode(error);
+  return code !== undefined && WINDOWS_REPLACE_CONTENTION.has(code);
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return undefined;
+  }
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+/** Keep a failed in-place repair visible only when every fallback also fails. */
+export function pinnedBunFallbackFailure(
+  fallbackFailure: unknown,
+  repairFailure: unknown
+): unknown {
+  if (!(repairFailure instanceof WindowsBunxContentionError)) {
+    return fallbackFailure;
+  }
+  return new AggregateError(
+    [repairFailure, fallbackFailure],
+    `pinned Bun provisioning failed after bunx repair contention: ${repairFailure.message}; fallback failed: ${errorMessage(fallbackFailure)}`,
+    { cause: fallbackFailure }
+  );
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function isPinnedBunx(
@@ -637,8 +677,15 @@ export async function resolvePinnedBun(repoRoot: string): Promise<PinnedBun> {
   // shim, so a failed repair cannot let `bunx` fall through to ambient PATH.
   // Never repair through a linked root or bin/: that would rewrite the
   // bunx of whatever install the link points at.
+  let bunxRepairFailure: unknown;
   if (await isOwnedLayout(root, pinnedBunExecutableName())) {
-    await ensurePinnedBunx(binDir).catch(() => {});
+    try {
+      await ensurePinnedBunx(binDir);
+    } catch (error) {
+      if (error instanceof WindowsBunxContentionError) {
+        bunxRepairFailure = error;
+      }
+    }
   }
   if (await isPinnedBunRoot(root, version, pinnedBunExecutableName())) {
     return { binDir, binPath, source: "cached", version };
@@ -653,14 +700,19 @@ export async function resolvePinnedBun(repoRoot: string): Promise<PinnedBun> {
     }
   }
 
-  await installPinnedBun(version, root);
+  try {
+    await installPinnedBun(version, root);
+  } catch (error) {
+    throw pinnedBunFallbackFailure(error, bunxRepairFailure);
+  }
   const observed = await reportedVersion(binPath);
   if (observed !== version) {
-    throw new Error(
+    const failure = new Error(
       `pinned Bun ${version} could not be provisioned at ${binPath}; ` +
         `the interpreter there reports ${observed ?? "nothing"}. ` +
         `Ambient Bun is ${Bun.version}.`
     );
+    throw pinnedBunFallbackFailure(failure, bunxRepairFailure);
   }
   return { binDir, binPath, source: "installed", version };
 }

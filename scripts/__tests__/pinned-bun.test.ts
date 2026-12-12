@@ -17,6 +17,7 @@ import {
   ensurePinnedBunx,
   isTransientSpawnFailure,
   pinnedBunExecutableName,
+  pinnedBunFallbackFailure,
   pinnedBunxExecutableName,
   pinnedBunRoot,
   pinnedBunRootState,
@@ -40,6 +41,15 @@ import { createTestFixtureRoot } from "../test-helpers/fixture-root";
  */
 async function temporaryDir(label: string): Promise<string> {
   return createTestFixtureRoot(`skillset-pinned-bun-${label}-`);
+}
+
+async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected promise to reject");
 }
 
 /**
@@ -146,11 +156,25 @@ describe("replaceWindowsBunx", () => {
 
   test("retries a contended replace until it lands", async () => {
     let calls = 0;
-    await replaceWindowsBunx("staged", "target", async () => false, async () => {
-      calls += 1;
-      if (calls < 3) throw contended(calls === 1 ? "EPERM" : "EBUSY");
-    });
+    const delays: number[] = [];
+    await replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
+        calls += 1;
+        if (calls < 3) {
+          throw contended(calls === 1 ? "EPERM" : "EBUSY");
+        }
+        return Promise.resolve();
+      },
+      (milliseconds) => {
+        delays.push(milliseconds);
+        return Promise.resolve();
+      }
+    );
     expect(calls).toBe(3);
+    expect(delays).toEqual([50, 100]);
   });
 
   test("stops once a concurrent repair has published the pinned copy", async () => {
@@ -162,26 +186,94 @@ describe("replaceWindowsBunx", () => {
     expect(calls).toBe(1);
   });
 
-  test("gives up after bounded attempts and rethrows the contention", async () => {
+  test("explains exhausted contention without waiting in the test", async () => {
     let calls = 0;
-    await expect(
-      replaceWindowsBunx("staged", "target", async () => false, async () => {
+    const delays: number[] = [];
+    const contention = contended("EPERM");
+    const replacement = replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
         calls += 1;
-        throw contended("EPERM");
-      })
-    ).rejects.toThrow("EPERM");
+        throw contention;
+      },
+      (milliseconds) => {
+        delays.push(milliseconds);
+        return Promise.resolve();
+      }
+    );
+    const failure = await rejectionOf(replacement);
     expect(calls).toBe(10);
+    expect(delays).toEqual([50, 100, 150, 200, 250, 300, 350, 400, 450]);
+    expect(failure).toMatchObject({ cause: contention, code: "EPERM" });
+    expect((failure as Error).message).toContain(
+      "could not replace pinned bunx at target after 10 attempts because it remains in use"
+    );
   });
 
   test("does not retry an unrelated failure", async () => {
     let calls = 0;
-    await expect(
-      replaceWindowsBunx("staged", "target", async () => false, async () => {
+    const delays: number[] = [];
+    const unrelated = contended("ENOENT");
+    const replacement = replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
         calls += 1;
-        throw contended("ENOENT");
-      })
-    ).rejects.toThrow("ENOENT");
+        throw unrelated;
+      },
+      (milliseconds) => {
+        delays.push(milliseconds);
+        return Promise.resolve();
+      }
+    );
+    const failure = await rejectionOf(replacement);
     expect(calls).toBe(1);
+    expect(delays).toEqual([]);
+    expect(failure).toBe(unrelated);
+  });
+
+  test("retains exhausted repair context only when fallback provisioning fails", async () => {
+    const contention = contended("EPERM");
+    const replacement = replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
+        throw contention;
+      },
+      () => Promise.resolve()
+    );
+    const repairFailure = await rejectionOf(replacement);
+    const fallbackFailure = new Error("installer failed");
+
+    const failure = pinnedBunFallbackFailure(
+      fallbackFailure,
+      repairFailure
+    );
+
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors).toEqual([
+      repairFailure,
+      fallbackFailure,
+    ]);
+    expect(failure).toMatchObject({ cause: fallbackFailure });
+    expect((failure as Error).message).toContain(
+      "could not replace pinned bunx at target"
+    );
+    expect((failure as Error).message).toContain("installer failed");
+  });
+
+  test("leaves fallback failures unchanged after unrelated repair errors", () => {
+    const fallbackFailure = new Error("installer failed");
+    expect(
+      pinnedBunFallbackFailure(
+        fallbackFailure,
+        contended("ENOENT")
+      )
+    ).toBe(fallbackFailure);
   });
 });
 
