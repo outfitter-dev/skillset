@@ -251,6 +251,9 @@ test("SET-524: lookup locations exposes versioned static paths and unknowns", as
   expect(known.exitCode).toBe(0);
   expect(known.stdout).toContain("[claude] claude-code-cli 2.1.269 (verified 2026-09-11)");
   expect(known.stdout).toContain("plugin-storage: ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>");
+  expect(known.stdout).toContain("runtime-hook: <project>/.claude/settings.json (Shared project SessionStart");
+  expect(known.stdout).toContain("runtime-hook: <project>/.claude/settings.local.json (Local");
+  expect(known.stdout).toContain("runtime-hook: ~/.claude/settings.json (User");
   expect(known.stdout).not.toContain("argv");
 
   expect(unknown.exitCode).toBe(0);

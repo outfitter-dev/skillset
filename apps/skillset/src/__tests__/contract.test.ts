@@ -2468,7 +2468,7 @@ test("SET-41: hooks print emits additive runner snippets", async () => {
 test("SET-41: hooks print emits target runtime suggestions without installing", async () => {
   const claude = await runSkillsetCli("hooks", "print", "--target", "claude", "--agent-runtime");
   expect(claude.exitCode).toBe(0);
-  expect(claude.stdout).toContain(".claude/settings.local.json");
+  expect(claude.stdout).toContain("# Suggested destination: .claude/settings.local.json");
   expect(claude.stdout).toContain("# Suggested committed project SessionStart destination: .claude/settings.json");
   expect(claude.stdout).toContain("npx skillset hooks run session-start");
   expect(claude.stdout).toContain("startup|resume|clear|compact");

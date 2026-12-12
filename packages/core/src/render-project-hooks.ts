@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { isDeepStrictEqual, promisify } from "node:util";
 import { join, posix, relative } from "node:path";
-import { getProviderHookEvidence, getProviderRuntimeHookDestination } from "@skillset/provider-evidence";
+import { getProviderHookEvidence, getProviderRuntimeHookDestination, providerProjectConfigDirectory } from "@skillset/provider-evidence";
 
 import { liveRenderDestination, type RenderDestination } from "./build-destination";
 import { gitSafeEnv } from "./git-env";
@@ -28,13 +28,19 @@ export const PROJECT_SESSION_START_TARGETS = ["claude", "codex"] as const satisf
 const PROJECT_SESSION_START_TARGET_SET: ReadonlySet<TargetName> = new Set(PROJECT_SESSION_START_TARGETS);
 type ProjectSessionStartTarget = (typeof PROJECT_SESSION_START_TARGETS)[number];
 const CODEX_START_SOURCES = ["startup", "resume"] as const;
-const CODEX_PROJECT_HOOKS_PATH = (() => {
-  const destination = getProviderRuntimeHookDestination("codex");
-  if (destination.status !== "verified" || !destination.path.startsWith("<project>/.codex/")) {
-    throw new Error("skillset: Codex project hook destination has no verified project path");
+
+const projectHookFile = (target: ProjectSessionStartTarget, scope: "project" | "local"): string => {
+  const directory = providerProjectConfigDirectory(target);
+  const destination = getProviderRuntimeHookDestination(target, undefined, scope);
+  if (
+    directory === undefined || destination.status !== "verified" ||
+    posix.dirname(destination.path) !== `<project>/${directory}` ||
+    !destination.path.endsWith(".json") || destination.path.includes("\\")
+  ) {
+    throw new Error(`skillset: no verified ${target} hook file for scope ${scope}`);
   }
-  return destination.path.slice("<project>/".length);
-})();
+  return posix.basename(destination.path);
+};
 
 export function isProjectSessionStartTarget(target: TargetName): target is ProjectSessionStartTarget {
   return PROJECT_SESSION_START_TARGET_SET.has(target);
@@ -42,9 +48,7 @@ export function isProjectSessionStartTarget(target: TargetName): target is Proje
 
 /** Portable (`/`) like lock output paths, so previous-lock matches hold on every platform. */
 export function projectSessionStartPath(target: ProjectSessionStartTarget, projectRoot = `.${target}`): string {
-  return target === "claude"
-    ? posix.join(projectRoot, "settings.json")
-    : posix.join(projectRoot, posix.relative(".codex", CODEX_PROJECT_HOOKS_PATH));
+  return posix.join(projectRoot, projectHookFile(target, "project"));
 }
 
 export function projectSessionStartEntry(target: ProjectSessionStartTarget): JsonRecord {
@@ -317,7 +321,7 @@ function hashBytes(bytes: Uint8Array): string {
 }
 
 async function assertNoLegacyClaudeSessionStart(rootPath: string, projectRoot: string): Promise<void> {
-  const legacyPath = join(projectRoot, "settings.local.json");
+  const legacyPath = join(projectRoot, projectHookFile("claude", "local"));
   let bytes: string;
   try {
     bytes = await readFile(join(rootPath, legacyPath), "utf8");

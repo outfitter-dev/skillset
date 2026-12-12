@@ -40,6 +40,16 @@ function graph(rootPath: string, mode: "auto" | "on" | "off") {
 }
 
 describe("project SessionStart hook rendering", () => {
+  test("uses the shared Claude location for default and relocated SessionStart output", () => {
+    const destination = getProviderRuntimeHookDestination("claude");
+    expect(destination.status).toBe("verified");
+    if (destination.status !== "verified") {
+      throw new Error("missing shared Claude hook evidence");
+    }
+    expect(projectSessionStartPath("claude")).toBe(destination.path.replace("<project>/", ""));
+    expect(projectSessionStartPath("claude", "custom/hooks")).toBe("custom/hooks/settings.json");
+  });
+
   test("takes Codex destination and context limit from checked-in provider evidence", () => {
     const destination = getProviderRuntimeHookDestination("codex");
     expect(destination.status).toBe("verified");

@@ -60,8 +60,12 @@ export interface ProviderLocationObservation {
   readonly path: string;
 }
 
+export type RuntimeHookScope = "project" | "local" | "user";
+
 export type ProviderLocationFact =
   | {
+      /** Unscoped runtime-hook facts refer to the shared project destination. */
+      readonly hookScope?: RuntimeHookScope;
       readonly kind: ProviderLocationKind;
       readonly note?: string;
       readonly path: string;
@@ -108,6 +112,24 @@ const VERIFIED_AT = "2026-09-11";
 const UNKNOWN_REASON =
   "Current primary evidence does not establish an on-disk location for this provider surface.";
 
+const claudeSettings = [
+  {
+    hookScope: "user",
+    note: "User settings across projects.",
+    path: "~/.claude/settings.json",
+  },
+  {
+    hookScope: "project",
+    note: "Shared project SessionStart destination managed by Skillset when enabled.",
+    path: "<project>/.claude/settings.json",
+  },
+  {
+    hookScope: "local",
+    note: "Local project suggestions for PostToolUse and Stop.",
+    path: "<project>/.claude/settings.local.json",
+  },
+] as const;
+
 const entries = [
   evidence({
     facts: [
@@ -128,10 +150,16 @@ const entries = [
       ),
       verified("marketplace", "~/.claude/plugins/known_marketplaces.json"),
       verified("marketplace", "~/.claude/plugins/marketplaces/<marketplace>"),
-      verified("config", "~/.claude/settings.json"),
-      verified("config", "<project>/.claude/settings.json"),
-      verified("config", "<project>/.claude/settings.local.json"),
-      verified("runtime-hook", "<project>/.claude/settings.local.json"),
+      ...claudeSettings.map(({ path }) => ({
+        kind: "config" as const,
+        path,
+        status: "verified" as const,
+      })),
+      ...claudeSettings.map((setting) => ({
+        ...setting,
+        kind: "runtime-hook" as const,
+        status: "verified" as const,
+      })),
     ],
     providerName: "Claude Code",
     providerVersion: "2.1.269",
@@ -144,7 +172,10 @@ const entries = [
       { url: "https://code.claude.com/docs/en/plugins-reference" },
       { url: "https://code.claude.com/docs/en/settings" },
       { url: "https://code.claude.com/docs/en/skills" },
-      { url: "https://code.claude.com/docs/en/hooks" },
+      {
+        note: "Hook locations checked 2026-12-12. Claude Code 2.1.346 --help lists user, project and local setting sources. No hook activation was tested.",
+        url: "https://code.claude.com/docs/en/hooks",
+      },
     ],
     surface: "claude-code-cli",
     target: "claude",
@@ -399,7 +430,8 @@ export function selectProviderLocationEvidence(
 
 export function getProviderRuntimeHookDestination(
   target: ProviderLocationTarget,
-  values: readonly ProviderLocationEvidence[] = providerLocationEvidence
+  values: readonly ProviderLocationEvidence[] = providerLocationEvidence,
+  scope: RuntimeHookScope = "project"
 ): ProviderRuntimeHookDestination {
   const surface = PROVIDER_RUNTIME_HOOK_SURFACES[target];
   const matches = values.filter(
@@ -412,8 +444,15 @@ export function getProviderRuntimeHookDestination(
     );
   }
   const facts = matches[0]?.facts.filter(
-    (candidate): candidate is ProviderRuntimeHookDestination =>
-      candidate.kind === "runtime-hook"
+    (candidate): candidate is ProviderRuntimeHookDestination => {
+      if (candidate.kind !== "runtime-hook") {
+        return false;
+      }
+      if (candidate.status === "unknown") {
+        return scope === "project";
+      }
+      return (candidate.hookScope ?? "project") === scope;
+    }
   ) ?? [];
   if (facts.length > 1) {
     throw new Error(

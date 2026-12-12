@@ -267,7 +267,7 @@ describe("SET-538 runtime-hook destinations", () => {
     );
   });
 
-  test("exposes one runtime-hook destination status for every target", () => {
+  test("exposes one project runtime-hook destination status for every target", () => {
     expect(
       Object.fromEntries(
         PROVIDER_SCHEMA_TARGETS.map((target) => [
@@ -276,11 +276,12 @@ describe("SET-538 runtime-hook destinations", () => {
         ])
       )
     ).toEqual({
-      claude: {
+      claude: expect.objectContaining({
+        hookScope: "project",
         kind: "runtime-hook",
-        path: "<project>/.claude/settings.local.json",
+        path: "<project>/.claude/settings.json",
         status: "verified",
-      },
+      }),
       codex: {
         kind: "runtime-hook",
         path: "<project>/.codex/hooks.json",
@@ -293,6 +294,20 @@ describe("SET-538 runtime-hook destinations", () => {
         status: "unknown",
       },
     });
+  });
+
+  test("keeps local Claude suggestions and user settings separate from shared hooks", () => {
+    const local = getProviderRuntimeHookDestination("claude", undefined, "local");
+    const user = getProviderRuntimeHookDestination("claude", undefined, "user");
+    expect(local).toMatchObject({ hookScope: "local", path: "<project>/.claude/settings.local.json" });
+    expect(user).toMatchObject({ hookScope: "user", path: "~/.claude/settings.json" });
+    expect(() => getProviderRuntimeHookDestination("codex", undefined, "local")).toThrow("missing provider runtime-hook destination");
+    const evidence = listProviderLocationEvidence().find((entry) => entry.surface === "claude-code-cli");
+    expect(evidence?.facts).toContainEqual(local);
+    expect(evidence?.facts).toContainEqual(user);
+    expect(evidence?.sources).toContainEqual(expect.objectContaining({
+      url: "https://code.claude.com/docs/en/hooks",
+    }));
   });
 
   test("ties the Codex runtime-hook destination to official provenance", () => {
