@@ -221,7 +221,7 @@ Skill-local and project-agent-local attachments currently render only to Claude 
 
 Provider blocks are closed, typed overrides for `events`, `match`, `context`, and `run`. An absent field inherits the portable unit; a supplied field replaces that complete semantic unit; `match: null` and `context: null` clear only those values. An override cannot enable a provider excluded by the unit's `providers` list. Skillset resolves this effective definition once per target before validating attachments, scripts, and target capabilities.
 
-Unsupported cases include Codex and Cursor skill/agent no-faithful-destination cases, Claude-only plugin events, Codex-ignored matchers, `context.includeRaw` until raw-context semantics exist, ambiguous hooks that define both `run.command` and `run.script`, unsupported `run.args`/`run.cwd` fields, frontmatter `run.env` fields, and frontmatter `run.script` path-proof gaps.
+Unsupported cases include Codex and Cursor skill/agent no-faithful-destination cases, Claude-only plugin events, ignored matchers, and adaptive matchers that are provably unable to match any value in a destination's closed event value set. Skillset applies each provider's recorded exact-list or regex semantics to statically recognizable literals, alternatives, anchors, and match-all forms. It does not execute authored regular expressions. An unrecognized regex form remains provider-native rather than being guessed dead. Native aggregate hooks remain unchanged. Other unsupported cases include `context.includeRaw` until raw-context semantics exist, ambiguous hooks that define both `run.command` and `run.script`, unsupported `run.args`/`run.cwd` fields, frontmatter `run.env` fields, and frontmatter `run.script` path-proof gaps.
 
 ### Provider Reference
 

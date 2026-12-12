@@ -1,5 +1,6 @@
 import type { ResolvedAdaptiveHookAttachment } from "./adaptive-hook-attachments";
 import { resolveEffectiveAdaptiveHookDefinition } from "./adaptive-hook-effective";
+import { adaptiveHookMatcherCanReachValue } from "./adaptive-hook-matcher";
 import { canonicalHookEventName, hookProviderCapabilities } from "./hook-capabilities";
 import { targetDescriptor, targetNames } from "./targets";
 import type { AdaptiveHookScope, TargetName } from "./types";
@@ -231,6 +232,13 @@ function adaptiveHookUnsupportedCapabilityReason(
   const matcher = item.attachment.match ?? effective.match;
   if (matcher !== undefined && capabilities.matcherByEvent[capabilityEvent] === "ignored") {
     return `${label} ignores matchers for adaptive hook event ${item.event}, so this attachment cannot render faithfully.`;
+  }
+  const matcherValues = capabilities.matcherValuesByEvent[capabilityEvent] ?? [];
+  if (
+    capabilities.matcherEvaluationByEvent[capabilityEvent] === "exact-values" &&
+    adaptiveHookMatcherCanReachValue(matcher, target, matcherValues) === false
+  ) {
+    return `${label} matcher ${JSON.stringify(matcher)} for adaptive hook event ${item.event} cannot match any documented destination value: ${matcherValues.join(", ")}.`;
   }
   return undefined;
 }

@@ -600,6 +600,66 @@ hooks:
     });
   });
 
+  test("renders a live closed-value regex matcher unchanged for a plugin", async () => {
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/session-end.json": JSON.stringify({
+        events: ["SessionEnd"],
+        run: { command: "echo end" },
+      }),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+hooks:
+  SessionEnd:
+    - hook: session-end
+      match: ^other$
+`,
+      "skillset.yaml": `
+skillset:
+  name: adaptive-hook-live-closed-matcher
+claude: false
+codex: true
+cursor: false
+`,
+    }));
+
+    expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual({
+      hooks: {
+        SessionEnd: [{
+          hooks: [{ command: "echo end", type: "command" }],
+          matcher: "^other$",
+        }],
+      },
+    });
+  });
+
+  test("preserves a dead matcher in provider-native passthrough", async () => {
+    const source = {
+      hooks: {
+        SessionEnd: [{
+          hooks: [{ command: "echo native", type: "command" }],
+          matcher: "logout",
+        }],
+      },
+    };
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/hooks.json": JSON.stringify(source),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+`,
+      "skillset.yaml": `
+skillset:
+  name: native-hook-dead-matcher
+claude: false
+codex: true
+cursor: false
+`,
+    }));
+
+    expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual(source);
+  });
+
   test("rejects plugin adaptive hook run.env keys that cannot render as shell assignments", async () => {
     const graph = await loadBuildGraph(await fixture({
       "skillset.yaml": `
