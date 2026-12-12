@@ -13,6 +13,7 @@ import {
 import { isMissingPathError, MISSING_PATH_ENOENT } from "./fs-existence";
 import { InputValidationError } from "./input-validation-error";
 import { isPathInside, PathContainmentError, resolveInside } from "./path";
+import { classifyPreprocessVariable } from "./preprocess-variable";
 import type { JsonRecord, JsonValue, TargetName } from "./types";
 
 // Only deliberate rejections produced here receive source-error context.
@@ -348,6 +349,7 @@ async function isRetiredBareReferenceSpecifier(
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9._-]+$/u.test(specifier)) {
     return false;
   }
+  if (classifyPreprocessVariable(specifier, context.variables)) return false;
 
   const basePath = dirname(context.partialBasePath ?? context.sourcePath);
   return isFile(resolveInsideScoped(basePath, specifier, specifier, context));
@@ -559,33 +561,33 @@ async function resolveVariable(
   context: PreprocessContext,
   renderContext: VariableRenderContext
 ): Promise<string> {
-  if (key.startsWith("this.")) {
+  const variable = classifyPreprocessVariable(key, context.variables);
+  if (variable?.kind === "this") {
     const field = key.slice("this.".length);
     const value = readPathValue(context.frontmatter, field);
     if (value === undefined) {
       throw new PreprocessInputError(
-        `skillset: missing this.${field} reference in ${relative(context.rootPath, context.sourcePath)}`
+        `skillset: missing this.${field} reference in ${relative(context.rootPath, context.sourcePath)} for ${token}. Define the frontmatter field or use triple braces for literal text.`
       );
     }
     return stringifyPreprocessValue(value, `this.${field}`, context, renderContext);
   }
 
-  const explicitValue = context.variables?.[key];
-  if (explicitValue !== undefined) return explicitValue;
+  if (variable?.kind === "explicit") return variable.value;
 
-  if (key.startsWith("skillset.")) {
+  if (variable?.kind === "skillset") {
     const value = skillsetVariable(key, context);
     if (value !== undefined) return value;
     throw unknownPreprocessVariable(token, context);
   }
 
-  if (key.startsWith("parent.")) {
+  if (variable?.kind === "parent") {
     const value = await parentVariable(key, context);
     if (value !== undefined) return value;
     throw unknownPreprocessVariable(token, context);
   }
 
-  if (key.startsWith("$ARGUMENTS")) {
+  if (variable?.kind === "arguments") {
     return promptArgumentsVariable(token, key, context);
   }
 
@@ -652,7 +654,7 @@ function readPathValue(record: JsonRecord, path: string): JsonValue | undefined 
   let current: JsonValue | undefined = record;
   for (const segment of path.split(".")) {
     if (segment.length === 0) return undefined;
-    if (!isJsonRecord(current)) return undefined;
+    if (!isJsonRecord(current) || !Object.hasOwn(current, segment)) return undefined;
     current = current[segment];
   }
   return current;
