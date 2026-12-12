@@ -65,10 +65,8 @@ export async function preprocessText(
   }
 
   const escapedTokens: string[] = [];
-  let expanded = escapeTripleBraceTokens(normalizeText(content), escapedTokens);
-  expanded = await expandPartialsAtBoundary(expanded, context);
-  expanded = escapeTripleBraceTokens(expanded, escapedTokens);
-  expanded = await expandVariables(expanded, context);
+  const partials = await expandPartialsAtBoundary(normalizeText(content), { ...context, escapedTokens });
+  const expanded = await expandVariables(partials, context);
   return restoreTripleBraceTokens(expanded, escapedTokens);
 }
 
@@ -81,11 +79,11 @@ export async function resolveMarkedPathReferences(
   }
 
   const escapedTokens: string[] = [];
-  const normalized = escapeTripleBraceTokens(
+  const expanded = await expandPartialsAtBoundary(
     normalizeText(content),
-    escapedTokens
+    { ...context, escapedTokens },
+    "references-only"
   );
-  const expanded = await expandPartialsAtBoundary(normalized, context, "references-only");
   return restoreTripleBraceTokens(expanded, escapedTokens);
 }
 
@@ -133,7 +131,8 @@ export async function rewritePreprocessReferences(
   const escapedTokens: string[] = [];
   const normalized = escapeTripleBraceTokens(
     normalizeText(content),
-    escapedTokens
+    escapedTokens,
+    context
   );
   const rewritten = await transformPreprocessReferences(
     normalized,
@@ -188,9 +187,15 @@ class PreprocessCallbackFailure {
   constructor(readonly original: unknown) {}
 }
 
+// Keep triples from every nested partial opaque until the outer variable pass
+// finishes. Restoring an inner escape early would activate its double braces.
+interface PartialExpansionContext extends PreprocessContext {
+  readonly escapedTokens: string[];
+}
+
 async function expandPartialsAtBoundary(
   content: string,
-  context: PreprocessContext,
+  context: PartialExpansionContext,
   mode: "all" | "references-only" = "all"
 ): Promise<string> {
   try {
@@ -203,10 +208,11 @@ async function expandPartialsAtBoundary(
 
 async function expandPartials(
   content: string,
-  context: PreprocessContext,
+  context: PartialExpansionContext,
   mode: "all" | "references-only" = "all"
 ): Promise<string> {
-  return transformPreprocessReferences(content, context, async (reference) => {
+  const protectedContent = escapeTripleBraceTokens(content, context.escapedTokens, context);
+  return transformPreprocessReferences(protectedContent, context, async (reference) => {
     if (reference.kind === "link") {
       return `@${await renderPathReference(reference.specifier, context)}`;
     }
@@ -415,7 +421,7 @@ export async function resolvePreprocessNamedPartialReference(
 
 async function readPartial(
   specifier: string,
-  context: PreprocessContext,
+  context: PartialExpansionContext,
   kind: "named" | "path"
 ): Promise<string> {
   const source = relative(context.rootPath, context.sourcePath);
@@ -832,18 +838,40 @@ function isJsonRecord(value: JsonValue | undefined): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function escapeTripleBraceTokens(content: string, escapedTokens: string[]): string {
-  return content.replace(/\{\{\{\s*([^{}]+?)\s*\}\}\}/g, (_token, key: string) => {
+function escapeTripleBraceTokens(
+  content: string,
+  escapedTokens: string[],
+  context: PreprocessContext
+): string {
+  return content.replaceAll(/\{\{\{\s*(?<key>[^{}]+?)\s*\}\}\}/gu, (token, key: string) => {
     const marker = `\u0000skillset-escaped-${escapedTokens.length}\u0000`;
-    escapedTokens.push(`{{${key.trim()}}}`);
+    escapedTokens.push(isSkillsetTripleBraceEscape(key, context) ? `{{${key.trim()}}}` : token);
     return marker;
   });
+}
+
+function isSkillsetTripleBraceEscape(
+  rawKey: string,
+  context: PreprocessContext
+): boolean {
+  const key = rawKey.trim();
+  return (
+    key.startsWith(">") ||
+    key.startsWith("shared:") ||
+    key.startsWith("plugin:") ||
+    key.startsWith("this.") ||
+    key.startsWith("skillset.") ||
+    key.startsWith("parent.") ||
+    key.startsWith("$ARGUMENTS") ||
+    (context.variables !== undefined && Object.hasOwn(context.variables, key))
+  );
 }
 
 function restoreTripleBraceTokens(content: string, escapedTokens: readonly string[]): string {
   let restored = content;
   for (const [index, value] of escapedTokens.entries()) {
-    restored = restored.replaceAll(`\u0000skillset-escaped-${index}\u0000`, value);
+    // A literal template may contain replacement patterns such as $&.
+    restored = restored.replaceAll(`\u0000skillset-escaped-${index}\u0000`, () => value);
   }
   return restored;
 }

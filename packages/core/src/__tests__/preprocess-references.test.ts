@@ -10,6 +10,7 @@ import {
   type PreprocessContext,
   preprocessText,
   resolveMarkedPathReferences,
+  rewritePreprocessReferences,
 } from "../preprocess";
 
 describe("preprocess reference grammar", () => {
@@ -465,6 +466,24 @@ describe("preprocess reference grammar", () => {
         "{{ value + 1 }}",
         "{ordinary braces}",
       ].join("\n")
+    );
+  });
+
+  test("keeps unrelated triple braces opaque to both reference-only passes", async () => {
+    const content = "{{{user/name}}} @{{{person/profile}}} {{{ escaped/$&/name }}}";
+    const context = preprocessContext(rootPath);
+    await expect(resolveMarkedPathReferences(content, context)).resolves.toBe(content);
+    await expect(rewritePreprocessReferences(content, context, () => "unexpected")).resolves.toBe(content);
+  });
+
+  test("does not rescan triple braces from a nested partial as bare paths", async () => {
+    await files(rootPath, {
+      ".skillset/shared/partials/intro.md": "Intro {{> writing/tone}}",
+      ".skillset/shared/partials/writing/tone.md":
+        "{{{user/name}}} {{{this.title}}} @{{{shared:references/example.md}}}",
+    });
+    await expect(preprocessText("{{{this.title}}} {{> intro}}", preprocessContext(rootPath))).resolves.toBe(
+      "{{this.title}} Intro {{{user/name}}} {{this.title}} @{{shared:references/example.md}}"
     );
   });
 

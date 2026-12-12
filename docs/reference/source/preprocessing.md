@@ -8,6 +8,8 @@ Skillset preprocesses Markdown [source](../../glossary.md#canonical-source) befo
 
 Preprocessing applies to supported Markdown source, including every emitted skill-owned `.md` file and [rules](rules.md). Invalid reserved expressions fail with the source path and relevant name. Unrelated double-brace text, such as JSX object literals, remains unchanged.
 
+A canonical plugin `.skillset/plugins/<plugin>/README.md` also supports document variables, partials, and marked links. A README with no active preprocessing token remains a byte-for-byte companion, including its BOM and line endings; unrelated JSX expressions, fenced partial examples, and unmatched braces do not opt it into normalization. Once the README uses active preprocessing syntax, Skillset renders it and its linked Markdown resource graph through the normal pipeline, records dependencies in the shared package lock, and requires every selected provider to produce identical paths, bytes, and provenance for the one shared package. Target-dependent output anywhere in that README graph fails as a shared-package path conflict. The [per-file opt-out](#disable-preprocessing) keeps the complete README byte-for-byte, including frontmatter, BOM, and line endings.
+
 ## Document values
 
 Use `{{this.<field>}}` to read shared frontmatter from the current document:
@@ -20,7 +22,7 @@ Nested dot paths are supported. Missing fields fail rather than producing an emp
 
 For object and array values on a code-body line of a list- or blockquote-nested fence, generated JSON lines retain the container continuation prefix. Authored text around the variable stays on its original line; it is not repeated as a prefix. This behavior does not change string-valued substitutions or interpolation in fence opener info.
 
-Triple braces preserve a recognized token literally. `{{{this.description}}}` renders as `{{this.description}}` instead of substituting the field.
+Triple braces preserve a recognized token literally. `{{{this.description}}}` renders as `{{this.description}}` instead of substituting the field. Other triple-brace expressions such as `{{{user/name}}}` keep all three braces, including in nested partials.
 
 ## Source and parent context
 

@@ -15,12 +15,13 @@ export function createResourceContentPlan(
   target?: TargetName,
   options: {
     readonly resourcePrefix?: string;
+    readonly seedResources?: readonly SourceResource[];
     readonly validateReference?: (reference: ResolvedPreprocessPathReference) => Promise<void>;
   } = {}
 ) {
   const resourcePrefix = options.resourcePrefix ?? "";
   const preprocessDependencies = new Set<string>();
-  const planner = createEffectiveSkillResourcePlanner(declaredResources, {
+  const planner = createEffectiveSkillResourcePlanner([...declaredResources, ...(options.seedResources ?? [])], {
     label,
     ...(plugin === undefined ? {} : { pluginSharedPath: path.join(plugin.path, "shared") }),
     sharedPath: path.join(graph.sourceRootPath, "shared"),

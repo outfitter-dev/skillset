@@ -2,14 +2,15 @@ import { assertHookReferenceQuote } from "./hook-reference-quote";
 import { getProviderHookEvidence } from "@skillset/provider-evidence";
 import { join, posix, relative, resolve } from "node:path";
 import { lstat } from "./workspace-fs";
+import { isOutputSelected } from "./config";
 import { isMissingPathError } from "./fs-existence";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { isPathInside } from "./path";
 import { formatPreprocessDependency } from "./preprocess";
 import { createResourceContentPlan } from "./resource-content-plan";
 import { copyPath } from "./render-support";
-import { withSkillContent } from "./skill-content-plan";
-import type { BuildGraph, RenderedFile, SourcePlugin, TargetName } from "./types";
+import { targetNames } from "./targets";
+import type { BuildGraph, RenderedFile, SourcePlugin, SourceResource, TargetName } from "./types";
 
 /** Plan emitted plugin Markdown and explicit marked hook/script arguments. */
 export function createPluginContentPlan(
@@ -18,8 +19,15 @@ export function createPluginContentPlan(
   packageRoot: string,
   target?: TargetName
 ) {
-  const plan = createResourceContentPlan(graph, plugin, [], plugin.configPath, target, {
+  const createPlan = (
+    consumer?: TargetName,
+    resourceInventory: readonly SourceResource[] = []
+  ) => createResourceContentPlan(graph, plugin, [], plugin.configPath, consumer, {
     resourcePrefix: "shared",
+    seedResources: resourceInventory.map(resource => ({
+      ...resource,
+      targetPath: posix.relative("shared", resource.targetPath),
+    })),
     validateReference: async (reference) => {
       if (reference.scheme !== "shared") return;
       const sharedRelative = relative(join(graph.sourceRootPath, "shared"), reference.resolvedPath);
@@ -40,6 +48,7 @@ export function createPluginContentPlan(
       });
     },
   });
+  const plan = createPlan(target);
   async function processHookCommand(command: string, source: string): Promise<string> {
     if (!command.includes("@{{")) return command;
     if (target === undefined) throw new Error("skillset: hook command planning requires a provider target");
@@ -52,8 +61,32 @@ export function createPluginContentPlan(
       renderPath: destination => "${" + pluginRoot + "}/" + scriptReferencePath(destination, source),
     });
   }
+  async function assertSharedReadmeCompatibility(
+    readme: { readonly output: string; readonly source: string },
+    resourceInventory: readonly SourceResource[]
+  ): Promise<void> {
+    const baselinePlan = createPlan(target, resourceInventory);
+    await baselinePlan.processFile(readme.source, readme.output);
+    const baseline = await baselinePlan.finish();
+    for (const consumer of targetNames()) {
+      if (!plugin.targets[consumer].enabled || !isOutputSelected(graph.root.outputs.targetOutputs[consumer].plugins, plugin.id)) continue;
+      const candidatePlan = createPlan(consumer, resourceInventory);
+      await candidatePlan.processFile(readme.source, readme.output);
+      const candidateResult = await candidatePlan.finish();
+      const conflictPath = readmeGraphConflictPath(baseline, candidateResult);
+      if (conflictPath === undefined) continue;
+      throw new SkillsetFeatureDiagnosticError({
+        code: "plugin-package-path-conflict",
+        featureId: "plugin-packages",
+        message: `skillset: plugin ${plugin.id} package path ${packageRoot}/${conflictPath} has conflicting shared and ${consumer} README graph renderings from ${relative(graph.rootPath, readme.source).replaceAll("\\", "/")}`,
+        path: `${packageRoot}/${conflictPath}`,
+      });
+    }
+  }
   async function finish(files: readonly RenderedFile[]) {
     const scripts = new Map<string, Uint8Array>();
+    const templates = new Set<string>();
+    let readme: { readonly output: string; readonly source: string } | undefined;
     const hookScripts = new Set(graph.adaptiveHooks.flatMap(hook => hook.scriptReferences.map(reference => reference.sourcePath)));
     for (const file of files) {
       if (file.sourcePath === undefined) continue;
@@ -68,17 +101,48 @@ export function createPluginContentPlan(
       }
       // Named partials are templates evaluated with the including document's
       // frontmatter, never independent Markdown roots. Keep their support copy raw.
-      if (isPathInside(join(plugin.path, "shared", "partials"), source)) continue;
-      if (!file.path.endsWith(".md") || (!isPathInside(join(plugin.path, "subagents"), source) && !isPathInside(join(plugin.path, "shared"), source))) continue;
-      await plan.processFile(source, relative(packageRoot, file.path).replaceAll("\\", "/"));
+      if (isPathInside(join(plugin.path, "shared", "partials"), source)) {
+        if (file.path.endsWith(".md")) templates.add(file.path);
+        continue;
+      }
+      const output = relative(packageRoot, file.path).replaceAll("\\", "/");
+      const canonicalReadme = source === join(plugin.path, "README.md");
+      if (!file.path.endsWith(".md") || (!canonicalReadme && !isPathInside(join(plugin.path, "subagents"), source) && !isPathInside(join(plugin.path, "shared"), source))) continue;
+      // README was historically a byte-preserving companion. The completed
+      // plan below restores raw bytes when no active token changed its text.
+      if (canonicalReadme && !Buffer.from(file.content).includes("{{")) continue;
+      await plan.processFile(source, output);
+      if (canonicalReadme) readme = { output, source };
     }
     const result = await plan.finish();
-    const rendered = files.map(file => scripts.has(file.path) ? { ...file, content: scripts.get(file.path)! } : withSkillContent(file, packageRoot, result.nestedFiles));
+    if (readme !== undefined) {
+      await assertSharedReadmeCompatibility(readme, result.resources);
+      const sourceFile = files.find(file => file.sourcePath !== undefined && resolve(graph.rootPath, file.sourcePath) === readme.source);
+      const renderedReadme = result.nestedFiles.get(readme.output);
+      if (
+        sourceFile !== undefined &&
+        renderedReadme !== undefined &&
+        normalizeNewlines(renderedReadme).equals(normalizeNewlines(sourceFile.content))
+      ) {
+        result.nestedFiles.set(readme.output, sourceFile.content);
+      }
+    }
+    function withPluginContent(file: RenderedFile): RenderedFile {
+      const script = scripts.get(file.path);
+      if (script !== undefined) return { ...file, content: script };
+      if (templates.has(file.path)) return { ...file, markdownBodyOffset: 0 };
+      const output = relative(packageRoot, file.path).replaceAll("\\", "/");
+      const content = result.nestedFiles.get(output);
+      if (content === undefined) return file;
+      const markdownBodyOffset = result.documents.get(output)?.bodyOffset;
+      return markdownBodyOffset === undefined ? { ...file, content } : { ...file, content, markdownBodyOffset };
+    }
+    const rendered = files.map(withPluginContent);
     const outputs = new Set(files.map(file => file.path));
     for (const resource of result.resources) {
       for (const file of await copyPath(resource.sourcePath, join(packageRoot, resource.targetPath))) {
         if (outputs.has(file.path)) continue;
-        rendered.push(withSkillContent({ ...file, sourcePath: resource.sourcePath }, packageRoot, result.nestedFiles));
+        rendered.push(withPluginContent({ ...file, sourcePath: resource.sourcePath }));
         outputs.add(file.path);
       }
     }
@@ -92,6 +156,32 @@ export function createPluginContentPlan(
 
 export async function planPluginContent(graph: BuildGraph, plugin: SourcePlugin, packageRoot: string, files: readonly RenderedFile[], target?: TargetName) {
   return createPluginContentPlan(graph, plugin, packageRoot, target).finish(files);
+}
+
+function normalizeNewlines(content: Uint8Array): Buffer {
+  return Buffer.from(Buffer.from(content).toString("utf-8").replaceAll(/\r\n?/gu, "\n"));
+}
+
+function readmeGraphConflictPath(
+  baseline: Awaited<ReturnType<ReturnType<typeof createResourceContentPlan>["finish"]>>,
+  candidate: Awaited<ReturnType<ReturnType<typeof createResourceContentPlan>["finish"]>>
+): string | undefined {
+  const nestedPaths = new Set([...baseline.nestedFiles.keys(), ...candidate.nestedFiles.keys()]);
+  for (const path of [...nestedPaths].toSorted()) {
+    const expected = baseline.nestedFiles.get(path);
+    const actual = candidate.nestedFiles.get(path);
+    if (expected === undefined || actual === undefined || !Buffer.from(actual).equals(Buffer.from(expected))) return path;
+  }
+
+  const baselineDependencies = [...baseline.preprocessDependencies].toSorted();
+  const candidateDependencies = [...candidate.preprocessDependencies].toSorted();
+  if (
+    baselineDependencies.length !== candidateDependencies.length ||
+    baselineDependencies.some((dependency, index) => dependency !== candidateDependencies[index])
+  ) {
+    return [...baseline.nestedFiles.keys()].toSorted()[0];
+  }
+  return undefined;
 }
 
 // A textual script substitution cannot quote safely for every language or
