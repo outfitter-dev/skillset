@@ -45,7 +45,7 @@ test("retains native PreToolUse constraints and makes field-level evidence gaps 
   });
   expect(legend.providers.codex.events.PreToolUse).toMatchObject({
     matcher: { subject: "tool", evaluation: "provider-native" },
-    handlerTypes: ["command"],
+    handlerTypes: ["command", "mcp_tool"],
     canBlock: true,
     input: { coverage: "field-inventory", schemaRef: { url: expect.stringMatching(/\/[a-f0-9]{40}\//u) } },
   });

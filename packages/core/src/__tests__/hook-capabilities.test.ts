@@ -151,9 +151,16 @@ describe("hook provider capabilities", () => {
 
   test("records Codex handler and scope constraints", () => {
     const codex = hookProviderCapabilities.codex;
-    expect([...codex.handlerTypes]).toEqual(["command"]);
+    expect([...codex.handlerTypes]).toEqual(["command", "mcp_tool"]);
+    expect(codex.handlerFieldsByType.mcp_tool).toEqual(expect.arrayContaining([
+      "type", "server", "tool", "input", "timeout", "statusMessage", "onFailure", "additionalContextLimit",
+    ]));
+    expect(codex.handlerFieldsByType.mcp_tool).not.toContain("command");
+    expect(codex.handlerFieldsByType.mcp_tool).not.toContain("async");
     expect(codex.asyncCommand).toBe(false);
-    expect([...hookHandlerTypesForEvent("codex", "PreToolUse")]).toEqual(["command"]);
+    for (const event of codex.documentedEvents) {
+      expect([...hookHandlerTypesForEvent("codex", event)], event).toEqual(event === "SessionEnd" ? ["command"] : ["command", "mcp_tool"]);
+    }
     expect(codex.scopeSupport.plugin).toBe("native");
     expect(codex.scopeSupport.skill).toBe("unsupported");
     expect(codex.scopeSupport.agent).toBe("unsupported");
@@ -226,7 +233,7 @@ describe("hook provider capabilities", () => {
     expect(codex.outputFieldsByEvent.PreToolUse).toEqual(["decision", "hookSpecificOutput", "reason", "systemMessage"]);
     expect(codex.rawOutputFieldsByEvent.PreToolUse).toEqual(expect.arrayContaining(["continue", "decision", "hookSpecificOutput", "stopReason", "suppressOutput"]));
     expect(codex.unsupportedOutputFieldsByEvent.PreToolUse).toEqual(["continue", "stopReason", "suppressOutput"]);
-    expect(codex.handlerSkippedFieldsByType.command).toEqual(["async"]);
+    expect(codex.handlerSkippedFieldsByType.command).toEqual([]);
 
     expect(cursor.providerRefByEvent.BeforeSubmitPrompt).toBe("cursor-hooks-docs");
     expect(cursor.matcherEvaluationByEvent.BeforeSubmitPrompt).toBe("ignored");

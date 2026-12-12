@@ -1,6 +1,7 @@
 import type { JsonRecord, JsonValue, TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
 import { adaptiveHookMatcherCanReachValue } from "./adaptive-hook-matcher";
+import { validateCodexMcpHandler } from "./codex-mcp-hook";
 import {
   canonicalHookEventName,
   hookHandlerTypesForEvent,
@@ -156,10 +157,13 @@ function validateProviderHooks(
               `Use a supported handler type or set ${context.target}: false for this plugin.`
           );
         }
+        if (context.target === "codex" && type === "mcp_tool") {
+          validateCodexMcpHandler(handler, group, event, context.sourcePath);
+        }
         if (type === "command" && handler.async === true && !capabilities.asyncCommand) {
           throw new Error(
             `skillset: ${targetLabel} hook file ${context.sourcePath} uses async: true for ${capabilityEvent}, ` +
-              `but ${targetLabel} parses async command hooks and skips them. ` +
+              `but Skillset does not support async command hooks for ${targetLabel}. ` +
               `Remove async: true or set ${context.target}: false for this plugin.`
           );
         }

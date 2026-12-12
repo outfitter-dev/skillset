@@ -449,7 +449,7 @@ describe("lookupSkillsetReference", () => {
     }));
     expect(report.events.find((event) => event.target === "codex" && event.name === "PreToolUse")).toEqual(expect.objectContaining({
       canBlock: true,
-      handlerTypes: ["command"],
+      handlerTypes: ["command", "mcp_tool"],
       matcherEvaluation: "provider-native",
       matcherKind: "tool",
       matcherValues: [],

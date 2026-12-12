@@ -1,0 +1,110 @@
+import { expect, test } from "bun:test";
+import path from "node:path";
+
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { buildSkillsetResult, verifySkillsetResult } from "../build";
+import { validateHookDefinition } from "../hooks";
+import type { JsonRecord } from "../types";
+
+const sourcePath = "hooks/hooks.json";
+const handler = { server: "workspace", tool: "annotate", type: "mcp_tool" };
+const group = (event: string, value: JsonRecord) => ({
+  hooks: { [event]: [{ hooks: [value] }] },
+});
+
+const validate = (source: JsonRecord) =>
+  validateHookDefinition(source, { sourcePath, target: "codex" });
+
+test("native Codex plugin hooks preserve MCP input without treating data as a shell command", async () => {
+  const root = await createTestFixtureRoot("skillset-codex-mcp-hook-");
+  const plugin = path.join(root, ".skillset/plugins/demo");
+  const source = group("PreToolUse", {
+    ...handler,
+    additionalContextLimit: 10_000,
+    input: { arguments: [{ flag: false }, 1, "ok"], command: "data only" },
+    onFailure: "block",
+    statusMessage: "Checking",
+    timeout: 8,
+  });
+  await Bun.write(
+    path.join(root, "skillset.yaml"),
+    "compile:\n  targets: [codex]\n"
+  );
+  await Bun.write(
+    path.join(plugin, "skillset.yaml"),
+    "skillset:\n  name: demo\n"
+  );
+  await Bun.write(path.join(plugin, sourcePath), JSON.stringify(source));
+  const build = await buildSkillsetResult(root);
+  expect(build.ok).toBe(true);
+  expect(
+    await Bun.file(path.join(root, "plugins/demo", sourcePath)).json()
+  ).toEqual(source);
+  const verified = await verifySkillsetResult(root);
+  expect(verified.ok).toBe(true);
+});
+
+test("native Codex MCP handlers can omit input and do not allow the SessionEnd event", () => {
+  expect(() => validate(group("SessionStart", handler))).not.toThrow();
+  expect(() =>
+    validate(group("Interrupt", { ...handler, timeout: 3 }))
+  ).not.toThrow();
+  expect(() => validate(group("SessionEnd", handler))).toThrow(
+    /SessionEnd.*only runs type: command/u
+  );
+  expect(() => validate({ hooks: { SessionStart: [handler] } })).toThrow(
+    /group/u
+  );
+});
+
+const forMatcher = (matcher: JsonRecord | string) => ({
+  hooks: { PreToolUse: [{ hooks: [handler], matcher }] },
+});
+
+test("Codex MCP handlers require string group matchers", () => {
+  expect(() => validate(forMatcher("Bash"))).not.toThrow();
+  expect(() => validate(forMatcher({ tool: "Bash" }))).toThrow(
+    /mcp_tool.*matcher/u
+  );
+});
+
+test.each([
+  ["server", ""],
+  ["tool", "  "],
+  ["tool", 3],
+  ["input", []],
+  ["input", { nested: [null] }],
+  ["input", { unsafe: Number.MAX_SAFE_INTEGER + 1 }],
+  ["async", true],
+  ["command", "echo unused"],
+  ["timeout", 0],
+  ["timeout", 1.5],
+  ["statusMessage", false],
+  ["onFailure", "abort"],
+  ["additionalContextLimit", 0],
+  ["additionalContextLimit", 10_001],
+] as const)(
+  "rejects invalid Codex MCP handler field %s (%j)",
+  (field, value) => {
+    expect(() =>
+      validate(group("PreToolUse", { ...handler, [field]: value }))
+    ).toThrow(new RegExp(`mcp_tool.*${field}`, "u"));
+  }
+);
+
+test("rejects Codex MCP options that discovery would skip, clamp or ignore", () => {
+  for (const event of ["PreModelRequest", "PostModelRequest"]) {
+    expect(() =>
+      validate(group(event, { ...handler, onFailure: "block" }))
+    ).toThrow(/onFailure/u);
+    expect(() =>
+      validate(group(event, { ...handler, onFailure: "continue" }))
+    ).not.toThrow();
+  }
+  expect(() =>
+    validate(group("Interrupt", { ...handler, timeout: 4 }))
+  ).toThrow(/timeout/u);
+  expect(() =>
+    validate(group("Stop", { ...handler, additionalContextLimit: 30 }))
+  ).toThrow(/additionalContextLimit/u);
+});

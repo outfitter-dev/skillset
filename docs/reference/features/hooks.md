@@ -233,7 +233,11 @@ Use `skillset new hook <name> --event <event> --command <command> --attach <sour
 
 Bare interactive `skillset new` exposes the same operation: searchable attachment and event choices come from the live source graph and registry, event choices show compatible providers, unsupported attachment destinations show classifier-derived reasons, and explicit flags skip their matching prompts. The final preview and default-No confirmation still come from the shared scaffold report.
 
-Provider details are intentionally registry-backed instead of duplicated here. Claude has the broader hook surface; Codex and Cursor support are narrower and currently center on plugin-level command handlers. Cursor uses provider-native lower-camel event names. `skillset lookup hooks --events --compat claude,codex,cursor` is the preferred way to inspect the current matrix. Skillset keeps provider-specific validation explicit so incompatible hooks fail visibly instead of being silently widened or dropped.
+Use `skillset lookup hooks --events --compat claude,codex,cursor` to inspect the current matrix. Cursor uses provider-native lower-camel event names. Skillset validates provider-specific handler types for each event.
+
+Native Codex plugin hooks can use `type: "mcp_tool"` inside a group's `hooks` array on every supported event except `SessionEnd`. Provide the configured `server` and `tool` names. Optional `input` must be an object without nulls or unsafe integers. Skillset passes the arguments through as data. Building the plugin does not configure a server, trust a hook or run a tool. Adaptive hooks and native hook import remain command-only.
+
+The [Codex 0.175.0 handler definition](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L141-L234) and [event constraints](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805) also cover `statusMessage`, a positive `timeout` in seconds (at most three for `Interrupt`) and `onFailure` (`continue` or `block`, with `block` unavailable for `PreModelRequest` and `PostModelRequest`). Set `additionalContextLimit` from 1 to 10,000 only for `PreToolUse`, `PostToolUse`, `SessionStart`, `UserPromptSubmit` or `SubagentStart`.
 
 The baseline documentation check was on 2026-06-25. Skillset rechecked Claude event matchers, handler types and decision controls against the [Claude hooks reference](https://code.claude.com/docs/en/hooks) on 2026-12-12.
 
@@ -251,7 +255,7 @@ The baseline documentation check was on 2026-06-25. Skillset rechecked Claude ev
 - Validate hook file shape with the shared `@skillset/schema` contract used by Workbench and schema artifacts.
 - Validate provider-native hook events and handler types through `packages/core/src/hook-capabilities.ts`.
 - Reject unsupported events, missing handler types, and handler types that the selected provider does not run for that event.
-- Reject async command handlers for providers that parse but skip them.
+- Reject async command handlers where Skillset does not support them.
 
 ## Provenance
 

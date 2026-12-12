@@ -681,7 +681,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:ff1c9fecdda8d865e2403cf4d9ce2e53e34816698780b0ec971dcf10c5a373ac",
+      "sha256:7308a30e2c355239910fd5b2cd7204c8f0a9ac788a90b996cd41ef7a949450b6",
     path: "packages/core/src/hooks.ts",
   },
   {
@@ -711,8 +711,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Component placement restrictions preserve Claude's native plugin hook pass-through.
-      "sha256:999b5f433a77d361ea9528aa8f322a43d8ea4d3c714b8e07e559e4c910d594cd",
+      // Codex MCP validation leaves the Claude native plugin pass-through unchanged.
+      "sha256:c4cb57be1d77cd576750021529f6bf7b3ecf351abef3bbb4d4c6845812ba1cf3",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;
