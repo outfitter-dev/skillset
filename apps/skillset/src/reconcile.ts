@@ -12,6 +12,7 @@ import {
   listGeneratedEntries,
   suggestSource,
   type SourceSuggestionReport,
+  type SourceSuggestionWriteReceipt,
 } from "@skillset/core/internal/authoring";
 import { isPathInside } from "@skillset/core/internal/path";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
@@ -56,6 +57,8 @@ export class ReconcileScopeError extends Error {
 }
 
 interface ReconcileManagedPathTestHooks {
+  /** Runs immediately before Core replans and writes the source. */
+  readonly beforeSourceWrite?: (sourcePath: string) => Promise<void> | void;
   /** Runs after the source write and before generated output is rebuilt. */
   readonly afterSourceWrite?: (sourcePath: string) => Promise<void> | void;
 }
@@ -180,28 +183,30 @@ export async function reconcileManagedPath(
         throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
       }
       const sourceAbsolute = resolve(rootPath, sourcePath);
-      const originalSource = await readFile(sourceAbsolute, "utf8");
-      let reconciledSource: string | undefined;
+      let sourceWrite: SourceSuggestionWriteReceipt | undefined;
       try {
+        await testHooks?.beforeSourceWrite?.(sourceAbsolute);
         outputResolution = await suggestSource(rootPath, managedPath, {
           ...skillsetOptions,
+          onSourceWrite: (write) => {
+            sourceWrite = write;
+          },
           ownershipEntries,
           write: true,
         });
         if (!outputResolution.wrote) {
           throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
         }
-        reconciledSource = await readFile(sourceAbsolute, "utf8");
         await testHooks?.afterSourceWrite?.(sourceAbsolute);
         await applyBuild();
       } catch (error) {
-        if (reconciledSource === undefined) throw error;
+        if (sourceWrite === undefined) throw error;
         try {
           await applyWorkspaceTransaction(rootPath, {
             writes: [{
-              content: originalSource,
-              expectedContent: reconciledSource,
-              path: sourceAbsolute,
+              content: sourceWrite.before,
+              expectedContent: sourceWrite.after,
+              path: sourceWrite.path,
             }],
           });
         } catch (rollbackError) {

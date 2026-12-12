@@ -56,7 +56,7 @@ import {
 } from "./standard-profile-status";
 import { planToolsRealization, type ToolsRealizationPlanEntry } from "./tools-realization";
 import type { BuildGraph, GeneratedEntry, LintIssue, ProjectAgentSkillProvenance, SkillsetOptions, SourceSkill, TargetName } from "./types";
-import { applyWorkspaceTransaction, type WorkspaceTransactionOptions } from "./workspace-transaction";
+import { applyWorkspaceTransaction } from "./workspace-transaction";
 import { isJsonRecord, parseMarkdown } from "./yaml";
 import { SKILL_FILE } from "@skillset/provider-evidence";
 
@@ -153,10 +153,16 @@ export interface SourceSuggestionReport {
 }
 
 export interface SourceSuggestionOptions extends SkillsetOptions {
+  /** Internal receipt for callers that must roll back this exact write. */
+  readonly onSourceWrite?: (write: SourceSuggestionWriteReceipt) => void;
   readonly ownershipEntries?: readonly GeneratedEntry[];
-  /** Internal test seams for the bounded source write transaction. */
-  readonly transactionOptions?: WorkspaceTransactionOptions;
   readonly write?: boolean;
+}
+
+export interface SourceSuggestionWriteReceipt {
+  readonly after: string;
+  readonly before: string;
+  readonly path: string;
 }
 
 /**
@@ -533,16 +539,22 @@ export async function suggestSource(
   }
 
   if (write) {
+    const nextSourceDocument = updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
+      ...current,
+      body: generatedParts.body,
+    }));
     await applyWorkspaceTransaction(rootPath, {
       writes: [{
-        content: updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
-          ...current,
-          body: generatedParts.body,
-        })),
+        content: nextSourceDocument,
         expectedContent: sourceDocument,
         path: sourceAbsolute,
       }],
-    }, options.transactionOptions);
+    });
+    options.onSourceWrite?.({
+      after: nextSourceDocument,
+      before: sourceDocument,
+      path: sourceAbsolute,
+    });
   }
   const lockPath = lockPathForEntry(primaryEntry);
 

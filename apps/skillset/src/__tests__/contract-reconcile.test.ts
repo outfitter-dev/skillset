@@ -105,7 +105,7 @@ test("SET-679: output-wins refuses a source reached through a symlinked parent",
   }
 });
 
-test("SET-679: output-wins preserves a concurrent source edit", async () => {
+test("SET-679: output-wins reports the exact source preimage and installed bytes", async () => {
   const root = await contractFixture({
     "skillset.yaml": "skillset:\n  name: reconcile-source-preimage\nclaude: true\ncodex: false\n",
     ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
@@ -122,21 +122,18 @@ test("SET-679: output-wins preserves a concurrent source edit", async () => {
     "utf8"
   );
   const sourceAbsolute = join(root, ".skillset/skills/demo/SKILL.md");
-  const concurrentSource = "---\nname: demo\ndescription: Demo.\n---\n\nConcurrent author body.\n";
+  const sourceBefore = await readFile(sourceAbsolute, "utf8");
+  let receipt: { readonly after: string; readonly before: string; readonly path: string } | undefined;
 
-  await expect(
-    suggestSource(root, generatedPath, {
-      transactionOptions: {
-        testHooks: {
-          beforeInitialInspection: async () => {
-            await writeFile(sourceAbsolute, concurrentSource, "utf8");
-          },
-        },
-      },
-      write: true,
-    })
-  ).rejects.toThrow("write preimage changed since planning");
-  expect(await readFile(sourceAbsolute, "utf8")).toBe(concurrentSource);
+  const report = await suggestSource(root, generatedPath, {
+    onSourceWrite: (write) => {
+      receipt = write;
+    },
+    write: true,
+  });
+  expect(report.wrote).toBe(true);
+  expect(receipt).toMatchObject({ before: sourceBefore, path: sourceAbsolute });
+  expect(receipt?.after).toBe(await readFile(sourceAbsolute, "utf8"));
 });
 
 test("SET-322: reconcile preserves provider-rendered frontmatter for body-only edits", async () => {
@@ -687,7 +684,43 @@ test("SET-282: failed output-wins reconciliation restores source", async () => {
   expect(await readFile(sourcePath, "utf8")).toBe(originalSource);
 });
 
-test("SET-679: failed output-wins rollback preserves a concurrent source edit", async () => {
+test("SET-679: failed output-wins restores the exact Core preimage", async () => {
+  const root = await contractFixture({
+    "skillset.yaml": "skillset:\n  name: reconcile-core-preimage\nclaude: true\ncodex: false\n",
+    ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
+  });
+  await buildSkillset(root);
+  const sourceAbsolute = join(root, ".skillset/skills/demo/SKILL.md");
+  const generatedPath = ".claude/skills/demo/SKILL.md";
+  const generatedAbsolute = join(root, generatedPath);
+  await writeFile(
+    generatedAbsolute,
+    (await readFile(generatedAbsolute, "utf8")).replace(
+      "Original source body.",
+      "Edited generated body."
+    ),
+    "utf8"
+  );
+  const interveningSource = "---\nname: demo\ndescription: Demo.\n---\n\nIntervening author body.\n";
+
+  await expect(
+    reconcileManagedPath(root, generatedPath, {
+      choice: "output",
+      testHooks: {
+        beforeSourceWrite: async () => {
+          await writeFile(sourceAbsolute, interveningSource, "utf8");
+        },
+        afterSourceWrite: () => {
+          throw new Error("injected post-write failure");
+        },
+      },
+      write: true,
+    })
+  ).rejects.toThrow("injected post-write failure");
+  expect(await readFile(sourceAbsolute, "utf8")).toBe(interveningSource);
+});
+
+test("SET-679: failed output-wins rollback preserves an edit after the Core write", async () => {
   const root = await contractFixture({
     "skillset.yaml": "skillset:\n  name: reconcile-rollback-preimage\nclaude: true\ncodex: false\n",
     ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
