@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://t3.codes/schema/t3.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "iconPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "defaultThreadEnvMode": {
+      "type": "string",
+      "enum": [
+        "local",
+        "worktree"
+      ]
+    },
+    "worktreeSubmodules": {
+      "type": "string",
+      "enum": [
+        "recursive",
+        "top-level",
+        "none"
+      ]
+    },
+    "ignoreRepositories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "worktreeLayout": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "remove": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "create"
+      ],
+      "additionalProperties": false
+    },
+    "worktreeSparsePatternsPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "play",
+              "test",
+              "lint",
+              "configure",
+              "build",
+              "debug"
+            ]
+          },
+          "runOnWorktreeCreate": {
+            "type": "boolean"
+          },
+          "runOnSettle": {
+            "type": "boolean"
+          },
+          "stopOnSettle": {
+            "type": "boolean"
+          },
+          "async": {
+            "type": "boolean"
+          },
+          "previewUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "autoOpenPreview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 50
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,21 @@
+Commands:
+  persist
+  install-shell-integration
+  uninstall-shell-integration
+  login
+  logout
+  mcp
+  plugin
+  worker [options]
+  status|whoami [options]
+  models
+  team
+  bedrock
+  about [options]
+  update [options]
+  create-chat
+  generate-rule|rule
+  agent [prompt...]
+  ls
+  resume
+  help [command]

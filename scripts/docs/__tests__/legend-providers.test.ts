@@ -95,25 +95,23 @@ test("provider capabilities use the declared vocabulary and align with the workt
   expect(withWorktrees.toSorted()).toEqual(worktrees.targets.toSorted());
 });
 
-// Providers recorded before every provider required a legend-sourcing adapter
-// (tracked in SET-956, SET-957, SET-958, SET-959 under SET-948).
-// Remove an entry once its adapter lands; an unused entry fails below.
-const ADAPTER_BACKLOG = new Set(["claude", "codex", "cursor", "t3code"]);
+// Exceptions must name the follow-up issue. An obsolete exception fails the check.
+const ADAPTER_BACKLOG = new Set<string>();
 
-test("every provider has a legend-sourcing adapter unless tracked in the backlog", async () => {
+test("every provider has a recorded version and an adapter unless explicitly deferred", async () => {
   const sourcingDir = new URL(
     "../../../packages/provider-evidence/src/legend-sourcing/",
     import.meta.url
   );
-  const unused = new Set(ADAPTER_BACKLOG);
-  for (const { id } of legend.providers) {
-    const adapterExists = await Bun.file(new URL(`${id}.ts`, sourcingDir)).exists();
-    if (adapterExists) {
-      expect(ADAPTER_BACKLOG.has(id)).toBe(false);
-      continue;
-    }
-    expect(ADAPTER_BACKLOG.has(id)).toBe(true);
-    unused.delete(id);
-  }
-  expect([...unused]).toEqual([]);
+  const versions = await Bun.file(new URL("recorded-versions.json", sourcingDir)).json();
+  const missing = new Set<string>();
+  await Promise.all(
+    legend.providers.map(async ({ id }) => {
+      if (!(await Bun.file(new URL(`${id}.ts`, sourcingDir)).exists())) {
+        missing.add(id);
+      }
+      expect(versions[id], id).toMatch(/^\d[\w.+-]*$/u);
+    })
+  );
+  expect(missing).toEqual(ADAPTER_BACKLOG);
 });

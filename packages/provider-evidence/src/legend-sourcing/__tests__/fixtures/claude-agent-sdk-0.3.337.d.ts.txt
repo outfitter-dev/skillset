@@ -1,0 +1,421 @@
+export declare type AgentDefinition = {
+    description: string;
+    tools?: string[];
+    disallowedTools?: string[];
+    prompt: string;
+    model?: string;
+    mcpServers?: AgentMcpServerSpec[];
+    criticalSystemReminder_EXPERIMENTAL?: string;
+    skills?: string[];
+    initialPrompt?: string;
+    maxTurns?: number;
+    autoCompactWindow?: number;
+    background?: boolean;
+    omitClaudeMd?: boolean;
+    memory?: 'user' | 'project' | 'local';
+    effort?: ('low' | 'medium' | 'high' | 'xhigh' | 'max') | number;
+    permissionMode?: PermissionMode;
+    observer?: string;
+    observerMessage?: string;
+};
+export declare type AgentMcpServerSpec = string | Record<string, McpServerConfigForProcessTransport>;
+export declare type McpHttpServerConfig = {
+    type: 'http';
+    url: string;
+    headers?: Record<string, string>;
+    tools?: McpServerToolPolicy[];
+    timeout?: number;
+    alwaysLoad?: boolean;
+};
+export declare type McpSSEServerConfig = {
+    type: 'sse';
+    url: string;
+    headers?: Record<string, string>;
+    tools?: McpServerToolPolicy[];
+    timeout?: number;
+    alwaysLoad?: boolean;
+};
+export declare type McpSdkServerConfig = {
+    type: 'sdk';
+    name: string;
+    timeout?: number;
+    tools?: McpServerToolPolicy[];
+};
+export declare type McpServerConfigForProcessTransport = McpStdioServerConfig | McpSSEServerConfig | McpHttpServerConfig | McpSdkServerConfig;
+export declare type McpServerToolPolicy = {
+    name: string;
+    permission_policy?: 'always_allow' | 'always_ask' | 'always_deny';
+    org_max_permission?: 'allow' | 'ask' | 'blocked';
+};
+export declare type McpStdioServerConfig = {
+    type?: 'stdio';
+    command: string;
+    args?: string[];
+    env?: Record<string, string>;
+    timeout?: number;
+    alwaysLoad?: boolean;
+};
+export declare type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto';
+export declare type BaseHookInput = {
+    session_id: string;
+    transcript_path: string;
+    cwd: string;
+    prompt_id?: string;
+    permission_mode?: string;
+    agent_id?: string;
+    agent_type?: string;
+    effort?: {
+        level: string;
+    };
+};
+export declare type ConfigChangeHookInput = BaseHookInput & {
+    hook_event_name: 'ConfigChange';
+    source: 'user_settings' | 'project_settings' | 'local_settings' | 'policy_settings' | 'skills';
+    file_path?: string;
+};
+export declare type CwdChangedHookInput = BaseHookInput & {
+    hook_event_name: 'CwdChanged';
+    old_cwd: string;
+    new_cwd: string;
+};
+export declare type DirectoryAddedHookInput = BaseHookInput & {
+    hook_event_name: 'DirectoryAdded';
+    directory: string;
+    source: 'slash_command' | 'register_repo_root';
+};
+export declare type ElicitationHookInput = BaseHookInput & {
+    hook_event_name: 'Elicitation';
+    mcp_server_name: string;
+    message: string;
+    mode?: 'form' | 'url';
+    url?: string;
+    elicitation_id?: string;
+    requested_schema?: Record<string, unknown>;
+};
+export declare type ElicitationResultHookInput = BaseHookInput & {
+    hook_event_name: 'ElicitationResult';
+    mcp_server_name: string;
+    elicitation_id?: string;
+    mode?: 'form' | 'url';
+    action: 'accept' | 'decline' | 'cancel';
+    content?: Record<string, unknown>;
+};
+export declare type BackgroundTaskSummary = {
+    id: string;
+    type: string;
+    status: string;
+    description: string;
+    command?: string;
+    agent_type?: string;
+    server?: string;
+    tool?: string;
+    name?: string;
+};
+export declare type ExitReason = 'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other';
+export declare type McpServerProvenance = {
+    name: string;
+    source: string;
+    built_in?: true;
+};
+export declare type PermissionBehavior = 'allow' | 'deny' | 'ask';
+export declare type PermissionRuleValue = {
+    toolName: string;
+    ruleContent?: string;
+};
+export declare type PermissionUpdate = {
+    type: 'addRules';
+    rules: PermissionRuleValue[];
+    behavior: PermissionBehavior;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'replaceRules';
+    rules: PermissionRuleValue[];
+    behavior: PermissionBehavior;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'removeRules';
+    rules: PermissionRuleValue[];
+    behavior: PermissionBehavior;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'setMode';
+    mode: PermissionMode;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'addDirectories';
+    directories: string[];
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'removeDirectories';
+    directories: string[];
+    destination: PermissionUpdateDestination;
+};
+export declare type PermissionUpdateDestination = 'userSettings' | 'projectSettings' | 'localSettings' | 'session' | 'cliArg';
+export declare type PostToolBatchToolCall = {
+    tool_name: string;
+    tool_input: unknown;
+    tool_use_id: string;
+    tool_response?: unknown;
+};
+export declare type SDKAssistantMessageError = 'authentication_failed' | 'oauth_org_not_allowed' | 'account_on_hold' | 'verification_required' | 'billing_error' | 'rate_limit' | 'overloaded' | 'invalid_request' | 'model_not_found' | 'server_error' | 'unknown' | 'max_output_tokens' | 'cloud_credential_error';
+export declare type SessionCronSummary = {
+    id: string;
+    schedule: string;
+    recurring: boolean;
+    prompt: string;
+};
+export declare type FileChangedHookInput = BaseHookInput & {
+    hook_event_name: 'FileChanged';
+    file_path: string;
+    event: 'change' | 'add' | 'unlink';
+};
+export declare const HOOK_EVENTS: readonly [
+    'PreToolUse',
+    'PostToolUse',
+    'PostToolUseFailure',
+    'PostToolBatch',
+    'Notification',
+    'UserPromptSubmit',
+    'UserPromptExpansion',
+    'SessionStart',
+    'SessionEnd',
+    'Stop',
+    'StopFailure',
+    'Interrupt',
+    'SubagentStart',
+    'SubagentStop',
+    'PreCompact',
+    'PostCompact',
+    'PreModelSwitch',
+    'PostModelSwitch',
+    'PermissionRequest',
+    'PermissionDenied',
+    'Setup',
+    'TeammateIdle',
+    'TaskCreated',
+    'TaskCompleted',
+    'Elicitation',
+    'ElicitationResult',
+    'ConfigChange',
+    'WorktreeCreate',
+    'WorktreeRemove',
+    'InstructionsLoaded',
+    'CwdChanged',
+    'FileChanged',
+    'DirectoryAdded',
+    'MessageDisplay',
+    'PreSkillShellCommand'
+];
+export declare type HookEvent = 'PreToolUse' | 'PostToolUse' | 'PostToolUseFailure' | 'PostToolBatch' | 'Notification' | 'UserPromptSubmit' | 'UserPromptExpansion' | 'SessionStart' | 'SessionEnd' | 'Stop' | 'StopFailure' | 'Interrupt' | 'SubagentStart' | 'SubagentStop' | 'PreCompact' | 'PostCompact' | 'PreModelSwitch' | 'PostModelSwitch' | 'PermissionRequest' | 'PermissionDenied' | 'Setup' | 'TeammateIdle' | 'TaskCreated' | 'TaskCompleted' | 'Elicitation' | 'ElicitationResult' | 'ConfigChange' | 'WorktreeCreate' | 'WorktreeRemove' | 'InstructionsLoaded' | 'CwdChanged' | 'FileChanged' | 'DirectoryAdded' | 'MessageDisplay' | 'PreSkillShellCommand';
+export declare type HookInput = PreToolUseHookInput | PostToolUseHookInput | PostToolUseFailureHookInput | PostToolBatchHookInput | PermissionDeniedHookInput | NotificationHookInput | UserPromptSubmitHookInput | UserPromptExpansionHookInput | SessionStartHookInput | SessionEndHookInput | StopHookInput | StopFailureHookInput | InterruptHookInput | SubagentStartHookInput | SubagentStopHookInput | PreCompactHookInput | PostCompactHookInput | PreModelSwitchHookInput | PostModelSwitchHookInput | PermissionRequestHookInput | SetupHookInput | TeammateIdleHookInput | TaskCreatedHookInput | TaskCompletedHookInput | ElicitationHookInput | ElicitationResultHookInput | ConfigChangeHookInput | InstructionsLoadedHookInput | WorktreeCreateHookInput | WorktreeRemoveHookInput | CwdChangedHookInput | FileChangedHookInput | DirectoryAddedHookInput | MessageDisplayHookInput | PreSkillShellCommandHookInput;
+export declare type InstructionsLoadedHookInput = BaseHookInput & {
+    hook_event_name: 'InstructionsLoaded';
+    file_path: string;
+    memory_type: 'User' | 'Project' | 'Local' | 'Managed';
+    load_reason: 'session_start' | 'nested_traversal' | 'path_glob_match' | 'include' | 'compact';
+    globs?: string[];
+    trigger_file_path?: string;
+    parent_file_path?: string;
+};
+export declare type InterruptHookInput = BaseHookInput & {
+    hook_event_name: 'Interrupt';
+    source: 'user' | 'session' | 'system';
+    reason: 'stop' | 'permission_denied' | 'rewind' | 'other';
+    via?: 'terminal' | 'client';
+};
+export declare type MessageDisplayHookInput = BaseHookInput & {
+    hook_event_name: 'MessageDisplay';
+    turn_id: string;
+    message_id: string;
+    index: number;
+    final: boolean;
+    delta: string;
+};
+export declare type NotificationHookInput = BaseHookInput & {
+    hook_event_name: 'Notification';
+    message: string;
+    title?: string;
+    notification_type: string;
+};
+export declare type PermissionDeniedHookInput = BaseHookInput & {
+    hook_event_name: 'PermissionDenied';
+    tool_name: string;
+    tool_input: unknown;
+    tool_use_id: string;
+    reason: string;
+    mcp_server?: McpServerProvenance;
+};
+export declare type PermissionRequestHookInput = BaseHookInput & {
+    hook_event_name: 'PermissionRequest';
+    tool_name: string;
+    tool_input: unknown;
+    permission_suggestions?: PermissionUpdate[];
+    mcp_server?: McpServerProvenance;
+};
+export declare type PostCompactHookInput = BaseHookInput & {
+    hook_event_name: 'PostCompact';
+    trigger: 'manual' | 'auto';
+    compact_summary: string;
+};
+export declare type PostModelSwitchHookInput = (BaseHookInput & {
+    hook_event_name: 'PostModelSwitch';
+}) & {
+    from_model: string;
+    to_model: string;
+    requested_model: string | null;
+    source: 'command' | 'picker' | 'sdk' | 'auto' | 'resume';
+    context_tokens: number;
+    prompt_cache_warm: boolean;
+    cache_ttl: '5m' | '1h';
+    estimated_cache_write_usd: number;
+    pricing: 'configured' | 'catalog' | 'default';
+};
+export declare type PostToolBatchHookInput = BaseHookInput & {
+    hook_event_name: 'PostToolBatch';
+    tool_calls: PostToolBatchToolCall[];
+};
+export declare type PostToolUseFailureHookInput = BaseHookInput & {
+    hook_event_name: 'PostToolUseFailure';
+    tool_name: string;
+    tool_input: unknown;
+    tool_use_id: string;
+    error: string;
+    is_interrupt?: boolean;
+    duration_ms?: number;
+    mcp_server?: McpServerProvenance;
+};
+export declare type PostToolUseHookInput = BaseHookInput & {
+    hook_event_name: 'PostToolUse';
+    tool_name: string;
+    tool_input: unknown;
+    tool_response: unknown;
+    tool_use_id: string;
+    duration_ms?: number;
+    mcp_server?: McpServerProvenance;
+};
+export declare type PreCompactHookInput = BaseHookInput & {
+    hook_event_name: 'PreCompact';
+    trigger: 'manual' | 'auto';
+    custom_instructions: string | null;
+};
+export declare type PreModelSwitchHookInput = (BaseHookInput & {
+    hook_event_name: 'PreModelSwitch';
+}) & {
+    from_model: string;
+    to_model: string;
+    requested_model: string | null;
+    source: 'command' | 'picker' | 'sdk';
+    context_tokens: number;
+    prompt_cache_warm: boolean;
+    cache_ttl: '5m' | '1h';
+    estimated_cache_write_usd: number;
+    pricing: 'configured' | 'catalog' | 'default';
+};
+export declare type PreSkillShellCommandHookInput = BaseHookInput & {
+    hook_event_name: 'PreSkillShellCommand';
+    tool_name: string;
+    tool_input: {
+        command: string;
+    };
+    tool_use_id: string;
+    command_name: string;
+    command_source?: string;
+    invoked_by: 'user' | 'claude' | 'other';
+};
+export declare type PreToolUseHookInput = BaseHookInput & {
+    hook_event_name: 'PreToolUse';
+    tool_name: string;
+    tool_input: unknown;
+    tool_use_id: string;
+    mcp_server?: McpServerProvenance;
+};
+export declare type SessionEndHookInput = BaseHookInput & {
+    hook_event_name: 'SessionEnd';
+    reason: ExitReason;
+};
+export declare type SessionStartHookInput = BaseHookInput & {
+    hook_event_name: 'SessionStart';
+    source: 'startup' | 'resume' | 'clear' | 'compact' | 'fork';
+    agent_type?: string;
+    model?: string;
+    session_title?: string;
+    seconds_since_last_response?: number;
+    context_tokens?: number;
+    prompt_cache_likely_expired?: boolean;
+    estimated_cache_write_usd?: number;
+};
+export declare type SetupHookInput = BaseHookInput & {
+    hook_event_name: 'Setup';
+    trigger: 'init' | 'maintenance';
+};
+export declare type StopFailureHookInput = BaseHookInput & {
+    hook_event_name: 'StopFailure';
+    error: SDKAssistantMessageError;
+    error_details?: string;
+    last_assistant_message?: string;
+};
+export declare type StopHookInput = BaseHookInput & {
+    hook_event_name: 'Stop';
+    stop_hook_active: boolean;
+    last_assistant_message?: string;
+    background_tasks?: BackgroundTaskSummary[];
+    session_crons?: SessionCronSummary[];
+};
+export declare type SubagentStartHookInput = BaseHookInput & {
+    hook_event_name: 'SubagentStart';
+    agent_id: string;
+    agent_type: string;
+};
+export declare type SubagentStopHookInput = BaseHookInput & {
+    hook_event_name: 'SubagentStop';
+    stop_hook_active: boolean;
+    agent_id: string;
+    agent_transcript_path: string;
+    agent_type: string;
+    last_assistant_message?: string;
+    background_tasks?: BackgroundTaskSummary[];
+    session_crons?: SessionCronSummary[];
+};
+export declare type TaskCompletedHookInput = BaseHookInput & {
+    hook_event_name: 'TaskCompleted';
+    task_id: string;
+    task_subject: string;
+    task_description?: string;
+    teammate_name?: string;
+    team_name?: string;
+};
+export declare type TaskCreatedHookInput = BaseHookInput & {
+    hook_event_name: 'TaskCreated';
+    task_id: string;
+    task_subject: string;
+    task_description?: string;
+    teammate_name?: string;
+    team_name?: string;
+};
+export declare type TeammateIdleHookInput = BaseHookInput & {
+    hook_event_name: 'TeammateIdle';
+    teammate_name: string;
+    team_name: string;
+};
+export declare type UserPromptExpansionHookInput = BaseHookInput & {
+    hook_event_name: 'UserPromptExpansion';
+    expansion_type: 'slash_command' | 'mcp_prompt';
+    command_name: string;
+    command_args: string;
+    command_source?: string;
+    prompt: string;
+};
+export declare type UserPromptSubmitHookInput = BaseHookInput & {
+    hook_event_name: 'UserPromptSubmit';
+    prompt: string;
+    source?: 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event';
+    session_title?: string;
+};
+export declare type WorktreeCreateHookInput = BaseHookInput & {
+    hook_event_name: 'WorktreeCreate';
+    name: string;
+};
+export declare type WorktreeRemoveHookInput = BaseHookInput & {
+    hook_event_name: 'WorktreeRemove';
+    worktree_path: string;
+};
