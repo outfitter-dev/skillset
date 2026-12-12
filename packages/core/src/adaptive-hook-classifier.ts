@@ -1,5 +1,6 @@
 import type { ResolvedAdaptiveHookAttachment } from "./adaptive-hook-attachments";
 import { resolveEffectiveAdaptiveHookDefinition } from "./adaptive-hook-effective";
+import { adaptiveHookMatcherCanReachValue } from "./adaptive-hook-matcher";
 import { canonicalHookEventName, hookProviderCapabilities } from "./hook-capabilities";
 import { targetDescriptor, targetNames } from "./targets";
 import type { AdaptiveHookScope, TargetName } from "./types";
@@ -38,7 +39,7 @@ export function classifyAdaptiveHookIntent(
   const providerRef = capabilities.providerRefByEvent[capabilityEvent] ?? `hook-capabilities:${target}`;
   const matcherKind = capabilities.matcherByEvent[capabilityEvent] ?? "none";
   const matcherEvaluation = capabilities.matcherEvaluationByEvent[capabilityEvent] ?? "provider-native";
-  const unsupportedReason = adaptiveHookUnsupportedReason(item, target, surface);
+  const unsupportedReason = adaptiveHookRenderIssue(item, target, surface)?.reason;
   if (unsupportedReason !== undefined) {
     const status: AdaptiveHookIntentStatus = adaptiveHookNativeOnlyReason(item.attachment.scope, target) === unsupportedReason
       ? "native-only"
@@ -71,7 +72,7 @@ export function classifyAdaptiveHookIntent(
 
   const peerReasons = allowedTargets
     .filter((candidate) => candidate !== target)
-    .map((candidate) => adaptiveHookUnsupportedReason(item, candidate, surface))
+    .map((candidate) => adaptiveHookRenderIssue(item, candidate, surface)?.reason)
     .filter((reason): reason is string => reason !== undefined);
   if (peerReasons.length > 0) {
     return classification({
@@ -136,21 +137,21 @@ function providerSet(providers: readonly TargetName[] | undefined): ReadonlySet<
   return new Set(providers ?? TARGETS);
 }
 
-function adaptiveHookUnsupportedReason(
+interface AdaptiveHookRenderIssue {
+  readonly kind: "unsupported" | "unreachable-matcher";
+  readonly reason: string;
+}
+
+export function adaptiveHookRenderIssue(
   item: ResolvedAdaptiveHookAttachment,
   target: TargetName,
   surface: AdaptiveHookRenderSurface
-): string | undefined {
-  const providerScopeReason = adaptiveHookProviderScopeReason(item, target);
-  if (providerScopeReason !== undefined) return providerScopeReason;
-
-  const nativeOnlyReason = adaptiveHookNativeOnlyReason(item.attachment.scope, target);
-  if (nativeOnlyReason !== undefined) return nativeOnlyReason;
-
-  const fieldReason = adaptiveHookUnsupportedFieldReason(item, target, surface);
-  if (fieldReason !== undefined) return fieldReason;
-
-  return adaptiveHookUnsupportedCapabilityReason(item, target);
+): AdaptiveHookRenderIssue | undefined {
+  const reason = adaptiveHookProviderScopeReason(item, target)
+    ?? adaptiveHookNativeOnlyReason(item.attachment.scope, target)
+    ?? adaptiveHookUnsupportedFieldReason(item, target, surface);
+  if (reason !== undefined) return { kind: "unsupported", reason };
+  return adaptiveHookCapabilityIssue(item, target);
 }
 
 function adaptiveHookProviderScopeReason(
@@ -215,22 +216,35 @@ function adaptiveHookUnsupportedFieldReason(
   return undefined;
 }
 
-function adaptiveHookUnsupportedCapabilityReason(
+function adaptiveHookCapabilityIssue(
   item: ResolvedAdaptiveHookAttachment,
   target: TargetName
-): string | undefined {
+): AdaptiveHookRenderIssue | undefined {
   const capabilities = hookProviderCapabilities[target];
   const capabilityEvent = canonicalHookEventName(target, item.event);
   const label = targetLabel(target);
   if (!capabilities.documentedEvents.has(capabilityEvent)) {
-    return `${label} does not support adaptive hook event ${item.event}.`;
+    return { kind: "unsupported", reason: `${label} does not support adaptive hook event ${item.event}.` };
   }
   const effective = item.effectiveDefinition?.target === target
     ? item.effectiveDefinition
     : resolveEffectiveAdaptiveHookDefinition(item.definition, target);
   const matcher = item.attachment.match ?? effective.match;
   if (matcher !== undefined && capabilities.matcherByEvent[capabilityEvent] === "ignored") {
-    return `${label} ignores matchers for adaptive hook event ${item.event}, so this attachment cannot render faithfully.`;
+    return {
+      kind: "unsupported",
+      reason: `${label} ignores matchers for adaptive hook event ${item.event}, so this attachment cannot render faithfully.`,
+    };
+  }
+  const matcherValues = capabilities.matcherValuesByEvent[capabilityEvent] ?? [];
+  if (
+    capabilities.matcherEvaluationByEvent[capabilityEvent] === "exact-values" &&
+    adaptiveHookMatcherCanReachValue(matcher, target, capabilityEvent, matcherValues) === false
+  ) {
+    return {
+      kind: "unreachable-matcher",
+      reason: `${label} matcher ${JSON.stringify(matcher)} for adaptive hook event ${item.event} cannot match any documented destination value: ${matcherValues.join(", ")}.`,
+    };
   }
   return undefined;
 }

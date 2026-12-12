@@ -502,11 +502,12 @@ test("SET-220: lookup compatibility values filter non-compat views", async () =>
   expect(report.diagnostics).toEqual([]);
   expect(report.events).toContainEqual(expect.objectContaining({
     handlerTypes: ["command", "prompt"],
-    matcherEvaluation: "exact-values",
+    matcherEvaluation: "provider-native",
     matcherKind: "session-source",
-    matcherValues: ["startup", "resume", "clear", "compact"],
+    matcherValues: [],
     name: "SessionStart",
     providerRef: "cursor-hooks-docs",
+    runtimeNotes: expect.arrayContaining(["matcher-values-provider-native"]),
     target: "cursor",
   }));
 });
@@ -521,7 +522,17 @@ test("lookup hooks reports Claude's native Notification payload fields", async (
       readonly fields: readonly { readonly name: string }[];
     }[];
   };
-  const fields = report.events.find((event) => event.name === "Notification")?.fields.map((field) => field.name);
+  const notification = report.events.find((event) => event.name === "Notification");
+  expect(notification).toMatchObject({
+    matcherEvaluation: "exact-values",
+    matcherValues: [
+      "permission_prompt", "idle_prompt", "auth_success", "auth_storage_failure",
+      "elicitation_dialog", "elicitation_url_dialog", "elicitation_complete", "elicitation_response",
+      "agent_needs_input", "agent_completed", "quota_auto_resume_fired", "quota_auto_resume_stale",
+      "quota_auto_resume_disabled", "plugin_notification",
+    ],
+  });
+  const fields = notification?.fields.map((field) => field.name);
   expect(fields).toContain("notification_type");
   expect(fields).toContain("message");
   expect(fields).not.toContain("type");

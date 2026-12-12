@@ -3197,6 +3197,34 @@ hooks:
       sourceUnit: "plugin.demo.feature:hooks",
     });
 
+    const deadClosedMatcherRoot = await fixture({
+      ".skillset/plugins/demo/hooks/session-end.json": JSON.stringify({
+        events: ["SessionEnd"],
+        run: { command: "echo end" },
+      }),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+hooks:
+  SessionEnd:
+    - hook: session-end
+      match: logout
+`,
+      "skillset.yaml": `
+skillset:
+  name: adaptive-hook-policy-dead-closed-matcher
+claude: false
+codex: true
+cursor: false
+`,
+    });
+    await expectUnsupportedOutcome(deadClosedMatcherRoot, {
+      destination: "hooks",
+      featureId: "adaptive-hooks",
+      reason: "Codex matcher \"logout\" for adaptive hook event SessionEnd cannot match any documented destination value: other.",
+      sourceUnit: "plugin.demo.feature:hooks",
+    });
+
     const claudeMatcherRoot = await fixture({
       "skillset.yaml": `
 skillset:

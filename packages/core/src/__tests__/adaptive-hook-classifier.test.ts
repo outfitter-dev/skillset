@@ -202,6 +202,124 @@ describe("adaptive hook intent classifier", () => {
     expect(adaptiveHookIntentIsRenderable(renderFieldGap)).toBe(false);
   });
 
+  test("rejects provably dead closed-value matchers without guessing unknown regex syntax", () => {
+    const claudeLogout = classifyAdaptiveHookIntent(
+      hookItem({ event: "SessionEnd", match: "logout" }),
+      "claude",
+      "plugin"
+    );
+    const codexLogout = classifyAdaptiveHookIntent(
+      hookItem({ event: "SessionEnd", match: "logout" }),
+      "codex",
+      "plugin"
+    );
+
+    expect(claudeLogout.status).toBe("provider-scoped-adaptive");
+    expect(adaptiveHookIntentIsRenderable(claudeLogout)).toBe(true);
+    expect(codexLogout).toEqual(expect.objectContaining({
+      reason: "Codex matcher \"logout\" for adaptive hook event SessionEnd cannot match any documented destination value: other.",
+      status: "unsupported",
+    }));
+    expect(adaptiveHookIntentIsRenderable(codexLogout)).toBe(false);
+
+    for (const match of ["*", ".*", "^other$", "logout|other", "^logout$|oth", "(?=other)other"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "SessionEnd", match }), "codex", "plugin")
+        ),
+        match
+      ).toBe(true);
+    }
+    for (const match of ["^logout$", "logout|oth"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "SessionEnd", match }), "codex", "plugin")
+        ),
+        match
+      ).toBe(false);
+    }
+
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "fork" }), "claude", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "fork" }), "codex", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "fork" }), "cursor", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "^compact$" }), "cursor", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "PreCompact", match: "startup" }), "claude", "plugin")
+      )
+    ).toBe(false);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "PreCompact", match: "startup" }), "cursor", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "PreCompact", match: "manual|auto" }), "codex", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match: "rate-limit|rate" }), "claude", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match: "definitely_missing" }), "claude", "plugin")
+      )
+    ).toBe(false);
+    for (const match of ["cloud_credential_error", "server_error"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match }), "claude", "plugin")
+        )
+      ).toBe(true);
+    }
+    for (const match of ["overloaded", "verification_required"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match }), "claude", "plugin")
+        )
+      ).toBe(false);
+    }
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "Notification", match: "plugin_notification" }), "claude", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "Notification", match: "definitely_missing" }), "claude", "plugin")
+      )
+    ).toBe(false);
+
+    const definitionMatcher = classifyAdaptiveHookIntent(
+      hookItem({
+        event: "SessionEnd",
+        frontmatter: { events: ["SessionEnd"], match: "logout", run: { command: "echo ok" } },
+      }),
+      "codex",
+      "plugin"
+    );
+    expect(adaptiveHookIntentIsRenderable(definitionMatcher)).toBe(false);
+  });
+
   test("classifies native hook lift diagnostics through the adaptive classifier", () => {
     const diagnostics = classifyNativeHookLiftDiagnostics({
       parsed: {

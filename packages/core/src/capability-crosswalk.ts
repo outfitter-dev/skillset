@@ -639,7 +639,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:ddc33df1be7dc79555feb5087409f6e757680425d5c7ae2aae4db97bc1d5a266",
+      "sha256:28943a9126dec07578775043d92341355cad825d93918e780f2a5f653e78314d",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -664,8 +664,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Re-reviewed setup-only wording; see docs/development/evidence/2026-12-02-set-925-hook-judgment.md.
-      "sha256:aa32348c7e8a9f732848f56c424fe455b944dfe8bc6400618fd380e7d2453a9a",
+      // Re-reviewed native destination and adaptive matcher wording; the provider-only pass-through scope is unchanged.
+      "sha256:058e88682465724e1753d27f091cf6fd33bbda1aebb4bcb610f958b355829341",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

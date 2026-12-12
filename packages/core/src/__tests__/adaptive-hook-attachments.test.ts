@@ -600,6 +600,110 @@ hooks:
     });
   });
 
+  test("renders a live closed-value regex matcher unchanged for a plugin", async () => {
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/session-end.json": JSON.stringify({
+        events: ["SessionEnd"],
+        run: { command: "echo end" },
+      }),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+hooks:
+  SessionEnd:
+    - hook: session-end
+      match: ^other$
+`,
+      "skillset.yaml": `
+skillset:
+  name: adaptive-hook-live-closed-matcher
+claude: false
+codex: true
+cursor: false
+`,
+    }));
+
+    expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual({
+      hooks: {
+        SessionEnd: [{
+          hooks: [{ command: "echo end", type: "command" }],
+          matcher: "^other$",
+        }],
+      },
+    });
+  });
+
+  test("renders current Claude closed-value matchers unchanged for a plugin", async () => {
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/session-start.json": JSON.stringify({
+        events: ["SessionStart"],
+        run: { command: "echo start" },
+      }),
+      ".skillset/plugins/demo/hooks/stop-failure.json": JSON.stringify({
+        events: ["StopFailure"],
+        run: { command: "echo failure" },
+      }),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+hooks:
+  SessionStart:
+    - hook: session-start
+      match: fork
+  StopFailure:
+    - hook: stop-failure
+      match: rate-limit|rate
+`,
+      "skillset.yaml": `
+skillset:
+  name: adaptive-hook-current-claude-matchers
+claude: true
+codex: false
+cursor: false
+`,
+    }));
+
+    expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual({
+      hooks: {
+        SessionStart: [{
+          hooks: [{ command: "echo start", type: "command" }],
+          matcher: "fork",
+        }],
+        StopFailure: [{
+          hooks: [{ command: "echo failure", type: "command" }],
+          matcher: "rate-limit|rate",
+        }],
+      },
+    });
+  });
+
+  test("preserves a dead matcher in provider-native passthrough", async () => {
+    const source = {
+      hooks: {
+        SessionEnd: [{
+          hooks: [{ command: "echo native", type: "command" }],
+          matcher: "logout",
+        }],
+      },
+    };
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/hooks.json": JSON.stringify(source),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+`,
+      "skillset.yaml": `
+skillset:
+  name: native-hook-dead-matcher
+claude: false
+codex: true
+cursor: false
+`,
+    }));
+
+    expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual(source);
+  });
+
   test("rejects plugin adaptive hook run.env keys that cannot render as shell assignments", async () => {
     const graph = await loadBuildGraph(await fixture({
       "skillset.yaml": `

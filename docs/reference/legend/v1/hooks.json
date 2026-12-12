@@ -2043,12 +2043,20 @@
             "subject": "notification-type",
             "evaluation": "exact-values",
             "values": [
+              "agent_completed",
+              "agent_needs_input",
+              "auth_storage_failure",
               "auth_success",
               "elicitation_complete",
               "elicitation_dialog",
               "elicitation_response",
+              "elicitation_url_dialog",
               "idle_prompt",
-              "permission_prompt"
+              "permission_prompt",
+              "plugin_notification",
+              "quota_auto_resume_disabled",
+              "quota_auto_resume_fired",
+              "quota_auto_resume_stale"
             ]
           },
           "handlerTypes": [
@@ -2920,7 +2928,6 @@
             "subject": "session-end-reason",
             "evaluation": "exact-values",
             "values": [
-              "bypass_permissions_disabled",
               "clear",
               "logout",
               "other",
@@ -3012,6 +3019,7 @@
             "values": [
               "clear",
               "compact",
+              "fork",
               "resume",
               "startup"
             ]
@@ -3271,13 +3279,14 @@
             "subject": "stop-failure-error",
             "evaluation": "exact-values",
             "values": [
+              "account_on_hold",
               "authentication_failed",
               "billing_error",
+              "cloud_credential_error",
               "invalid_request",
               "max_output_tokens",
               "model_not_found",
               "oauth_org_not_allowed",
-              "overloaded",
               "rate_limit",
               "server_error",
               "unknown"
@@ -6318,11 +6327,8 @@
           "canBlock": false,
           "matcher": {
             "subject": "compact-trigger",
-            "evaluation": "exact-values",
-            "values": [
-              "auto",
-              "manual"
-            ]
+            "evaluation": "provider-native",
+            "values": []
           },
           "handlerTypes": [
             "command",
@@ -6339,6 +6345,7 @@
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
+            "matcher-values-provider-native",
             "native-event-names-are-lower-camel",
             "prompt-handlers-unavailable-in-cloud"
           ],
@@ -6431,11 +6438,8 @@
           "canBlock": true,
           "matcher": {
             "subject": "compact-trigger",
-            "evaluation": "exact-values",
-            "values": [
-              "auto",
-              "manual"
-            ]
+            "evaluation": "provider-native",
+            "values": []
           },
           "handlerTypes": [
             "command",
@@ -6452,6 +6456,7 @@
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
+            "matcher-values-provider-native",
             "native-event-names-are-lower-camel",
             "prompt-handlers-unavailable-in-cloud"
           ],
@@ -6545,13 +6550,8 @@
           "canBlock": false,
           "matcher": {
             "subject": "session-source",
-            "evaluation": "exact-values",
-            "values": [
-              "clear",
-              "compact",
-              "resume",
-              "startup"
-            ]
+            "evaluation": "provider-native",
+            "values": []
           },
           "handlerTypes": [
             "command",
@@ -6568,6 +6568,7 @@
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
+            "matcher-values-provider-native",
             "native-event-names-are-lower-camel",
             "not-available-in-cloud",
             "prompt-handlers-unavailable-in-cloud"
@@ -6935,7 +6936,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:621e9ab1a5ad6eceed49983b944730cffa3d92c4ee942ce69ee978c46f7772f1"
+      "contentHash": "sha256:51bc2f9614738de9aaf48e9dd359b5c8878d5beaf653b75e3d6f8f3217f37ff1"
     },
     "claude:PermissionDenied": {
       "basis": "provider-docs",
@@ -7016,7 +7017,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:47c1c23d2d2005d828bb8e2a22e2added0960d295ce0c89616e69389cf4efa6c"
+      "contentHash": "sha256:3dbcb3650354824cb30d99fae116a054bce95bb8e06d5c1082c63d9fe6474c66"
     },
     "claude:SessionStart": {
       "basis": "provider-docs",
@@ -7025,7 +7026,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:e3bca949985e24a8180d1ff1e57467fa18b2f5dc35decd5e82e0f43b9c6e0476"
+      "contentHash": "sha256:e7fdebe612584dabbd66223892d1c67e58b03eaacd8a3a89d085047957dca142"
     },
     "claude:Setup": {
       "basis": "provider-docs",
@@ -7052,7 +7053,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:2aa12d4a3f046493e6b8bcd081b12887590e66fd5091b7523eabf975b51b53ef"
+      "contentHash": "sha256:c79d46f82ddfaa9c14d5c14628c879ed0ee28e1d6f0f784317cfcc37d4e95574"
     },
     "claude:SubagentStart": {
       "basis": "provider-docs",
@@ -7142,7 +7143,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:b255741db0e8253afaad9843cff999c35105491e77db04d0522ed7f36f153bc9"
+      "contentHash": "sha256:1c0abccb07861e395e2bd5f352cab96d4f9560e41fc87288fd068716c041bbe3"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",
@@ -7449,7 +7450,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:cac1341a8dc6d442bd74b0b7f7d9711eac6799705b7ea31a36e6f95dfc418c00"
+      "contentHash": "sha256:5aa8fdfdc3190a46670b5cb90c1ec7034e9f04ba9d7ab7c3eb0c7f854dd7e6d0"
     },
     "cursor:PostToolUse": {
       "basis": "provider-docs",
@@ -7482,7 +7483,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:f9bcc18dd6f5d09ed05c948811dfad203db677d3d0949fa0b5f9fbd17c7daec3"
+      "contentHash": "sha256:924a60a208a82ee00137cb6240c5515656f8542d7d52e92b653ed06d1337cf55"
     },
     "cursor:PreToolUse": {
       "basis": "provider-docs",
@@ -7515,7 +7516,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:577409cd9a2462a3a1a1e55efbfdce11cbc20117a80328dc514849378416da44"
+      "contentHash": "sha256:910cb6790880821ccc7e186c3480da1dc3ff9addf58b569d5036dd7807ad6aa2"
     },
     "cursor:Stop": {
       "basis": "provider-docs",
@@ -7570,7 +7571,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:1e31cd66d3af24d8bc13cf151c77993957112cd1c39ec3eb917ffcc9905b5d56"
+      "contentHash": "sha256:6cd19f3c3187fc778ad9b9b052a473e91fc780ddd578fd4a4ee9694c9dac3a5c"
     }
   }
 }

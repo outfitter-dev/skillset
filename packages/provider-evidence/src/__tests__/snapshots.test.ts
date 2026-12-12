@@ -403,12 +403,16 @@ describe("@skillset/provider-evidence hook evidence", () => {
     const claude = getProviderHookEvidence("claude");
     const codex = getProviderHookEvidence("codex");
     const cursor = getProviderHookEvidence("cursor");
+    const claudeNotification = claude.events.find((event) => event.name === "Notification");
     const claudePreToolUse = claude.events.find((event) => event.name === "PreToolUse");
+    const claudeSessionEnd = claude.events.find((event) => event.name === "SessionEnd");
+    const claudeSessionStart = claude.events.find((event) => event.name === "SessionStart");
     const claudeStopFailure = claude.events.find((event) => event.name === "StopFailure");
     const codexPreCompact = codex.events.find((event) => event.name === "PreCompact");
     const codexSessionStart = codex.events.find((event) => event.name === "SessionStart");
     const codexPreToolUse = codex.events.find((event) => event.name === "PreToolUse");
     const cursorBeforeSubmitPrompt = cursor.events.find((event) => event.name === "BeforeSubmitPrompt");
+    const cursorPreCompact = cursor.events.find((event) => event.name === "PreCompact");
     const cursorSessionStart = cursor.events.find((event) => event.name === "SessionStart");
 
     expect(claude.outputLimits).toEqual([
@@ -453,7 +457,15 @@ describe("@skillset/provider-evidence hook evidence", () => {
     });
     expect(claudePreToolUse?.inputFields.map((field) => field.name)).toEqual(expect.arrayContaining(["tool_input", "tool_name"]));
     expect(claudePreToolUse?.outputFields).toEqual(expect.arrayContaining(["permissionDecision", "permissionDecisionReason"]));
+    expect(claudeNotification?.matcherEvaluation).toBe("exact-values");
+    expect(claudeSessionEnd?.matcherValues).toEqual(["clear", "resume", "logout", "prompt_input_exit", "other"]);
+    expect(claudeSessionStart?.matcherValues).toEqual(["startup", "resume", "clear", "compact", "fork"]);
     expect(claudeStopFailure).toMatchObject({
+      matcherValues: [
+        "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "rate_limit", "invalid_request",
+        "model_not_found", "server_error", "unknown", "max_output_tokens",
+        "cloud_credential_error",
+      ],
       outputFields: [],
       runtimeNotes: ["output-and-exit-code-ignored"],
     });
@@ -491,7 +503,8 @@ describe("@skillset/provider-evidence hook evidence", () => {
       providerRef: "cursor-hooks-docs",
     });
     expect(cursorBeforeSubmitPrompt?.runtimeNotes).toContain("prompt-handlers-unavailable-in-cloud");
-    expect(cursorSessionStart?.matcherValues).toEqual(["startup", "resume", "clear", "compact"]);
+    expect(cursorPreCompact).toMatchObject({ matcherEvaluation: "provider-native", matcherValues: [] });
+    expect(cursorSessionStart).toMatchObject({ matcherEvaluation: "provider-native", matcherValues: [] });
     expect(cursorSessionStart?.runtimeNotes).toContain("native-event-names-are-lower-camel");
     expect(cursor.config).toMatchObject({
       handlerEnvelope: "flat",

@@ -13,6 +13,7 @@ import type {
 } from "./adaptive-hook-effective";
 import {
   adaptiveHookUnsupportedRenderReason,
+  adaptivePluginHookAttachments,
   type AdaptiveHookRenderSurface,
 } from "./adaptive-hook-render-support";
 import { readRecord, readString, readStringArray } from "./config";
@@ -128,7 +129,6 @@ async function renderAdaptiveHookGroup(
   scriptFiles: Map<string, RenderedFile>,
   preprocessCommand?: (command: string, source: string) => Promise<string>
 ): Promise<JsonRecord> {
-  validateSupportedAdaptiveHookRenderFields(item, target);
   const effective = effectiveAdaptiveHookDefinition(item, target);
   const matcher =
     item.attachment.match ??
@@ -156,16 +156,6 @@ async function renderAdaptiveHookGroup(
     ],
   };
   return group;
-}
-
-function validateSupportedAdaptiveHookRenderFields(
-  item: ResolvedAdaptiveHookAttachment,
-  target: TargetName
-): void {
-  const reason = adaptiveHookUnsupportedRenderReason(item, target, "plugin");
-  if (reason !== undefined) {
-    throw new Error(`skillset: ${reason}`);
-  }
 }
 
 async function adaptiveHookCommand(
@@ -244,23 +234,6 @@ export function hasAdaptivePluginHookOutput(
   target: TargetName
 ): boolean {
   return adaptivePluginHookAttachments(graph, plugin, target).length > 0;
-}
-
-function adaptivePluginHookAttachments(
-  graph: BuildGraph,
-  plugin: SourcePlugin,
-  target: TargetName
-): readonly ResolvedAdaptiveHookAttachment[] {
-  return resolveAdaptiveHookAttachmentsForTarget(
-    graph.adaptiveHooks,
-    graph.hookAttachments,
-    target
-  ).resolved.filter(
-    (item) =>
-      item.attachment.scope.kind === "plugin" &&
-      item.attachment.scope.pluginId === plugin.id &&
-      supportsAdaptiveHookTarget(item, target, "plugin")
-  );
 }
 
 function supportsAdaptiveHookTarget(
