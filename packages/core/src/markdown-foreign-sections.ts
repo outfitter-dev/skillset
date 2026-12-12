@@ -2,7 +2,7 @@
 // establishes that it belongs to the other template language. Its body stays
 // visible to Skillset (including unresolved references and missing variables).
 const opener =
-  /^[#^](?<name>[A-Za-z_][\w-]*(?:[./][A-Za-z_][\w-]*)*)(?:\s+[^{}]*)?$/u;
+  /^[#^](?<name>[A-Za-z_][\w-]*(?:[./][A-Za-z_][\w-]*)*)(?:\s[^{}]*)?$/u;
 
 // Escaped text cannot pair with an active tag. Backslashes are kept verbatim.
 const escaped = (content: string, start: number): boolean => {
@@ -18,7 +18,7 @@ export const markdownSectionDelimiters = (
   codeRanges: readonly (readonly [number, number])[]
 ): ReadonlySet<number> => {
   const delimiters = new Set<number>();
-  const sections: { name: string; start: number }[] = [];
+  const sections: { escaped: boolean; name: string; start: number }[] = [];
   let range = 0;
   let cursor = 0;
   // Advance past a whole expression at a time. An opener inside an unrelated
@@ -45,14 +45,15 @@ export const markdownSectionDelimiters = (
     const body = content.slice(start + 2, end).trim();
     const name = opener.exec(body)?.groups?.name;
     if (name) {
-      sections.push({ name, start });
+      sections.push({ escaped: escaped(content, start), name, start });
       continue;
     }
     const section = sections.at(-1);
     if (
       section &&
-      body === `/${section.name}` &&
-      escaped(content, section.start) === escaped(content, start)
+      body.startsWith("/") &&
+      body.slice(1) === section.name &&
+      section.escaped === escaped(content, start)
     ) {
       sections.pop();
       delimiters.add(section.start);

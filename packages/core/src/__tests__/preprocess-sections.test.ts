@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import path from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { markdownSectionDelimiters } from "../markdown-foreign-sections";
 import type { PreprocessContext } from "../preprocess";
 import { preprocessText, resolveMarkedPathReferences } from "../preprocess";
 
@@ -14,6 +15,11 @@ const fixture = async (): Promise<PreprocessContext> => {
     sourceRoot: ".skillset",
   };
 };
+
+test("many active closers cannot pair with an escaped section", () => {
+  const text = `${"\\".repeat(20_001)}{{#if user}}${"{{/if}}".repeat(20_000)}`;
+  expect(markdownSectionDelimiters(text, []).size).toBe(0);
+});
 
 test.each([
   "{{#if user}}{{user.name}}{{/if}}",
