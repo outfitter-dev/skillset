@@ -31,7 +31,17 @@ export function assertRenderedMarkdownLinks(
       if ((item.kind === "standalone-skill" || item.kind === "plugin-skill") &&
         basename(output) === "SKILL.md" && file?.sourcePath !== undefined &&
         resolve(graph.rootPath, file.sourcePath) === source) {
-        primaries.set(output, { file, source, boundary: dirname(output), feature: "resources" });
+        const boundary = dirname(output);
+        primaries.set(output, { file, source, boundary, feature: "resources" });
+        const sourceBoundary = dirname(source);
+        for (const member of item.files) {
+          const path = resolve(graph.rootPath, root, member);
+          const rendered = inventory.get(path);
+          if (rendered?.sourcePath === undefined || !path.endsWith(".md") || !isPathInside(boundary, path)) continue;
+          const renderedSource = resolve(graph.rootPath, rendered.sourcePath);
+          if (!isPathInside(sourceBoundary, renderedSource)) continue;
+          primaries.set(path, { file: rendered, source: renderedSource, boundary, feature: "resources" });
+        }
       }
       if (item.kind !== "plugin") continue;
       const plugin = graph.plugins.find((entry) => entry.id === item.name);

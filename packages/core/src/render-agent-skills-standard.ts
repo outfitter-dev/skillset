@@ -70,6 +70,7 @@ export type AgentSkillStandardClassification =
   | { readonly issue: AgentSkillStandardIssue; readonly status: "unsupported" };
 
 export interface RenderedAgentSkillStandardMarkdown {
+  readonly authoredMarkdownSources: ReadonlyMap<string, string>;
   readonly nestedFiles: ReadonlyMap<string, Uint8Array>;
   readonly content: string;
   readonly file: LogicalRenderedFile;
@@ -199,7 +200,7 @@ export async function renderAgentSkillStandardMarkdown(
     return classification.issue;
   }
 
-  const { body: body, nestedFiles, preprocessDependencies, resources } = await planSkillContent(
+  const { authoredMarkdownSources, body: body, nestedFiles, preprocessDependencies, resources } = await planSkillContent(
     graph, plugin, skill, options.sourceFiles
   );
   // Only the Agent Skills baseline carries the replacement notice. Plugin
@@ -220,6 +221,7 @@ export async function renderAgentSkillStandardMarkdown(
     `${path.relative(graph.rootPath, skill.sourcePath)} -> Agent Skills`
   );
   return {
+    authoredMarkdownSources,
     content,
     file: asAgentSkillStandardFile(
       textFile(

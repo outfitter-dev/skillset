@@ -810,6 +810,7 @@ async function renderPluginSharedSkillFiles(
         preprocessDependencies: standardMarkdown.preprocessDependencies,
         resources: standardMarkdown.resources,
         nestedFiles: standardMarkdown.nestedFiles,
+        authoredMarkdownSources: standardMarkdown.authoredMarkdownSources,
         transforms: [],
       },
       provider: "agent-plugins-1.0",
@@ -831,7 +832,8 @@ async function renderPluginSharedSkillFiles(
           content: standardMarkdown.content,
           preprocessDependencies: standardMarkdown.preprocessDependencies,
           resources: standardMarkdown.resources,
-        nestedFiles: standardMarkdown.nestedFiles,
+          nestedFiles: standardMarkdown.nestedFiles,
+          authoredMarkdownSources: standardMarkdown.authoredMarkdownSources,
           transforms: [],
         },
         provider: target,
@@ -912,7 +914,7 @@ async function renderPluginSharedSkillFiles(
     const relativeFile = relative(sourceDir, file);
     pushSkillRenderedFile(
       rendered,
-      withSkillContent(await copyFileFromSource(file, join(targetSkillDir, relativeFile)), targetSkillDir, mergedMarkdown.nestedFiles),
+      withSkillContent(await copyFileFromSource(file, join(targetSkillDir, relativeFile)), targetSkillDir, mergedMarkdown.nestedFiles, mergedMarkdown.authoredMarkdownSources),
       targetSkillDir,
       renderedRelativeFiles,
       `${skill.sourcePath}.${relativeFile}`
@@ -976,6 +978,7 @@ function mergePluginSkillRenderings(
   const resources = new Map<string, SourceResource>();
   const transforms: AppliedTransform[] = [];
   const nestedFiles = renderings[0]?.markdown.nestedFiles ?? new Map<string, Uint8Array>();
+  const authoredMarkdownSources = renderings[0]?.markdown.authoredMarkdownSources ?? new Map<string, string>();
   const standardRendering = renderings.find(
     (rendering) => rendering.provider === "agent-plugins-1.0"
   );
@@ -987,6 +990,9 @@ function mergePluginSkillRenderings(
   for (const rendering of renderings) {
     if (!isDeepStrictEqual(nestedFiles, rendering.markdown.nestedFiles ?? new Map())) {
       throwPluginSkillProviderIncompatible(graph, plugin, skill, rendering.provider, "nested Markdown");
+    }
+    if (!isDeepStrictEqual(authoredMarkdownSources, rendering.markdown.authoredMarkdownSources ?? new Map())) {
+      throwPluginSkillProviderIncompatible(graph, plugin, skill, rendering.provider, "nested Markdown provenance");
     }
     const parsed = parseMarkdown(
       rendering.markdown.content,
@@ -1105,6 +1111,7 @@ function mergePluginSkillRenderings(
     ),
     transforms,
     nestedFiles,
+    authoredMarkdownSources,
   };
 }
 
@@ -1671,7 +1678,7 @@ async function renderStandaloneSkill(
     const relativeFile = relative(sourceDir, file);
     pushSkillRenderedFile(
       rendered,
-      withSkillContent(await copyFileFromSource(file, join(targetSkillDir, relativeFile)), targetSkillDir, skillMarkdown.nestedFiles),
+      withSkillContent(await copyFileFromSource(file, join(targetSkillDir, relativeFile)), targetSkillDir, skillMarkdown.nestedFiles, skillMarkdown.authoredMarkdownSources),
       targetSkillDir,
       renderedRelativeFiles,
       `${skill.sourcePath}.${relativeFile}`
@@ -1852,7 +1859,7 @@ async function renderProjectSkillCopy(
     const relativeFile = relative(sourceDir, file);
     pushSkillRenderedFile(
       rendered,
-      withSkillContent(await copyFileFromSource(file, join(targetSkillDir, relativeFile)), targetSkillDir, standard?.nestedFiles ?? skillMarkdown.nestedFiles),
+      withSkillContent(await copyFileFromSource(file, join(targetSkillDir, relativeFile)), targetSkillDir, standard?.nestedFiles ?? skillMarkdown.nestedFiles, standard?.authoredMarkdownSources ?? skillMarkdown.authoredMarkdownSources),
       targetSkillDir,
       renderedRelativeFiles,
       `${skill.sourcePath}.${relativeFile}`
@@ -1994,6 +2001,7 @@ function formattedPreprocessDependencies(
 }
 
 interface RenderedSkillMarkdown {
+  readonly authoredMarkdownSources?: ReadonlyMap<string, string>;
   readonly nestedFiles?: ReadonlyMap<string, Uint8Array>;
   readonly content: string;
   readonly preprocessDependencies: readonly string[];
@@ -2090,7 +2098,7 @@ async function renderSkillMarkdown(
     ? withDraftPresentation
     : withProjectUseInternalMarker(withDraftPresentation, options.internal);
 
-  const { body: preprocessedBody, nestedFiles, preprocessDependencies, resources } = await planSkillContent(
+  const { authoredMarkdownSources, body: preprocessedBody, nestedFiles, preprocessDependencies, resources } = await planSkillContent(
     graph, plugin, skill, options.sourceFiles, target
   );
   const linkedBody = rewriteResourceLinks(preprocessedBody, resources, skill.sourcePath);
@@ -2111,6 +2119,7 @@ async function renderSkillMarkdown(
       `${relative(graph.rootPath, skill.sourcePath)} -> ${target}`
     ),
     preprocessDependencies: formattedPreprocessDependencies(graph, preprocessDependencies),
+    authoredMarkdownSources,
     nestedFiles,
     resources,
     transforms: translated.transforms,
