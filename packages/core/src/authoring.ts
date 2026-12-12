@@ -477,9 +477,13 @@ export async function suggestSource(
 
   const sourceAbsolute = resolve(rootPath, sourcePath);
   const generatedAbsolute = resolve(rootPath, generatedPath);
-  await prepareRepositoryMutationPath(rootPath, sourceAbsolute, { createParents: false });
-  await prepareRepositoryMutationPath(rootPath, generatedAbsolute, { createParents: false });
-  const generatedSource = await readFile(generatedAbsolute, "utf8");
+  const preparedSource = await prepareRepositoryMutationPath(rootPath, sourceAbsolute, {
+    createParents: false,
+  });
+  const preparedGenerated = await prepareRepositoryMutationPath(rootPath, generatedAbsolute, {
+    createParents: false,
+  });
+  const generatedSource = await readFile(preparedGenerated.path, "utf8");
   const graph = await loadBuildGraph(rootPath, options);
   const expectedGenerated = scopedRenderedFiles(
     graph,
@@ -521,7 +525,7 @@ export async function suggestSource(
     );
   }
   const generatedParts = parseMarkdown(generatedSource, generatedPath);
-  const sourceDocument = await readFile(sourceAbsolute, "utf8");
+  const sourceDocument = await readFile(preparedSource.path, "utf8");
   const annotatedSkill = (graph.discoveredSkills ?? []).find((skill) => skill.sourcePath === sourceAbsolute);
   if (annotatedSkill?.semanticSourceContent !== undefined) {
     return refusedSourceSuggestion(generatedPath, explanation.entries,
@@ -550,18 +554,18 @@ export async function suggestSource(
       body: generatedParts.body,
     }));
     await applyWorkspaceTransaction(rootPath, {
-      readOnlyInputs: [{ content: generatedSource, path: generatedAbsolute }],
+      readOnlyInputs: [{ content: generatedSource, path: preparedGenerated.path }],
       writes: [{
         content: nextSourceDocument,
         expectedContent: sourceDocument,
-        path: sourceAbsolute,
+        path: preparedSource.path,
       }],
     }, options.transactionOptions);
     options.onSourceWrite?.({
       after: nextSourceDocument,
       before: sourceDocument,
-      generated: { content: generatedSource, path: generatedAbsolute },
-      path: sourceAbsolute,
+      generated: { content: generatedSource, path: preparedGenerated.path },
+      path: preparedSource.path,
     });
   }
   const lockPath = lockPathForEntry(primaryEntry);

@@ -64,6 +64,104 @@ test("SET-679: reconcile refuses unrelated automatic hook placement drift", asyn
   expect(await readFile(sourceAbsolute, "utf-8")).toBe(sourceBefore);
 });
 
+test("SET-679: output-wins agrees through a symlinked workspace root", async () => {
+  const fixture = await outputWinsFixture("reconcile-symlinked-root");
+  const rootAlias = path.join(
+    path.dirname(fixture.root),
+    `${path.basename(fixture.root)}-alias`
+  );
+  await symlink(fixture.root, rootAlias);
+  try {
+    const preview = await runSkillsetCli(
+      "reconcile",
+      fixture.generatedPath,
+      "--root",
+      rootAlias
+    );
+    expect(preview.exitCode).toBe(0);
+    expect(preview.stdout).toContain("Generated Markdown body can be moved back");
+
+    const applied = await runSkillsetCli(
+      "reconcile",
+      fixture.generatedPath,
+      "--use",
+      "output",
+      "--yes",
+      "--root",
+      rootAlias
+    );
+    expect(applied.exitCode).toBe(0);
+    expect(await readFile(fixture.sourceAbsolute, "utf-8")).toContain(
+      "Edited generated body."
+    );
+  } finally {
+    await rm(rootAlias, { force: true });
+  }
+});
+
+test("SET-679: unrelated in-root partial aliases do not block reconciliation", async () => {
+  const root = await contractFixture({
+    ".skillset/shared/partials/target.md": "Shared target.\n",
+    ".skillset/skills/alpha/SKILL.md":
+      "---\nname: alpha\ndescription: Alpha.\n---\n\nOriginal alpha body.\n",
+    ".skillset/skills/beta/SKILL.md":
+      "---\nname: beta\ndescription: Beta.\n---\n\n{{> alias}}\n",
+    "skillset.yaml":
+      "skillset:\n  name: reconcile-partial-alias\ncompile:\n  targets: [claude]\n",
+  });
+  const partialRoot = path.join(root, ".skillset/shared/partials");
+  const aliasPath = path.join(partialRoot, "alias.md");
+  await symlink(path.join(partialRoot, "target.md"), aliasPath);
+  await buildSkillset(root);
+
+  const generatedPath = ".claude/skills/alpha/SKILL.md";
+  const generatedAbsolute = path.join(root, generatedPath);
+  const generatedBefore = await readFile(generatedAbsolute, "utf-8");
+  await writeFile(
+    generatedAbsolute,
+    generatedBefore.replace(
+      "Original alpha body.",
+      "Edited alpha body."
+    ),
+    "utf-8"
+  );
+
+  const preview = await runSkillsetCli(
+    "reconcile",
+    generatedPath,
+    "--root",
+    root
+  );
+  expect(preview.exitCode).toBe(0);
+  expect(preview.stdout).toContain("Generated Markdown body can be moved back");
+
+  const applied = await runSkillsetCli(
+    "reconcile",
+    generatedPath,
+    "--use",
+    "output",
+    "--yes",
+    "--root",
+    root
+  );
+  expect(applied.exitCode).toBe(0);
+  expect(
+    await readFile(path.join(root, ".skillset/skills/alpha/SKILL.md"), "utf-8")
+  ).toContain("Edited alpha body.");
+
+  await rm(aliasPath);
+  await writeFile(path.join(root, "outside-partial.md"), "Outside partial.\n");
+  await symlink(path.join(root, "outside-partial.md"), aliasPath);
+  const escaped = await runSkillsetCli(
+    "reconcile",
+    generatedPath,
+    "--root",
+    root
+  );
+  expect(escaped.exitCode).toBe(1);
+  expect(escaped.stderr).toContain("resolves outside its partial root");
+});
+
 test("SET-679: output-wins refuses a source reached through a symlinked parent", async () => {
   const { root, generatedPath, sourceBefore } = await outputWinsFixture(
     "reconcile-source-boundary"
@@ -108,6 +206,32 @@ test("SET-679: output-wins refuses a source reached through a symlinked parent",
   } finally {
     await rm(outside, { force: true, recursive: true });
   }
+});
+
+test("SET-679: selected source ancestry stays strict for in-root aliases", async () => {
+  const { root, generatedPath, sourceBefore } = await outputWinsFixture(
+    "reconcile-selected-source-alias"
+  );
+  const skillsPath = path.join(root, ".skillset/skills");
+  const relocatedSkills = path.join(root, ".skillset/relocated-skills");
+  await mkdir(relocatedSkills);
+  await rename(path.join(skillsPath, "demo"), path.join(relocatedSkills, "demo"));
+  await rm(skillsPath, { recursive: true });
+  await symlink(relocatedSkills, skillsPath);
+
+  const preview = await runSkillsetCli(
+    "reconcile",
+    generatedPath,
+    "--root",
+    root
+  );
+  expect(preview.exitCode).toBe(1);
+  expect(preview.stderr).toContain(
+    "refusing to traverse symbolic link: .skillset/skills"
+  );
+  expect(
+    await readFile(path.join(relocatedSkills, "demo/SKILL.md"), "utf-8")
+  ).toBe(sourceBefore);
 });
 
 test("SET-679: output-wins reports the exact source preimage and installed bytes", async () => {

@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isPathInside, logicalDiagnosticPath } from "./path";
 
 interface WorkspaceReadBoundary {
+  readonly allowInternalAliases: boolean;
   readonly selectedRoot: string;
   readonly root: string;
   /** Keep refusals visible even when an existing optional reader catches them. */
@@ -23,19 +24,27 @@ export class WorkspaceReadBoundaryError extends Error {
 
 /**
  * Constrain the shared read facade to one explicitly selected workspace.
- * The root may be a symlink; descendants may not. This guards pre-existing
- * links, not a concurrent attacker swapping paths between lstat and a read.
+ * The root may be a symlink. Descendant links are refused by default; bounded
+ * discovery may admit aliases whose canonical targets remain in the workspace,
+ * leaving narrower readers to enforce their own source-root constraints. This
+ * guards pre-existing links, not a concurrent attacker swapping paths between
+ * lstat and a read.
  */
 export async function withWorkspaceReadBoundary<T>(
   rootPath: string,
-  inspect: () => Promise<T>
+  inspect: () => Promise<T>,
+  options: { readonly allowInternalAliases?: boolean } = {}
 ): Promise<T> {
   const selectedRoot = resolve(rootPath);
   const root = await realpath(selectedRoot);
   if (!(await lstat(root)).isDirectory()) {
     throw new WorkspaceReadBoundaryError("requires a directory as the selected root");
   }
-  const boundary: WorkspaceReadBoundary = { root, selectedRoot };
+  const boundary: WorkspaceReadBoundary = {
+    allowInternalAliases: options.allowInternalAliases === true,
+    root,
+    selectedRoot,
+  };
   return boundaries.run(boundary, async () => {
     try {
       return await inspect();
@@ -63,7 +72,9 @@ export async function prepareWorkspaceRead(path: unknown): Promise<string> {
         if (isMissing(error)) break;
         throw error;
       }
-      assertNotLink(boundary, component, entry.isSymbolicLink());
+      if (entry.isSymbolicLink()) {
+        await assertAllowedLink(boundary, component);
+      }
     }
     return plan.path;
   } catch (error) {
@@ -86,7 +97,9 @@ export function prepareWorkspaceReadSync(path: unknown): string {
         if (isMissing(error)) break;
         throw error;
       }
-      assertNotLink(boundary, component, entry.isSymbolicLink());
+      if (entry.isSymbolicLink()) {
+        assertAllowedLinkSync(boundary, component);
+      }
     }
     return plan.path;
   } catch (error) {
@@ -116,12 +129,46 @@ function readPathPlan(boundary: WorkspaceReadBoundary, operand: unknown) {
   return { components, path };
 }
 
-function assertNotLink(boundary: WorkspaceReadBoundary, path: string, isLink: boolean): void {
-  if (isLink) {
-    throw new WorkspaceReadBoundaryError(
-      `refuses a symbolic link at ${logicalDiagnosticPath(boundary.root, path) || "."}`
-    );
+async function assertAllowedLink(
+  boundary: WorkspaceReadBoundary,
+  path: string
+): Promise<void> {
+  if (boundary.allowInternalAliases) {
+    const target = await realpath(path).catch(() => null);
+    if (
+      target !== null &&
+      isPathInside(boundary.root, target, { allowEqual: true })
+    ) {
+      return;
+    }
   }
+  throw refusedLink(boundary, path);
+}
+
+function assertAllowedLinkSync(
+  boundary: WorkspaceReadBoundary,
+  path: string
+): void {
+  if (boundary.allowInternalAliases) {
+    try {
+      const target = realpathSync(path);
+      if (isPathInside(boundary.root, target, { allowEqual: true })) {
+        return;
+      }
+    } catch {
+      // Broken or unreadable aliases are refused with the same bounded diagnostic.
+    }
+  }
+  throw refusedLink(boundary, path);
+}
+
+function refusedLink(
+  boundary: WorkspaceReadBoundary,
+  path: string
+): WorkspaceReadBoundaryError {
+  return new WorkspaceReadBoundaryError(
+    `refuses a symbolic link at ${logicalDiagnosticPath(boundary.root, path) || "."}`
+  );
 }
 
 function isMissing(error: unknown): boolean {

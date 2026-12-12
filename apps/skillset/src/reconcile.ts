@@ -79,8 +79,10 @@ export async function reconcileManagedPath(
   const { choice, testHooks, write = false, ...skillsetOptions } = options;
   // Discovery renders sources before we know which path to guard. Keep the
   // drift check and rebuild outside this boundary so both see current Git ignores.
-  const explanation = await withWorkspaceReadBoundary(rootPath, () =>
-    explainPath(rootPath, managedPath, skillsetOptions)
+  const explanation = await withWorkspaceReadBoundary(
+    rootPath,
+    () => explainPath(rootPath, managedPath, skillsetOptions),
+    { allowInternalAliases: true }
   );
   if (explanation.kind.startsWith("source-")) {
     throw new Error(`skillset: reconcile requires a managed generated path; ${managedPath} is source`);

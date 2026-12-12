@@ -43,6 +43,29 @@ test("scope permits ordinary paths and a selected symlinked workspace root", asy
   expect(result).toBe(42);
 });
 
+test("opt-in discovery permits only aliases contained by the workspace", async () => {
+  const { root } = await fixture();
+  await withWorkspaceReadBoundary(
+    root,
+    async () => {
+      expect(await reads.readFile(join(root, "contained-link"), "utf8")).toBe(
+        "Local bytes"
+      );
+      expect(reads.readFileSync(join(root, "contained-link"), "utf8")).toBe(
+        "Local bytes"
+      );
+    },
+    { allowInternalAliases: true }
+  );
+  await expect(
+    withWorkspaceReadBoundary(
+      root,
+      () => reads.readFile(join(root, "leaf"), "utf8"),
+      { allowInternalAliases: true }
+    )
+  ).rejects.toThrow("workspace inspection refuses a symbolic link");
+});
+
 test("no-scope callers retain existing symbolic-link and missing-path behavior", async () => {
   const { root } = await fixture();
   expect(await reads.readFile(join(root, "leaf"), "utf8")).toBe("Outside sentinel");
