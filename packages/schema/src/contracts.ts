@@ -23,6 +23,8 @@ export const SKILLSET_SCHEMA_URI_BASE =
 export const CLI_RESULT_SCHEMA_VERSION = "skillset.cli.result@1";
 export const CLI_EVENT_SCHEMA_VERSION = "skillset.cli.event@1";
 export const REPORT_SCHEMA_VERSION = "skillset.report@1";
+/** Maximum decisions a new adoption may retain in either coalescing report list. Each decision is independently bounded by the report contract, so this also places a finite upper bound on each new list without invalidating legacy receipts. */
+export const REPORT_COALESCING_DECISION_LIMIT = 200;
 export const REPORT_KINDS = [
   "operation",
   "adoption",
