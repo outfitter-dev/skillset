@@ -235,7 +235,7 @@ Bare interactive `skillset new` exposes the same operation: searchable attachmen
 
 Provider details are intentionally registry-backed instead of duplicated here. Claude has the broader hook surface; Codex and Cursor support are narrower and currently center on plugin-level command handlers. Cursor uses provider-native lower-camel event names. `skillset lookup hooks --events --compat claude,codex,cursor` is the preferred way to inspect the current matrix. Skillset keeps provider-specific validation explicit so incompatible hooks fail visibly instead of being silently widened or dropped.
 
-Provider docs checked: 2026-06-25.
+The baseline documentation check was on 2026-06-25. Skillset rechecked Claude event matchers, handler types and decision controls against the [Claude hooks reference](https://code.claude.com/docs/en/hooks) on 2026-12-12.
 
 - [Claude hooks reference](https://code.claude.com/docs/en/hooks)
 - [Claude hooks guide](https://code.claude.com/docs/en/hooks-guide)

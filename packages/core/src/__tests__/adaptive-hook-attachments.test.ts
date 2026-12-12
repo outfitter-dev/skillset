@@ -699,7 +699,7 @@ cursor: false
   });
 
   test("shared native hooks cannot silently drop a provider's Interrupt filter", async () => {
-    const render = async (targets: string[], matcher?: string) => {
+    const render = async (targets: string[], matcher?: string, config = "") => {
       const group = {
         hooks: [{ command: "echo interrupt", type: "command" }],
         ...(matcher === undefined ? {} : { matcher }),
@@ -708,7 +708,7 @@ cursor: false
       const graph = await loadBuildGraph(await fixture({
         ".skillset/plugins/demo/hooks/hooks.json": JSON.stringify(source),
         ".skillset/plugins/demo/skillset.yaml": "skillset:\n  name: demo",
-        "skillset.yaml": `compile:\n  targets: [${targets.join(", ")}]`,
+        "skillset.yaml": `compile:\n  targets: [${targets.join(", ")}]\n${config}`,
       }));
       const rendered = await renderBuildGraph(graph);
       expect(renderedJson(rendered, "plugins/demo/hooks/hooks.json")).toEqual(source);
@@ -718,9 +718,12 @@ cursor: false
     await render(["claude", "codex"]);
     await render(["claude", "codex"], "*");
     await render(["claude", "codex"], "session|system|user");
-    await expect(render(["claude", "codex"], "system")).rejects.toThrow(
-      "Codex ignores the Interrupt matcher"
-    );
+    await render(["claude", "codex"], "system", "codex:\n  plugins: false");
+    for (const matcher of ["system", "s[ey]stem"]) {
+      await expect(render(["claude", "codex"], matcher)).rejects.toThrow(
+        "Codex ignores the Interrupt matcher"
+      );
+    }
   });
 
   test("preserves a dead matcher in provider-native passthrough", async () => {

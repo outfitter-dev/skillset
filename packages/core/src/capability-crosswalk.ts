@@ -668,7 +668,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Shared matcher validation leaves the single-provider Claude pass-through unchanged.
-      "sha256:fb915ed75300d42427a2014b74d791c3068b09f41451c29482d2318e8caa9f1d",
+      "sha256:d5d41bae5856f9a54991955f45c793ab9ae1a0399b42e0d0144473d5d7d00108",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;
