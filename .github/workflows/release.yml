@@ -565,12 +565,14 @@ jobs:
             echo "next lane resolved dist-tag $tag for $NEXT_VERSION; refusing to publish" >&2
             exit 1
           fi
-      - name: Refuse a source that main has moved past
+      - name: Check that the source is still main
+        id: source
         env:
           SOURCE_SHA: ${{ needs.next-plan.outputs.source_sha }}
         run: bun scripts/next-release.ts guard --source-sha "$SOURCE_SHA"
       - name: Publish package set
         id: publish
+        if: steps.source.outputs.should_publish == 'true'
         run: bun run publish:packages -- --native-out-dir "$RUNNER_TEMP/native" --stage-dir "$RUNNER_TEMP/release-tarballs"
 
   next-tag:
