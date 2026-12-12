@@ -9,7 +9,6 @@ import { isPathInside } from "./path";
 import { formatPreprocessDependency } from "./preprocess";
 import { createResourceContentPlan } from "./resource-content-plan";
 import { copyPath } from "./render-support";
-import { withSkillContent } from "./skill-content-plan";
 import { targetNames } from "./targets";
 import type { BuildGraph, RenderedFile, SourcePlugin, TargetName } from "./types";
 
@@ -78,7 +77,7 @@ export function createPluginContentPlan(
   }
   async function finish(files: readonly RenderedFile[]) {
     const scripts = new Map<string, Uint8Array>();
-    const markdownOffsets = new Map<string, number>();
+    const templates = new Set<string>();
     let readme: { readonly output: string; readonly source: string } | undefined;
     const hookScripts = new Set(graph.adaptiveHooks.flatMap(hook => hook.scriptReferences.map(reference => reference.sourcePath)));
     for (const file of files) {
@@ -95,7 +94,7 @@ export function createPluginContentPlan(
       // Named partials are templates evaluated with the including document's
       // frontmatter, never independent Markdown roots. Keep their support copy raw.
       if (isPathInside(join(plugin.path, "shared", "partials"), source)) {
-        if (file.path.endsWith(".md")) markdownOffsets.set(file.path, 0);
+        if (file.path.endsWith(".md")) templates.add(file.path);
         continue;
       }
       const output = relative(packageRoot, file.path).replaceAll("\\", "/");
@@ -112,30 +111,30 @@ export function createPluginContentPlan(
       await assertSharedReadmeCompatibility(readme);
       const sourceFile = files.find(file => file.sourcePath !== undefined && resolve(graph.rootPath, file.sourcePath) === readme.source);
       const renderedReadme = result.nestedFiles.get(readme.output);
-      const document = result.documents.get(readme.output);
-      if (sourceFile !== undefined && document !== undefined) {
-        markdownOffsets.set(sourceFile.path, document.bodyOffset);
-      }
       if (
         sourceFile !== undefined &&
         renderedReadme !== undefined &&
-        Buffer.from(renderedReadme).equals(normalizeNewlines(sourceFile.content))
+        normalizeNewlines(renderedReadme).equals(normalizeNewlines(sourceFile.content))
       ) {
         result.nestedFiles.set(readme.output, sourceFile.content);
       }
     }
-    const rendered = files.map(file => {
+    function withPluginContent(file: RenderedFile): RenderedFile {
       const script = scripts.get(file.path);
       if (script !== undefined) return { ...file, content: script };
-      const output = withSkillContent(file, packageRoot, result.nestedFiles);
-      const markdownBodyOffset = markdownOffsets.get(file.path);
-      return markdownBodyOffset === undefined ? output : { ...output, markdownBodyOffset };
-    });
+      if (templates.has(file.path)) return { ...file, markdownBodyOffset: 0 };
+      const output = relative(packageRoot, file.path).replaceAll("\\", "/");
+      const content = result.nestedFiles.get(output);
+      if (content === undefined) return file;
+      const markdownBodyOffset = result.documents.get(output)?.bodyOffset;
+      return markdownBodyOffset === undefined ? { ...file, content } : { ...file, content, markdownBodyOffset };
+    }
+    const rendered = files.map(withPluginContent);
     const outputs = new Set(files.map(file => file.path));
     for (const resource of result.resources) {
       for (const file of await copyPath(resource.sourcePath, join(packageRoot, resource.targetPath))) {
         if (outputs.has(file.path)) continue;
-        rendered.push(withSkillContent({ ...file, sourcePath: resource.sourcePath }, packageRoot, result.nestedFiles));
+        rendered.push(withPluginContent({ ...file, sourcePath: resource.sourcePath }));
         outputs.add(file.path);
       }
     }

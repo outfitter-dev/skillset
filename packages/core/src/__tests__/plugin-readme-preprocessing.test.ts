@@ -97,6 +97,22 @@ test("a README partial can emit a thematic break without introducing YAML", asyn
   ).toBe("---\n");
 });
 
+for (const scope of ["shared", "plugin"]) {
+  test(`a README-linked ${scope} document can start with a partial's thematic break`, async () => {
+    const root = await fixture();
+    const source = path.join(root, ".skillset/plugins/demo");
+    const shared = scope === "plugin" ? path.join(source, "shared") : path.join(root, ".skillset/shared");
+    await Bun.write(path.join(root, ".skillset/shared/partials/intro.md"), "---\n");
+    await Bun.write(path.join(shared, "references/details.md"), "{{> intro}}\n\nDetails.\n");
+    await Bun.write(path.join(source, "README.md"), `Details: @{{${scope}:references/details.md}}\n`);
+
+    const result = await buildSkillsetResult(root);
+    expect(result.ok).toBe(true);
+    const details = path.join(root, "plugins/demo/shared/references/details.md");
+    expect(await readFile(details, "utf-8")).toMatch(/^---\n+\s*Details\./);
+  });
+}
+
 test("thematic breaks from partials do not hide missing README links", async () => {
   const root = await fixture();
   await Bun.write(path.join(root, ".skillset/shared/partials/intro.md"), "---\n");
@@ -142,6 +158,15 @@ test("canonical plugin README keeps exact bytes when template-like text is inact
   expect(
     await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")
   ).toBe(source);
+});
+
+test("an inactive README template keeps its CRLF header and body", async () => {
+  const root = await fixture();
+  const source = "\uFEFF---\r\ntitle: Café\r\n---\r\n```md\r\n{{> missing}}\r\n```\r\n";
+  await Bun.write(path.join(root, ".skillset/plugins/demo/README.md"), source);
+
+  await buildSkillsetResult(root);
+  expect(await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")).toBe(source);
 });
 
 test("canonical plugin README preprocessing opt-out keeps exact bytes", async () => {
