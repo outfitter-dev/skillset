@@ -14,7 +14,7 @@ From the repository root, print a non-interactive setup plan:
 skillset init --json
 ```
 
-The JSON result records an empty write set. If the repository already has `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, or provider skills, first review the [existing-repository guidance](../troubleshooting.md#the-first-build-finds-existing-root-guidance) and [adoption workflow](../guides/importing.md). Native root `AGENTS.md` is retained automatically; other provider originals may require reviewed cutover. Review the plan, then authorize initialization:
+The JSON result has `state: "planned"`, lists the proposed scaffold in `data.report.files`, and leaves `data.writes` empty because preview mode performed no writes. If the repository already has `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, or provider skills, first review the [existing-repository guidance](../troubleshooting.md#the-first-build-finds-existing-root-guidance) and [adoption workflow](../guides/importing.md). Native root `AGENTS.md` is retained automatically; other provider originals may require reviewed cutover. Review the plan, then authorize initialization:
 
 ```bash
 skillset init --yes
@@ -36,7 +36,7 @@ Print a non-interactive source-scaffold plan:
 skillset new skill "Review Notes" --json
 ```
 
-The JSON result records an empty write set. Review it, then rerun the same scaffold with explicit write authority:
+The JSON result has `state: "planned"`, names `.skillset/skills/review-notes/SKILL.md` in `data.report.files`, and leaves `data.writes` empty because preview mode performed no writes. Review it, then rerun the same scaffold with explicit write authority:
 
 ```bash
 skillset new skill "Review Notes" --yes
@@ -72,7 +72,7 @@ skillset build
 
 The plan includes root guidance as well as any skills you added. Native `AGENTS.md` is never a write destination; the default Claude front page remains generated. Existing unmanaged provider files block a live write until you review and resolve their collisions.
 
-The plan names the repo-local [destinations](../glossary.md#destination) that would change. `compile.targets` selects provider output such as `.claude/skills/` and `.cursor/skills/`. Separately, applicable skill source produces `.agents/skills/` whenever the Agent Skills [standard profile](../glossary.md#standard-profile) is adopted. Codex can consume that same physical tree as a provider [delta](../glossary.md#delta); the nearby [lock](../glossary.md#lock) records one [owner](../glossary.md#owner) and both logical [consumers](../glossary.md#consumer) instead of treating `agents` as a provider.
+The output plan names the repo-local [destinations](../glossary.md#destination) classified as added, changed, missing, or removed. It is the plan that `skillset build --yes` can apply; previewing it grants no write authority. `compile.targets` selects provider output such as `.claude/skills/` and `.cursor/skills/`. Separately, applicable skill source produces `.agents/skills/` whenever the Agent Skills [standard profile](../glossary.md#standard-profile) is adopted. Codex can consume that same physical tree as a provider [delta](../glossary.md#delta); the nearby [lock](../glossary.md#lock) records one [owner](../glossary.md#owner) and both logical [consumers](../glossary.md#consumer) instead of treating `agents` as a provider.
 
 ## Write and verify
 
@@ -108,6 +108,8 @@ skillset check --only outputs
 ```
 
 That is the core source-first loop: edit [canonical source](../glossary.md#canonical-source), inspect [drift](../glossary.md#drift), write deliberately, and verify.
+
+`skillset diff` is a read-only view of the same fresh render and output comparison used for the build plan. It reports path-level added, changed, missing, and removed sets plus output state; despite its name, it does not print a line-by-line content patch and does not choose source or output authority. Use `skillset build` to preview the applicable write plan and [`skillset reconcile`](../reference/features/reconcile.md) when a managed generated edit requires an explicit authority choice.
 
 ## Next
 

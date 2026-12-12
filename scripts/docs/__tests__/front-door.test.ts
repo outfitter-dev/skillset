@@ -48,11 +48,38 @@ test("README first session builds before checking output", async () => {
     "skillset build\n",
     "skillset build --yes",
     "skillset check --only outputs",
+    "skillset check\n",
   ];
   const positions = commands.map((command) => firstSession.indexOf(command));
   expect(positions.every((position) => position >= 0)).toBe(true);
   expect(positions).toEqual(positions.toSorted((left, right) => left - right));
-  expect(firstSession.indexOf("skillset check")).toBe(positions.at(-1) ?? -1);
+  expect(firstSession.indexOf("skillset check")).toBeGreaterThan(
+    firstSession.indexOf("skillset build --yes")
+  );
+});
+
+test("public hook tables name the Cursor metadata destination", async () => {
+  const rows = [
+    {
+      path: "docs/reference/features/feature-source-pointers.md",
+      prefix: "| `hooks` |",
+    },
+    { path: "docs/reference/features/hooks.md", prefix: "|" },
+  ];
+  const pages = await Promise.all(
+    rows.map(async ({ path, prefix }) => ({
+      page: await Bun.file(join(repositoryRoot, path)).text(),
+      prefix,
+    }))
+  );
+  for (const { page, prefix } of pages) {
+    expect(page).toContain(
+      `${prefix} \`hooks/hooks.json\` | \`hooks/hooks.json\` | \`.cursor-plugin/hooks.json\` |`
+    );
+    expect(page).not.toContain(
+      `${prefix} \`hooks/hooks.json\` | \`hooks/hooks.json\` | \`hooks/hooks.json\` | \`target_native`
+    );
+  }
 });
 
 test("glossary defines the first-session state and recovery terms", async () => {
