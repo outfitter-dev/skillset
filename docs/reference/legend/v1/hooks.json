@@ -2041,14 +2041,22 @@
           "canBlock": false,
           "matcher": {
             "subject": "notification-type",
-            "evaluation": "exact-list-or-regex",
+            "evaluation": "exact-values",
             "values": [
+              "agent_completed",
+              "agent_needs_input",
+              "auth_storage_failure",
               "auth_success",
               "elicitation_complete",
               "elicitation_dialog",
               "elicitation_response",
+              "elicitation_url_dialog",
               "idle_prompt",
-              "permission_prompt"
+              "permission_prompt",
+              "plugin_notification",
+              "quota_auto_resume_disabled",
+              "quota_auto_resume_fired",
+              "quota_auto_resume_stale"
             ]
           },
           "handlerTypes": [
@@ -6928,7 +6936,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:b2d2df823baffcdad2fa3bb3d3fc7f3661f35a1aa0e58a271536d3bdae7f339e"
+      "contentHash": "sha256:51bc2f9614738de9aaf48e9dd359b5c8878d5beaf653b75e3d6f8f3217f37ff1"
     },
     "claude:PermissionDenied": {
       "basis": "provider-docs",
@@ -7135,7 +7143,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:675046b21b495c76f7c45d257c74915b6b16c5524baa211d9f52a7f0a6bceaa5"
+      "contentHash": "sha256:1c0abccb07861e395e2bd5f352cab96d4f9560e41fc87288fd068716c041bbe3"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",

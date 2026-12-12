@@ -457,7 +457,7 @@ describe("@skillset/provider-evidence hook evidence", () => {
     });
     expect(claudePreToolUse?.inputFields.map((field) => field.name)).toEqual(expect.arrayContaining(["tool_input", "tool_name"]));
     expect(claudePreToolUse?.outputFields).toEqual(expect.arrayContaining(["permissionDecision", "permissionDecisionReason"]));
-    expect(claudeNotification?.matcherEvaluation).toBe("exact-list-or-regex");
+    expect(claudeNotification?.matcherEvaluation).toBe("exact-values");
     expect(claudeSessionEnd?.matcherValues).toEqual(["clear", "resume", "logout", "prompt_input_exit", "other"]);
     expect(claudeSessionStart?.matcherValues).toEqual(["startup", "resume", "clear", "compact", "fork"]);
     expect(claudeStopFailure).toMatchObject({

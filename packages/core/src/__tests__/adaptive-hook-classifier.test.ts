@@ -300,6 +300,11 @@ describe("adaptive hook intent classifier", () => {
         classifyAdaptiveHookIntent(hookItem({ event: "Notification", match: "plugin_notification" }), "claude", "plugin")
       )
     ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "Notification", match: "definitely_missing" }), "claude", "plugin")
+      )
+    ).toBe(false);
 
     const definitionMatcher = classifyAdaptiveHookIntent(
       hookItem({
