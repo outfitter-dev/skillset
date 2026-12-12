@@ -27,6 +27,7 @@ import {
   isCaseOnlyRename,
   pathExists,
   pathIsDirectory,
+  pluginForPath,
   pluginForSkill,
   remapPath,
   sameExistingEntry,
@@ -168,12 +169,18 @@ async function planAuthoredSourceRename(
   const updates = new Map<string, string>();
 
   if (oldSkill !== undefined) {
-    const pairedDraftPath = join(
-      dirname(fromPath),
-      "_drafts",
-      basename(fromPath)
+    const pairedDraft = (
+      plugin?.discoveredSkills ?? graph.discoveredSkills ?? []
+    ).find(
+      (candidate) =>
+        candidate.draftOrigin === "_drafts" &&
+        candidate.id === oldSkill.id &&
+        sameGroup(candidate.groupPath, oldSkill.groupPath) &&
+        (plugin !== undefined ||
+          pluginForPath(graph, candidate.sourcePath) === undefined)
     );
-    if (await pathExists(pairedDraftPath)) {
+    if (pairedDraft !== undefined) {
+      const pairedDraftPath = dirname(pairedDraft.sourcePath);
       throw new SourceRenamePlanError(
         `paired draft ${display(rootPath, pairedDraftPath)} must be promoted or discarded before renaming its shipped skill`
       );
@@ -353,6 +360,18 @@ async function planAuthoredSourceRename(
     to: move.to,
     warnings: normalizedWarnings,
   };
+}
+
+function sameGroup(
+  left: readonly string[] | undefined,
+  right: readonly string[] | undefined
+): boolean {
+  const leftGroup = left ?? [];
+  const rightGroup = right ?? [];
+  return (
+    leftGroup.length === rightGroup.length &&
+    leftGroup.every((segment, index) => segment === rightGroup[index])
+  );
 }
 
 /**

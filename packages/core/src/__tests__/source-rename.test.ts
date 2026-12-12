@@ -236,6 +236,192 @@ describe("source rename planner", () => {
     expect(await readFile(generatedDraft, "utf-8")).toBe(generatedBefore);
   });
 
+  test.each([
+    {
+      draft: ".skillset/skills/_drafts/group/old",
+      live: ".skillset/skills/group/old",
+      scope: "skill:old",
+      to: ".skillset/skills/group/new",
+    },
+    {
+      draft: ".skillset/skills/group/_drafts/old",
+      live: ".skillset/skills/group/old",
+      scope: "skill:old",
+      to: ".skillset/skills/group/new",
+    },
+    {
+      draft: ".skillset/plugins/tools/skills/_drafts/group/old",
+      live: ".skillset/plugins/tools/skills/group/old",
+      scope: "plugin.tools.skill:old",
+      to: ".skillset/plugins/tools/skills/group/new",
+    },
+    {
+      draft: ".skillset/plugins/tools/skills/group/_drafts/old",
+      live: ".skillset/plugins/tools/skills/group/old",
+      scope: "plugin.tools.skill:old",
+      to: ".skillset/plugins/tools/skills/group/new",
+    },
+  ])(
+    "refuses a grouped $scope rename with paired draft at $draft",
+    async ({ draft, live, scope, to }) => {
+      const ledger = `${JSON.stringify({
+        createdAt: "2026-12-01T00:00:00.000Z",
+        id: "draft-old",
+        payload: {
+          draft: `${scope}#draft`,
+          shipped: scope,
+          sourceHash: `sha256:${"a".repeat(64)}`,
+        },
+        schemaVersion: 1,
+        sourceUnits: [],
+        type: "source.drafted",
+      })}\n`;
+      const root = await fixture({
+        ".skillset/changes/ledger.jsonl": ledger,
+        [`${draft}/SKILL.md`]:
+          "---\nname: old\ndescription: Old draft.\n---\n\nDraft.\n",
+        [`${live}/SKILL.md`]:
+          "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+        ...(scope.startsWith("plugin.")
+          ? {
+              ".skillset/plugins/tools/skillset.yaml":
+                "skillset:\n  name: tools\n",
+            }
+          : {}),
+        "skillset.yaml":
+          "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+      });
+
+      await expect(
+        planSourceRename({ from: live, rootPath: root, to })
+      ).rejects.toThrow(
+        `paired draft ${draft} must be promoted or discarded before renaming its shipped skill`
+      );
+      expect(
+        await readFile(join(root, ".skillset/changes/ledger.jsonl"), "utf-8")
+      ).toBe(ledger);
+      expect(await readFile(join(root, live, "SKILL.md"), "utf-8")).toContain(
+        "name: old"
+      );
+      expect(
+        await readFile(join(root, draft, "SKILL.md"), "utf-8")
+      ).toContain("name: old");
+      await expect(access(join(root, to))).rejects.toThrow();
+    }
+  );
+
+  test.each([
+    {
+      draft: ".skillset/skills/_drafts/old",
+      historyScope: "skill:old",
+      shipped: ".skillset/skills/old",
+      to: ".skillset/skills/_drafts/new",
+    },
+    {
+      draft: ".skillset/plugins/tools/skills/_drafts/old",
+      historyScope: "plugin.tools.skill:old",
+      shipped: ".skillset/plugins/tools/skills/old",
+      to: ".skillset/plugins/tools/skills/_drafts/new",
+    },
+  ])(
+    "refuses direct $historyScope draft renames before identity history can move",
+    async ({ draft, historyScope, shipped, to }) => {
+      const history = `${JSON.stringify({
+        id: "released-old",
+        reason: "Released old skill",
+        scope: historyScope,
+      })}\n`;
+      const root = await fixture({
+        ".skillset/changes/history.jsonl": history,
+        [`${draft}/SKILL.md`]:
+          "---\nname: old\ndescription: Old draft.\n---\n\nDraft.\n",
+        [`${shipped}/SKILL.md`]:
+          "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+        ...(historyScope.startsWith("plugin.")
+          ? {
+              ".skillset/plugins/tools/skillset.yaml":
+                "skillset:\n  name: tools\n",
+            }
+          : {}),
+        "skillset.yaml":
+          "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+      });
+
+      await expect(
+        planSourceRename({ from: draft, rootPath: root, to })
+      ).rejects.toThrow(
+        `draft skill ${draft} must be promoted or discarded before it can be renamed`
+      );
+      expect(
+        await readFile(join(root, ".skillset/changes/history.jsonl"), "utf-8")
+      ).toBe(history);
+      expect(await readFile(join(root, draft, "SKILL.md"), "utf-8")).toContain(
+        "name: old"
+      );
+      expect(
+        await readFile(join(root, shipped, "SKILL.md"), "utf-8")
+      ).toContain("name: old");
+      await expect(access(join(root, to))).rejects.toThrow();
+    }
+  );
+
+  test.each([
+    {
+      config:
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+      draft: ".skillset/skills/old",
+      frontmatter: "status: draft\n",
+      pluginConfig: undefined,
+      to: ".skillset/skills/new",
+    },
+    {
+      config:
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+      draft: ".skillset/plugins/tools/skills/old",
+      frontmatter: "status: draft\n",
+      pluginConfig: "skillset:\n  name: tools\n",
+      to: ".skillset/plugins/tools/skills/new",
+    },
+    {
+      config:
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\ndrafts: [skill:old]\n",
+      draft: ".skillset/skills/old",
+      frontmatter: "",
+      pluginConfig: undefined,
+      to: ".skillset/skills/new",
+    },
+    {
+      config:
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+      draft: ".skillset/plugins/tools/skills/old",
+      frontmatter: "",
+      pluginConfig: "skillset:\n  name: tools\ndrafts: [skill:old]\n",
+      to: ".skillset/plugins/tools/skills/new",
+    },
+  ])(
+    "refuses direct renames of resolved draft $draft",
+    async ({ config, draft, frontmatter, pluginConfig, to }) => {
+      const root = await fixture({
+        [`${draft}/SKILL.md`]:
+          `---\nname: old\ndescription: Old draft.\n${frontmatter}---\n\nDraft.\n`,
+        ...(pluginConfig === undefined
+          ? {}
+          : { ".skillset/plugins/tools/skillset.yaml": pluginConfig }),
+        "skillset.yaml": config,
+      });
+
+      await expect(
+        planSourceRename({ from: draft, rootPath: root, to })
+      ).rejects.toThrow(
+        `draft skill ${draft} must be promoted or discarded before it can be renamed`
+      );
+      expect(await readFile(join(root, draft, "SKILL.md"), "utf-8")).toContain(
+        "name: old"
+      );
+      await expect(access(join(root, to))).rejects.toThrow();
+    }
+  );
+
   test("rolls back the identity event and pending rewrite after a late skill rename failure", async () => {
     const pending = "Rename old.\n\nScope: skill:old\n";
     const root = await fixture({
