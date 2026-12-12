@@ -4,7 +4,12 @@ import { getProviderSchemaSnapshot } from "../../schema-snapshots";
 import { extractClaudeFacts } from "../claude";
 import { extractCodexFacts } from "../codex";
 import type { SourcedFact } from "../snapshot";
-import { expectSourcedFacts, fixture, legend } from "./source-fixtures";
+import {
+  expectSourcedFacts,
+  fixture,
+  legend,
+  providers,
+} from "./source-fixtures";
 
 type Provider = "claude" | "codex";
 const hooks = JSON.parse(await legend("hooks")) as {
@@ -48,8 +53,18 @@ const checkHookFacts = (
   expect(mapped.filter((field) => !fields.has(field))).toEqual([]);
 };
 
-const sdk = await fixture("claude-agent-sdk-0.3.337.d.ts.txt");
+const sdkVersion = "0.3.337";
+const sdk = await fixture(`claude-agent-sdk-${sdkVersion}.d.ts.txt`);
 const tools = await fixture("claude-code-tools-2.1.337.d.ts.txt");
+
+test("Claude SDK declarations have their own immutable package version", () => {
+  const sdkSource = providers
+    .find(({ id }) => id === "claude")
+    ?.sources.find(({ id }) => id === "agent-sdk-types");
+  expect(sdkSource?.locator).toBe(
+    `npm:@anthropic-ai/claude-agent-sdk@${sdkVersion}/sdk.d.ts`
+  );
+});
 
 test("Claude SDK event and payload sources expose the five additions without claiming CLI support", () => {
   const facts = extractClaudeFacts(sdk, tools);

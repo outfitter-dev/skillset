@@ -6,6 +6,8 @@ The four readers below take release data as arguments. Tests use reduced copies 
 
 From the npm tarballs for `@anthropic-ai/claude-agent-sdk@0.3.337` and `@anthropic-ai/claude-code@2.1.337`, parse `sdk.d.ts` and `sdk-tools.d.ts` with TypeScript. Retain `HOOK_EVENTS`, `HookEvent`, `HookInput` and the hook input declarations, `AgentDefinition` and the referenced exit reason. For the tool sample keep `BashInput`, `ExitPlanModeInput`, `GrepInput`, `McpInput` and `TaskListInput` in the union, along with its output-union reference. Print without comments. Pass the complete declarations to the reader when measuring a release. Membership in the SDK tuple alone does not establish CLI support.
 
+The complete `sdk.d.ts` has SHA-256 `2efad5954766518f193898de2071fe54a632619954544f8b443fd4b5e08ea389`. `legend:watch` tracks the CLI version. Check for SDK releases separately and update the SDK source locator, fixture and version assertion together.
+
 ## Codex
 
 Run `codex app-server generate-json-schema --out <dir>` and `codex features list` with a clean signed-out home on `0.174.0`. Keep the four hook enums and representative fields of `HookMetadata`, `PluginDetail`, `Config` and `McpServerStatus` from `codex_app_server_protocol.v2.schemas.json`, including each required field. Sample feature rows across stages and include a dotted name. Command payloads use the separate `codex-hook-event-schemas` snapshot from [the pinned repository](https://github.com/openai/codex/tree/6056f5980426da1a38a57067a34f2115b4ac249a). The two model request events share one input contract.

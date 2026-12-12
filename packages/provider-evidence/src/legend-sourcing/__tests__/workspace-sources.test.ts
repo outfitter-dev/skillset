@@ -113,6 +113,17 @@ test("T3 Code reads the project schema and actual environment assignments, ignor
   expect(fact("scripts")?.value).toContainEqual({
     name: "runOnWorktreeCreate",
     optional: true,
+    schema: { type: "boolean" },
+  });
+  expect(fact("scripts")?.value).toContainEqual({
+    name: "previewUrl",
+    optional: true,
+    schema: { minLength: 1, type: "string" },
+  });
+  expect(fact("scripts")?.value).toContainEqual({
+    name: "autoOpenPreview",
+    optional: true,
+    schema: { type: "boolean" },
   });
   expect(fact("scripts.icon")?.value).toContain("lint");
   expect(fact("scripts.maxItems")?.value).toBe(50);
@@ -127,10 +138,59 @@ test("T3 Code reads the project schema and actual environment assignments, ignor
   expect(extractT3CodeFacts({ help, project, scripts: decoys })).toEqual(facts);
 });
 
+test("T3 Code includes script field constraints in release diffs", () => {
+  const snapshot = (schema: typeof project) => ({
+    facts: extractT3CodeFacts({ help, project: schema, scripts }),
+    provider: "t3code",
+    release: { version: "fixture" },
+  });
+  const next = structuredClone(project);
+  next.properties.scripts.items.properties.previewUrl.minLength = 10;
+  expect(
+    diffSnapshots(snapshot(project), snapshot(next)).changed.map((c) => c.key)
+  ).toEqual(["scripts"]);
+});
+
+test("T3 Code refuses unaccounted environment writes and alternative returns", () => {
+  for (const extra of [
+    "env.T3CODE_EXTRA = input.foo;",
+    "if (input.foo) { env.T3CODE_EXTRA = input.foo; }",
+    "if (input.machine) { return { T3CODE_UNEXPECTED: input.foo }; }",
+    "delete env.T3CODE_PROJECT_ROOT;",
+  ]) {
+    expect(() =>
+      extractT3CodeFacts({
+        help,
+        project,
+        scripts: scripts.replace("return env;", `${extra}\n  return env;`),
+      })
+    ).toThrow();
+  }
+  expect(() =>
+    extractT3CodeFacts({
+      help,
+      project,
+      scripts: scripts.replace(
+        "...env, ...input.extraEnv",
+        "...input.extraEnv"
+      ),
+    })
+  ).toThrow();
+});
+
 test("T3 Code rejects missing fields, unexpected declaration shapes and an empty CLI list", () => {
   for (const change of [
     (p: typeof project) => delete p.properties.worktreeLayout.properties.create,
     (p: typeof project) => delete p.properties.scripts.items.properties.async,
+    (p: typeof project) =>
+      (p.properties.scripts.items.properties.autoOpenPreview.type = "number"),
+    (p: typeof project) =>
+      (p.properties.scripts.items.properties.previewUrl.type = "boolean"),
+    (p: typeof project) =>
+      (p.properties.scripts.items.additionalProperties = true),
+    (p: typeof project) =>
+      (p.properties.worktreeLayout.additionalProperties = true),
+    (p: typeof project) => (p.additionalProperties = true),
     (p: typeof project) =>
       (p.properties.scripts.items.properties.async.type = "string"),
     (p: typeof project) =>

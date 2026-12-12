@@ -15,8 +15,11 @@ export const legend = (name: string) =>
     "utf-8"
   );
 
-const { providers } = JSON.parse(await legend("providers")) as {
-  providers: { id: string; sources: { id: string; subjects: string[] }[] }[];
+export const { providers } = JSON.parse(await legend("providers")) as {
+  providers: {
+    id: string;
+    sources: { id: string; locator: string; subjects: string[] }[];
+  }[];
 };
 
 export const expectSourcedFacts = (id: string, facts: SourcedFact[]) => {

@@ -50,12 +50,12 @@
           "id": "agent-sdk-types",
           "kind": "types",
           "rung": 2,
-          "locator": "npm:@anthropic-ai/claude-agent-sdk/sdk.d.ts",
+          "locator": "npm:@anthropic-ai/claude-agent-sdk@0.3.337/sdk.d.ts",
           "subjects": [
             "hooks",
             "agents"
           ],
-          "note": "HOOK_EVENTS and the hook input types."
+          "note": "HOOK_EVENTS, hook inputs and agent definitions. The SDK release is pinned independently of the Claude Code CLI."
         },
         {
           "id": "sdk-tools-types",
@@ -105,7 +105,7 @@
           ]
         }
       ],
-      "retrieved": "2026-12-07"
+      "retrieved": "2026-12-12"
     },
     {
       "id": "codex",

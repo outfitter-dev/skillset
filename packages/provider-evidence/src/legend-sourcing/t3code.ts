@@ -2,7 +2,7 @@ import ts from "typescript";
 
 import { commandNames } from "./commands";
 import { exported, parseSource } from "./declarations";
-import { objectSchema, record, stringEnum } from "./schema";
+import { constraints, objectSchema, record, stringEnum } from "./schema";
 import { sortFacts } from "./snapshot";
 import type { SourcedFact } from "./snapshot";
 
@@ -12,102 +12,141 @@ interface T3Sources {
   readonly help: string;
 }
 
-// Only the exported project script builder injects these variables.
-// Reading a mention in a comment, a type, or the worktreeLayout docs
-// would conflate separate T3 and T3CODE environments.
-const environmentBuilder = (file: ts.SourceFile) => {
-  const functions = file.statements
+// The release builder has a base environment, a conditional worktree
+// assignment, an optional override and the final return. Require that whole
+// structure so another branch, write or return cannot silently escape a diff.
+const conditional = (statement: ts.Statement, field: string) => {
+  if (
+    !ts.isIfStatement(statement) ||
+    statement.elseStatement ||
+    statement.expression.getText() !== `input.${field}` ||
+    !ts.isBlock(statement.thenStatement)
+  ) {
+    throw new Error(`T3 Code: unexpected guard for ${field}`);
+  }
+  return statement.thenStatement.statements;
+};
+
+const checkOverrides = (statement: ts.Statement) => {
+  const branch = conditional(statement, "extraEnv");
+  const [result] = branch;
+  if (
+    branch.length !== 1 ||
+    !result ||
+    !ts.isReturnStatement(result) ||
+    !result.expression ||
+    !ts.isObjectLiteralExpression(result.expression)
+  ) {
+    throw new Error("T3 Code: expected the extraEnv override return");
+  }
+  const spreads = result.expression.properties.map((node) =>
+    ts.isSpreadAssignment(node) ? node.expression.getText() : undefined
+  );
+  if (
+    spreads.length !== 2 ||
+    spreads[0] !== "env" ||
+    spreads[1] !== "input.extraEnv"
+  ) {
+    throw new Error("T3 Code: unexpected extraEnv precedence");
+  }
+};
+
+const runtimeEnv = (file: ts.SourceFile) => {
+  const builders = file.statements
     .filter(ts.isFunctionDeclaration)
     .filter(
       (node) => exported(node) && node.name?.text === "projectScriptRuntimeEnv"
     );
-  const body = functions[0]?.body;
-  if (functions.length !== 1 || !body) {
-    throw new Error("T3 Code: missing projectScriptRuntimeEnv");
+  const statements = builders[0]?.body?.statements;
+  if (builders.length !== 1 || !statements || statements.length !== 4) {
+    throw new Error("T3 Code: missing or changed projectScriptRuntimeEnv");
   }
-  const last = body.statements.at(-1);
+  const [init, worktree, overrides, result] = statements;
   if (
-    !last ||
-    !ts.isReturnStatement(last) ||
-    !last.expression ||
-    !ts.isIdentifier(last.expression) ||
-    last.expression.text !== "env"
+    !init ||
+    !worktree ||
+    !overrides ||
+    !result ||
+    !ts.isVariableStatement(init) ||
+    !ts.isReturnStatement(result) ||
+    result.expression?.getText() !== "env"
   ) {
-    throw new Error("T3 Code: expected projectScriptRuntimeEnv to return env");
+    throw new Error("T3 Code: unexpected projectScriptRuntimeEnv statements");
   }
-  return body;
+  const [env] = init.declarationList.declarations;
+  if (
+    init.declarationList.declarations.length !== 1 ||
+    env?.name.getText() !== "env" ||
+    !env.initializer ||
+    !ts.isObjectLiteralExpression(env.initializer)
+  ) {
+    throw new Error("T3 Code: invalid environment initializer");
+  }
+  checkOverrides(overrides);
+  return {
+    base: env.initializer.properties,
+    worktree: conditional(worktree, "worktreePath"),
+  };
 };
 
-const envInitializer = (node: ts.VariableDeclaration) =>
-  ts.isIdentifier(node.name) &&
-  node.name.text === "env" &&
-  node.initializer &&
-  ts.isObjectLiteralExpression(node.initializer)
-    ? node.initializer.properties
-    : [];
+const variable = (key: string, expression: ts.Expression): SourcedFact => {
+  const value = expression.getText();
+  if (
+    !/^T3CODE_[A-Z0-9_]+$/u.test(key) ||
+    !/^input(?:\.[a-zA-Z_]\w*)+$/u.test(value)
+  ) {
+    throw new Error(`T3 Code: unsupported assignment to ${key}`);
+  }
+  return { key, source: "project-scripts-source", subject: "env", value };
+};
 
-const environmentFacts = (scripts: string): SourcedFact[] => {
-  const file = parseSource("projectScripts.ts", scripts);
-  const body = environmentBuilder(file);
-  const facts: SourcedFact[] = [];
-  const add = (key: string, value: ts.Expression) => {
+const environmentFacts = (scripts: string) => {
+  const { base, worktree } = runtimeEnv(
+    parseSource("projectScripts.ts", scripts)
+  );
+  const root = base.map((property) => {
+    if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) {
+      throw new Error("T3 Code: unsupported env property");
+    }
+    return variable(property.name.text, property.initializer);
+  });
+  const scoped = worktree.map((statement) => {
     if (
-      !/^T3CODE_[A-Z0-9_]+$/u.test(key) ||
-      !ts.isPropertyAccessExpression(value) ||
-      !value.getText(file).startsWith("input.")
+      !ts.isExpressionStatement(statement) ||
+      !ts.isBinaryExpression(statement.expression)
     ) {
-      throw new Error(`T3 Code: unsupported assignment to ${key}`);
+      throw new Error("T3 Code: unsupported worktree environment statement");
     }
-    facts.push({
-      key,
-      source: "project-scripts-source",
-      subject: "env",
-      value: value.getText(file),
-    });
-  };
-  for (const statement of body.statements) {
-    if (ts.isVariableStatement(statement)) {
-      for (const node of statement.declarationList.declarations) {
-        for (const property of envInitializer(node)) {
-          if (
-            !ts.isPropertyAssignment(property) ||
-            !ts.isIdentifier(property.name)
-          ) {
-            throw new Error("T3 Code: unsupported env initializer");
-          }
-          add(property.name.text, property.initializer);
-        }
-      }
-    }
+    const { left, operatorToken, right } = statement.expression;
     if (
-      ts.isIfStatement(statement) &&
-      statement.expression.getText(file) === "input.worktreePath" &&
-      ts.isBlock(statement.thenStatement)
+      operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+      !ts.isPropertyAccessExpression(left) ||
+      left.expression.getText() !== "env"
     ) {
-      for (const child of statement.thenStatement.statements) {
-        if (
-          !ts.isExpressionStatement(child) ||
-          !ts.isBinaryExpression(child.expression)
-        ) {
-          continue;
-        }
-        const { left, operatorToken, right } = child.expression;
-        if (
-          operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-          ts.isPropertyAccessExpression(left) &&
-          left.expression.getText(file) === "env"
-        ) {
-          add(left.name.text, right);
-        }
-      }
+      throw new Error("T3 Code: unsupported worktree environment assignment");
     }
+    return variable(left.name.text, right);
+  });
+  if (
+    !root.some((f) => f.key === "T3CODE_PROJECT_ROOT") ||
+    !scoped.some((f) => f.key === "T3CODE_WORKTREE_PATH")
+  ) {
+    throw new Error(
+      "T3 Code: missing project root or conditional worktree environment"
+    );
   }
-  for (const name of ["T3CODE_PROJECT_ROOT", "T3CODE_WORKTREE_PATH"]) {
-    if (!facts.some((f) => f.key === name)) {
-      throw new Error(`T3 Code: missing ${name} in projectScriptRuntimeEnv`);
-    }
+  return [...root, ...scoped];
+};
+
+const closedObject = (
+  value: unknown,
+  label: string,
+  expected: readonly string[]
+) => {
+  if (record(value, label).additionalProperties !== false) {
+    throw new Error(`T3 Code: expected closed ${label}`);
   }
-  return facts;
+  return objectSchema(value, label, expected);
 };
 
 export const extractT3CodeFacts = ({
@@ -119,13 +158,13 @@ export const extractT3CodeFacts = ({
   if (root.$id !== "https://t3.codes/schema/t3.json") {
     throw new Error("T3 Code: wrong project schema");
   }
-  const { properties, fields } = objectSchema(root, "t3.json", [
+  const { properties, fields } = closedObject(root, "t3.json", [
     "defaultThreadEnvMode",
     "worktreeSubmodules",
     "worktreeLayout",
     "scripts",
   ]);
-  const layout = objectSchema(properties.worktreeLayout, "worktreeLayout", [
+  const layout = closedObject(properties.worktreeLayout, "worktreeLayout", [
     "create",
     "remove",
   ]);
@@ -138,7 +177,7 @@ export const extractT3CodeFacts = ({
   ) {
     throw new Error("T3 Code: invalid scripts array or maximum");
   }
-  const items = objectSchema(array.items, "project script", [
+  const items = closedObject(array.items, "project script", [
     "name",
     "command",
     "icon",
@@ -146,13 +185,21 @@ export const extractT3CodeFacts = ({
     "async",
     "runOnSettle",
     "stopOnSettle",
+    "previewUrl",
+    "autoOpenPreview",
   ]);
   for (const [schema, keys, type] of [
     [layout, ["create", "remove"], "string"],
-    [items, ["name", "command"], "string"],
+    [items, ["name", "command", "previewUrl"], "string"],
     [
       items,
-      ["runOnWorktreeCreate", "async", "runOnSettle", "stopOnSettle"],
+      [
+        "runOnWorktreeCreate",
+        "async",
+        "runOnSettle",
+        "stopOnSettle",
+        "autoOpenPreview",
+      ],
       "boolean",
     ],
   ] as const) {
@@ -186,7 +233,15 @@ export const extractT3CodeFacts = ({
       subject: "worktrees",
       value: layout.fields,
     },
-    { key: "scripts", source, subject: "worktrees", value: items.fields },
+    {
+      key: "scripts",
+      source,
+      subject: "worktrees",
+      value: items.fields.map((field) => ({
+        ...field,
+        schema: constraints(items.properties[field.name], {}, field.name),
+      })),
+    },
     {
       key: "scripts.icon",
       source,
