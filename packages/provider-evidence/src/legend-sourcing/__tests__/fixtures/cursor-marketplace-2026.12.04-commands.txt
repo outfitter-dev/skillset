@@ -1,0 +1,5 @@
+Commands:
+  add [options] <gitUrl>
+  list [options]
+  remove <nameOrUrl>
+  update <nameOrUrl>

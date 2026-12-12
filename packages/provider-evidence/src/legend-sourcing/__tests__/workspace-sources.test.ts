@@ -1,0 +1,182 @@
+import { expect, test } from "bun:test";
+
+import { extractCursorFacts } from "../cursor";
+import { diffSnapshots } from "../snapshot";
+import { extractT3CodeFacts } from "../t3code";
+import { expectSourcedFacts, fixture } from "./source-fixtures";
+
+const plugin = JSON.parse(await fixture("cursor-plugin-2a804442.json"));
+const marketplace = JSON.parse(
+  await fixture("cursor-marketplace-2a804442.json")
+);
+const cursorHelp = await fixture("cursor-2026.12.04-commands.txt");
+const marketplaceHelp = await fixture(
+  "cursor-marketplace-2026.12.04-commands.txt"
+);
+
+test("Cursor separates plugin and marketplace fields, constraints, and signed-out commands", () => {
+  const facts = extractCursorFacts({
+    help: cursorHelp,
+    marketplace,
+    marketplaceHelp,
+    plugin,
+  });
+  expectSourcedFacts("cursor", facts);
+  const fact = (key: string) => facts.find((entry) => entry.key === key);
+  expect(fact("plugin.name")).toMatchObject({
+    source: "plugin-schema",
+    value: { required: true },
+  });
+  expect(fact("plugin.hooks")).toMatchObject({ value: { required: false } });
+  expect(fact("marketplace.plugins")).toMatchObject({
+    source: "marketplace-schema",
+    value: { required: true },
+  });
+  expect(fact("marketplace.$defs.pluginEntry")?.value).toMatchObject({
+    required: ["name", "source"],
+  });
+  expect(fact("commands")?.value).toContain("plugin");
+  expect(fact("marketplace.commands")?.value).toEqual([
+    "add",
+    "list",
+    "remove",
+    "update",
+  ]);
+  expect(
+    facts.some(
+      (item) => item.subject === "hooks" || item.subject === "worktrees"
+    )
+  ).toBe(false);
+  const snapshot = (schema: typeof plugin) => ({
+    facts: extractCursorFacts({
+      help: cursorHelp,
+      marketplace,
+      marketplaceHelp,
+      plugin: schema,
+    }),
+    provider: "cursor",
+    release: { version: "fixture" },
+  });
+  const next = structuredClone(plugin);
+  next.properties.name.pattern = "^different$";
+  expect(
+    diffSnapshots(snapshot(plugin), snapshot(next)).changed.map((c) => c.key)
+  ).toEqual(["plugin.name"]);
+});
+
+test("Cursor rejects swapped inputs, absent definitions, dangling references and malformed help", () => {
+  const read = (schema: typeof plugin, help = cursorHelp) =>
+    extractCursorFacts({ help, marketplace, marketplaceHelp, plugin: schema });
+  expect(() => read(marketplace)).toThrow();
+  const broken = structuredClone(plugin);
+  delete broken.$defs.semver;
+  expect(() => read(broken)).toThrow("semver");
+  const missing = structuredClone(plugin);
+  missing.properties.skills.$ref = "#/$defs/notThere";
+  expect(() => read(missing)).toThrow("notThere");
+  expect(() => read({ ...plugin, additionalProperties: true })).toThrow();
+  expect(() =>
+    read({
+      ...plugin,
+      properties: { ...plugin.properties, name: { type: "invalid" } },
+    })
+  ).toThrow();
+  expect(() =>
+    read({
+      ...plugin,
+      properties: { ...plugin.properties, name: { $ref: 1, type: "string" } },
+    })
+  ).toThrow();
+  expect(() => read(plugin, "unrelated text\n  plugin")).toThrow();
+  expect(() =>
+    read(plugin, cursorHelp.replace("  plugin", "  plugin\n  plugin"))
+  ).toThrow();
+});
+
+const project = JSON.parse(await fixture("t3-project-schema-aaabec6c.json"));
+const scripts = await fixture("t3-project-scripts-4a68c841.ts.txt");
+const help = await fixture("t3-0.1.15-commands.txt");
+test("T3 Code reads the project schema and actual environment assignments, ignoring comments and lookalikes", () => {
+  const facts = extractT3CodeFacts({ help, project, scripts });
+  expectSourcedFacts("t3code", facts);
+  const fact = (key: string) => facts.find((entry) => entry.key === key);
+  expect(fact("defaultThreadEnvMode")?.value).toEqual(["local", "worktree"]);
+  expect(fact("worktreeSubmodules")?.value).toEqual([
+    "none",
+    "recursive",
+    "top-level",
+  ]);
+  expect(fact("worktreeLayout")?.value).toEqual([
+    { name: "create", optional: false },
+    { name: "remove", optional: true },
+  ]);
+  expect(fact("scripts")?.value).toContainEqual({
+    name: "runOnWorktreeCreate",
+    optional: true,
+  });
+  expect(fact("scripts.icon")?.value).toContain("lint");
+  expect(fact("scripts.maxItems")?.value).toBe(50);
+  expect(fact("commands")?.value).toContain("policy");
+  expect(fact("T3CODE_PROJECT_ROOT")).toMatchObject({
+    source: "project-scripts-source",
+    subject: "env",
+    value: "input.project.cwd",
+  });
+  expect(fact("T3CODE_WORKTREE_PATH")?.value).toBe("input.worktreePath");
+  const decoys = `// env.T3CODE_OTHER = "no";\nconst label = "T3CODE_EXAMPLE";\n${scripts}`;
+  expect(extractT3CodeFacts({ help, project, scripts: decoys })).toEqual(facts);
+});
+
+test("T3 Code rejects missing fields, unexpected declaration shapes and an empty CLI list", () => {
+  for (const change of [
+    (p: typeof project) => delete p.properties.worktreeLayout.properties.create,
+    (p: typeof project) => delete p.properties.scripts.items.properties.async,
+    (p: typeof project) =>
+      (p.properties.scripts.items.properties.async.type = "string"),
+    (p: typeof project) =>
+      (p.properties.worktreeLayout.properties.create.type = "boolean"),
+    (p: typeof project) =>
+      (p.properties.scripts.items.properties.icon.enum = []),
+    (p: typeof project) => (p.properties.worktreeSubmodules.enum = [false]),
+  ]) {
+    const broken = structuredClone(project);
+    change(broken);
+    expect(() =>
+      extractT3CodeFacts({ help, project: broken, scripts })
+    ).toThrow();
+  }
+  expect(() =>
+    extractT3CodeFacts({
+      help,
+      project,
+      scripts: scripts.replace(
+        "env.T3CODE_WORKTREE_PATH",
+        "other.T3CODE_WORKTREE_PATH"
+      ),
+    })
+  ).toThrow();
+  expect(() =>
+    extractT3CodeFacts({
+      help,
+      project,
+      scripts: scripts.replace("return env;", "return {};"),
+    })
+  ).toThrow();
+  expect(() =>
+    extractT3CodeFacts({
+      help,
+      project,
+      scripts: scripts.replace("input.project.cwd", "other.project.cwd"),
+    })
+  ).toThrow();
+  expect(() =>
+    extractT3CodeFacts({
+      help,
+      project,
+      scripts: "// T3CODE_PROJECT_ROOT T3CODE_WORKTREE_PATH",
+    })
+  ).toThrow();
+  expect(() =>
+    extractT3CodeFacts({ help: "SUBCOMMANDS\n", project, scripts })
+  ).toThrow();
+});

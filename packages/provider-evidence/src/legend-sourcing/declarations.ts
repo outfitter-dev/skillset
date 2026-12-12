@@ -5,13 +5,16 @@
  * unions of string literals are returned. Nothing is resolved or type-checked,
  * so a field's type is the text the declaration gives for it.
  */
+import type {
+  Diagnostic,
+  EnumDeclaration,
+  InterfaceDeclaration,
+  Node,
+  SourceFile,
+  TypeAliasDeclaration,
+  TypeNode,
+} from "typescript";
 import {
-  type EnumDeclaration,
-  type InterfaceDeclaration,
-  type Node,
-  type SourceFile,
-  type TypeAliasDeclaration,
-  type TypeNode,
   ScriptTarget,
   SyntaxKind,
   createSourceFile,
@@ -55,7 +58,7 @@ export interface Declarations {
   readonly literalUnions: ReadonlyMap<string, readonly string[]>;
 }
 
-const exported = (node: Node): boolean =>
+export const exported = (node: Node): boolean =>
   "modifiers" in node &&
   Array.isArray(node.modifiers) &&
   node.modifiers.some(
@@ -138,9 +141,21 @@ const add = <Value>(map: Map<string, Value>, name: string, value: Value) => {
   map.set(name, value);
 };
 
+/** The TypeScript parser can recover a partial AST from truncated release artifacts. */
+export const parseSource = (name: string, text: string): SourceFile => {
+  const file = createSourceFile(name, text, ScriptTarget.Latest, true);
+  const [error] = (
+    file as SourceFile & { readonly parseDiagnostics: readonly Diagnostic[] }
+  ).parseDiagnostics;
+  if (error) {
+    throw new Error(`${name}: invalid TypeScript at offset ${error.start}`);
+  }
+  return file;
+};
+
 /** `text` is the content of one `.d.ts` file. */
 export const readDeclarations = (text: string): Declarations => {
-  const file = createSourceFile("source.d.ts", text, ScriptTarget.Latest, true);
+  const file = parseSource("source.d.ts", text);
   const enums = new Map<string, readonly string[]>();
   const interfaces = new Map<string, DeclaredInterface>();
   const literalUnions = new Map<string, readonly string[]>();

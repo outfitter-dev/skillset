@@ -1,0 +1,9 @@
+agent_message_board                      under development  false
+analytics_plan_history                   experimental       false
+apply_patch_freeform                     removed            false
+apps                                     stable             true
+guardianv2.thread_context                removed            false
+hooks                                    stable             true
+web_search_cached                        deprecated         false
+worktrees                                removed            true
+write_stdin_approval                     stable             true

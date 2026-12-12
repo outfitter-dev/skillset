@@ -204,6 +204,26 @@
       },
       "sources": [
         {
+          "id": "cli-help",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "cursor-agent --help",
+          "subjects": [
+            "cli"
+          ],
+          "note": "Signed-out command inventory. Hook payloads and worktree behavior still require separate evidence."
+        },
+        {
+          "id": "marketplace-help",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "cursor-agent plugin marketplace --help",
+          "subjects": [
+            "cli"
+          ],
+          "note": "Lists marketplace commands. The manifest schemas come from the plugins repository."
+        },
+        {
           "id": "plugin-schema",
           "kind": "schema",
           "rung": 3,
@@ -247,10 +267,11 @@
           "locator": "https://docs.grok.com/build/agents-window/configuration/worktrees",
           "subjects": [
             "worktrees"
-          ]
+          ],
+          "note": "The Cursor worktree page redirects to Grok Build. This is documentation evidence only."
         }
       ],
-      "retrieved": "2026-12-07"
+      "retrieved": "2026-12-12"
     },
     {
       "id": "grok",
@@ -564,6 +585,16 @@
       },
       "sources": [
         {
+          "id": "cli-help",
+          "kind": "cli",
+          "rung": 1,
+          "locator": "t3 --help",
+          "subjects": [
+            "cli"
+          ],
+          "note": "Signed-out command inventory. The policy templates command writes administrator policy templates, separate from the project file schema."
+        },
+        {
           "id": "project-file-source",
           "kind": "source",
           "rung": 3,
@@ -627,7 +658,7 @@
           ]
         }
       ],
-      "retrieved": "2026-12-09"
+      "retrieved": "2026-12-12"
     }
   ]
 }

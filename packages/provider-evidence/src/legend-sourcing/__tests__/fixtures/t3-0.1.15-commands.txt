@@ -1,0 +1,24 @@
+SUBCOMMANDS
+  help
+  serve
+  app
+  pair
+  auth
+  environment
+  browser
+  project
+  thread
+  feedback
+  workflow
+  up
+  status
+  service
+  update
+  install
+  uninstall
+  theme
+  trace
+  doctor
+  policy
+  triage
+  connect

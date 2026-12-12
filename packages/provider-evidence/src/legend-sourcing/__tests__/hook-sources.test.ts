@@ -1,0 +1,217 @@
+import { expect, test } from "bun:test";
+
+import { getProviderSchemaSnapshot } from "../../schema-snapshots";
+import { extractClaudeFacts } from "../claude";
+import { extractCodexFacts } from "../codex";
+import type { SourcedFact } from "../snapshot";
+import { expectSourcedFacts, fixture, legend } from "./source-fixtures";
+
+type Provider = "claude" | "codex";
+const hooks = JSON.parse(await legend("hooks")) as {
+  providers: Record<Provider, { events: Record<string, unknown> }>;
+};
+const payloads = JSON.parse(await legend("payloads")) as {
+  fields: Record<
+    string,
+    { providers: Record<Provider, { nativeFields: string[] }> }
+  >;
+};
+
+const checkHookFacts = (
+  provider: Provider,
+  facts: SourcedFact[],
+  extra: string[]
+) => {
+  expectSourcedFacts(provider, facts);
+  const events = facts
+    .filter(({ key }) => key.startsWith("event."))
+    .map(({ key }) => key.slice(6));
+  expect(events).toEqual(
+    [...Object.keys(hooks.providers[provider].events), ...extra].toSorted()
+  );
+  const payload = (event: string) =>
+    facts.find(({ key }) => key === `payload.${event}`)?.value;
+  const fields = new Set<string>();
+  for (const event of [
+    ...events,
+    ...(provider === "claude" ? ["common"] : []),
+  ]) {
+    const value = payload(event);
+    expect(Array.isArray(value)).toBe(true);
+    for (const { name } of value as { name: string }[]) {
+      fields.add(name);
+    }
+  }
+  const mapped = Object.values(payloads.fields).flatMap(
+    (field) => field.providers[provider].nativeFields
+  );
+  expect(mapped.filter((field) => !fields.has(field))).toEqual([]);
+};
+
+const sdk = await fixture("claude-agent-sdk-0.3.337.d.ts.txt");
+const tools = await fixture("claude-code-tools-2.1.337.d.ts.txt");
+
+test("Claude SDK event and payload sources expose the five additions without claiming CLI support", () => {
+  const facts = extractClaudeFacts(sdk, tools);
+  checkHookFacts("claude", facts, [
+    "DirectoryAdded",
+    "Interrupt",
+    "PostModelSwitch",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
+  ]);
+  const value = (key: string) =>
+    facts.find((entry) => entry.key === key)?.value;
+  expect(value("payload.PreModelSwitch")).toContainEqual({
+    name: "to_model",
+    optional: false,
+    type: "string",
+  });
+  expect(value("payload.common")).toContainEqual({
+    name: "prompt_id",
+    optional: true,
+    type: "string",
+  });
+  expect(value("input.Bash")).toContainEqual({
+    name: "command",
+    optional: false,
+    type: "string",
+  });
+  expect(value("input.Grep")).toContainEqual({
+    name: "-n",
+    optional: true,
+    type: "boolean",
+  });
+  expect(value("input.TaskList")).toEqual([]);
+  expect(value("input.Mcp")).toContainEqual({
+    name: "[k: string]",
+    optional: false,
+    type: "unknown",
+  });
+  expect(value("AgentDefinition")).toContainEqual({
+    name: "prompt",
+    optional: false,
+    type: "string",
+  });
+  expect(
+    facts.filter(({ source }) => source === "sdk-tools-types")
+  ).toHaveLength(5);
+  expect(value("input.ToolOutputSchemas")).toBeUndefined();
+  expect(extractClaudeFacts(sdk.replaceAll("\n", "\r\n"), tools)).toEqual(
+    facts
+  );
+  expect(
+    extractClaudeFacts(
+      sdk,
+      tools.replace('tool: "Bash"', '/** prose */ tool: "Bash"')
+    )
+  ).toEqual(facts);
+});
+
+test("Claude refuses partial declarations, inconsistent discriminants and invalid syntax", () => {
+  for (const incomplete of [
+    sdk.replace("const HOOK_EVENTS", "const OLD_EVENTS"),
+    sdk.replace("type SessionEndHookInput", "type RenamedHookInput"),
+    sdk.replace(
+      "hook_event_name: 'SessionEnd'",
+      "hook_event_name: 'SessionStart'"
+    ),
+    sdk.replace(
+      "hook_event_name: 'SessionEnd'",
+      "hook_event_name?: 'SessionEnd'"
+    ),
+    sdk.replace("type BaseHookInput", "type RenamedBase"),
+    sdk.replace("SessionEndHookInput |", "ChangedHookInput |"),
+    sdk.replace("session_id: string;", "session_id: ;"),
+  ]) {
+    expect(() => extractClaudeFacts(incomplete, tools)).toThrow();
+  }
+  expect(() =>
+    extractClaudeFacts(
+      sdk,
+      tools.replace("interface BashInput", "interface ShellInput")
+    )
+  ).toThrow("BashInput");
+  expect(() =>
+    extractClaudeFacts(sdk, tools.replace("BashInput |", "string |"))
+  ).toThrow();
+});
+
+const server = await fixture("codex-app-server-0.174.0.json");
+const features = await fixture("codex-features-0.174.0.txt");
+const summary = getProviderSchemaSnapshot("codex-hook-event-schemas")?.summary;
+if (!summary || !("entries" in summary)) {
+  throw new Error("missing Codex hook schemas");
+}
+const inputs = summary.entries;
+
+test("Codex joins CLI events with the pinned command payloads and keeps stage separate from enabled", () => {
+  const facts = extractCodexFacts(JSON.parse(server), features, inputs);
+  checkHookFacts("codex", facts, []);
+  const fact = (key: string) => facts.find((entry) => entry.key === key);
+  expect(fact("event.SessionEnd")).toMatchObject({
+    source: "app-server-schema",
+    value: "sessionEnd",
+  });
+  expect(fact("payload.SessionEnd")?.value).toContainEqual({
+    name: "reason",
+    optional: false,
+  });
+  expect(fact("payload.PreModelRequest")?.value).toEqual(
+    fact("payload.PostModelRequest")?.value
+  );
+  expect(fact("payload.PostModelRequest")?.value).toContainEqual({
+    name: "request_id",
+    optional: false,
+  });
+  expect(fact("values.HookTrustStatus")?.value).toContain("modified");
+  expect(fact("agent_message_board")?.value).toEqual({
+    enabled: false,
+    stage: "under development",
+  });
+  expect(fact("worktrees")).toMatchObject({
+    source: "features-list",
+    value: { enabled: true, stage: "removed" },
+  });
+  expect(fact("Config")?.subject).toBe("settings");
+  expect(fact("PluginDetail")?.subject).toBe("plugins");
+  expect(fact("McpServerStatus")?.subject).toBe("mcp");
+  expect(
+    extractCodexFacts(
+      JSON.parse(server),
+      features.trim().split("\n").toReversed().join("\r\n"),
+      inputs.toReversed()
+    )
+  ).toEqual(facts);
+});
+
+test("Codex never turns missing schema inputs, malformed feature rows or duplicates into a partial snapshot", () => {
+  for (const invalid of [
+    "",
+    "abc stable maybe",
+    "a unknown true",
+    "name stable true extra",
+    features + features,
+  ]) {
+    expect(() =>
+      extractCodexFacts(JSON.parse(server), invalid, inputs)
+    ).toThrow();
+  }
+  const absent = inputs.filter(({ name }) => !name.startsWith("session-end."));
+  expect(() => extractCodexFacts(JSON.parse(server), features, absent)).toThrow(
+    "SessionEnd"
+  );
+  const changed = JSON.parse(server);
+  changed.definitions.HookEventName.enum.push("newEvent");
+  expect(() => extractCodexFacts(changed, features, inputs)).toThrow(
+    "NewEvent"
+  );
+  expect(() => extractCodexFacts({}, features, inputs)).toThrow();
+  expect(() =>
+    extractCodexFacts(
+      JSON.parse(server.replace('"HookSource":', '"OldSource":')),
+      features,
+      inputs
+    )
+  ).toThrow("HookSource");
+});

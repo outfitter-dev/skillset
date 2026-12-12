@@ -1,0 +1,37 @@
+export type ToolInputSchemas = BashInput | ExitPlanModeInput | GrepInput | McpInput | TaskListInput | ToolOutputSchemas;
+export interface BashInput {
+    command: string;
+    timeout?: number;
+    description?: string;
+    run_in_background?: boolean;
+    dangerouslyDisableSandbox?: boolean;
+}
+export interface ExitPlanModeInput {
+    allowedPrompts?: {
+        tool: "Bash";
+        prompt: string;
+    }[];
+    [k: string]: unknown;
+}
+export interface GrepInput {
+    pattern: string;
+    path?: string;
+    glob?: string;
+    output_mode?: "content" | "files_with_matches" | "count";
+    "-B"?: number;
+    "-A"?: number;
+    "-C"?: number;
+    context?: number;
+    "-n"?: boolean;
+    "-i"?: boolean;
+    "-o"?: boolean;
+    type?: string;
+    head_limit?: number;
+    offset?: number;
+    multiline?: boolean;
+}
+export interface McpInput {
+    [k: string]: unknown;
+}
+export interface TaskListInput {
+}
