@@ -60,12 +60,16 @@ export interface T3ManagedScript {
   readonly runOnSettle?: true;
 }
 
-const toJsonObject = (script: T3ManagedScript): { readonly [key: string]: JsonValue } => ({
+const toJsonObject = (
+  script: T3ManagedScript
+): { readonly [key: string]: JsonValue } => ({
   ...(script.async === undefined ? {} : { async: script.async }),
   command: script.command,
   icon: script.icon,
   name: script.name,
-  ...(script.runOnSettle === undefined ? {} : { runOnSettle: script.runOnSettle }),
+  ...(script.runOnSettle === undefined
+    ? {}
+    : { runOnSettle: script.runOnSettle }),
   ...(script.runOnWorktreeCreate === undefined
     ? {}
     : { runOnWorktreeCreate: script.runOnWorktreeCreate }),
@@ -95,6 +99,25 @@ const managedTeardownCommand = (command: string): string =>
 
 const serializeT3Project = (document: Record<string, unknown>): string =>
   `${JSON.stringify(document, null, 2)}\n`;
+
+/** Canonical managed lifecycle scripts; user scripts and top-level keys are foreign. */
+export const managedT3ProjectContent = (content: string): Result<string> => {
+  const parsed = parseT3ProjectJsonc(content);
+  if (parsed === null) {
+    return err(`${T3_PROJECT_PATH}: existing file is not parseable JSON`);
+  }
+  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+    return ok("null");
+  }
+  const record = z.record(z.string(), z.unknown()).parse(parsed);
+  const { scripts } = record;
+  if (scripts !== undefined && !Array.isArray(scripts)) {
+    return err(
+      `${T3_PROJECT_PATH}: existing "scripts" field is not an array — refusing to rewrite it`
+    );
+  }
+  return ok(JSON.stringify((scripts ?? []).filter(isManagedT3Script)));
+};
 
 /**
  * Carry comments, trailing commas, foreign top-level fields, and user-authored
@@ -232,6 +255,7 @@ export const t3codeAdapter: EmitterAdapter = {
         }),
         hasManagedProvenance: hasT3ProjectProvenance,
         kind: "file",
+        managedContent: managedT3ProjectContent,
         mergeExisting: (existing, planned) =>
           hasT3ProjectProvenance(existing)
             ? mergeForeignT3ProjectContent(

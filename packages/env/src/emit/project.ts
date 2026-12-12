@@ -12,7 +12,7 @@ import { ok } from "../config/result";
 import type { Result } from "../config/result";
 import type { BinerConfig } from "../config/schema";
 import { planJsonWrite } from "./project-json";
-import { inputHash } from "./provenance";
+import { hasProvenanceMarker, inputHash } from "./provenance";
 import { EMITTER_FORMAT_VERSION } from "./types";
 import type {
   EmitterAdapter,
@@ -142,7 +142,38 @@ export interface ResolvedWrite {
   readonly hasManagedProvenance?: (content: string) => boolean;
   /** The surface merges foreign content from the existing file into its output. */
   readonly mergesForeignContent?: true;
+  /** Canonical managed-only content before and after this planned write. */
+  readonly managedContent?: {
+    readonly desired: string;
+    readonly existing: string | null;
+  };
 }
+
+type ManagedContent = NonNullable<ResolvedWrite["managedContent"]>;
+
+const resolveManagedContent = (
+  surface: Extract<PlannedSurface, { readonly kind: "file" }>,
+  existing: string | null
+): Result<ManagedContent | null> => {
+  if (surface.managedContent === undefined) {
+    return ok(null);
+  }
+  const desired = surface.managedContent(surface.content);
+  if (!desired.ok) {
+    return desired;
+  }
+  if (existing === null) {
+    return ok({ desired: desired.value, existing: null });
+  }
+  const previous = surface.managedContent(existing);
+  if (previous.ok) {
+    return ok({ desired: desired.value, existing: previous.value });
+  }
+  const managed =
+    hasProvenanceMarker(existing) ||
+    surface.hasManagedProvenance?.(existing) === true;
+  return managed ? previous : ok({ desired: desired.value, existing: null });
+};
 
 /**
  * Fold the projection over the working tree (layer 2: shared-file results).
@@ -177,6 +208,11 @@ export const planWrites = (
         continue;
       }
       let { content } = surface;
+      const managedContent = resolveManagedContent(surface, existing);
+      if (!managedContent.ok) {
+        errors.push(...managedContent.errors);
+        continue;
+      }
       if (existing !== null && surface.mergeExisting !== undefined) {
         const merged = surface.mergeExisting(existing, surface.content);
         if (!merged.ok) {
@@ -194,6 +230,9 @@ export const planWrites = (
         ...(surface.mergeExisting === undefined
           ? {}
           : { mergesForeignContent: true as const }),
+        ...(managedContent.value === null
+          ? {}
+          : { managedContent: managedContent.value }),
         ...(surface.classifyForeign
           ? { classifyForeign: surface.classifyForeign }
           : {}),

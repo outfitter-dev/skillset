@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { CODEX_ENV_PATH } from "../src/adapters/codex";
 import { planWrites } from "../src/emit/project";
-import { classifyWrites } from "../src/ownership/drift";
+import { classifyWrites, manifestAfterApply } from "../src/ownership/drift";
 import {
   APP_SKILLSET,
   FULL_TOML,
@@ -59,6 +59,38 @@ describe("codex adapter — coexistence policy", () => {
     });
     const third = unwrap(planWrites(projection2, () => merged));
     expect(third[0]?.changed).toBe(false);
+  });
+  test("managed TOML edits refuse while foreign edits and source changes remain safe", () => {
+    const original = planFor(FULL_TOML);
+    const first = unwrap(planWrites(original, () => null));
+    const emitted = first[0]?.content ?? "";
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        original.emitterFormatVersion,
+        original.inputHash,
+        first
+      ),
+    };
+    const changedSource = FULL_TOML.replace("bun run build", "bun run compile");
+    const next = planFor(changedSource);
+    const foreignEdit = `${emitted}\n[[actions]]\nname = "Run"\ncommand = "bun dev"\n`;
+    const safe = unwrap(planWrites(next, () => foreignEdit));
+    expect(classifyWrites(safe, state).refusals).toEqual([]);
+    expect(safe[0]?.content).toContain('command = "bun dev"');
+
+    const managedEdit = foreignEdit.replace(
+      "bun run build",
+      "bun run hand-edit"
+    );
+    const refused = classifyWrites(
+      unwrap(planWrites(next, () => managedEdit)),
+      state
+    );
+    expect(refused.files[0]?.status.kind).toBe("refuse-foreign");
+    expect(refused.refusals.join("\n")).toMatch(
+      /managed part.*edited by hand/u
+    );
   });
   test("unknown foreign top-level content is carried through rewrites (OS-626)", () => {
     const projection = planFor(FULL_TOML);

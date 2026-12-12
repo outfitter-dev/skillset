@@ -42,6 +42,28 @@ const managedCommand = (command: string): string =>
 const serializeWorktrees = (document: Record<string, unknown>): string =>
   `${JSON.stringify(document, null, 2)}\n`;
 
+/** Canonical compiler-owned setup key, excluding all user-owned keys. */
+export const managedCursorWorktreesContent = (
+  content: string
+): Result<string> => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return err(`${CURSOR_WORKTREES_PATH}: existing file is not parseable JSON`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return ok("null");
+  }
+  const record = z.record(z.string(), z.unknown()).parse(parsed);
+  return ok(
+    JSON.stringify([
+      Object.hasOwn(record, CURSOR_MANAGED_WORKTREES_KEY),
+      record[CURSOR_MANAGED_WORKTREES_KEY] ?? null,
+    ])
+  );
+};
+
 /**
  * Carry user-added keys (e.g. `setup-worktree-windows`) through managed
  * rewrites: biner owns only the managed key, so a whole-file regeneration
@@ -104,6 +126,7 @@ export const cursorAdapter: EmitterAdapter = {
         }),
         hasManagedProvenance: hasCursorWorktreesProvenance,
         kind: "file",
+        managedContent: managedCursorWorktreesContent,
         // Merge applies only to files biner provably owns; a foreign file
         // falls through to the ownership layer's per-file refusal instead
         // of failing the whole compile.

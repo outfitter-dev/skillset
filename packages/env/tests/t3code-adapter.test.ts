@@ -13,7 +13,7 @@ import { parseBinerConfig } from "../src/config/schema";
 import { compileProjection, planWrites } from "../src/emit/project";
 import { EMITTER_FORMAT_VERSION } from "../src/emit/types";
 import { detectHost } from "../src/host";
-import { classifyWrites } from "../src/ownership/drift";
+import { classifyWrites, manifestAfterApply } from "../src/ownership/drift";
 import { apply, check, doctor } from "../src/pipeline";
 import { buildInit } from "../src/pipeline-init-build";
 import {
@@ -30,7 +30,8 @@ const planFor = (toml: string) => {
   );
 };
 
-const hasFish = spawnSync("fish", ["--version"], { stdio: "ignore" }).status === 0;
+const hasFish =
+  spawnSync("fish", ["--version"], { stdio: "ignore" }).status === 0;
 
 describe("t3code adapter — t3.json", () => {
   test("compiles setup and teardown into deterministic t3.json bytes", () => {
@@ -270,13 +271,56 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
     expect(parsed.defaultThreadEnvMode).toBe("worktree");
     expect(parsed.iconPath).toBe("assets/icon.png");
     expect(parsed.scripts).toHaveLength(2);
-    expect(parsed.scripts.find((s) => s.name === "Setup Worktree")?.command).toContain(
-      "new-setup"
-    );
+    expect(
+      parsed.scripts.find((s) => s.name === "Setup Worktree")?.command
+    ).toContain("new-setup");
     expect(parsed.scripts.find((s) => s.name === "Dev")).toMatchObject({
       command: "bun run dev",
       name: "Dev",
     });
+  });
+
+  test("managed lifecycle edits refuse while user scripts and source changes remain safe", () => {
+    const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup-a"]\n`;
+    const original = planFor(source);
+    const first = unwrap(planWrites(original, () => null));
+    const emitted = JSON.parse(first[0]?.content ?? "{}") as {
+      scripts: Record<string, unknown>[];
+      [key: string]: unknown;
+    };
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        original.emitterFormatVersion,
+        original.inputHash,
+        first
+      ),
+    };
+    const foreignEdit = `${JSON.stringify(
+      {
+        ...emitted,
+        scripts: [
+          { command: "bun dev", name: "Dev", stopOnSettle: true },
+          ...emitted.scripts,
+        ],
+      },
+      null,
+      2
+    )}\n`;
+    const next = planFor(source.replace("setup-a", "setup-b"));
+    const safe = unwrap(planWrites(next, () => foreignEdit));
+    expect(classifyWrites(safe, state).refusals).toEqual([]);
+    expect(safe[0]?.content).toContain("bun dev");
+
+    const managedEdit = foreignEdit.replace("setup-a", "hand-edit");
+    const refused = classifyWrites(
+      unwrap(planWrites(next, () => managedEdit)),
+      state
+    );
+    expect(refused.files[0]?.status.kind).toBe("refuse-foreign");
+    expect(refused.refusals.join("\n")).toMatch(
+      /managed part.*edited by hand/u
+    );
   });
 
   test("recognizes and preserves JSONC comments, trailing commas, and UTF-8 BOM", () => {

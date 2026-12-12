@@ -1,10 +1,7 @@
 // Behavioral parity fixtures ported from Biner under its MIT license.
 import { describe, expect, test } from "bun:test";
 
-import {
-  inputHash,
-  provenanceLine,
-} from "../src/emit/provenance";
+import { inputHash, provenanceLine } from "../src/emit/provenance";
 import { classifyWrites } from "../src/ownership/drift";
 import type { StateManifest } from "../src/ownership/state";
 import { contentHash } from "../src/ownership/state";
@@ -215,5 +212,103 @@ describe("drift classification", () => {
       kind: "update-managed",
       reason: "shared-fields",
     });
+  });
+
+  test("a hand edit to the managed portion of a merged file is refused", () => {
+    const emitted = "managed=A\nforeign=one\n";
+    const edited = "managed=B\nforeign=two\n";
+    const state: StateManifest = {
+      emitterFormatVersion: 1,
+      files: {
+        gen: {
+          kind: "file",
+          lastEmittedHash: contentHash(emitted),
+          lastManagedHash: contentHash("managed=A\n"),
+        },
+      },
+      generator: "biner",
+      inputHash: inputHash("x"),
+    };
+    const report = classifyWrites(
+      [
+        write({
+          content: "managed=C\nforeign=two\n",
+          existing: edited,
+          managedContent: {
+            desired: "managed=C\n",
+            existing: "managed=B\n",
+          },
+          mergesForeignContent: true,
+          path: "gen",
+        }),
+      ],
+      state
+    );
+    expect(report.files[0]?.status.kind).toBe("refuse-foreign");
+    expect(report.refusals.join("\n")).toMatch(/edited by hand/u);
+  });
+
+  test("matching source refreshes stale managed history without a refusal", () => {
+    const state: StateManifest = {
+      emitterFormatVersion: 1,
+      files: {
+        gen: {
+          kind: "file",
+          lastEmittedHash: contentHash("managed=A\n"),
+          lastManagedHash: contentHash("managed=A\n"),
+        },
+      },
+      generator: "biner",
+      inputHash: inputHash("x"),
+    };
+    const report = classifyWrites(
+      [
+        write({
+          changed: false,
+          content: "managed=B\nforeign=remote\n",
+          existing: "managed=B\nforeign=remote\n",
+          hasManagedProvenance: () => true,
+          managedContent: {
+            desired: "managed=B\n",
+            existing: "managed=B\n",
+          },
+          mergesForeignContent: true,
+          path: "gen",
+        }),
+      ],
+      state
+    );
+    expect(report.files[0]?.status.kind).toBe("unchanged");
+    expect(report.refusals).toEqual([]);
+  });
+
+  test("old ambiguous history refuses until matching source refreshes it", () => {
+    const emitted = "managed=A\nforeign=one\n";
+    const state: StateManifest = {
+      emitterFormatVersion: 1,
+      files: {
+        gen: { kind: "file", lastEmittedHash: contentHash(emitted) },
+      },
+      generator: "biner",
+      inputHash: inputHash("x"),
+    };
+    const report = classifyWrites(
+      [
+        write({
+          content: "managed=C\nforeign=two\n",
+          existing: "managed=A\nforeign=two\n",
+          hasManagedProvenance: () => true,
+          managedContent: {
+            desired: "managed=C\n",
+            existing: "managed=A\n",
+          },
+          mergesForeignContent: true,
+          path: "gen",
+        }),
+      ],
+      state
+    );
+    expect(report.files[0]?.status.kind).toBe("refuse-foreign");
+    expect(report.refusals.join("\n")).toMatch(/predates managed content/u);
   });
 });

@@ -2,14 +2,54 @@
 import { describe, expect, test } from "bun:test";
 
 import { planWrites } from "../src/emit/project";
+import { classifyWrites, manifestAfterApply } from "../src/ownership/drift";
 import { WORKTREEINCLUDE_PATH } from "../src/surfaces/worktreeinclude";
-import {
-  FULL_TOML,
-  planFor,
-  unwrap,
-} from "./support/claude-adapter";
+import { FULL_TOML, planFor, unwrap } from "./support/claude-adapter";
 
 describe("claude adapter — .worktreeinclude comment carry (OS-626)", () => {
+  test("managed patterns refuse edits while comments and source changes remain safe", () => {
+    const original = planFor(
+      `version = 1\ntargets = ["claude"]\n[share]\ncopy = [".env"]\n`
+    );
+    const first = unwrap(planWrites(original, () => null));
+    const include = first.find((write) => write.path === WORKTREEINCLUDE_PATH);
+    if (include === undefined)
+      throw new Error("expected worktreeinclude write");
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        original.emitterFormatVersion,
+        original.inputHash,
+        first
+      ),
+    };
+    const withComment = include.content.replace(".env", "# keep me\n.env");
+    const next = planFor(
+      `version = 1\ntargets = ["claude"]\n[share]\ncopy = [".env", "config"]\n`
+    );
+    const safe = unwrap(
+      planWrites(next, (path) =>
+        path === WORKTREEINCLUDE_PATH ? withComment : null
+      )
+    );
+    expect(classifyWrites(safe, state).refusals).toEqual([]);
+    expect(
+      safe.find((write) => write.path === WORKTREEINCLUDE_PATH)?.content
+    ).toContain("# keep me");
+
+    const managedEdit = withComment.replace(".env", ".env.local");
+    const refused = classifyWrites(
+      unwrap(
+        planWrites(next, (path) =>
+          path === WORKTREEINCLUDE_PATH ? managedEdit : null
+        )
+      ),
+      state
+    );
+    expect(refused.refusals.join("\n")).toMatch(
+      /managed part.*edited by hand/u
+    );
+  });
   test.each(["biner", "climb"])(
     "%s provenance preserves hand-written comments and matching layout",
     (generator) => {

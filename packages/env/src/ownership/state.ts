@@ -21,6 +21,8 @@ export interface FileRecord {
   readonly claudeLinks?: readonly string[] | null | undefined;
   /** SHA-256 hex of the file content biner last emitted. */
   readonly lastEmittedHash: string;
+  /** SHA-256 of the managed-only projection for shared whole-file formats. */
+  readonly lastManagedHash?: string | undefined;
   readonly kind: "file" | "json-fields";
 }
 
@@ -64,6 +66,7 @@ const stateSchema = z.object({
       claudeLinks: z.array(z.string()).nullable().optional(),
       kind: z.enum(["file", "json-fields"]),
       lastEmittedHash: z.string().min(1),
+      lastManagedHash: z.string().min(1).optional(),
     })
   ),
   generator: z.string(),

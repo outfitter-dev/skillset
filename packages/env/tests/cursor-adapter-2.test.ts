@@ -5,14 +5,47 @@ import nodePath from "node:path";
 
 import { CURSOR_WORKTREES_PATH } from "../src/adapters/cursor";
 import { planWrites } from "../src/emit/project";
-import { classifyWrites } from "../src/ownership/drift";
-import {
-  planFor,
-  unwrap,
-} from "./support/cursor-adapter";
+import { classifyWrites, manifestAfterApply } from "../src/ownership/drift";
+import { planFor, unwrap } from "./support/cursor-adapter";
 import { scratchDir } from "./support/fixture";
 
 describe("cursor adapter — .cursor/worktrees.json", () => {
+  test("managed setup edits refuse while foreign keys and source changes remain safe", () => {
+    const source = `version = 1\ntargets = ["cursor"]\n[setup]\nrun = ["setup-a"]\n`;
+    const original = planFor(source);
+    const first = unwrap(planWrites(original, () => null));
+    const emitted = JSON.parse(first[0]?.content ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        original.emitterFormatVersion,
+        original.inputHash,
+        first
+      ),
+    };
+    const foreignEdit = `${JSON.stringify(
+      { ...emitted, "setup-worktree-windows": ["setup-windows"] },
+      null,
+      2
+    )}\n`;
+    const next = planFor(source.replace("setup-a", "setup-b"));
+    const safe = unwrap(planWrites(next, () => foreignEdit));
+    expect(classifyWrites(safe, state).refusals).toEqual([]);
+    expect(safe[0]?.content).toContain("setup-windows");
+
+    const managedEdit = foreignEdit.replace("setup-a", "hand-edit");
+    const refused = classifyWrites(
+      unwrap(planWrites(next, () => managedEdit)),
+      state
+    );
+    expect(refused.files[0]?.status.kind).toBe("refuse-foreign");
+    expect(refused.refusals.join("\n")).toMatch(
+      /managed part.*edited by hand/u
+    );
+  });
   test("a marker pasted into a user-owned key never grants ownership", () => {
     const projection = planFor(
       `version = 1\ntargets = ["cursor"]\n[setup]\nrun = ["setup"]\n`
