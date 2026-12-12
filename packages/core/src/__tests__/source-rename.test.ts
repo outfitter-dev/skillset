@@ -1,5 +1,5 @@
-/* eslint-disable func-style, no-await-in-loop, no-use-before-define, sort-keys -- Fixture setup stays adjacent to each rename scenario. */
-/* eslint-disable unicorn/import-style -- Named path helpers keep fixture assertions compact. */
+/* eslint-disable func-style, no-await-in-loop, no-bitwise, no-use-before-define, sort-keys -- Fixture setup stays adjacent to each rename scenario. */
+/* eslint-disable unicorn/import-style, unicorn/no-await-expression-member -- Named path helpers keep fixture assertions compact. */
 
 import { describe, expect, test } from "bun:test";
 import {
@@ -12,15 +12,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { buildSkillset } from "../build";
-import { createShadowWorkspace } from "../source-rename-apply";
+import { readAppliedChangeRecords } from "../change-history";
 import {
   planSourceRename,
   renameSource,
   SourceRenamePlanError,
 } from "../source-rename";
+import { createShadowWorkspace } from "../source-rename-apply";
 
 const SKILL = `---
 name: demo
@@ -37,6 +38,161 @@ Use @{{shared:references/old.txt}} and {{> old}}.
 `;
 
 describe("source rename planner", () => {
+  test("preserves standalone skill identity across selectors, pending evidence, and release history", async () => {
+    const history = `${JSON.stringify({ id: "released-old", reason: "Released old skill", scope: "skill:old" })}\n`;
+    const pending =
+      "---\nid: aaaaaaaaaaaa\nbump: patch\nscope: skill:old\nevidence:\n  skill:old: sha256:old\n---\n\nRename old.\n";
+    const root = await fixture({
+      ".skillset/changes/aaaaaaaaaaaa.md": pending,
+      ".skillset/changes/history.jsonl": history,
+      ".skillset/skills/old/SKILL.md":
+        "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+      "skillset.yaml":
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\ndistributions:\n  docs:\n    from:\n      selector: skill:old\n      target: claude\n    to:\n      kind: local\n      path: dist/old.md\n",
+    });
+    const request = {
+      from: ".skillset/skills/old",
+      rootPath: root,
+      to: ".skillset/skills/new",
+    };
+
+    await buildSkillset(root);
+    const plan = await planSourceRename(request);
+    expect(plan.operations).toContainEqual({
+      event: {
+        payload: { from: "skill:old", to: "skill:new" },
+        type: "source.moved",
+      },
+      kind: "append",
+      path: ".skillset/changes/events",
+    });
+    expect(plan.notices).toContain(
+      "migrate frontmatter pending change entries with `skillset change migrate --yes` before `skillset change refresh` re-records their evidence"
+    );
+    await renameSource({ ...request, expectedPlanHash: plan.planHash });
+
+    expect(
+      await readFile(join(root, ".skillset/changes/history.jsonl"), "utf-8")
+    ).toBe(history);
+    expect(
+      await readFile(join(root, ".skillset/changes/aaaaaaaaaaaa.md"), "utf-8")
+    ).toContain("scope: skill:new");
+    expect(
+      await readFile(join(root, ".skillset/changes/aaaaaaaaaaaa.md"), "utf-8")
+    ).toContain("skill:new: sha256:old");
+    const config = await readFile(join(root, "skillset.yaml"), "utf-8");
+    expect(config).toContain("selector: skill:new");
+    expect((await readAppliedChangeRecords(root))[0]?.scopes).toEqual([
+      "skill:new",
+    ]);
+  });
+
+  test("preserves plugin internal-use selections across a skill rename", async () => {
+    const root = await fixture({
+      ".skillset/plugins/tools/skills/old/SKILL.md":
+        "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+      ".skillset/plugins/tools/skills/keep/SKILL.md":
+        "---\nname: keep\ndescription: Keep skill.\n---\n\nKeep.\n",
+      ".skillset/plugins/tools/skillset.yaml": "skillset:\n  name: tools\n",
+      "skillset.yaml":
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\nplugins:\n  internal_use:\n    skills:\n      tools: [old, keep]\n",
+    });
+    const request = {
+      from: ".skillset/plugins/tools/skills/old",
+      rootPath: root,
+      to: ".skillset/plugins/tools/skills/new",
+    };
+    await buildSkillset(root);
+    const plan = await planSourceRename(request);
+    await renameSource({ ...request, expectedPlanHash: plan.planHash });
+
+    const rootConfig = await readFile(join(root, "skillset.yaml"), "utf-8");
+    expect(rootConfig).toContain("tools: [new, keep]");
+    expect(rootConfig).not.toMatch(/- ['"]?!?old/u);
+  });
+
+  test("rolls back the identity event and pending rewrite after a late skill rename failure", async () => {
+    const pending = "Rename old.\n\nScope: skill:old\n";
+    const root = await fixture({
+      ".skillset/changes/aaaaaaaaaaaa.md": pending,
+      ".skillset/skills/old/SKILL.md":
+        "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+      "skillset.yaml":
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+    });
+    await buildSkillset(root);
+    const request = {
+      from: ".skillset/skills/old",
+      rootPath: root,
+      to: ".skillset/skills/new",
+    };
+    const plan = await planSourceRename(request);
+    await expect(
+      renameSource({
+        ...request,
+        expectedPlanHash: plan.planHash,
+        transactionOptions: {
+          testHooks: {
+            beforeApply: (operation) => {
+              if (
+                operation.kind === "write" &&
+                operation.path.endsWith("SKILL.md")
+              ) {
+                throw new Error("injected identity rename failure");
+              }
+            },
+          },
+        },
+      })
+    ).rejects.toThrow("injected identity rename failure");
+    expect(
+      await readFile(join(root, ".skillset/changes/aaaaaaaaaaaa.md"), "utf-8")
+    ).toBe(pending);
+    expect(
+      await readFile(join(root, ".skillset/skills/old/SKILL.md"), "utf-8")
+    ).toContain("name: old");
+    await expect(access(join(root, ".skillset/skills/new"))).rejects.toThrow();
+    await expect(
+      access(join(root, ".skillset/changes/ledger.jsonl"))
+    ).rejects.toThrow();
+  });
+
+  test("refuses colliding pending evidence without changing source or history", async () => {
+    const pending =
+      "---\nid: aaaaaaaaaaaa\nbump: patch\nscope: skill:old\nevidence:\n  skill:old: sha256:old\n  skill:new: sha256:new\n---\n\nCollision.\n";
+    const history = `${JSON.stringify({ id: "released-old", reason: "Released old skill", scope: "skill:old" })}\n`;
+    const root = await fixture({
+      ".skillset/changes/aaaaaaaaaaaa.md": pending,
+      ".skillset/changes/history.jsonl": history,
+      ".skillset/skills/old/SKILL.md":
+        "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+      "skillset.yaml":
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+    });
+    const request = {
+      from: ".skillset/skills/old",
+      rootPath: root,
+      to: ".skillset/skills/new",
+    };
+
+    await expect(planSourceRename(request)).rejects.toBeInstanceOf(
+      SourceRenamePlanError
+    );
+    await expect(planSourceRename(request)).rejects.toThrow(
+      "evidence would have more than one skill:new key"
+    );
+    expect(
+      await readFile(join(root, ".skillset/changes/aaaaaaaaaaaa.md"), "utf-8")
+    ).toBe(pending);
+    expect(
+      await readFile(join(root, ".skillset/changes/history.jsonl"), "utf-8")
+    ).toBe(history);
+    expect(
+      await readFile(join(root, ".skillset/skills/old/SKILL.md"), "utf-8")
+    ).toContain("name: old");
+    await expect(access(join(root, ".skillset/skills/new"))).rejects.toThrow();
+  });
+
   test("plans a deterministic, read-only file rename with safe reference updates", async () => {
     const root = await fixture({
       ".skillset/_claude/legacy.md":
@@ -161,8 +317,7 @@ describe("source rename planner", () => {
       ".skillset/plugins/demo/shared/partials/old.md": "Partial\n",
       ".skillset/plugins/demo/skills/demo/SKILL.md":
         "---\nname: demo\ndescription: Demo\n---\n\n{{> plugin:old}}\n",
-      ".skillset/plugins/demo/skillset.yaml":
-        "skillset:\n  name: demo\n",
+      ".skillset/plugins/demo/skillset.yaml": "skillset:\n  name: demo\n",
       "skillset.yaml":
         "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
     });
@@ -648,8 +803,8 @@ skillset:
     ).toContain("references/new.txt");
     if (process.platform !== "win32") {
       expect(
-        (await stat(join(root, ".claude/skills/demo/references/new.txt"))).mode &
-          0o777
+        (await stat(join(root, ".claude/skills/demo/references/new.txt")))
+          .mode & 0o777
       ).toBe(0o755);
     }
   });
@@ -828,9 +983,7 @@ skillset:
       await readFile(join(root, ".skillset/skills/old/SKILL.md"), "utf-8")
     ).toContain("name: old");
     await expect(access(join(root, ".skillset/skills/new"))).rejects.toThrow();
-    expect(
-      await readFile(generatedPath)
-    ).toEqual(generatedBefore);
+    expect(await readFile(generatedPath)).toEqual(generatedBefore);
     expect(await readFile(lockPath)).toEqual(lockBefore);
     await expect(
       access(join(root, ".skillset/changes/ledger.jsonl"))
@@ -842,16 +995,12 @@ skillset:
     const root = await fixture({
       ".skillset/plugins/tools/skills/old/SKILL.md":
         "---\nname: old\ndescription: Old\n---\n\nOld\n",
-      ".skillset/plugins/tools/skillset.yaml":
-        "skillset:\n  name: tools\n",
+      ".skillset/plugins/tools/skillset.yaml": "skillset:\n  name: tools\n",
       "skillset.yaml":
         "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
     });
     await buildSkillset(root);
-    const unmanagedPath = join(
-      root,
-      "plugins/tools/skills/new/SKILL.md"
-    );
+    const unmanagedPath = join(root, "plugins/tools/skills/new/SKILL.md");
     await mkdir(dirname(unmanagedPath), { recursive: true });
     await writeFile(unmanagedPath, "unmanaged package skill\n");
     const request = {
@@ -902,7 +1051,9 @@ skillset:
           "utf-8"
         )
       ).toContain("name: demo");
-      await expect(access(join(shadowRoot, ".claude/skills"))).rejects.toThrow();
+      await expect(
+        access(join(shadowRoot, ".claude/skills"))
+      ).rejects.toThrow();
       await expect(access(join(shadowRoot, "plugins"))).rejects.toThrow();
     } finally {
       await rm(shadowRoot, { force: true, recursive: true });
@@ -917,8 +1068,15 @@ skillset:
     });
     const shadowRoot = await createShadowWorkspace(root, []);
     try {
-      expect(await readFile(join(shadowRoot, ".skillset/changes/ledger.jsonl"), "utf-8")).toBe("");
-      await expect(access(join(shadowRoot, ".skillset/changes/ledger.jsonl.lock"))).rejects.toThrow();
+      expect(
+        await readFile(
+          join(shadowRoot, ".skillset/changes/ledger.jsonl"),
+          "utf-8"
+        )
+      ).toBe("");
+      await expect(
+        access(join(shadowRoot, ".skillset/changes/ledger.jsonl.lock"))
+      ).rejects.toThrow();
     } finally {
       await rm(shadowRoot, { force: true, recursive: true });
     }
@@ -952,9 +1110,9 @@ skillset:
     ).rejects.toThrow("projected generated output is blocked");
 
     expect(await readFile(destination)).toEqual(destinationBefore);
-    expect(await readFile(join(root, ".skillset/shared/references/old.txt"), "utf-8")).toBe(
-      "old\n"
-    );
+    expect(
+      await readFile(join(root, ".skillset/shared/references/old.txt"), "utf-8")
+    ).toBe("old\n");
     await expect(
       access(join(root, ".skillset/shared/references/new.txt"))
     ).rejects.toThrow();

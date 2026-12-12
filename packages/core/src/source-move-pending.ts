@@ -17,6 +17,7 @@ import { workspaceChangesDir } from "./workspace-state";
 
 export interface PendingChangeRewriteRequest {
   readonly fromSelector: string;
+  readonly operation?: "move" | "rename";
   /** Wraps a rewrite failure in the calling planner's error type. */
   readonly planError: (message: string, options: ErrorOptions) => Error;
   readonly rootPath: string;
@@ -25,14 +26,22 @@ export interface PendingChangeRewriteRequest {
 }
 
 /** Pending change entries are mutable authored source; JSONL streams are not. */
-async function pendingChangeDocuments(rootPath: string, sourceDir: string): Promise<readonly string[]> {
+async function pendingChangeDocuments(
+  rootPath: string,
+  sourceDir: string
+): Promise<readonly string[]> {
   const changesPath = join(rootPath, workspaceChangesDir(sourceDir));
   if (!(await pathExists(changesPath))) {
     return [];
   }
   const entries = await readdir(changesPath, { withFileTypes: true });
   return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".md") && !entry.name.startsWith("."))
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".md") &&
+        !entry.name.startsWith(".")
+    )
     .map((entry) => join(changesPath, entry.name))
     .toSorted(compareStrings);
 }
@@ -49,19 +58,31 @@ export async function planPendingChangeRewrites(
   notices: Set<string>
 ): Promise<void> {
   const { fromSelector, rootPath, sourceDir, toSelector } = request;
-  const ledgerReasons = ledgerReasonsNaming(await readChangeLedger(rootPath, { sourceDir }), fromSelector);
+  const ledgerReasons = ledgerReasonsNaming(
+    await readChangeLedger(rootPath, { sourceDir }),
+    fromSelector
+  );
   // Source hashes bind the unit's kind and selector, so the plan cannot carry current evidence.
-  const refreshNotice = `pending change entries named ${fromSelector}; source hashes bind a unit's identity, so run \`skillset change refresh --yes\` after the move to re-record their evidence for ${toSelector}, or \`skillset change refresh --ref <id> --yes\` for one entry when unrelated uncovered changes block the workspace-wide refresh`;
-  for (const documentPath of await pendingChangeDocuments(rootPath, sourceDir)) {
-    const source = updates.get(documentPath) ?? (await readFile(documentPath, "utf-8"));
+  const refreshNotice = `pending change entries named ${fromSelector}; source hashes bind a unit's identity, so run \`skillset change refresh --yes\` after the ${request.operation ?? "move"} to re-record their evidence for ${toSelector}, or \`skillset change refresh --ref <id> --yes\` for one entry when unrelated uncovered changes block the workspace-wide refresh`;
+  for (const documentPath of await pendingChangeDocuments(
+    rootPath,
+    sourceDir
+  )) {
+    const source =
+      updates.get(documentPath) ?? (await readFile(documentPath, "utf-8"));
     const label = display(rootPath, documentPath);
     let rewritten: string;
     try {
-      rewritten = rewritePendingChangeScopes(source, label, { fromSelector, toSelector });
+      rewritten = rewritePendingChangeScopes(source, label, {
+        fromSelector,
+        toSelector,
+      });
     } catch (error) {
       throw request.planError(
         `cannot rewrite pending change entry ${
-          error instanceof Error ? error.message.replace(/^skillset: /u, "") : String(error)
+          error instanceof Error
+            ? error.message.replace(/^skillset: /u, "")
+            : String(error)
         }`,
         { cause: error }
       );

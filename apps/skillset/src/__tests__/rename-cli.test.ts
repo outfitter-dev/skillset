@@ -25,11 +25,17 @@ const createCore = (): {
       { kind: "create" as const, path: ".claude/skills/new/SKILL.md" },
     ],
     kind: "standalone-skill",
+    notices: ["refresh pending evidence"],
     operations: [
       {
         from: ".skillset/skills/old",
         kind: "move" as const,
         to: ".skillset/skills/new",
+      },
+      {
+        event: "private event body",
+        kind: "append" as const,
+        path: ".skillset/changes/events",
       },
       {
         content: "private source body",
@@ -89,6 +95,8 @@ describe("SET-370 source rename command", () => {
       "would move: .skillset/skills/old -> .skillset/skills/new"
     );
     expect(output).toContain("would update: .skillset/subagents/reviewer.md");
+    expect(output).toContain("would append: .skillset/changes/events");
+    expect(output).toContain("notice: refresh pending evidence");
     expect(output).toContain(
       "would delete generated: .claude/skills/old/SKILL.md"
     );
@@ -110,6 +118,8 @@ describe("SET-370 source rename command", () => {
       { ...request, yes: true },
       {
         core: fake.value,
+        ledgerLock: (_rootPath, operation) =>
+          operation(() => Promise.resolve()),
         write: (value) => {
           output += value;
         },
@@ -150,6 +160,11 @@ describe("SET-370 source rename command", () => {
           action: "move",
           path: ".skillset/skills/new",
           reason: "from .skillset/skills/old",
+          state: "planned",
+        },
+        {
+          action: "update",
+          path: ".skillset/changes/events",
           state: "planned",
         },
         {

@@ -161,7 +161,13 @@ plugin skill into the workspace removes direct
 that plugin leaf and reports the removal; it does not turn them into implicit
 workspace selection. Preview the complete plan first and add `--yes` to apply
 its hash. Use `skillset rename` for a same-collection leaf rename; `rename`
-does not cross the workspace/plugin boundary.
+does not cross the workspace/plugin boundary. A shipped skill rename preserves
+the same logical identity as a move: it appends a `source.moved` event, carries
+release history to the new selector, and rewrites authored pending scopes,
+evidence selectors, distribution sources, and `plugins.internal_use`
+selections. Append-only history and ledger streams stay
+unchanged. When pending evidence follows the renamed selector, the preview
+prints the same migrate and refresh notices as `move`.
 
 ## Provenance
 
