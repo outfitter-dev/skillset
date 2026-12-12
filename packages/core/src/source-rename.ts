@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
+import { readAppliedChangeRecords } from "./change-history";
 import { compareStrings } from "./path";
 import { pendingLedgerEventsDir } from "./pending-ledger-events";
 import { loadBuildGraph } from "./resolver";
@@ -165,6 +166,33 @@ async function planAuthoredSourceRename(
   const notices = new Set<string>();
   const warnings = new Set<string>();
   const updates = new Map<string, string>();
+
+  if (oldSkill !== undefined) {
+    const pairedDraftPath = join(
+      dirname(fromPath),
+      "_drafts",
+      basename(fromPath)
+    );
+    if (await pathExists(pairedDraftPath)) {
+      throw new SourceRenamePlanError(
+        `paired draft ${display(rootPath, pairedDraftPath)} must be promoted or discarded before renaming its shipped skill`
+      );
+    }
+  }
+
+  if (toSelector !== undefined) {
+    const appliedChanges = await readAppliedChangeRecords(rootPath, {
+      sourceDir: graph.sourceDir,
+    });
+    const retainedHistory = appliedChanges.find((record) =>
+      record.scopes.includes(toSelector)
+    );
+    if (retainedHistory !== undefined) {
+      throw new SourceRenamePlanError(
+        `destination selector ${toSelector} retains release history for another source identity (${retainedHistory.path}); choose an unused name`
+      );
+    }
+  }
 
   // Native root guidance bypasses preprocessing, so marker-like text is literal.
   // Inspect its whole body for warnings without adding it to rewrite candidates.

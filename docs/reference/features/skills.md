@@ -163,7 +163,7 @@ workspace selection. Preview the complete plan first and add `--yes` to apply
 its hash. Use `skillset rename` for a same-collection leaf rename; `rename`
 does not cross the workspace/plugin boundary.
 
-Renaming a shipped skill preserves its identity. A new `source.moved` event carries release history to the new selector. Skillset updates pending scopes, evidence selectors, distribution sources and `plugins.internal_use.skills` selections. A paired draft and its selection keep their existing name. The original ledger and history streams remain unchanged. Review the migration and evidence refresh notices in the preview.
+Renaming a shipped skill preserves its identity. A new `source.moved` event carries release history to the new selector. Skillset updates pending scopes, evidence selectors, distribution sources and `plugins.internal_use.skills` selections. The destination cannot retain release history for another identity; a name previously vacated by the renamed identity remains available. Promote or discard a paired `_drafts/<leaf>` sibling before renaming its shipped skill, because leaving the pair behind would detach its fork history and inherited internal-use selection. These checks run during preview, before any mutation. The original ledger and history streams remain unchanged. Review the migration and evidence refresh notices in the preview.
 
 ## Provenance
 
