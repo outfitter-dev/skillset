@@ -659,6 +659,28 @@ function readFiniteResult(
 }
 
 
+test("SET-890: capability lookup distinguishes native defaults and shared package output", async () => {
+  const args = ["lookup", "capability", "plugin-manifests", "--compat", "codex"];
+  const human = await runSkillsetCli(...args);
+  expect(human.exitCode).toBe(0);
+  expect(human.stdout).toContain("provider default: ./.codex-plugin/plugin.json");
+  expect(human.stdout).not.toContain("no format snapshot");
+  expect(human.stdout).toContain("legacy Codex plugin format");
+  expect(human.stdout).toContain("compiler output: ./plugin.json");
+  const cursor = await runSkillsetCli("lookup", "capability", "mcp", "--compat", "cursor", "--json");
+  expect(readFiniteResult(cursor)).toMatchObject({
+    command: "lookup",
+    data: {
+      capabilities: [{
+        compilerOutput: "./.cursor-plugin/mcp.json",
+        providerDefault: "./mcp.json",
+        target: "cursor",
+      }],
+    },
+    ok: true,
+  });
+});
+
 test("SET-447: capability aliases compare selected providers in human and JSON output", async () => {
   const args = ["lookup", "capability", "developer_instructions", "--compat", "codex"];
   const human = await runSkillsetCli(...args);

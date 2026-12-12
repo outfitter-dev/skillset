@@ -51,6 +51,15 @@ test("an isolated copy of the shipped skill contains a self-contained fallback",
     "utf-8"
   );
   expect(snapshot).toBe(renderCapabilityReference());
+  for (const [heading, providerDefault, compilerOutput] of [
+    ["cursor: plugin-hooks", "./hooks/hooks.json", "./.cursor-plugin/hooks.json"],
+    ["cursor: plugin-mcp", "./mcp.json", "./.cursor-plugin/mcp.json"],
+    ["codex: plugin-manifests", "./.codex-plugin/plugin.json", "./plugin.json"],
+  ]) {
+    const row = snapshot.split(`\n### ${heading}\n`)[1]?.split("\n##")[0];
+    expect(row).toContain(`Provider default: \`${providerDefault}\``);
+    expect(row).toContain(`Compiler output: \`${compilerOutput}\``);
+  }
   expect(snapshot).toContain("Fidelity: **provider-only**");
   expect(snapshot).toContain("Fidelity: **unavailable**");
   expect(snapshot).toContain("Fidelity: **unknown**");

@@ -123,10 +123,27 @@ describe("capability catalog", () => {
     expect(ids).toContain("agent-skills-standard");
   });
 
+  test.each([
+    ["plugin-mcp", "cursor", "./mcp.json", "./.cursor-plugin/mcp.json"],
+    ["native-hooks", "cursor", "./hooks/hooks.json", "./.cursor-plugin/hooks.json"],
+    ["adaptive-hooks", "cursor", "./hooks/hooks.json", "./.cursor-plugin/hooks.json"],
+    ["plugin-manifests", "codex", "./.codex-plugin/plugin.json", "./plugin.json"],
+    ["plugin-mcp", "codex", "./.mcp.json", "./mcp.json"],
+    ["plugin-mcp", "claude", "./.mcp.json", "./.mcp.json"],
+  ] as const)("keeps %s provider defaults separate from %s output", (id, target, providerDefault, compilerOutput) => {
+    const [capability] = findCapabilities(id);
+    assert.ok(capability);
+    expect(compareCapability(capability, [target])[0]).toMatchObject({
+      compilerOutput,
+      providerDefault,
+    });
+  });
+
   test("finds a native tool-policy alias without treating metadata as enforcement", () => {
     const [policy] = findCapabilities("allowed-tools");
     assert.ok(policy);
     expect(policy.id).toBe("tools-policy");
+    expect(compareCapability(policy, ["codex"])[0]).not.toHaveProperty("compilerOutput");
     expect(compareCapability(policy, ["codex"])[0]).toMatchObject({
       fidelity: "unknown",
       realization: { destinationSupport: "metadata_only" },

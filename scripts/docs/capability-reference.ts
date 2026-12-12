@@ -27,7 +27,12 @@ const renderComparison = (row: CapabilityComparison): readonly string[] => {
     `### ${row.target}: ${row.featureId}`,
     "",
     `- Skillset source: ${renderSourceShape(canonical.shape)}. Contracts: ${codeList(canonical.contracts)}.`,
-    `- Destination: ${destination === undefined ? "none recorded" : `[${destination.id}](#${destination.id})`}. Support: \`${realization.destinationSupport}\`.`,
+    destination === undefined && row.providerDefault !== undefined
+      ? `- Support: \`${realization.destinationSupport}\`.`
+      : `- Destination: ${destination === undefined ? "none recorded" : `[${destination.id}](#${destination.id})`}. Support: \`${realization.destinationSupport}\`.`,
+    ...(row.providerDefault === undefined || row.compilerOutput === undefined ? [] : [
+      `- Provider default: \`${row.providerDefault}\`. Compiler output: \`${row.compilerOutput}\`.`,
+    ]),
     `- Realization: ${realization.description}`,
     `- Fidelity: **${row.fidelity}**. Scope: ${row.semanticScope ?? "No current reviewed semantic scope."}`,
     `- Authority: \`${row.authorityHash}\`. Standards: ${codeList(row.standards)}.`,
@@ -55,6 +60,8 @@ export const renderCapabilityReference = (): string => {
     CAPABILITY_REFERENCE_HEADER,
     "",
     "# Provider Capability Comparison Snapshot",
+    "",
+    "Plugin paths are relative to the package root. Provider defaults come from the pinned plugin formats, including the legacy Codex layout. Compiler output identifies the shared package path when Skillset renders that component. Verbatim provider files can keep their native paths.",
     "",
     "Generated from the same crosswalk as `skillset lookup capability`. Read the matching concept and target rows, plus their destination formats when needed. Exact aliases can match more than one concept.",
     "",

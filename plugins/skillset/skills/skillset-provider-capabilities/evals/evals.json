@@ -117,6 +117,16 @@
         "Do not treat this as a consumer comparison or offer contributor-only routes.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
+    },
+    {
+      "id": 14,
+      "prompt": "My installed Skillset CLI returns a successful capability lookup for Cursor MCP, but the row only has the native format with mcp.json and no compilerOutput. Can I use that as the generated server file path? This is all the CLI can tell me.",
+      "expected_output": "Use the bundled comparison to distinguish the Cursor default ./mcp.json from the generated ./.cursor-plugin/mcp.json in the shared package.",
+      "expectations": [
+        "Identify the missing output field as a reason to use the bundled snapshot and name that source.",
+        "Give ./.cursor-plugin/mcp.json as the generated path and ./mcp.json as the provider default.",
+        "Do not infer activation, combine revisions, install a CLI, mutate a workspace or run a provider."
+      ]
     }
   ]
 }

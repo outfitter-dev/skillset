@@ -23,6 +23,12 @@ import type {
   SkillsetTargetSupportStatus,
 } from "./feature-registry";
 import { compareStrings } from "./path";
+import {
+  pluginComponentPath,
+  pluginManifestDefaultPath,
+  pluginPackageComponentPath,
+} from "./plugin-component-paths";
+import { AGENT_PLUGINS_MCP_FILE, pluginPackageManifestFile } from "./plugin-output";
 import type { TargetName } from "./types";
 
 export interface CapabilityEvidenceAssessment {
@@ -284,6 +290,10 @@ export interface CapabilityComparison {
     readonly contracts: readonly SkillsetSchemaContractId[];
   };
   readonly destination?: ProviderDestinationFormatSnapshot;
+  /** Default path in the pinned provider plugin format, relative to the plugin. */
+  readonly providerDefault?: string;
+  /** Shared-package path for a rendered component, excluding verbatim islands. */
+  readonly compilerOutput?: string;
   readonly providerEvidence?: SkillsetProviderSupportEvidence;
   readonly realization: {
     readonly description: string;
@@ -304,6 +314,33 @@ export interface CapabilityComparison {
   })[];
   readonly standards: readonly StandardProfileId[];
 }
+
+// Placement describes the package layout. It does not qualify a semantic judgment.
+const pluginPaths = (featureId: SkillsetFeatureId, target: TargetName) => {
+  if (featureId === "plugin-manifests") {
+    return {
+      compilerOutput: `./${pluginPackageManifestFile(target)}`,
+      providerDefault: pluginManifestDefaultPath(target),
+    };
+  }
+  if (featureId === "plugin-mcp") {
+    return {
+      // Codex consumes the portable Agent Plugins root instead of a native sidecar.
+      compilerOutput:
+        target === "codex"
+          ? `./${AGENT_PLUGINS_MCP_FILE}`
+          : pluginPackageComponentPath(target, "mcp"),
+      providerDefault: pluginComponentPath(target, "mcp"),
+    };
+  }
+  if (featureId === "plugin-hooks" || featureId === "adaptive-hooks") {
+    return {
+      compilerOutput: pluginPackageComponentPath(target, "hooks"),
+      providerDefault: pluginComponentPath(target, "hooks"),
+    };
+  }
+  return {};
+};
 
 export interface CapabilityJudgment {
   readonly implementationPaths: readonly string[];
@@ -728,6 +765,7 @@ export const compareCapability = (
           judgment,
           authorityHash
         );
+        const paths = pluginPaths(featureId, target);
         return {
           authorityHash,
           evidenceStatus:
@@ -742,6 +780,7 @@ export const compareCapability = (
           },
           capabilityId: definition.id,
           ...(destination === undefined ? {} : { destination }),
+          ...paths,
           evidence,
           featureId,
           fidelity: assessment.fidelity,
@@ -752,6 +791,9 @@ export const compareCapability = (
                   judgment.implementationPaths.includes(path)
                 ),
           limitations: [
+            ...(target === "codex" && paths.providerDefault !== undefined
+              ? ["The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package."]
+              : []),
             ...assessment.reasons,
             ...(assessment.fidelity === "unknown"
               ? []

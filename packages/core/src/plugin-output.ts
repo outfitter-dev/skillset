@@ -3,6 +3,8 @@ import { targetNames } from "./targets";
 import type { BuildGraph, TargetName } from "./types";
 
 export const DEFAULT_PLUGIN_OUTPUT_ROOT = "plugins";
+export const AGENT_PLUGINS_MCP_FILE = "mcp.json";
+const PLUGIN_MANIFEST_FILE = "plugin.json";
 
 export function isDefaultPluginOutputRoot(path: string): boolean {
   return path === DEFAULT_PLUGIN_OUTPUT_ROOT;
@@ -31,22 +33,30 @@ export function pluginBundleRoot(
   return pluginTargetRoot(outputRoot, target, plugin.id);
 }
 
-export function pluginManifestPath(
-  outputRoot: string,
-  target: TargetName,
-  plugin: PluginBundleSource
-): string {
-  const manifestDirectory = pluginManifestDirectory(target);
-  return join(pluginBundleRoot(outputRoot, target, plugin), manifestDirectory, "plugin.json")
-    .replaceAll("\\", "/");
-}
-
 export function pluginManifestDirectory(target: TargetName): string {
   // ChatGPT product bundles use the Agent Plugins root manifest. `codex`
   // remains the compiler target, configuration key, and runtime identity.
   if (target === "codex") return "";
   return `.${target}-plugin`;
 }
+
+/** Manifest location relative to the shared plugin package. */
+export const pluginPackageManifestFile = (target: TargetName): string => {
+  const directory = pluginManifestDirectory(target);
+  return directory === ""
+    ? PLUGIN_MANIFEST_FILE
+    : `${directory}/${PLUGIN_MANIFEST_FILE}`;
+};
+
+export const pluginManifestPath = (
+  outputRoot: string,
+  target: TargetName,
+  plugin: PluginBundleSource
+): string =>
+  join(
+    pluginBundleRoot(outputRoot, target, plugin),
+    pluginPackageManifestFile(target)
+  ).replaceAll("\\", "/");
 
 export function isPluginManifestOutputPath(
   graph: BuildGraph,
@@ -59,9 +69,7 @@ export function isPluginManifestOutputPath(
     target,
     path
   );
-  const directory = pluginManifestDirectory(target);
-  return parts?.pluginPath ===
-    (directory === "" ? "plugin.json" : `${directory}/plugin.json`);
+  return parts?.pluginPath === pluginPackageManifestFile(target);
 }
 
 /** The shared root whose `skillset.lock` records generated plugin packages. */
@@ -85,7 +93,6 @@ export function chatGptMarketplacePath(): string {
   return ".agents/plugins/marketplace.json";
 }
 
-const PLUGIN_MANIFEST_FILE = "plugin.json";
 const PLUGIN_MARKETPLACE_FILE = "marketplace.json";
 
 /** Resolve the exact workspace catalog path, including a custom plugin output root. */

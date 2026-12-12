@@ -6,6 +6,7 @@ import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { explainPath } from "../authoring";
 import { buildSkillsetResult } from "../build";
+import { compareCapability, findCapabilities } from "../capability-crosswalk";
 import { checkProviderFormatConformance } from "../provider-format-conformance";
 import { parseMarkdown } from "../yaml";
 
@@ -350,6 +351,17 @@ compile:
         mcpServers: { review: { command: "node" } },
       });
       expect(byPath.has("plugins/demo/hooks/hooks.json")).toBe(targets.length > 1);
+      for (const id of ["plugin-manifests", "plugin-mcp", "native-hooks"]) {
+        const [capability] = findCapabilities(id);
+        if (capability === undefined) {
+          throw new Error(`missing ${id}`);
+        }
+        for (const row of compareCapability(capability, targets)) {
+          expect(row.compilerOutput).toBeDefined();
+          const output = row.compilerOutput?.replace(/^\.\//u, "");
+          expect(byPath.has(`plugins/demo/${output}`)).toBe(true);
+        }
+      }
     });
   }
 

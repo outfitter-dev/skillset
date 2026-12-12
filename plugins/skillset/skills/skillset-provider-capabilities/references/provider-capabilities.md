@@ -2,6 +2,8 @@
 
 # Provider Capability Comparison Snapshot
 
+Plugin paths are relative to the package root. Provider defaults come from the pinned plugin formats, including the legacy Codex layout. Compiler output identifies the shared package path when Skillset renders that component. Verbatim provider files can keep their native paths.
+
 Generated from the same crosswalk as `skillset lookup capability`. Read the matching concept and target rows, plus their destination formats when needed. Exact aliases can match more than one concept.
 
 Authority pins identify bundled evidence, not its freshness against the live provider. Destination support and fidelity do not establish installation, activation, enforcement, or runtime effectiveness.
@@ -14,6 +16,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 
 - Skillset source: `hooks/<name>.json or hooks/<name>/hook.json adaptive hook units`. Contracts: `adaptive-hook`.
 - Destination: [claude-hooks](#claude-hooks). Support: `transformed`.
+- Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:52f04319bd6e6693ed278504ef96ec7b7003d7d8b71a4f7d6688f174a5eea953`. Standards: none recorded.
@@ -23,10 +26,12 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 ### codex: adaptive-hooks
 
 - Skillset source: `hooks/<name>.json or hooks/<name>/hook.json adaptive hook units`. Contracts: `adaptive-hook`.
-- Destination: none recorded. Support: `degraded`.
+- Support: `degraded`.
+- Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:a0b8a4082e74cb4238b2006bcf8fa7a17ccbe5e39510eebb7d6e8785a152ad93`. Standards: none recorded.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 - Limitation: Codex supports plugin-level command hooks, but has no faithful skill-local or project-agent hook destination and narrower event/matcher support.
@@ -35,6 +40,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 
 - Skillset source: `hooks/<name>.json or hooks/<name>/hook.json adaptive hook units`. Contracts: `adaptive-hook`.
 - Destination: [cursor-hooks](#cursor-hooks). Support: `degraded`.
+- Provider default: `./hooks/hooks.json`. Compiler output: `./.cursor-plugin/hooks.json`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:400fccbb7a7aa382d60c8b8de7b7375ccf4d996bdf0211d196512852d6a6b81f`. Standards: none recorded.
@@ -115,6 +121,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: none recorded.
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
+- Provider default: `./.claude-plugin/plugin.json`. Compiler output: `./.claude-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:3159f6fe0e37a877436567520ab57ad3472c56a03aac901b48b7e35d280949fb`. Standards: `agent-plugins-1.0`.
@@ -124,10 +131,12 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 ### codex: plugin-manifests
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: none recorded.
-- Destination: none recorded. Support: `native`.
+- Support: `native`.
+- Provider default: `./.codex-plugin/plugin.json`. Compiler output: `./plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:0e8c77d406c780920d0d4b665f6194300a693cb02385bee2c41cd26d71435422`. Standards: `agent-plugins-1.0`.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -135,6 +144,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: none recorded.
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
+- Provider default: `./.cursor-plugin/plugin.json`. Compiler output: `./.cursor-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:4b9408fac0173d658c6e4e1eb37633273298dd2a95962935868ed6d86326f9a9`. Standards: `agent-plugins-1.0`.
@@ -145,6 +155,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 
 - Skillset source: plugin `mcp/source pointer or conventional .mcp.json`. Contracts: none recorded.
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
+- Provider default: `./.mcp.json`. Compiler output: `./.mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:25dbd1f6f0985c3cb0ea0ed97849dc3f6e70a4c32ed0bc81d394ceceaf02c39d`. Standards: `agent-plugins-1.0`.
@@ -154,10 +165,12 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 ### codex: plugin-mcp
 
 - Skillset source: plugin `mcp/source pointer or conventional .mcp.json`. Contracts: none recorded.
-- Destination: none recorded. Support: `native`.
+- Support: `native`.
+- Provider default: `./.mcp.json`. Compiler output: `./mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:3a840a2f35291d2be74b11a811352e63572ce758f3385067e8b0f5159e67bad8`. Standards: `agent-plugins-1.0`.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -165,6 +178,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 
 - Skillset source: plugin `mcp/source pointer or conventional .mcp.json`. Contracts: none recorded.
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
+- Provider default: `./mcp.json`. Compiler output: `./.cursor-plugin/mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:c9aa8186a810826d52ee5939a28d5e652afa51ecd1d88051f103b3f213c48365`. Standards: `agent-plugins-1.0`.
@@ -333,6 +347,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
+- Provider default: `./.claude-plugin/plugin.json`. Compiler output: `./.claude-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **exact**. Scope: Selected direct Claude manifest name and description strings retain their identity and descriptive metadata meaning through canonical configuration and the actual same-provider manifest, only when all three values are equal and no overriding route participates.
 - Authority: `sha256:d9a23e9d71c78e5535ac699fc6d8c23eae1c66ccbdda857f29b92607ab0b4ae5`. Standards: none recorded.
@@ -341,10 +356,12 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 ### codex: plugin-manifests
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
-- Destination: none recorded. Support: `native`.
+- Support: `native`.
+- Provider default: `./.codex-plugin/plugin.json`. Compiler output: `./plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:d719814f995d244e740354b45a1129c88f0222637bcd6202b1f7661ed9f00a1a`. Standards: none recorded.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -352,6 +369,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
+- Provider default: `./.cursor-plugin/plugin.json`. Compiler output: `./.cursor-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:b894060021e5a63a0fd838ba5de186dd7de38108e0ae3bf7d183dda8ddbfc6dd`. Standards: none recorded.
@@ -366,6 +384,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 
 - Skillset source: plugin `hooks/hooks.json`. Contracts: `hook`.
 - Destination: [claude-hooks](#claude-hooks). Support: `pass_through`.
+- Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **provider-only**. Scope: Claude-native plugin hook declarations without explicit marked resource arguments retain Claude event and handler semantics through validated pass-through.
 - Authority: `sha256:0b3c4510aa8106f5732c4981dcb1f5227be2370d5174283cb446c1838b149698`. Standards: none recorded.
@@ -374,10 +393,12 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 ### codex: plugin-hooks
 
 - Skillset source: plugin `hooks/hooks.json`. Contracts: `hook`.
-- Destination: none recorded. Support: `pass_through`.
+- Support: `pass_through`.
+- Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:863d31a2e2a0ec76f611ad1680dbe160def9643a16ec69464df093189ff7e558`. Standards: none recorded.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -385,6 +406,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 
 - Skillset source: plugin `hooks/hooks.json`. Contracts: `hook`.
 - Destination: [cursor-hooks](#cursor-hooks). Support: `pass_through`.
+- Provider default: `./hooks/hooks.json`. Compiler output: `./.cursor-plugin/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:bc274d7649521648c171f5de07da6fb5beab5f759e7940056dc001261771703c`. Standards: none recorded.
@@ -433,6 +455,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
+- Provider default: `./.claude-plugin/plugin.json`. Compiler output: `./.claude-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:1a6af28f9ba7fe726b5957fe062bf5118012e5d98d58c5a9be4557118fa3b240`. Standards: `agent-plugins-1.0`.
@@ -442,10 +465,12 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 ### codex: plugin-manifests
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
-- Destination: none recorded. Support: `native`.
+- Support: `native`.
+- Provider default: `./.codex-plugin/plugin.json`. Compiler output: `./plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:7bb0e15f8ede5f8ab2fea28aec8c21006efd8562bf9d5303e96911d41519a9bb`. Standards: `agent-plugins-1.0`.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -453,6 +478,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 
 - Skillset source: `.skillset/plugins/<plugin>/skillset.yaml`. Contracts: `plugin-config`, `source-metadata`.
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
+- Provider default: `./.cursor-plugin/plugin.json`. Compiler output: `./.cursor-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:b6d6dfd3664ce5ebe74c8082eb461d4b27499fa715207dcb4f21e1425fa9a014`. Standards: `agent-plugins-1.0`.
@@ -467,6 +493,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 
 - Skillset source: plugin `mcp/source pointer or conventional .mcp.json`. Contracts: `plugin-config`.
 - Destination: [claude-plugin](#claude-plugin). Support: `native`.
+- Provider default: `./.mcp.json`. Compiler output: `./.mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:5d853687cb5de782162dc0190fe15d77a41a20eaf7de921dbe87c825abfc1f54`. Standards: `agent-plugins-1.0`.
@@ -476,10 +503,12 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 ### codex: plugin-mcp
 
 - Skillset source: plugin `mcp/source pointer or conventional .mcp.json`. Contracts: `plugin-config`.
-- Destination: none recorded. Support: `native`.
+- Support: `native`.
+- Provider default: `./.mcp.json`. Compiler output: `./mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:01b492249ebcea163a2426a00cce9f241eca8fd3cc01a67423221c74c7181153`. Standards: `agent-plugins-1.0`.
+- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -487,6 +516,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 
 - Skillset source: plugin `mcp/source pointer or conventional .mcp.json`. Contracts: `plugin-config`.
 - Destination: [cursor-plugin](#cursor-plugin). Support: `native`.
+- Provider default: `./mcp.json`. Compiler output: `./.cursor-plugin/mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:f11bba0e0895cb27d5cfbadfd91090108429ba757a180e34ca59c8fd8cf69bc4`. Standards: `agent-plugins-1.0`.
