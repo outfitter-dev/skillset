@@ -4,14 +4,29 @@ import { join } from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { persistAdoptionReceipt } from "../operation-receipt";
 import { readReportBundle } from "@skillset/core/internal/report-store";
+import { REPORT_COALESCING_DECISION_LIMIT } from "@skillset/schema";
 import { preflightAdoptionSkills } from "../adopt-skill-preflight";
-import { adoptSkillset } from "../adopt";
+import { adoptSkillset, assertAdoptionCoalescingCapacity, renderAdoptReportMarkdown } from "../adopt";
+import { runSkillsetCli } from "./contract-test-helpers";
 
 const skill = (body: string) => `---\nname: demo\ndescription: Demo.\n---\n\n${body}\n`;
 async function fixture(first = "Same.", second = "Different.") {
   const root = await createTestFixtureRoot("skillset-adopt-conflicts-");
   await Bun.write(join(root, ".agents/skills/demo/SKILL.md"), skill(first));
   await Bun.write(join(root, ".claude/skills/demo/SKILL.md"), skill(second));
+  return root;
+}
+
+async function coalescingSkillFixture(count = REPORT_COALESCING_DECISION_LIMIT + 1) {
+  const root = await createTestFixtureRoot("skillset-adopt-capacity-");
+  await Promise.all(Array.from({ length: count }, async (_, index) => {
+    const name = `demo-${index.toString().padStart(3, "0")}`;
+    const content = `---\nname: ${name}\ndescription: Demo.\n---\n\nSame.\n`;
+    await Promise.all([
+      Bun.write(join(root, `.agents/skills/${name}/SKILL.md`), content),
+      Bun.write(join(root, `.claude/skills/${name}/SKILL.md`), content),
+    ]);
+  }));
   return root;
 }
 
@@ -151,4 +166,46 @@ test("different source preprocessing policy is not discarded as origin metadata"
   expect(report.ok).toBe(false);
   expect(report.skillCoalescing?.[0]?.status).toBe("conflict");
   await expect(lstat(join(root, ".skillset"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("coalescing capacity accepts the boundary and rejects either decision list above it", () => {
+  const decision = { destination: ".skillset/skills/demo", reason: "Matching portable content and resources.", selectedSource: ".agents/skills/demo", sources: [".agents/skills/demo"], status: "compatible" as const };
+  const boundary = Array.from({ length: REPORT_COALESCING_DECISION_LIMIT }, () => decision);
+  expect(() => assertAdoptionCoalescingCapacity(boundary, boundary)).not.toThrow();
+  const oversized = [...boundary, decision];
+  expect(() => assertAdoptionCoalescingCapacity(oversized, [])).toThrow(`skill coalescing requires ${REPORT_COALESCING_DECISION_LIMIT + 1} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}`);
+  expect(() => assertAdoptionCoalescingCapacity([], oversized)).toThrow(`plugin coalescing requires ${REPORT_COALESCING_DECISION_LIMIT + 1} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}`);
+});
+
+for (const write of [false, true]) {
+  test(`oversized skill coalescing leaves the workspace unchanged (write=${write})`, async () => {
+    const root = await coalescingSkillFixture();
+    const beforeEntries = await readdir(root, { recursive: true });
+    const before = beforeEntries.toSorted();
+    await expect(adoptSkillset(root, { write })).rejects.toThrow(`skill coalescing requires ${REPORT_COALESCING_DECISION_LIMIT + 1} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}`);
+    const afterEntries = await readdir(root, { recursive: true });
+    expect(afterEntries.toSorted()).toEqual(before);
+    await expect(lstat(join(root, ".skillset"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+}
+
+test("oversized adoption has matching human and JSON failures", async () => {
+  const root = await coalescingSkillFixture();
+  const human = await runSkillsetCli("init", "--root", root, "--adopt", "all");
+  const json = await runSkillsetCli("init", "--root", root, "--adopt", "all", "--yes", "--json");
+  expect(human.exitCode).toBe(1);
+  expect(json.exitCode).toBe(1);
+  const message = `skill coalescing requires ${REPORT_COALESCING_DECISION_LIMIT + 1} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}`;
+  expect(human.stderr).toContain(message);
+  expect(JSON.parse(json.stdout)).toMatchObject({ diagnostics: [{ code: "cli.failure", message: expect.stringContaining(message) }], ok: false });
+  await expect(lstat(join(root, ".skillset"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("boundary coalescing decisions have complete JSON and Markdown parity", async () => {
+  const report = await adoptSkillset(await coalescingSkillFixture(REPORT_COALESCING_DECISION_LIMIT));
+  expect(report.skillCoalescing).toHaveLength(REPORT_COALESCING_DECISION_LIMIT);
+  const receipt = await persistAdoptionReceipt(report);
+  const stored = await readReportBundle(receipt.id);
+  expect(stored.report).toMatchObject({ payload: { skillCoalescing: report.skillCoalescing } });
+  expect(renderAdoptReportMarkdown(report, { rootPath: report.rootPath }).match(/^- compatible:/gmu)).toHaveLength(REPORT_COALESCING_DECISION_LIMIT);
 });

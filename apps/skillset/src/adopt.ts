@@ -1,6 +1,6 @@
 import type { FormatterIgnoreSuggestion } from "./formatter-ignore-suggestions";
 import { inspectAdoptionPluginPackages } from "@skillset/core/internal/adoption-managed-plugins";
-import type { PluginCoalescingDecision } from "@skillset/schema";
+import { REPORT_COALESCING_DECISION_LIMIT, type PluginCoalescingDecision } from "@skillset/schema";
 import { isDeepStrictEqual } from "node:util";
 import { preflightAdoptionSkills, type SkillCoalescingDecision } from "./adopt-skill-preflight";
 import type { PreparedImportBatch } from "./import-prepared-batch";
@@ -75,6 +75,18 @@ export interface AdoptAcquisition {
   readonly kind: "path";
   readonly rootPath: string;
 }
+
+/** Refuse new reports that exceed the finite retention contract. Receipt validation intentionally remains more permissive so legacy reports remain readable. */
+export const assertAdoptionCoalescingCapacity = (
+  skillDecisions: readonly SkillCoalescingDecision[],
+  pluginDecisions: readonly PluginCoalescingDecision[],
+): void => {
+  for (const [kind, decisions] of [["skill", skillDecisions], ["plugin", pluginDecisions]] as const) {
+    if (decisions.length > REPORT_COALESCING_DECISION_LIMIT) {
+      throw new Error(`skillset: ${kind} coalescing requires ${decisions.length} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}. No adoption files were written; select fewer candidates and rerun`);
+    }
+  }
+};
 
 /** A plugin or skill landed in `.skillset/` by one candidate import. */
 export interface AdoptImportedUnit {
@@ -332,6 +344,7 @@ async function adoptResolvedRoot(
   });
   try {
   const skillPreflightBlocked = preflight.decisions.some((decision) => decision.status === "conflict") || preflight.errors.length > 0;
+  assertAdoptionCoalescingCapacity(preflight.decisions, survey.pluginCoalescing ?? []);
   await preflight.assertUnchanged();
   if (managedPackagePaths.length > 0 && !isDeepStrictEqual(packageProof, await inspectAdoptionPluginPackages(resolvedRoot, managedPackagePaths))) throw new Error("skillset: managed package evidence changed before adoption");
 

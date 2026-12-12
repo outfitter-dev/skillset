@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  REPORT_COALESCING_DECISION_LIMIT,
   REPORT_SCHEMA_VERSION,
   RETIRED_RULE_IMPORT_KIND,
   WORKSPACE_ID_MAX_LENGTH,
@@ -663,4 +664,10 @@ it("validates plugin coalescing decisions without accepting outside paths or unk
   expect(validates({ ...decision, destination: ".skillset/skills/_drafts/(group)/demo", selectedSource: ".skillset/skills/(group)/demo", sources: [".agents/skills/draft-demo", ".skillset/skills/_drafts/(group)/demo"] })).toBe(true);
   for (const path of ["/outside", "C:/outside", "a/../outside", ".git/config", "a//b", "a\\b", "a\nb"]) expect(validates({ ...decision, destination: path })).toBe(false);
   for (const bad of [{ destination: "../outside" }, { sources: ["/outside"] }, { selectedSource: "../outside" }, { status: "assumed" }, { reason: "" }, { extra: true }]) expect(validates({ ...decision, ...bad })).toBe(false);
+});
+
+it("keeps legacy receipts above the new-write coalescing limit readable", () => {
+  const decision = { destination: ".skillset/skills/demo", reason: "Matching portable content and resources.", selectedSource: ".agents/skills/demo", sources: [".agents/skills/demo"], status: "compatible" };
+  const oversized = Array.from({ length: REPORT_COALESCING_DECISION_LIMIT + 1 }, () => decision);
+  expect(validateSkillsetReport({ ...report, kind: "adoption", payload: { ...adoptionPayload, pluginCoalescing: oversized, skillCoalescing: oversized }, result: { command: "init.adopt", exitCode: 0, ok: true } }).ok).toBe(true);
 });
