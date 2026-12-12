@@ -11,6 +11,7 @@ import {
   createTestGitRemote,
 } from "../../../../scripts/test-helpers/git-remote";
 import { buildSkillsetResult } from "@skillset/core";
+import { resolveRemoteRepositoryCache } from "@skillset/core/internal/remote-repository-cache";
 
 test("SET-234: marketplace check reports readiness and supports JSON output", async () => {
   const root = await fixture({
@@ -356,8 +357,9 @@ Use this demo skill.
     repository: "https://github.com/outfitter-dev/trails.git",
     rootPath: gitRoot,
   });
-  const warm = await runSkillsetCliWithEnv(
-    remote.env,
+  const owned = await createOwnedCliTestEnvironment(remote.env);
+  const warm = await spawnSkillsetCli(
+    owned.env,
     "marketplace",
     "update",
     "outfitter",
@@ -365,10 +367,18 @@ Use this demo skill.
     marketplace
   );
   expect(warm.exitCode).toBe(0);
+  const cache = resolveRemoteRepositoryCache(
+    remote.repository,
+    { kind: "default" },
+    { env: owned.env, homeDir: owned.env.HOME }
+  );
+  await expect(readFile(join(cache.path, ".git", "HEAD"), "utf-8")).resolves.toBe(
+    `${remote.sha}\n`
+  );
 
-  const updated = await runSkillsetCliWithEnv(
+  const updated = await spawnSkillsetCli(
     {
-      ...remote.env,
+      ...owned.env,
       GIT_CONFIG_VALUE_0: "file:///definitely-unavailable/",
     },
     "marketplace",
