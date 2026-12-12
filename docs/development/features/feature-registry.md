@@ -60,6 +60,14 @@ When adding or changing an entry:
 4. Update renderer, validator, diagnostic, and conformance evidence in the same change when the support claim changes.
 5. Regenerate and verify the [projections](../../glossary.md#projection).
 
+## Test Declaration Anchors
+
+Test evidence may supply an optional `testTitle` alongside its descriptive `note`. `docs:check` and `docs:generate` require that exact title to occur once in the referenced repository file as a static `test` or `it` call imported from `bun:test`. Aliases and the direct `only`, `skip`, `todo`, and `concurrent` modifiers are supported, including declarations inside suites. Comments, strings, shadowed names, suite titles, computed titles, namespace imports, and `each` expansions are not accepted as anchors. Use a uniquely named static declaration when adding an anchor; legacy notes without `testTitle` remain descriptive only.
+
+This maintainer check parses source without executing it. A skipped test still has a declaration; the check proves neither execution nor the truth of its assertions or evidence note. Review the actual assertions and run the appropriate tests when changing a claim. Core's `checkFeatureRegistryDrift` continues to check file references; declaration validation belongs to the documentation gate and adds no TypeScript parser dependency to the compiler runtime.
+
+Anchors are Core registry metadata, not source frontmatter. Registry and lookup consumers can expose them. Evidence identities distinguish anchored declarations in the same file, while unanchored crosswalk ids remain unchanged. Render-result normalization deliberately omits `testTitle`, preserving persisted result and lock evidence. The public capability reference continues to omit contributor paths. Changing evidence on a capability can change its authority hash; review that evidence rather than refreshing pins without qualification.
+
 ## Provider Evidence Refresh
 
 Provider evidence refresh is explicit and never runs during ordinary builds or checks:

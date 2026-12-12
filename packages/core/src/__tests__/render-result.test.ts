@@ -17,7 +17,7 @@ describe("render results", () => {
         { code: "a-warning", message: "First." },
       ],
       evidence: [
-        { kind: "test", ref: "b.test.ts" },
+        { kind: "test", ref: "b.test.ts", testTitle: "maintainer-only declaration" },
         { kind: "external-docs", ref: "https://example.com/docs", verifiedAt: "2026-06-12" },
       ],
       destination: "rule",

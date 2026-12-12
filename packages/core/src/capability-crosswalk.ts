@@ -15,7 +15,7 @@ import type {
 } from "@skillset/schema";
 
 import { capabilityAuthorityHash as hashCapabilityAuthority } from "./capability-fidelity";
-import { getSkillsetFeature } from "./feature-registry";
+import { featureEvidenceId, getSkillsetFeature } from "./feature-registry";
 import type {
   SkillsetFeatureId,
   SkillsetFeatureEvidence,
@@ -705,7 +705,7 @@ export const compareCapability = (
         const evidence = [
           ...new Map(
             [...feature.evidence, ...(support.evidence ?? [])].map((item) => {
-              const id = `${item.kind}:${item.ref}`;
+              const id = featureEvidenceId(item);
               return [id, { ...item, id }] as const;
             })
           ).values(),

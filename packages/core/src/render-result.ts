@@ -453,6 +453,7 @@ function normalizeDiagnostics(
 function normalizeEvidence(
   evidence: readonly SkillsetFeatureEvidence[]
 ): readonly SkillsetFeatureEvidence[] {
+  // Declaration anchors are maintainer metadata, not persisted evidence fields.
   return [...evidence]
     .map((item) => ({
       kind: item.kind,
