@@ -18,15 +18,17 @@ const SUPPORTED_TEST_MODIFIERS = new Set([
 ]);
 
 /** Static declarations only. This neither executes tests nor judges their assertions. */
-export const declaredTestTitles = (text: string): readonly string[] => {
-  const filename = "/feature-evidence.ts";
+export const declaredTestTitles = (
+  text: string,
+  filename = "/feature-evidence.ts"
+): readonly string[] => {
   const source = ts.createSourceFile(
     filename,
     text,
     ts.ScriptTarget.Latest,
     true
   );
-  const options = { noLib: true, noResolve: true };
+  const options = { allowJs: true, noLib: true, noResolve: true };
   const host = ts.createCompilerHost(options);
   host.getSourceFile = (name) => (name === filename ? source : undefined);
   const checker = ts.createProgram([filename], options, host).getTypeChecker();
@@ -139,10 +141,13 @@ export const checkTestEvidenceAnchors = async (
           root,
           resolveInside(root, item.ref)
         );
-        let titles = declarations.get(testPath);
+        const declarationKey = `${testPath}\0${path.extname(item.ref)}`;
+        let titles = declarations.get(declarationKey);
         if (titles === undefined) {
-          titles = readFile(testPath, "utf-8").then(declaredTestTitles);
-          declarations.set(testPath, titles);
+          titles = readFile(testPath, "utf-8").then((text) =>
+            declaredTestTitles(text, item.ref)
+          );
+          declarations.set(declarationKey, titles);
         }
         const declaredTitles = await titles;
         const count = declaredTitles.filter(

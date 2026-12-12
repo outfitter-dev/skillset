@@ -53,6 +53,29 @@ test("finds static Bun test declarations with import identity, aliases, and modi
   ).toEqual(["direct", "alias", "nested", "skipped", "planned", "parallel"]);
 });
 
+test.each(["case.test.tsx", "case.test.jsx"])(
+  "anchors real declarations after JSX without counting JSX text in %s",
+  async (filename) => {
+    const root = await createTestFixtureRoot("test-evidence-jsx-");
+    await writeFile(
+      path.join(root, filename),
+      `import { test } from "bun:test";
+       const view = <div>test("fake", () =&gt; {})</div>;
+       test("real", () => {});`
+    );
+
+    const issues = await checkTestEvidenceAnchors(root, [
+      feature([
+        { ...anchor("real"), ref: filename },
+        { ...anchor("fake"), ref: filename },
+      ]),
+    ]);
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain(`${filename} "fake": found 0`);
+  }
+);
+
 test("reports stale and ambiguous titles while retaining legacy notes", async () => {
   const root = await createTestFixtureRoot("test-evidence-");
   await writeFile(
