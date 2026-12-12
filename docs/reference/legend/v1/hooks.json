@@ -1460,12 +1460,11 @@
         "handlerEnvelope": "grouped",
         "groupFields": [
           "hooks",
-          "matcher",
-          "statusMessage"
+          "matcher"
         ],
         "handlerCommonFields": [
-          "async",
           "if",
+          "statusMessage",
           "timeout",
           "type"
         ],
@@ -1481,6 +1480,7 @@
             "agent",
             "if",
             "prompt",
+            "statusMessage",
             "timeout",
             "type"
           ]
@@ -1492,6 +1492,7 @@
             "async",
             "command",
             "if",
+            "statusMessage",
             "timeout",
             "type"
           ]
@@ -1502,6 +1503,7 @@
             "async",
             "headers",
             "if",
+            "statusMessage",
             "timeout",
             "type",
             "url"
@@ -1510,11 +1512,12 @@
         {
           "type": "mcp_tool",
           "fields": [
-            "async",
             "if",
             "input",
-            "name",
+            "server",
+            "statusMessage",
             "timeout",
+            "tool",
             "type"
           ]
         },
@@ -1523,6 +1526,7 @@
           "fields": [
             "if",
             "prompt",
+            "statusMessage",
             "timeout",
             "type"
           ]
@@ -4963,8 +4967,7 @@
         "handlerEnvelope": "grouped",
         "groupFields": [
           "hooks",
-          "matcher",
-          "statusMessage"
+          "matcher"
         ],
         "handlerCommonFields": [
           "additionalContextLimit",
@@ -7936,7 +7939,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:2af8f88966027d522e3b331016baa8763f70885d373c8ac7f4de7a7fd0bf3843"
+      "contentHash": "sha256:e4453e344d1cae4eabe220c1fe0037b4d4abfcbc38dd8ad09e83a59fdda3c39f"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",
@@ -8156,7 +8159,7 @@
         "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json"
       ],
-      "contentHash": "sha256:50b0ab7c0019f063f9fdad6ef82342ca7b953ff6a76f151ca845757b3ff0fe4b"
+      "contentHash": "sha256:11d67ba284ce88d63a56bb7e61ead6d00c6c3a08b075fc70bd50afacf4807882"
     },
     "cursor:AfterAgentResponse": {
       "basis": "provider-docs",
