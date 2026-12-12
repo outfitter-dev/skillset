@@ -19,6 +19,7 @@ import {
   printDiffPlan,
   printGeneratedChangelogDriftHint,
 } from "./cli-renderers";
+import { diffOutputPlanAuthority } from "./diff-output-plan";
 import { formatStandardProfileSummary } from "./projection-identity";
 
 /** One line per classified path: verdict, then the action a repair takes. */
@@ -229,6 +230,7 @@ export async function runDiffCommand({
     return;
   }
   printDiagnostics(result.diagnostics);
+  console.log("skillset: output plan");
   console.log(
     `  standards: ${formatStandardProfileSummary(result.standardProfiles)}`
   );
@@ -242,24 +244,19 @@ export async function runDiffCommand({
     console.log("skillset: no generated changes");
     return;
   }
-  for (const path of diff.added) {
-    console.log(
-      `  + ${formatDiffPathForPresentation(path, result.renderResults)}`
+  for (const path of [
+    ...diff.added,
+    ...diff.changed,
+    ...diff.missing,
+    ...diff.removed,
+  ]) {
+    const authority = diffOutputPlanAuthority(
+      path,
+      diff.added.includes(path),
+      result.outputState
     );
-  }
-  for (const path of diff.changed) {
     console.log(
-      `  ~ ${formatDiffPathForPresentation(path, result.renderResults)}`
-    );
-  }
-  for (const path of diff.missing) {
-    console.log(
-      `  ! ${formatDiffPathForPresentation(path, result.renderResults)}`
-    );
-  }
-  for (const path of diff.removed) {
-    console.log(
-      `  - ${formatDiffPathForPresentation(path, result.renderResults)}`
+      `  ${authority}: ${formatDiffPathForPresentation(path, result.renderResults)}`
     );
   }
   const suffix = result.ok
