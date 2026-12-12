@@ -3007,6 +3007,33 @@ Body.
     }
   });
 
+  it("blocks skill-local hooks that miss the first injected shell command", async () => {
+    const root = await fixture({
+      "skillset.yaml": "compile:\n  targets: [claude]\n",
+      ".skillset/skills/writer/SKILL.md": `---
+name: writer
+description: Demo writer.
+hooks:
+  PreSkillShellCommand:
+    - local-shell
+---
+
+Body.
+`,
+      ".skillset/skills/writer/hooks/local-shell.json": JSON.stringify({
+        events: ["PreSkillShellCommand"],
+        run: { command: "echo skill" },
+      }),
+    });
+    await expectUnsupportedOutcome(root, {
+      destination: "skill-frontmatter",
+      featureId: "adaptive-hooks",
+      reason: "Claude loads skill-local PreSkillShellCommand hooks too late to guard the skill's first injected commands. Attach this hook at plugin scope.",
+      sourceUnit: "skill:writer",
+      target: "claude",
+    });
+  });
+
   it("enforces unsupported adaptive hook outcomes for Codex component scopes", async () => {
     const skillRoot = await fixture({
       "skillset.yaml": `

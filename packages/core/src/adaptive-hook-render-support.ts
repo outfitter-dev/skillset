@@ -36,6 +36,21 @@ const pluginAttachments = (
       attachment.scope.pluginId === plugin.id
   );
 
+export const pluginHookPeers = (
+  graph: BuildGraph,
+  plugin: SourcePlugin,
+  target: TargetName
+): readonly TargetName[] => {
+  const path = pluginPackageComponentFile(target, "hooks");
+  return targetNames().filter(
+    (peer) =>
+      peer !== target &&
+      plugin.targets[peer].enabled &&
+      isOutputSelected(graph.root.outputs.targetOutputs[peer].plugins, plugin.id) &&
+      pluginPackageComponentFile(peer, "hooks") === path
+  );
+};
+
 export const adaptivePluginHookAttachments = (
   graph: BuildGraph,
   plugin: SourcePlugin,
@@ -58,18 +73,7 @@ export const adaptivePluginHookAttachments = (
   // A shared file may already need this exact attachment for a live peer.
   // Keep its inert matcher in place without creating output or claiming support.
   // Each writer still renders its own overrides and must produce identical bytes.
-  const path = pluginPackageComponentFile(target, "hooks");
-  const peers = targetNames()
-    .filter(
-      (peer) =>
-        peer !== target &&
-        plugin.targets[peer].enabled &&
-        isOutputSelected(
-          graph.root.outputs.targetOutputs[peer].plugins,
-          plugin.id
-        ) &&
-        pluginPackageComponentFile(peer, "hooks") === path
-    )
+  const peers = pluginHookPeers(graph, plugin, target)
     .flatMap((peer) =>
       pluginAttachments(graph, plugin, peer).filter(
         (item) => adaptiveHookRenderIssue(item, peer, "plugin") === undefined

@@ -53,6 +53,16 @@ describe("hook provider capabilities", () => {
     }).providers).toEqual([]);
   });
 
+  test("only offers PreSkillShellCommand where Claude can register it before skill use", () => {
+    const command = { events: ["PreSkillShellCommand"], run: { command: "true" } };
+    expect(planAdaptiveHookCompatibility({
+      ...command, scope: { kind: "plugin", pluginId: "guard" },
+    }).providers).toEqual(["claude"]);
+    expect(planAdaptiveHookCompatibility({
+      ...command, scope: { kind: "skill", skillId: "writer" },
+    }).providers).toEqual([]);
+  });
+
   test("appends schema-valid auto attachments without replacing existing entries", () => {
     expect(appendAdaptiveHookAttachment({
       hooks: { Stop: ["existing"] },

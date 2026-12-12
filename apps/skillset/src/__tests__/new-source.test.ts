@@ -674,6 +674,14 @@ test("SET-310: new hook rejects invalid intent, incompatible scopes, and collisi
     "Claude does not support adaptive hook event WorkspaceOpen"
   );
 
+  const lateGuard = await runSkillsetCli(
+    "new", "hook", "Late Guard", "--event", "PreSkillShellCommand", "--command", "true",
+    "--attach", "plugin.guard.skill:writer", "--root", root, "--yes"
+  );
+  expect(lateGuard.exitCode).toBe(1);
+  expect(lateGuard.stderr).toContain("too late to guard the skill's first injected commands");
+  expect(await fileExists(join(root, ".skillset/plugins/guard/skills/writer/hooks/late-guard.json"))).toBe(false);
+
   const unsupportedFrontmatterScript = await runSkillsetCli(
     "new", "hook", "Scripted Skill Policy", "--event", "PreToolUse",
     "--script", "{{scripts.dir}}/check.sh", "--attach", "plugin.guard.skill:writer",
