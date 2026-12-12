@@ -14,11 +14,9 @@ import {
 } from "./marketplace-ref-policy";
 import { compareStrings } from "./path";
 import {
-  chatGptMarketplacePath,
-  claudeMarketplacePath,
-  cursorMarketplacePath,
   providerSourceForPlugin,
   pluginManifestPath as pluginManifestOutputPath,
+  targetMarketplacePath,
 } from "./plugin-output";
 import {
   acquireRemoteRepository,
@@ -812,7 +810,7 @@ function pluginOutputPaths(
   const sharedCatalogPaths = new Set<string>();
   const graph = inspection.graph;
   if (graph === undefined) return { generatedPaths: [], sharedCatalogPaths: [] };
-  const sharedCatalogPath = workspaceMarketplacePath(graph, target);
+  const sharedCatalogPath = targetMarketplacePath(graph.root.outputs.plugins[target], target);
   for (const result of inspection.renderResults) {
     if (result.target !== target) continue;
     if (pluginIdForSelector(result.sourceUnit) !== pluginId) continue;
@@ -838,12 +836,6 @@ function pluginOutputPaths(
     generatedPaths: [...paths].sort(compareStrings),
     sharedCatalogPaths: [...sharedCatalogPaths].sort(compareStrings),
   };
-}
-
-function workspaceMarketplacePath(graph: BuildGraph, target: TargetName): string {
-  if (target === "claude") return claudeMarketplacePath(graph.root.outputs.plugins.claude);
-  if (target === "cursor") return cursorMarketplacePath(graph.root.outputs.plugins.cursor);
-  return chatGptMarketplacePath();
 }
 
 function failuresForPath(failures: readonly string[], path: string): readonly string[] {

@@ -74,18 +74,11 @@ export function pluginLockRootPath(
 }
 
 export function claudeMarketplacePath(outputRoot: string): string {
-  return isDefaultPluginOutputRoot(outputRoot)
-    ? ".claude-plugin/marketplace.json"
-    : join(outputRoot, ".claude-plugin", "marketplace.json").replaceAll("\\", "/");
+  return targetMarketplacePath(outputRoot, "claude");
 }
 
 export function cursorMarketplacePath(outputRoot: string): string {
-  return isDefaultPluginOutputRoot(outputRoot)
-    ? ".cursor-plugin/marketplace.json"
-    : join(outputRoot, ".cursor-plugin", "marketplace.json").replaceAll(
-        "\\",
-        "/"
-      );
+  return targetMarketplacePath(outputRoot, "cursor");
 }
 
 export function chatGptMarketplacePath(): string {
@@ -94,6 +87,14 @@ export function chatGptMarketplacePath(): string {
 
 const PLUGIN_MANIFEST_FILE = "plugin.json";
 const PLUGIN_MARKETPLACE_FILE = "marketplace.json";
+
+/** Resolve the exact workspace catalog path, including a custom plugin output root. */
+export function targetMarketplacePath(outputRoot: string, target: TargetName): string {
+  const directory = pluginManifestDirectory(target);
+  if (directory === "") return chatGptMarketplacePath();
+  const root = isDefaultPluginOutputRoot(outputRoot) ? "" : outputRoot;
+  return join(root, directory, PLUGIN_MARKETPLACE_FILE).replaceAll("\\", "/");
+}
 
 /**
  * Legacy Codex manifest location, read only as adoption input and validated
