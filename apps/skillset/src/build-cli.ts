@@ -241,14 +241,21 @@ export async function runDiffCommand({
     diff.missing.length +
     diff.removed.length;
   if (total === 0) {
-    console.log("skillset: no generated changes");
+    if (result.ok) {
+      console.log("skillset: no generated changes");
+    } else {
+      console.error(
+        "skillset: output plan is blocked; no generated changes can be applied"
+      );
+      process.exitCode = 1;
+    }
     return;
   }
-  for (const path of [
-    ...diff.added,
-    ...diff.changed,
-    ...diff.missing,
-    ...diff.removed,
+  for (const [path, glyph] of [
+    ...diff.added.map((path) => [path, "+"] as const),
+    ...diff.changed.map((path) => [path, "~"] as const),
+    ...diff.missing.map((path) => [path, "!"] as const),
+    ...diff.removed.map((path) => [path, "-"] as const),
   ]) {
     const authority = diffOutputPlanAuthority(
       path,
@@ -256,7 +263,7 @@ export async function runDiffCommand({
       result.outputState
     );
     console.log(
-      `  ${authority}: ${formatDiffPathForPresentation(path, result.renderResults)}`
+      `  ${glyph} ${formatDiffPathForPresentation(path, result.renderResults)} — ${authority}`
     );
   }
   const suffix = result.ok

@@ -36,6 +36,15 @@ skillset build
 skillset build --yes
 ```
 
+`skillset diff` presents a path-level output plan. Each familiar diff glyph is followed by an authority label:
+
+- **New output** is a destination that does not yet have managed output and is planned from active source.
+- **Source ahead** means active source would change or remove established managed output while the recorded output itself has not diverged.
+- **Output changed** means established managed output differs from its recorded baseline, including a managed file that is missing.
+- **Unmanaged collision** means an unowned file occupies a required destination and blocks an ordinary write.
+
+The output plan preserves its added, changed, missing, and removed counts. A blocked plan exits nonzero and asks you to resolve its blockers; it does not recommend `build --yes` when that write would be refused.
+
 A build without `--yes` previews and writes no generated output, even in an interactive terminal. A successful preview can still register the workspace in Skillset's user-global XDG operational index; this is not provider configuration or activation. Unmanaged output collisions block an ordinary build; warnings describe the required recovery decision, not permission to overwrite. An existing unmanaged root `AGENTS.md` is the [native source exception](../source/rules.md#native-root-guidance): a successful build records native mode and never writes that file. Authorized replacements of managed target-side edits prepare recovery snapshots before writing. `compile.build: updated` changes missing, changed, or stale managed files; `all` selects every configured generated file. Neither deletes unmanaged neighbors.
 
 [Build scopes](build-scopes.md#errors-and-recovery) distinguishes generated-output authority from operational state and from the separate `dev --write` and `eval run` routes. `--isolated` applies the same rules inside the logical `.skillset/cache/latest/` mirror without touching live output roots. The generated [`build`](../cli/build.md), [`diff`](../cli/diff.md), and [`restore`](../cli/restore.md) pages own exact syntax.

@@ -50,7 +50,7 @@ test("diff presents new, source-ahead, and output-changed paths from output-stat
   expect(first.stderr).toBe("");
   expect(first.stdout).toContain("skillset: output plan");
   expect(first.stdout).toContain(
-    `new output: ${output} [agent-skills baseline + codex delta]`
+    `+ ${output} [agent-skills baseline + codex delta] — new output`
   );
   expect(first.stdout).toContain("standards: active agent-skills (repo)");
   expect(first.stdout).toContain(
@@ -67,7 +67,7 @@ test("diff presents new, source-ahead, and output-changed paths from output-stat
   const sourceAhead = await run(root);
   expect(sourceAhead.exitCode).toBe(0);
   expect(sourceAhead.stdout).toContain(
-    `source ahead: ${output} [agent-skills baseline + codex delta]`
+    `~ ${output} [agent-skills baseline + codex delta] — source ahead`
   );
 
   const sourceBuild = await buildSkillsetResult(root);
@@ -80,7 +80,7 @@ test("diff presents new, source-ahead, and output-changed paths from output-stat
   const outputChanged = await run(root);
   expect(outputChanged.exitCode).toBe(0);
   expect(outputChanged.stdout).toContain(
-    `output changed: ${output} [agent-skills baseline + codex delta]`
+    `~ ${output} [agent-skills baseline + codex delta] — output changed`
   );
 });
 
@@ -92,7 +92,7 @@ test("diff labels unmanaged collisions, exits nonzero, and does not suggest a re
 
   expect(result.exitCode).toBe(1);
   expect(result.stdout).toContain(
-    `unmanaged collision: ${output} [agent-skills baseline + codex delta]`
+    `~ ${output} [agent-skills baseline + codex delta] — unmanaged collision`
   );
   expect(result.stdout).toContain(
     "resolve the reported blockers before applying"
@@ -101,4 +101,44 @@ test("diff labels unmanaged collisions, exits nonzero, and does not suggest a re
     "skillset: 1 added, 1 changed, 0 missing, 0 removed"
   );
   expect(result.stdout).not.toContain("run skillset build --yes to apply");
+});
+
+test("an empty blocked output plan exits nonzero instead of reporting no changes", async () => {
+  const root = await fixture();
+  const script = `
+    import { mock } from "bun:test";
+    const core = await import("@skillset/core");
+    mock.module("@skillset/core", () => ({
+      ...core,
+      diffSkillsetResult: async () => ({
+        data: { added: [], changed: [], missing: [], removed: [] },
+        diagnostics: [],
+        ok: false,
+        outputState: {
+          blockers: [{ code: "output-derivation-failed" }],
+          hasBaseline: false,
+          outputChanges: [],
+          sourceChanges: [],
+          state: "blocked",
+        },
+        renderResults: [],
+        standardProfiles: [],
+      }),
+    }));
+    process.argv = [process.execPath, ${JSON.stringify(cli)}, "diff", "--root", ${JSON.stringify(root)}];
+    await import(${JSON.stringify(cli)});
+  `;
+  const child = Bun.spawnSync([process.execPath, "--eval", script], {
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+  const stdout = new TextDecoder().decode(child.stdout);
+  const stderr = new TextDecoder().decode(child.stderr);
+
+  expect(child.exitCode).toBe(1);
+  expect(stdout).toContain("skillset: output plan");
+  expect(stdout).not.toContain("skillset: no generated changes");
+  expect(stderr).toContain(
+    "skillset: output plan is blocked; no generated changes can be applied"
+  );
 });
