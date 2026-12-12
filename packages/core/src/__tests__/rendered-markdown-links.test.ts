@@ -110,6 +110,44 @@ test("SET-627: authored preprocessed nested Markdown checks its emitted links", 
   }
 });
 
+test("SET-627: a partial can open a nested guide with a thematic break", async () => {
+  const root = await fixture("Body.");
+  await Bun.write(join(root, ".skillset/shared/partials/rule.md"), "---\n");
+  await Bun.write(join(root, ".skillset/skills/demo/examples/guide.md"), "{{> rule}}\n\nGuide.\n");
+  await buildSkillsetResult(root);
+  expect(await Bun.file(join(root, ".agents/skills/demo/examples/guide.md")).text()).toMatch(/^---\n+\s*Guide\./);
+});
+
+for (const [name, prefix] of [
+  ["empty frontmatter", "---\n---\n"],
+  ["BOM and CRLF", "\uFEFF---\r\n---\r\n"],
+  ["an expanded partial", "{{> rule}}\n"],
+] as const) {
+  test(`SET-627: links after ${name} and before a thematic break are still checked`, async () => {
+    const root = await fixture("Body.", "", true);
+    await Bun.write(join(root, ".skillset/shared/partials/rule.md"), "---\n");
+    await Bun.write(join(root, ".skillset/plugins/demo/skills/demo/examples/guide.md"),
+      `${prefix}\n[missing](absent.md)\n\n---\n\nAfter.\n`);
+    await expect(diffSkillsetResult(root)).rejects.toThrow(/bundle Markdown link.*absent\.md/);
+  });
+}
+
+test("SET-627: an empty README header ends before the first link", async () => {
+  const root = await fixture("Body.", "", true);
+  await Bun.write(join(root, ".skillset/plugins/demo/README.md"), "---\n---\n\n[missing](absent.md)\n\n---\n");
+  await expect(diffSkillsetResult(root)).rejects.toThrow(/bundle Markdown link.*absent\.md/);
+});
+
+test("SET-627: a nested UTF-8 header is opaque and its rendered body remains visible", async () => {
+  const root = await fixture("Body.");
+  const header = "\uFEFF---\r\ntitle: 'Résumé — [link](header-only.md)'\r\n---\r\n";
+  const path = join(root, ".skillset/skills/demo/examples/guide.md");
+  await Bun.write(path, header + "Guide.\n");
+  expect((await buildSkillsetResult(root)).ok).toBe(true);
+  await Bun.write(path, header + "[link](body-only.md)\n");
+  await expect(diffSkillsetResult(root)).rejects.toThrow(/bundle Markdown link.*body-only\.md/);
+});
+
 test("SET-627: valid nested Markdown links resolve in the final skill distribution", async () => {
   const root = await fixture("Body.", "resources:\n  references:\n    - shared:references/guide.md\n", true);
   await Bun.write(join(root, ".skillset/plugins/demo/skills/demo/examples/walkthrough.md"), "[guide](../references/guide.md)\n");

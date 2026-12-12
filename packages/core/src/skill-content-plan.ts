@@ -3,6 +3,13 @@ import { createResourceContentPlan } from "./resource-content-plan";
 import { assertSkillMarkdownContainment } from "./rendered-markdown-links";
 import type { BuildGraph, RenderedFile, SourcePlugin, SourceSkill, TargetName } from "./types";
 
+interface AuthoredMarkdownSource {
+  readonly sourcePath: string;
+  readonly markdownBodyOffset: number;
+}
+
+export type AuthoredMarkdownSources = ReadonlyMap<string, AuthoredMarkdownSource>;
+
 /** Plan all skill-owned Markdown before freezing its shared resource inventory. */
 export async function planSkillContent(
   graph: BuildGraph,
@@ -17,18 +24,15 @@ export async function planSkillContent(
     await plan.processFile(source, path.relative(path.dirname(skill.sourcePath), source).replaceAll("\\", "/"));
   }
   const result = await plan.finish();
-  for (const [output, document] of result.documents) {
-    assertSkillMarkdownContainment(document.body, output, path.relative(graph.rootPath, document.source));
-  }
   const authoredSources = new Set(sourceFiles);
-  const authoredMarkdownSources = new Map(
-    [...result.documents]
-      .filter(([, document]) => authoredSources.has(document.source))
-      .map(([output, document]) => [
-        output,
-        path.relative(graph.rootPath, document.source).replaceAll("\\", "/"),
-      ])
-  );
+  const authoredMarkdownSources = new Map<string, AuthoredMarkdownSource>();
+  for (const [output, document] of result.documents) {
+    const sourcePath = path.relative(graph.rootPath, document.source).replaceAll("\\", "/");
+    assertSkillMarkdownContainment(document.body, output, sourcePath);
+    if (authoredSources.has(document.source)) {
+      authoredMarkdownSources.set(output, { sourcePath, markdownBodyOffset: document.bodyOffset });
+    }
+  }
   return { body, ...result, authoredMarkdownSources };
 }
 
@@ -36,11 +40,10 @@ export function withSkillContent<T extends RenderedFile>(
   file: T,
   targetSkillDir: string,
   contents: ReadonlyMap<string, Uint8Array> | undefined,
-  sources?: ReadonlyMap<string, string>
+  sources?: AuthoredMarkdownSources
 ): T {
   const output = path.relative(targetSkillDir, file.path).replaceAll("\\", "/");
   const content = contents?.get(output);
   if (content === undefined) return file;
-  const sourcePath = sources?.get(output);
-  return sourcePath === undefined ? { ...file, content } : { ...file, content, sourcePath };
+  return { ...file, content, ...sources?.get(output) };
 }

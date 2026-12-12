@@ -1,4 +1,4 @@
-import { planSkillContent } from "./skill-content-plan";
+import { type AuthoredMarkdownSources, planSkillContent } from "./skill-content-plan";
 import path from "node:path";
 import { incompatibleAgentSkillsMetadataKeys } from "./agent-skills-metadata";
 
@@ -70,7 +70,7 @@ export type AgentSkillStandardClassification =
   | { readonly issue: AgentSkillStandardIssue; readonly status: "unsupported" };
 
 export interface RenderedAgentSkillStandardMarkdown {
-  readonly authoredMarkdownSources: ReadonlyMap<string, string>;
+  readonly authoredMarkdownSources: AuthoredMarkdownSources;
   readonly nestedFiles: ReadonlyMap<string, Uint8Array>;
   readonly content: string;
   readonly file: LogicalRenderedFile;

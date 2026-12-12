@@ -1,6 +1,6 @@
 import { createProjectCopyPlan, type ProjectCopyPlan } from "./project-copy-plan";
 import { createPluginContentPlan } from "./plugin-content-plan";
-import { planSkillContent, withSkillContent } from "./skill-content-plan";
+import { type AuthoredMarkdownSources, planSkillContent, withSkillContent } from "./skill-content-plan";
 import type { BuildScope } from "./types";
 import { assertRenderedMarkdownLinks } from "./rendered-markdown-links";
 import { assertResolvedSourceFrontmatter } from "./unresolved-frontmatter";
@@ -978,7 +978,7 @@ function mergePluginSkillRenderings(
   const resources = new Map<string, SourceResource>();
   const transforms: AppliedTransform[] = [];
   const nestedFiles = renderings[0]?.markdown.nestedFiles ?? new Map<string, Uint8Array>();
-  const authoredMarkdownSources = renderings[0]?.markdown.authoredMarkdownSources ?? new Map<string, string>();
+  const authoredMarkdownSources: AuthoredMarkdownSources = renderings[0]?.markdown.authoredMarkdownSources ?? new Map();
   const standardRendering = renderings.find(
     (rendering) => rendering.provider === "agent-plugins-1.0"
   );
@@ -2001,7 +2001,7 @@ function formattedPreprocessDependencies(
 }
 
 interface RenderedSkillMarkdown {
-  readonly authoredMarkdownSources?: ReadonlyMap<string, string>;
+  readonly authoredMarkdownSources?: AuthoredMarkdownSources;
   readonly nestedFiles?: ReadonlyMap<string, Uint8Array>;
   readonly content: string;
   readonly preprocessDependencies: readonly string[];
@@ -3296,6 +3296,9 @@ async function hashMarketplaceSource(
 }
 
 function validateRenderedFile(file: RenderedFile): RenderedFile {
+  // The authoring pass already validated this header and preserved its bytes.
+  // Re-parsing after expansion can mistake a thematic break for a YAML opener.
+  if (file.markdownBodyOffset !== undefined && file.path.endsWith(".md")) return file;
   if (file.sourcePath !== undefined || file.path.endsWith("skillset.lock")) {
     validateGeneratedStructuredOutput({
       content: textDecoder.decode(file.content),

@@ -1,4 +1,4 @@
-import { withSkillContent } from "./skill-content-plan";
+import { type AuthoredMarkdownSources, withSkillContent } from "./skill-content-plan";
 import { readdir } from "./workspace-fs";
 import path from "node:path";
 
@@ -306,7 +306,7 @@ async function renderBaselineFiles(
   resources: readonly SourceResource[],
   sourceFiles: readonly string[],
   nestedFiles: ReadonlyMap<string, Uint8Array>,
-  authoredMarkdownSources: ReadonlyMap<string, string>,
+  authoredMarkdownSources: AuthoredMarkdownSources,
   skillLicense: ResolvedLicense | undefined
 ): Promise<readonly LogicalRenderedFile[]> {
   const baseline: LogicalRenderedFile[] = [];
@@ -355,7 +355,7 @@ async function pushSourceFiles(
   relativeFiles: Set<string>,
   sourceFiles: readonly string[],
   nestedFiles: ReadonlyMap<string, Uint8Array>,
-  authoredMarkdownSources: ReadonlyMap<string, string>
+  authoredMarkdownSources: AuthoredMarkdownSources
 ): Promise<void> {
   for (const file of sourceFiles) {
     const relativeFile = normalizePath(path.relative(sourceDir, file));
