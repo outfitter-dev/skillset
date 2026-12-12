@@ -51,6 +51,9 @@ test("an isolated copy of the shipped skill contains a self-contained fallback",
     "utf-8"
   );
   expect(snapshot).toBe(renderCapabilityReference());
+  const adaptive = snapshot.split("\n## adaptive-hooks\n")[1]?.split("\n## ")[0];
+  expect(adaptive).toContain("Claude frontmatter");
+  expect(adaptive).not.toContain("Compiler output:");
   for (const [heading, providerDefault, compilerOutput] of [
     ["cursor: plugin-hooks", "./hooks/hooks.json", "./.cursor-plugin/hooks.json"],
     ["cursor: plugin-mcp", "./mcp.json", "./.cursor-plugin/mcp.json"],

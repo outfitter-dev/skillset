@@ -333,7 +333,7 @@ const pluginPaths = (featureId: SkillsetFeatureId, target: TargetName) => {
       providerDefault: pluginComponentPath(target, "mcp"),
     };
   }
-  if (featureId === "plugin-hooks" || featureId === "adaptive-hooks") {
+  if (featureId === "plugin-hooks") {
     return {
       compilerOutput: pluginPackageComponentPath(target, "hooks"),
       providerDefault: pluginComponentPath(target, "hooks"),

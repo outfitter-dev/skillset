@@ -2,7 +2,7 @@
 
 # Provider Capability Comparison Snapshot
 
-Plugin paths are relative to the package root. Provider defaults come from the pinned plugin formats, including the legacy Codex layout. Compiler output identifies the shared package path when Skillset renders that component. Verbatim provider files can keep their native paths.
+Paths for manifests, MCP and native plugin hooks are relative to the package root. Provider defaults come from the pinned plugin formats, including the legacy Codex layout. Compiler output identifies the shared package path when Skillset renders that component. Verbatim provider files can keep their native paths.
 
 Generated from the same crosswalk as `skillset lookup capability`. Read the matching concept and target rows, plus their destination formats when needed. Exact aliases can match more than one concept.
 
@@ -16,7 +16,6 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 
 - Skillset source: `hooks/<name>.json or hooks/<name>/hook.json adaptive hook units`. Contracts: `adaptive-hook`.
 - Destination: [claude-hooks](#claude-hooks). Support: `transformed`.
-- Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:52f04319bd6e6693ed278504ef96ec7b7003d7d8b71a4f7d6688f174a5eea953`. Standards: none recorded.
@@ -26,12 +25,10 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 ### codex: adaptive-hooks
 
 - Skillset source: `hooks/<name>.json or hooks/<name>/hook.json adaptive hook units`. Contracts: `adaptive-hook`.
-- Support: `degraded`.
-- Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
+- Destination: none recorded. Support: `degraded`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:a0b8a4082e74cb4238b2006bcf8fa7a17ccbe5e39510eebb7d6e8785a152ad93`. Standards: none recorded.
-- Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 - Limitation: Codex supports plugin-level command hooks, but has no faithful skill-local or project-agent hook destination and narrower event/matcher support.
@@ -40,7 +37,6 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 
 - Skillset source: `hooks/<name>.json or hooks/<name>/hook.json adaptive hook units`. Contracts: `adaptive-hook`.
 - Destination: [cursor-hooks](#cursor-hooks). Support: `degraded`.
-- Provider default: `./hooks/hooks.json`. Compiler output: `./.cursor-plugin/hooks.json`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
 - Authority: `sha256:400fccbb7a7aa382d60c8b8de7b7375ccf4d996bdf0211d196512852d6a6b81f`. Standards: none recorded.

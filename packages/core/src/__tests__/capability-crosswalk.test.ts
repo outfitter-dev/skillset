@@ -126,7 +126,6 @@ describe("capability catalog", () => {
   test.each([
     ["plugin-mcp", "cursor", "./mcp.json", "./.cursor-plugin/mcp.json"],
     ["native-hooks", "cursor", "./hooks/hooks.json", "./.cursor-plugin/hooks.json"],
-    ["adaptive-hooks", "cursor", "./hooks/hooks.json", "./.cursor-plugin/hooks.json"],
     ["plugin-manifests", "codex", "./.codex-plugin/plugin.json", "./plugin.json"],
     ["plugin-mcp", "codex", "./.mcp.json", "./mcp.json"],
     ["plugin-mcp", "claude", "./.mcp.json", "./.mcp.json"],
@@ -137,6 +136,17 @@ describe("capability catalog", () => {
       compilerOutput,
       providerDefault,
     });
+  });
+
+  test("adaptive hook placement depends on the attachment", () => {
+    const [adaptive] = findCapabilities("adaptive-hooks");
+    assert.ok(adaptive);
+    const rows = compareCapability(adaptive, targetNames());
+    expect(rows).toHaveLength(targetNames().length);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty("compilerOutput");
+      expect(row).not.toHaveProperty("providerDefault");
+    }
   });
 
   test("finds a native tool-policy alias without treating metadata as enforcement", () => {

@@ -61,7 +61,7 @@ export const renderCapabilityReference = (): string => {
     "",
     "# Provider Capability Comparison Snapshot",
     "",
-    "Plugin paths are relative to the package root. Provider defaults come from the pinned plugin formats, including the legacy Codex layout. Compiler output identifies the shared package path when Skillset renders that component. Verbatim provider files can keep their native paths.",
+    "Paths for manifests, MCP and native plugin hooks are relative to the package root. Provider defaults come from the pinned plugin formats, including the legacy Codex layout. Compiler output identifies the shared package path when Skillset renders that component. Verbatim provider files can keep their native paths.",
     "",
     "Generated from the same crosswalk as `skillset lookup capability`. Read the matching concept and target rows, plus their destination formats when needed. Exact aliases can match more than one concept.",
     "",
