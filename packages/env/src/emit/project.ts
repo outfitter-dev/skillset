@@ -153,12 +153,13 @@ type ManagedContent = NonNullable<ResolvedWrite["managedContent"]>;
 
 const resolveManagedContent = (
   surface: Extract<PlannedSurface, { readonly kind: "file" }>,
-  existing: string | null
+  existing: string | null,
+  desiredContent: string
 ): Result<ManagedContent | null> => {
   if (surface.managedContent === undefined) {
     return ok(null);
   }
-  const desired = surface.managedContent(surface.content);
+  const desired = surface.managedContent(desiredContent);
   if (!desired.ok) {
     return desired;
   }
@@ -208,11 +209,6 @@ export const planWrites = (
         continue;
       }
       let { content } = surface;
-      const managedContent = resolveManagedContent(surface, existing);
-      if (!managedContent.ok) {
-        errors.push(...managedContent.errors);
-        continue;
-      }
       if (existing !== null && surface.mergeExisting !== undefined) {
         const merged = surface.mergeExisting(existing, surface.content);
         if (!merged.ok) {
@@ -220,6 +216,11 @@ export const planWrites = (
           continue;
         }
         content = merged.value;
+      }
+      const managedContent = resolveManagedContent(surface, existing, content);
+      if (!managedContent.ok) {
+        errors.push(...managedContent.errors);
+        continue;
       }
       writes.push({
         changed: existing !== content,

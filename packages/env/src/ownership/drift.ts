@@ -148,6 +148,9 @@ export const classifyWrites = (
       write.existing !== null &&
       ((write.kind === "file" && hasProvenanceMarker(write.existing)) ||
         write.hasManagedProvenance?.(write.existing) === true);
+    const recognizedForeign =
+      write.existing !== null &&
+      write.classifyForeign?.(write.existing) === "respect";
 
     const targetRecord =
       stateRecord?.kind === write.kind
@@ -202,6 +205,11 @@ export const classifyWrites = (
             "since the last recorded emission. Biner will not delete foreign edits; reconcile it manually."
         );
       }
+    } else if (recognizedForeign && !markerMatches && !stateMatches) {
+      // An external owner can replace a formerly generated path. Old history
+      // proves only the bytes biner emitted, not ownership of different,
+      // unmarked content now recognized as app-owned.
+      status = { kind: "respect-foreign" };
     } else if (isManagedContentHandEdit || isManagedContentHistoryAmbiguous) {
       const diff = renderDiff(write.existing, write.content);
       status = { diff, kind: "refuse-foreign" };
@@ -242,10 +250,7 @@ export const classifyWrites = (
       status = { kind: "update-managed", reason: "provenance-marker" };
     } else if (stateMatches) {
       status = { kind: "update-managed", reason: "state-history" };
-    } else if (
-      write.existing !== null &&
-      write.classifyForeign?.(write.existing) === "respect"
-    ) {
+    } else if (write.existing !== null && recognizedForeign) {
       status = { kind: "respect-foreign" };
     } else {
       const diff = renderDiff(write.existing ?? "", write.content);

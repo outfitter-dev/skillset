@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { CODEX_ENV_PATH } from "../src/adapters/codex";
 import { planWrites } from "../src/emit/project";
 import { classifyWrites, manifestAfterApply } from "../src/ownership/drift";
+import { contentHash } from "../src/ownership/state";
 import {
   APP_SKILLSET,
   FULL_TOML,
@@ -23,6 +24,52 @@ describe("codex adapter — coexistence policy", () => {
     expect(report.files[0]?.status.kind).toBe("respect-foreign");
     expect(report.refusals).toEqual([]);
     expect(report.dirty).toBe(false);
+  });
+  test("an app-owned replacement is respected despite old generated history", () => {
+    const projection = planFor(FULL_TOML);
+    const generated = unwrap(planWrites(projection, () => null));
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        projection.emitterFormatVersion,
+        projection.inputHash,
+        generated
+      ),
+    };
+    const replacement = unwrap(
+      planWrites(projection, (path) =>
+        path === CODEX_ENV_PATH ? APP_SKILLSET : null
+      )
+    );
+    const report = classifyWrites(replacement, state);
+    expect(report.files[0]?.status.kind).toBe("respect-foreign");
+    expect(report.refusals).toEqual([]);
+    expect(report.dirty).toBe(false);
+  });
+  test("exact adopted history still authorizes a managed source update", () => {
+    const changed = FULL_TOML.replace("bun run build", "bun run compile");
+    const projection = planFor(changed);
+    const writes = unwrap(
+      planWrites(projection, (path) =>
+        path === CODEX_ENV_PATH ? APP_SKILLSET : null
+      )
+    );
+    const report = classifyWrites(writes, {
+      emitterFormatVersion: projection.emitterFormatVersion,
+      files: {
+        [CODEX_ENV_PATH]: {
+          kind: "file",
+          lastEmittedHash: contentHash(APP_SKILLSET),
+        },
+      },
+      generator: "biner",
+      inputHash: "adopted",
+    });
+    expect(report.files[0]?.status).toEqual({
+      kind: "update-managed",
+      reason: "state-history",
+    });
+    expect(report.refusals).toEqual([]);
   });
   test("unrecognized foreign content still refuses", () => {
     const projection = planFor(FULL_TOML);

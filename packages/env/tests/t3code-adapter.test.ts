@@ -323,6 +323,31 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
     );
   });
 
+  test("records managed history from the final merged script order", () => {
+    const teardownOnly = planFor(
+      `version = 1\ntargets = ["t3code"]\n[teardown]\nrun = ["cleanup"]\n`
+    );
+    const first = unwrap(planWrites(teardownOnly, () => null));
+    const both = planFor(
+      `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup"]\n[teardown]\nrun = ["cleanup"]\n`
+    );
+    const second = unwrap(planWrites(both, () => first[0]?.content ?? null));
+    const emitted = second[0]?.content ?? "";
+    const { scripts } = JSON.parse(emitted) as {
+      scripts: { command: string }[];
+    };
+    expect(scripts[0]?.command).toContain("biner-teardown");
+    expect(scripts[1]?.command).toContain("biner-setup");
+
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(both.emitterFormatVersion, both.inputHash, second),
+    };
+    const unchanged = unwrap(planWrites(both, () => emitted));
+    expect(classifyWrites(unchanged, state).refusals).toEqual([]);
+    expect(unchanged[0]?.changed).toBe(false);
+  });
+
   test("recognizes and preserves JSONC comments, trailing commas, and UTF-8 BOM", () => {
     const commented = `\uFEFF{
   "$schema": "${T3_SCHEMA_URL}",

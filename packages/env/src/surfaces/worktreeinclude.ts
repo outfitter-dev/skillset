@@ -30,6 +30,7 @@ const isPattern = (line: string): boolean =>
 export const managedWorktreeincludeContent = (source: string): Result<string> =>
   ok(
     `${splitLines(source)
+      .map((line) => line.replace(/\r$/u, ""))
       .filter((line) => MARKER_LINE.test(line) || isPattern(line))
       .join("\n")}\n`
   );
