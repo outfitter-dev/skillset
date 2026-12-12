@@ -502,11 +502,12 @@ test("SET-220: lookup compatibility values filter non-compat views", async () =>
   expect(report.diagnostics).toEqual([]);
   expect(report.events).toContainEqual(expect.objectContaining({
     handlerTypes: ["command", "prompt"],
-    matcherEvaluation: "exact-values",
+    matcherEvaluation: "provider-native",
     matcherKind: "session-source",
-    matcherValues: ["startup", "resume", "clear", "compact"],
+    matcherValues: [],
     name: "SessionStart",
     providerRef: "cursor-hooks-docs",
+    runtimeNotes: expect.arrayContaining(["matcher-values-provider-native"]),
     target: "cursor",
   }));
 });
