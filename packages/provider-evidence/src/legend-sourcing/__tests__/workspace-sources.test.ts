@@ -107,9 +107,27 @@ test("T3 Code reads the project schema and actual environment assignments, ignor
     "top-level",
   ]);
   expect(fact("worktreeLayout")?.value).toEqual([
-    { name: "create", optional: false },
-    { name: "remove", optional: true },
+    {
+      name: "create",
+      optional: false,
+      schema: { maxLength: 4096, minLength: 1, type: "string" },
+    },
+    {
+      name: "remove",
+      optional: true,
+      schema: { maxLength: 4096, minLength: 1, type: "string" },
+    },
   ]);
+  expect(fact("iconPath")?.value).toEqual({
+    maxLength: 512,
+    minLength: 1,
+    type: "string",
+  });
+  expect(fact("worktreeSparsePatternsPath")?.value).toEqual({
+    maxLength: 512,
+    minLength: 1,
+    type: "string",
+  });
   expect(fact("scripts")?.value).toContainEqual({
     name: "runOnWorktreeCreate",
     optional: true,
@@ -149,6 +167,21 @@ test("T3 Code includes script field constraints in release diffs", () => {
   expect(
     diffSnapshots(snapshot(project), snapshot(next)).changed.map((c) => c.key)
   ).toEqual(["scripts"]);
+});
+
+test("T3 Code includes worktree layout and path constraints in release diffs", () => {
+  const snapshot = (schema: typeof project) => ({
+    facts: extractT3CodeFacts({ help, project: schema, scripts }),
+    provider: "t3code",
+    release: { version: "fixture" },
+  });
+  const next = structuredClone(project);
+  next.properties.iconPath.maxLength = 1024;
+  next.properties.worktreeLayout.properties.create.minLength = 2;
+  next.properties.worktreeSparsePatternsPath.minLength = 2;
+  expect(
+    diffSnapshots(snapshot(project), snapshot(next)).changed.map((c) => c.key)
+  ).toEqual(["iconPath", "worktreeLayout", "worktreeSparsePatternsPath"]);
 });
 
 test("T3 Code refuses unaccounted environment writes and alternative returns", () => {

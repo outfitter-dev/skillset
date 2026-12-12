@@ -160,8 +160,10 @@ export const extractT3CodeFacts = ({
   }
   const { properties, fields } = closedObject(root, "t3.json", [
     "defaultThreadEnvMode",
+    "iconPath",
     "worktreeSubmodules",
     "worktreeLayout",
+    "worktreeSparsePatternsPath",
     "scripts",
   ]);
   const layout = closedObject(properties.worktreeLayout, "worktreeLayout", [
@@ -213,6 +215,12 @@ export const extractT3CodeFacts = ({
   return sortFacts([
     { key: "properties", source, subject: "settings", value: fields },
     {
+      key: "iconPath",
+      source,
+      subject: "settings",
+      value: constraints(properties.iconPath, {}, "iconPath"),
+    },
+    {
       key: "defaultThreadEnvMode",
       source,
       subject: "settings",
@@ -231,7 +239,24 @@ export const extractT3CodeFacts = ({
       key: "worktreeLayout",
       source,
       subject: "worktrees",
-      value: layout.fields,
+      value: layout.fields.map((field) => ({
+        ...field,
+        schema: constraints(
+          layout.properties[field.name],
+          {},
+          `worktreeLayout.${field.name}`
+        ),
+      })),
+    },
+    {
+      key: "worktreeSparsePatternsPath",
+      source,
+      subject: "worktrees",
+      value: constraints(
+        properties.worktreeSparsePatternsPath,
+        {},
+        "worktreeSparsePatternsPath"
+      ),
     },
     {
       key: "scripts",

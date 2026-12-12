@@ -213,14 +213,30 @@ test("Codex diffs each HookMetadata handler independently of variant order", () 
   const handler = (type: string) =>
     before.facts.find(({ key }) => key === `HookMetadata.${type}`)?.value;
   expect(handler("command")).toEqual([
-    { name: "async", optional: true },
-    { name: "command", optional: false },
-    { name: "handlerType", optional: false },
+    {
+      name: "async",
+      optional: true,
+      schema: { default: false, type: "boolean" },
+    },
+    {
+      name: "command",
+      optional: false,
+      schema: { type: "string" },
+    },
+    {
+      name: "handlerType",
+      optional: false,
+      schema: { enum: ["command"], type: "string" },
+    },
   ]);
   expect(handler("mcpTool")).toEqual([
-    { name: "handlerType", optional: false },
-    { name: "server", optional: false },
-    { name: "tool", optional: false },
+    {
+      name: "handlerType",
+      optional: false,
+      schema: { enum: ["mcpTool"], type: "string" },
+    },
+    { name: "server", optional: false, schema: { type: "string" } },
+    { name: "tool", optional: false, schema: { type: "string" } },
   ]);
   const [command] = variants;
   schema.definitions.HookMetadata.oneOf = variants.toReversed();
@@ -232,6 +248,25 @@ test("Codex diffs each HookMetadata handler independently of variant order", () 
   expect(diff.changed[0]?.after).toContainEqual({
     name: "async",
     optional: false,
+    schema: { default: false, type: "boolean" },
+  });
+});
+
+test("Codex diffs a HookMetadata handler when only a property default changes", () => {
+  const schema = JSON.parse(server);
+  const snapshot = () => ({
+    facts: extractCodexFacts(schema, features, inputs),
+    provider: "codex",
+    release: { version: "0.174.0" },
+  });
+  const before = snapshot();
+  schema.definitions.HookMetadata.oneOf[0].properties.async.default = true;
+  const diff = diffSnapshots(before, snapshot());
+  expect(diff.changed.map(({ key }) => key)).toEqual(["HookMetadata.command"]);
+  expect(diff.changed[0]?.after).toContainEqual({
+    name: "async",
+    optional: true,
+    schema: { default: true, type: "boolean" },
   });
 });
 

@@ -1,5 +1,11 @@
 import type { ProviderSchemaSetEntry } from "../schema-snapshots";
-import { fieldList, objectSchema, record, stringEnum } from "./schema";
+import {
+  constraints,
+  fieldList,
+  objectSchema,
+  record,
+  stringEnum,
+} from "./schema";
 import { sortFacts } from "./snapshot";
 import type { SourcedFact } from "./snapshot";
 
@@ -108,7 +114,14 @@ const handlerFacts = (
       key: `HookMetadata.${handler}`,
       source: "app-server-schema",
       subject: "hooks",
-      value: fields,
+      value: fields.map((field) => ({
+        ...field,
+        schema: constraints(
+          properties[field.name],
+          {},
+          `${label}.${field.name}`
+        ),
+      })),
     };
   });
 };
