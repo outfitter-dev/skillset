@@ -13,6 +13,7 @@ import {
 import { buildSkillsetResult, verifySkillsetResult } from "../build";
 import { storedClaudeMarketplaceProviderEntry } from "../claude-marketplace";
 import { detectHostLeaks } from "../host-leak";
+import { withLockProvenance } from "../lock-provenance";
 import {
   checkMarketplaces,
   listMarketplaceCatalogs,
@@ -280,6 +281,105 @@ marketplaces:
     expect(live).toContain("trails-tools");
     expect(await readFile(mirror, "utf8")).toBe(live);
   });
+
+  test("SET-854: accepts and cleans legacy exact-SHA locks with upstream catalog evidence", async () => {
+    const parent = await createTestGitFixtureRoot("skillset-marketplace-legacy-catalog-");
+    const external = await fixture({
+      "skillset.yaml": "skillset:\n  name: trails\n",
+      ".skillset/plugins/trails-tools/skillset.yaml": `
+skillset:
+  name: trails-tools
+  author:
+    name: Trails Team
+`,
+      ".skillset/plugins/trails-tools/skills/demo/SKILL.md": `
+---
+name: demo
+description: Demo skill.
+---
+
+Use this demo skill.
+`,
+    }, parent);
+    await buildSkillsetResult(external);
+    const remote = await createTestGitRemote(external, {
+      disposableRoot: parent,
+      repository: "https://git.example/acme/trails.git",
+      rootPath: await mkdtemp(join(parent, "git-")),
+    });
+    const marketplace = await fixture({
+      "skillset.yaml": `
+skillset:
+  name: marketplace-root
+marketplaces:
+  outfitter:
+    targets: [claude]
+    plugins:
+      - id: trails
+        plugin: trails-tools
+        repo: ${remote.repository}
+        sha: ${remote.sha}
+`,
+    }, parent);
+    const initial = await updateMarketplaces(marketplace, {
+      name: "outfitter",
+      write: true,
+      xdg: remote.xdg,
+    });
+    expect(initial.ok).toBe(true);
+
+    const lockPath = join(marketplace, "skillset.lock");
+    const legacy = JSON.parse(await readFile(lockPath, "utf8")) as JsonRecord & {
+      marketplaces: {
+        entries: {
+          generatedPaths: string[];
+          resolved: { generatedPaths: string[]; sha?: string };
+        }[];
+      };
+    };
+    const [entry] = legacy.marketplaces.entries;
+    if (entry === undefined) throw new Error("missing marketplace lock entry");
+    const catalogPath = ".claude-plugin/marketplace.json";
+    entry.generatedPaths = [catalogPath, ...entry.generatedPaths];
+    entry.resolved.generatedPaths = [catalogPath, ...entry.resolved.generatedPaths];
+    await writeFile(lockPath, `${JSON.stringify(withLockProvenance(legacy), null, 2)}\n`);
+
+    const checked = await checkMarketplaces(marketplace, {
+      name: "outfitter",
+      xdg: remote.xdg,
+    });
+    expect(checked.ok).toBe(true);
+    expect(checked.entries[0]).toMatchObject({
+      lock: {
+        expectedSha: remote.sha,
+        resolvedSha: remote.sha,
+        state: "locked",
+      },
+      provenance: {
+        requested: { kind: "sha", sha: remote.sha },
+        resolved: { sha: remote.sha },
+      },
+    });
+
+    const updated = await updateMarketplaces(marketplace, {
+      name: "outfitter",
+      write: true,
+      xdg: remote.xdg,
+    });
+    expect(updated.ok).toBe(true);
+    const cleaned = JSON.parse(await readFile(lockPath, "utf8")) as {
+      marketplaces: {
+        entries: {
+          generatedPaths: string[];
+          resolved: { generatedPaths: string[]; sha?: string };
+        }[];
+      };
+    };
+    const [cleanedEntry] = cleaned.marketplaces.entries;
+    expect(cleanedEntry?.generatedPaths).not.toContain(catalogPath);
+    expect(cleanedEntry?.resolved.generatedPaths).not.toContain(catalogPath);
+    expect(cleanedEntry?.resolved.sha).toBe(remote.sha);
+  }, 20_000);
 
   test("resolves external plugin refs from the managed known-Skillsets index", async () => {
     const root = await createTestGitFixtureRoot("skillset-marketplace-known-");

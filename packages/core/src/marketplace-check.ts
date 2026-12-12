@@ -14,7 +14,9 @@ import {
 } from "./marketplace-ref-policy";
 import { compareStrings } from "./path";
 import {
-  isProviderMarketplaceOutputPath,
+  chatGptMarketplacePath,
+  claudeMarketplacePath,
+  cursorMarketplacePath,
   providerSourceForPlugin,
   pluginManifestPath as pluginManifestOutputPath,
 } from "./plugin-output";
@@ -428,7 +430,8 @@ function checkMarketplaceEntry(
     };
   }
 
-  const outputPaths = pluginOutputPaths(inspection, plugin.id, target);
+  const outputResolution = pluginOutputPaths(inspection, plugin.id, target);
+  const outputPaths = outputResolution.generatedPaths;
   if (outputPaths.length === 0) {
     return notReady(catalog, entry, target, inspection, ["declared", ...policyStates, "resolved", "renderable"], "no generated provider output was planned", [], refPolicy, lockEntries, generatedPath, true);
   }
@@ -449,7 +452,7 @@ function checkMarketplaceEntry(
     requested: refPolicy,
     target,
   });
-  const lock = compareMarketplaceLock(lockEntry, lockEntries);
+  const lock = compareMarketplaceLock(lockEntry, lockEntries, outputResolution.sharedCatalogPaths);
   if (lockBlocksReadiness(lock, refPolicy, lockMode)) {
     return {
       catalog,
@@ -619,7 +622,8 @@ function marketplaceLockEntryFor(args: {
 
 function compareMarketplaceLock(
   current: MarketplaceLockEntry,
-  lockedEntries: readonly MarketplaceLockEntry[]
+  lockedEntries: readonly MarketplaceLockEntry[],
+  ignoredGeneratedPaths: readonly string[] = []
 ): MarketplaceCheckLockReport {
   const match = lockedEntries.find((entry) =>
     entry.catalog === current.catalog &&
@@ -670,7 +674,7 @@ function compareMarketplaceLock(
     };
   }
 
-  if (stableMarketplaceLockFingerprint(match) !== stableMarketplaceLockFingerprint(current)) {
+  if (stableMarketplaceLockFingerprint(match, ignoredGeneratedPaths) !== stableMarketplaceLockFingerprint(current, ignoredGeneratedPaths)) {
     return {
       path: "skillset.lock",
       policy: current.requested.kind,
@@ -691,8 +695,16 @@ function compareMarketplaceLock(
   };
 }
 
-function stableMarketplaceLockFingerprint(entry: MarketplaceLockEntry): string {
-  const resolved = { ...entry.resolved };
+function stableMarketplaceLockFingerprint(
+  entry: MarketplaceLockEntry,
+  ignoredGeneratedPaths: readonly string[] = []
+): string {
+  const ignored = new Set(ignoredGeneratedPaths);
+  const generatedPaths = entry.generatedPaths.filter((path) => !ignored.has(path));
+  const resolved = {
+    ...entry.resolved,
+    generatedPaths: entry.resolved.generatedPaths.filter((path) => !ignored.has(path)),
+  };
   if (entry.requested.kind === "local") {
     delete resolved.ref;
     delete resolved.sha;
@@ -701,7 +713,7 @@ function stableMarketplaceLockFingerprint(entry: MarketplaceLockEntry): string {
     catalog: entry.catalog,
     entryId: entry.entryId,
     generatedPath: entry.generatedPath,
-    generatedPaths: entry.generatedPaths,
+    generatedPaths,
     plugin: entry.plugin,
     providerSource: entry.providerSource,
     readiness: entry.readiness,
@@ -792,8 +804,15 @@ function pluginOutputPaths(
   inspection: SourceInspection,
   pluginId: string,
   target: TargetName
-): readonly string[] {
+): {
+  readonly generatedPaths: readonly string[];
+  readonly sharedCatalogPaths: readonly string[];
+} {
   const paths = new Set<string>();
+  const sharedCatalogPaths = new Set<string>();
+  const graph = inspection.graph;
+  if (graph === undefined) return { generatedPaths: [], sharedCatalogPaths: [] };
+  const sharedCatalogPath = workspaceMarketplacePath(graph, target);
   for (const result of inspection.renderResults) {
     if (result.target !== target) continue;
     if (pluginIdForSelector(result.sourceUnit) !== pluginId) continue;
@@ -807,13 +826,24 @@ function pluginOutputPaths(
         result.destination === "marketplace" &&
         result.featureId === "marketplaces" &&
         output.kind === "marketplace" &&
-        isProviderMarketplaceOutputPath(output.path);
-      if (!isSharedMarketplaceCatalog) {
+        output.path === sharedCatalogPath;
+      if (isSharedMarketplaceCatalog) {
+        sharedCatalogPaths.add(output.path);
+      } else {
         paths.add(output.path);
       }
     }
   }
-  return [...paths].sort(compareStrings);
+  return {
+    generatedPaths: [...paths].sort(compareStrings),
+    sharedCatalogPaths: [...sharedCatalogPaths].sort(compareStrings),
+  };
+}
+
+function workspaceMarketplacePath(graph: BuildGraph, target: TargetName): string {
+  if (target === "claude") return claudeMarketplacePath(graph.root.outputs.plugins.claude);
+  if (target === "cursor") return cursorMarketplacePath(graph.root.outputs.plugins.cursor);
+  return chatGptMarketplacePath();
 }
 
 function failuresForPath(failures: readonly string[], path: string): readonly string[] {
