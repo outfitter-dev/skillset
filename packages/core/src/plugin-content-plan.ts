@@ -78,6 +78,7 @@ export function createPluginContentPlan(
   }
   async function finish(files: readonly RenderedFile[]) {
     const scripts = new Map<string, Uint8Array>();
+    const markdownOffsets = new Map<string, number>();
     let readme: { readonly output: string; readonly source: string } | undefined;
     const hookScripts = new Set(graph.adaptiveHooks.flatMap(hook => hook.scriptReferences.map(reference => reference.sourcePath)));
     for (const file of files) {
@@ -93,7 +94,10 @@ export function createPluginContentPlan(
       }
       // Named partials are templates evaluated with the including document's
       // frontmatter, never independent Markdown roots. Keep their support copy raw.
-      if (isPathInside(join(plugin.path, "shared", "partials"), source)) continue;
+      if (isPathInside(join(plugin.path, "shared", "partials"), source)) {
+        if (file.path.endsWith(".md")) markdownOffsets.set(file.path, 0);
+        continue;
+      }
       const output = relative(packageRoot, file.path).replaceAll("\\", "/");
       const canonicalReadme = source === join(plugin.path, "README.md");
       if (!file.path.endsWith(".md") || (!canonicalReadme && !isPathInside(join(plugin.path, "subagents"), source) && !isPathInside(join(plugin.path, "shared"), source))) continue;
@@ -108,6 +112,10 @@ export function createPluginContentPlan(
       await assertSharedReadmeCompatibility(readme);
       const sourceFile = files.find(file => file.sourcePath !== undefined && resolve(graph.rootPath, file.sourcePath) === readme.source);
       const renderedReadme = result.nestedFiles.get(readme.output);
+      const document = result.documents.get(readme.output);
+      if (sourceFile !== undefined && document !== undefined) {
+        markdownOffsets.set(sourceFile.path, document.bodyOffset);
+      }
       if (
         sourceFile !== undefined &&
         renderedReadme !== undefined &&
@@ -116,7 +124,13 @@ export function createPluginContentPlan(
         result.nestedFiles.set(readme.output, sourceFile.content);
       }
     }
-    const rendered = files.map(file => scripts.has(file.path) ? { ...file, content: scripts.get(file.path)! } : withSkillContent(file, packageRoot, result.nestedFiles));
+    const rendered = files.map(file => {
+      const script = scripts.get(file.path);
+      if (script !== undefined) return { ...file, content: script };
+      const output = withSkillContent(file, packageRoot, result.nestedFiles);
+      const markdownBodyOffset = markdownOffsets.get(file.path);
+      return markdownBodyOffset === undefined ? output : { ...output, markdownBodyOffset };
+    });
     const outputs = new Set(files.map(file => file.path));
     for (const resource of result.resources) {
       for (const file of await copyPath(resource.sourcePath, join(packageRoot, resource.targetPath))) {

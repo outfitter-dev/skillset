@@ -83,6 +83,32 @@ test("canonical plugin README renders variables and partials with lock provenanc
   }
 });
 
+test("a README partial can emit a thematic break without introducing YAML", async () => {
+  const root = await fixture();
+  const source = path.join(root, ".skillset/plugins/demo");
+  await Bun.write(path.join(source, "shared/partials/intro.md"), "---\n");
+  await Bun.write(path.join(source, "README.md"), "{{> plugin:intro}}\n\nGuide.\n");
+  await buildSkillsetResult(root);
+  expect(await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")).toMatch(
+    /^---\n+\s*Guide\./
+  );
+  expect(
+    await readFile(path.join(root, "plugins/demo/shared/partials/intro.md"), "utf-8")
+  ).toBe("---\n");
+});
+
+test("thematic breaks from partials do not hide missing README links", async () => {
+  const root = await fixture();
+  await Bun.write(path.join(root, ".skillset/shared/partials/intro.md"), "---\n");
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo/README.md"),
+    "{{> intro}}\n\n[missing](absent.md)\n\n---\n\nAfter.\n"
+  );
+  await expect(buildSkillsetResult(root)).rejects.toThrow(
+    /bundle Markdown link.*absent\.md/
+  );
+});
+
 test("plain canonical plugin README keeps its exact bytes", async () => {
   const root = await fixture();
   const source = "# Plain README\r\n\r\nNo templates here.\r\n";
