@@ -4,7 +4,7 @@ The four readers below take release data as arguments. Tests use reduced copies 
 
 ## Claude Code
 
-From the npm tarballs for `@anthropic-ai/claude-agent-sdk@0.3.337` and `@anthropic-ai/claude-code@2.1.337`, parse `sdk.d.ts` and `sdk-tools.d.ts` with TypeScript. Retain `HOOK_EVENTS`, `HookEvent`, `HookInput` and the hook input declarations, `AgentDefinition` and the referenced exit reason. For the tool sample keep `BashInput`, `ExitPlanModeInput`, `GrepInput`, `McpInput` and `TaskListInput` in the union, along with its output-union reference. Print without comments. Pass the complete declarations to the reader when measuring a release. Membership in the SDK tuple alone does not establish CLI support.
+From the npm tarballs for `@anthropic-ai/claude-agent-sdk@0.3.337` and `@anthropic-ai/claude-code@2.1.337`, parse `sdk.d.ts` and `sdk-tools.d.ts` with TypeScript. Retain `HOOK_EVENTS`, `HookEvent`, `HookInput` and the hook input declarations, `AgentDefinition` and all local types reachable from these fields, including `ExitReason`. For the tool sample keep `BashInput`, `ExitPlanModeInput`, `GrepInput`, `McpInput` and `TaskListInput` in the union, along with its output-union reference. Print without comments. Pass the complete declarations to the reader when measuring a release. Membership in the SDK tuple alone does not establish CLI support.
 
 The complete `sdk.d.ts` has SHA-256 `2efad5954766518f193898de2071fe54a632619954544f8b443fd4b5e08ea389`. `legend:watch` tracks the CLI version. Check for SDK releases separately and update the SDK source locator, fixture and version assertion together.
 

@@ -218,6 +218,17 @@ test("Claude declaration reachability is recursion safe and distinguishes extern
   ).toThrow("MissingReason");
 });
 
+test("Claude resolves referenced declarations in their own scope", () => {
+  const scoped = `export type Promise = "local";
+export type Detail = { result: Promise };
+export type Envelope<Promise> = { payload: Detail; value: Promise };
+${sdk.replace("reason: ExitReason", "reason: Envelope<ExitReason>")}`;
+  const { facts } = claudeSnapshot(scoped);
+  expect(facts.filter(({ key }) => key === "declaration.Promise")).toHaveLength(
+    1
+  );
+});
+
 test("Claude refuses partial declarations, inconsistent discriminants and invalid syntax", () => {
   for (const incomplete of [
     sdk.replace("const HOOK_EVENTS", "const OLD_EVENTS"),
