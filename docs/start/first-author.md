@@ -31,24 +31,17 @@ first-author/
 
 The root manifest selects targets and [destinations](../glossary.md#destination). The `.skillset/` tree is the [canonical source](../glossary.md#canonical-source). Provider directories, `AGENTS.md`, and lock files are generated [projections](../glossary.md#projection).
 
-## Prove the fixture starts clean
+## Preview the existing output
 
-From the Skillset repository root, run the workspace CLI against the fixture:
+This example ships with a completed build. Preview the plan and verify that the copied output still matches its source.
 
 ```bash
+bun ./apps/skillset/src/cli.ts build --root "$fixture_dir"
 bun ./apps/skillset/src/cli.ts check --root "$fixture_dir"
 bun ./apps/skillset/src/cli.ts check --only outputs --root "$fixture_dir"
 ```
 
-Both commands should pass. The first checks authored source and compatibility; the second checks generated-output freshness.
-
-## Preview a no-op build
-
-```bash
-bun ./apps/skillset/src/cli.ts build --root "$fixture_dir"
-```
-
-The [build](../glossary.md#build) is preview-only. Because the fixture begins clean, it should not need to write managed output.
+The [build](../glossary.md#build) should report no changes. Both checks should pass. The second check isolates generated-output freshness.
 
 ## Edit canonical source
 
@@ -89,10 +82,9 @@ Run the confirmed build once more. A second build with unchanged source should b
 In a copied or cloned standalone fixture with Skillset installed, the same loop is:
 
 ```bash
-skillset check
 skillset build
 skillset build --yes
-skillset check --only outputs
+skillset check
 ```
 
 Continue with [How Rendering Works](how-rendering-works.md) for the model behind the loop, or the [development loop](../guides/development-loop.md) for everyday editing.

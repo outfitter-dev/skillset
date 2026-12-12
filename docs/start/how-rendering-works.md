@@ -39,6 +39,8 @@ Rendering has two independent axes. Each applicable adopted [Agent standard](../
 
 In the first-author fixture, one [rule](../glossary.md#rule) becomes a Claude rule and contributes to Codex `AGENTS.md`; when Agent Instructions is adopted, the same source also inherently owns the portable root or scoped `AGENTS.md` baseline. The planner writes a compatible shared file once and records its standard [owner](../glossary.md#owner) plus provider [consumer](../glossary.md#consumer).
 
+A workspace that already owns its root `AGENTS.md` can use that file as [authored guidance](../reference/features/rules.md). In native mode, the compiler reads it to derive applicable provider guidance and leaves the original bytes untouched. Scoped rules can still produce nested `AGENTS.md` files.
+
 A destination is the concrete path and format receiving one output. A render is the transformation that produces it. The complete deterministic set is a [projection](../glossary.md#projection).
 
 ## Preview, confirm, and record ownership

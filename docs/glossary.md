@@ -138,7 +138,7 @@ An immutable operational evidence bundle recorded by a Skillset workflow and ins
 
 ## Rule
 
-Authored agent guidance. The front page, `.skillset/RULES.md`, renders to Claude's project instruction file and the first section of root `AGENTS.md`. Scoped rules under `.skillset/rules/**/*.md` can be limited to paths and render to Claude rules, Cursor rules, and root or scoped `AGENTS.md` files. `AGENTS.md` output is owned by the Agent Instructions standard. See the [Rules reference](reference/features/rules.md).
+Authored agent guidance. By default, `.skillset/RULES.md` supplies the front page for Claude and the first section of generated root `AGENTS.md`. In native mode, the authored root `AGENTS.md` is the front page and stays under the author's control. Put unscoped guidance there. Directory-scoped rules under `.skillset/rules/` can still generate nested `AGENTS.md` files, Claude rules and Cursor rules. See the [Rules reference](reference/features/rules.md).
 
 ## Source root
 

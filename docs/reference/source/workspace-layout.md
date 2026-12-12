@@ -58,7 +58,8 @@ Use the [project configuration guide](../../configuration/project-configuration.
 | Source path | Purpose |
 | --- | --- |
 | `.skillset/skills/<skill>/` | Standalone skills and their skill-local support files. |
-| `.skillset/RULES.md` | Unscoped rule front page for root `AGENTS.md` and Claude's `.claude/CLAUDE.md`. |
+| `.skillset/RULES.md` | Default unscoped rule front page for generated root `AGENTS.md` and Claude's `.claude/CLAUDE.md`. |
+| Root `AGENTS.md` in native mode | Authored front page when `workspace.nativeAgents` is true. Use it instead of `.skillset/RULES.md` and unscoped root rules. [Scoped rules](../features/rules.md) can still generate nested instructions. |
 | `.skillset/rules/**/*.md` | Durable portable project rules; a rule's directory is the repository directory it governs. |
 | `.skillset/subagents/*.md` | Portable project-agent definitions. |
 | `.skillset/hooks/` | Adaptive project hook definitions. |

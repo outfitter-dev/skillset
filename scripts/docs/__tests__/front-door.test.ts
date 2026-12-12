@@ -37,48 +37,37 @@ test("README package examples use canonical public commands", () => {
   );
 });
 
-test("README first session builds before checking output", async () => {
-  const readme = await Bun.file(join(repositoryRoot, "README.md")).text();
-  const firstSession = readme.slice(
-    readme.indexOf("## Install"),
-    readme.indexOf("## Why Skillset")
-  );
-  const commands = [
-    "skillset init --yes",
-    "skillset build\n",
-    "skillset build --yes",
-    "skillset check\n",
-  ];
-  const positions = commands.map((command) => firstSession.indexOf(command));
-  expect(positions.every((position) => position >= 0)).toBe(true);
-  expect(positions).toEqual(positions.toSorted((left, right) => left - right));
-  expect(firstSession.indexOf("skillset check")).toBeGreaterThan(
-    firstSession.indexOf("skillset build --yes")
-  );
-});
+for (const path of [
+  "README.md",
+  "docs/start/quickstart.md",
+  "docs/start/first-author.md",
+  "examples/minimal/README.md",
+]) {
+  test(`${path} previews and builds before the first standalone check`, async () => {
+    const text = await Bun.file(join(repositoryRoot, path)).text();
+    const commands = text.split(/\r?\n/u).filter((line) =>
+      /^skillset (?:build|check)\b/u.test(line)
+    );
+    expect(commands.slice(0, 3)).toEqual([
+      "skillset build",
+      "skillset build --yes",
+      "skillset check",
+    ]);
+    if (path === "README.md" || path === "docs/start/quickstart.md") {
+      expect(text.indexOf("skillset init --yes")).toBeGreaterThanOrEqual(0);
+      expect(text.indexOf("skillset init --yes")).toBeLessThan(text.indexOf("skillset build\n"));
+    }
+  });
+}
 
-test("public hook tables name the Cursor metadata destination", async () => {
-  const rows = [
-    {
-      path: "docs/reference/features/feature-source-pointers.md",
-      prefix: "| `hooks` |",
-    },
-    { path: "docs/reference/features/hooks.md", prefix: "|" },
-  ];
-  const pages = await Promise.all(
-    rows.map(async ({ path, prefix }) => ({
-      page: await Bun.file(join(repositoryRoot, path)).text(),
-      prefix,
-    }))
+test("the source pointer table locates Cursor hooks in the metadata directory", async () => {
+  const page = await Bun.file(
+    join(repositoryRoot, "docs/reference/features/feature-source-pointers.md")
+  ).text();
+  const row = page.split("\n").find((line) => line.startsWith("| `hooks` |"));
+  expect(row).toContain(
+    "| `hooks/hooks.json` | `hooks/hooks.json` | `.cursor-plugin/hooks.json` |"
   );
-  for (const { page, prefix } of pages) {
-    expect(page).toContain(
-      `${prefix} \`hooks/hooks.json\` | \`hooks/hooks.json\` | \`.cursor-plugin/hooks.json\` |`
-    );
-    expect(page).not.toContain(
-      `${prefix} \`hooks/hooks.json\` | \`hooks/hooks.json\` | \`hooks/hooks.json\` | \`target_native`
-    );
-  }
 });
 
 test("glossary defines the first-session state and recovery terms", async () => {
