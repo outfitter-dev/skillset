@@ -264,6 +264,8 @@ test("canonical plugin README preserves unknown Handlebars triples beside active
     "# {{this.title}}",
     "",
     "Inline Handlebars: {{{body}}}",
+    "Path expression: {{{user/name}}}",
+    "Marker-like text: @{{{user/name}}} {{{ literal/$&/name }}}",
     "",
     "```hbs",
     "{{{fencedBody}}}",

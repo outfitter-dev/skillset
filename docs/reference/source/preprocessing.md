@@ -22,7 +22,7 @@ Nested dot paths are supported. Missing fields fail rather than producing an emp
 
 For object and array values on a code-body line of a list- or blockquote-nested fence, generated JSON lines retain the container continuation prefix. Authored text around the variable stays on its original line; it is not repeated as a prefix. This behavior does not change string-valued substitutions or interpolation in fence opener info.
 
-Triple braces preserve a recognized token literally. `{{{this.description}}}` renders as `{{this.description}}` instead of substituting the field.
+Triple braces preserve a recognized token literally. `{{{this.description}}}` renders as `{{this.description}}` instead of substituting the field. Other triple-brace expressions such as `{{{user/name}}}` keep all three braces, including in nested partials.
 
 ## Source and parent context
 
