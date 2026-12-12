@@ -2,6 +2,7 @@ import { assertHookReferenceQuote } from "./hook-reference-quote";
 import { getProviderHookEvidence } from "@skillset/provider-evidence";
 import { join, posix, relative, resolve } from "node:path";
 import { lstat } from "./workspace-fs";
+import { isOutputSelected } from "./config";
 import { isMissingPathError } from "./fs-existence";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { isPathInside } from "./path";
@@ -9,6 +10,7 @@ import { formatPreprocessDependency } from "./preprocess";
 import { createResourceContentPlan } from "./resource-content-plan";
 import { copyPath } from "./render-support";
 import { withSkillContent } from "./skill-content-plan";
+import { targetNames } from "./targets";
 import type { BuildGraph, RenderedFile, SourcePlugin, TargetName } from "./types";
 
 /** Plan emitted plugin Markdown and explicit marked hook/script arguments. */
@@ -18,7 +20,7 @@ export function createPluginContentPlan(
   packageRoot: string,
   target?: TargetName
 ) {
-  const plan = createResourceContentPlan(graph, plugin, [], plugin.configPath, target, {
+  const createPlan = (consumer?: TargetName) => createResourceContentPlan(graph, plugin, [], plugin.configPath, consumer, {
     resourcePrefix: "shared",
     validateReference: async (reference) => {
       if (reference.scheme !== "shared") return;
@@ -40,6 +42,7 @@ export function createPluginContentPlan(
       });
     },
   });
+  const plan = createPlan(target);
   async function processHookCommand(command: string, source: string): Promise<string> {
     if (!command.includes("@{{")) return command;
     if (target === undefined) throw new Error("skillset: hook command planning requires a provider target");
@@ -52,8 +55,29 @@ export function createPluginContentPlan(
       renderPath: destination => "${" + pluginRoot + "}/" + scriptReferencePath(destination, source),
     });
   }
+  async function assertSharedReadmeCompatibility(
+    readme: { readonly output: string; readonly source: string },
+    baseline: Uint8Array | undefined
+  ): Promise<void> {
+    if (baseline === undefined) return;
+    for (const consumer of targetNames()) {
+      if (!plugin.targets[consumer].enabled || !isOutputSelected(graph.root.outputs.targetOutputs[consumer].plugins, plugin.id)) continue;
+      const candidatePlan = createPlan(consumer);
+      await candidatePlan.processFile(readme.source, readme.output);
+      const candidateResult = await candidatePlan.finish();
+      const candidate = candidateResult.nestedFiles.get(readme.output);
+      if (candidate !== undefined && Buffer.from(candidate).equals(Buffer.from(baseline))) continue;
+      throw new SkillsetFeatureDiagnosticError({
+        code: "plugin-package-path-conflict",
+        featureId: "plugin-packages",
+        message: `skillset: plugin ${plugin.id} package path ${packageRoot}/${readme.output} has conflicting shared and ${consumer} README renderings from ${relative(graph.rootPath, readme.source).replaceAll("\\", "/")}`,
+        path: `${packageRoot}/${readme.output}`,
+      });
+    }
+  }
   async function finish(files: readonly RenderedFile[]) {
     const scripts = new Map<string, Uint8Array>();
+    let readme: { readonly output: string; readonly source: string } | undefined;
     const hookScripts = new Set(graph.adaptiveHooks.flatMap(hook => hook.scriptReferences.map(reference => reference.sourcePath)));
     for (const file of files) {
       if (file.sourcePath === undefined) continue;
@@ -69,10 +93,17 @@ export function createPluginContentPlan(
       // Named partials are templates evaluated with the including document's
       // frontmatter, never independent Markdown roots. Keep their support copy raw.
       if (isPathInside(join(plugin.path, "shared", "partials"), source)) continue;
-      if (!file.path.endsWith(".md") || (!isPathInside(join(plugin.path, "subagents"), source) && !isPathInside(join(plugin.path, "shared"), source))) continue;
-      await plan.processFile(source, relative(packageRoot, file.path).replaceAll("\\", "/"));
+      const output = relative(packageRoot, file.path).replaceAll("\\", "/");
+      const canonicalReadme = source === join(plugin.path, "README.md");
+      if (!file.path.endsWith(".md") || (!canonicalReadme && !isPathInside(join(plugin.path, "subagents"), source) && !isPathInside(join(plugin.path, "shared"), source))) continue;
+      // README was historically a byte-preserving companion. Keep that
+      // contract unless the author opts into preprocessing syntax.
+      if (canonicalReadme && !Buffer.from(file.content).includes("{{")) continue;
+      await plan.processFile(source, output);
+      if (canonicalReadme) readme = { output, source };
     }
     const result = await plan.finish();
+    if (readme !== undefined) await assertSharedReadmeCompatibility(readme, result.nestedFiles.get(readme.output));
     const rendered = files.map(file => scripts.has(file.path) ? { ...file, content: scripts.get(file.path)! } : withSkillContent(file, packageRoot, result.nestedFiles));
     const outputs = new Set(files.map(file => file.path));
     for (const resource of result.resources) {

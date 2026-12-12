@@ -1,0 +1,121 @@
+import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { buildSkillsetResult } from "../build";
+
+const fixture = async (): Promise<string> => {
+  const root = await createTestFixtureRoot("plugin-readme-preprocessing-");
+  await Bun.write(
+    path.join(root, "skillset.yaml"),
+    "skillset:\n  name: readme-preprocessing\ncompile:\n  session_start_hook: off\n  unsupportedDestination: warn\nclaude: true\ncodex: true\ncursor: true\n"
+  );
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo/skillset.yaml"),
+    "skillset:\n  name: demo\n  description: Demo plugin.\n"
+  );
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo/skills/demo/SKILL.md"),
+    "---\nname: demo\ndescription: Demo skill.\n---\n\nBody.\n"
+  );
+  return root;
+};
+
+test("canonical plugin README renders variables and partials with lock provenance", async () => {
+  const root = await fixture();
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo/README.md"),
+    [
+      "---",
+      "title: Canonical Demo",
+      "---",
+      "# {{this.title}}",
+      "",
+      "{{> plugin:intro}}",
+      "",
+      "Source: `{{skillset.source_path}}`",
+      "Parent: `{{parent.name}}`",
+      "",
+    ].join("\n")
+  );
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo/shared/partials/intro.md"),
+    "Shared introduction for {{this.title}}.\n"
+  );
+
+  const result = await buildSkillsetResult(root);
+  expect(result.ok).toBe(true);
+  expect(
+    await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")
+  ).toBe(
+    [
+      "---",
+      "title: Canonical Demo",
+      "---",
+      "# Canonical Demo",
+      "",
+      "Shared introduction for Canonical Demo.",
+      "",
+      "",
+      "Source: `.skillset/plugins/demo/README.md`",
+      "Parent: `demo`",
+      "",
+    ].join("\n")
+  );
+
+  const lock = JSON.parse(
+    await readFile(path.join(root, "plugins/skillset.lock"), "utf-8")
+  ) as {
+    items: {
+      files?: string[];
+      preprocessDependencies?: string[];
+    }[];
+  };
+  const readmeOwners = lock.items.filter((item) =>
+    item.files?.includes("demo/README.md")
+  );
+  expect(readmeOwners.length).toBeGreaterThan(0);
+  for (const item of readmeOwners) {
+    expect(item.preprocessDependencies).toContain(
+      ".skillset/plugins/demo/shared/partials/intro.md"
+    );
+  }
+});
+
+test("plain canonical plugin README keeps its exact bytes", async () => {
+  const root = await fixture();
+  const source = "# Plain README\r\n\r\nNo templates here.\r\n";
+  await Bun.write(path.join(root, ".skillset/plugins/demo/README.md"), source);
+
+  const result = await buildSkillsetResult(root);
+  expect(result.ok).toBe(true);
+  expect(
+    await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")
+  ).toBe(source);
+});
+
+test("canonical plugin README preprocessing opt-out keeps exact bytes", async () => {
+  const root = await fixture();
+  const source =
+    "\uFEFF---\r\nskillset: { preprocess: false }\r\n---\r\n{{this.missing}} {{> plugin:missing}}\r\n";
+  await Bun.write(path.join(root, ".skillset/plugins/demo/README.md"), source);
+
+  const result = await buildSkillsetResult(root);
+  expect(result.ok).toBe(true);
+  expect(
+    await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")
+  ).toBe(source);
+});
+
+test("canonical plugin README rejects target-dependent shared-package bytes", async () => {
+  const root = await fixture();
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo/README.md"),
+    "Argument: {{$ARGUMENTS}}\n"
+  );
+
+  await expect(buildSkillsetResult(root)).rejects.toMatchObject({
+    code: "plugin-package-path-conflict",
+  });
+});

@@ -8,6 +8,8 @@ Skillset preprocesses Markdown [source](../../glossary.md#canonical-source) befo
 
 Preprocessing applies to supported Markdown source, including every emitted skill-owned `.md` file and [rules](rules.md). Invalid reserved expressions fail with the source path and relevant name. Unrelated double-brace text, such as JSX object literals, remains unchanged.
 
+A canonical plugin `.skillset/plugins/<plugin>/README.md` also supports document variables, partials, and marked links. A README with no double-brace preprocessing candidate remains a byte-for-byte companion, including its line endings. Once the README uses preprocessing syntax, Skillset renders it through the normal Markdown pipeline, records partial dependencies in the shared package lock, and requires every selected provider to produce identical bytes for the one shared `plugins/<plugin>/README.md` path. Target-dependent output that disagrees fails as a shared-package path conflict. The [per-file opt-out](#disable-preprocessing) keeps the complete README byte-for-byte, including frontmatter, BOM, and line endings.
+
 ## Document values
 
 Use `{{this.<field>}}` to read shared frontmatter from the current document:
