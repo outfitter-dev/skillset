@@ -19,6 +19,7 @@ import { buildInit } from "../src/pipeline-init-build";
 import {
   hasT3ProjectProvenance,
   parseT3ProjectJsonc,
+  SETUP_MARKER_PREFIX,
 } from "../src/surfaces/native";
 import { isolatedSurfaceRegistry, unwrap } from "./support/cursor-adapter";
 import { sandbox } from "./support/pipeline";
@@ -323,29 +324,67 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
     );
   });
 
-  test("records managed history from the final merged script order", () => {
-    const teardownOnly = planFor(
-      `version = 1\ntargets = ["t3code"]\n[teardown]\nrun = ["cleanup"]\n`
-    );
-    const first = unwrap(planWrites(teardownOnly, () => null));
-    const both = planFor(
-      `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup"]\n[teardown]\nrun = ["cleanup"]\n`
-    );
-    const second = unwrap(planWrites(both, () => first[0]?.content ?? null));
-    const emitted = second[0]?.content ?? "";
-    const { scripts } = JSON.parse(emitted) as {
-      scripts: { command: string }[];
+  test("treats setup and teardown positions as foreign while protecting their content", () => {
+    const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup-a"]\n[teardown]\nrun = ["cleanup"]\n`;
+    const both = planFor(source);
+    const first = unwrap(planWrites(both, () => null));
+    const emitted = JSON.parse(first[0]?.content ?? "{}") as {
+      scripts: Record<string, unknown>[];
+      [key: string]: unknown;
     };
-    expect(scripts[0]?.command).toContain("biner-teardown");
-    expect(scripts[1]?.command).toContain("biner-setup");
-
     const state = {
       generator: "biner",
-      ...manifestAfterApply(both.emitterFormatVersion, both.inputHash, second),
+      ...manifestAfterApply(both.emitterFormatVersion, both.inputHash, first),
     };
-    const unchanged = unwrap(planWrites(both, () => emitted));
+    const [setupScript, teardownScript] = emitted.scripts;
+    const reordered = `${JSON.stringify(
+      {
+        ...emitted,
+        scripts: [
+          teardownScript,
+          { command: "bun dev", name: "Dev" },
+          setupScript,
+        ],
+      },
+      null,
+      2
+    )}\n`;
+    const unchanged = unwrap(planWrites(both, () => reordered));
+    expect(unchanged[0]?.content).toBe(reordered);
     expect(classifyWrites(unchanged, state).refusals).toEqual([]);
-    expect(unchanged[0]?.changed).toBe(false);
+
+    const changed = planFor(source.replace("setup-a", "setup-b"));
+    const updated = unwrap(planWrites(changed, () => reordered));
+    expect(classifyWrites(updated, state).refusals).toEqual([]);
+    const updatedScripts = (
+      JSON.parse(updated[0]?.content ?? "{}") as {
+        scripts: { command: string; name?: string }[];
+      }
+    ).scripts;
+    expect(updatedScripts[0]?.command).toContain("biner-teardown");
+    expect(updatedScripts[1]).toEqual({ command: "bun dev", name: "Dev" });
+    expect(updatedScripts[2]?.command).toContain("setup-b");
+
+    const edited = reordered.replace("setup-a", "hand-edit");
+    expect(
+      classifyWrites(unwrap(planWrites(changed, () => edited)), state).files[0]
+        ?.status.kind
+    ).toBe("refuse-foreign");
+  });
+
+  test("refuses a lifecycle-shaped entry whose ownership marker was removed", () => {
+    const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup"]\n[teardown]\nrun = ["cleanup"]\n`;
+    const projection = planFor(source);
+    const emitted =
+      unwrap(planWrites(projection, () => null))[0]?.content ?? "";
+    const stripped = emitted.replace(SETUP_MARKER_PREFIX, ": marker-removed");
+    const result = planWrites(projection, () => stripped);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.join("\n")).toMatch(
+        /missing.*marker|marker.*removed/u
+      );
+    }
   });
 
   test("recognizes and preserves JSONC comments, trailing commas, and UTF-8 BOM", () => {
