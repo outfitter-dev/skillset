@@ -4,7 +4,7 @@ description: Defines the canonical Skillset workspace tree, authored source fami
 
 # Workspace Layout
 
-A Skillset [workspace](../../glossary.md#workspace) keeps its root `skillset.yaml` manifest beside a flat `.skillset/` [source root](../../glossary.md#source-root). These are the authored inputs. Lock-owned [build](../../glossary.md#build) [destinations](../../glossary.md#destination) and their provenance are derived [generated output](../../glossary.md#generated-output), not competing source truth. Setup may also create authored or user-owned scaffolds, including the root manifest and an optional CI workflow; those files remain user-owned configuration rather than disposable output.
+A Skillset [workspace](../../glossary.md#workspace) keeps its root `skillset.yaml` manifest beside a flat `.skillset/` [source root](../../glossary.md#source-root). Native mode adds the authored root `AGENTS.md` as a source input. The [build](../../glossary.md#build) produces lock-owned [destinations](../../glossary.md#destination) and records their provenance as [generated output](../../glossary.md#generated-output). Configuration that setup creates, including the root manifest and optional CI workflow, belongs to the author.
 
 ## Authored workspace
 

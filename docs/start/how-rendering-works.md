@@ -4,13 +4,14 @@ description: Traces canonical Skillset source through validation and target rend
 
 # How Rendering Works
 
-A Skillset [workspace](../glossary.md#workspace) has two authored inputs: `skillset.yaml` selects workspace behavior, and `.skillset/` contains the [canonical source](../glossary.md#canonical-source). Everything Skillset writes is derived from those inputs and explicit operational state.
+In a Skillset [workspace](../glossary.md#workspace), `skillset.yaml` selects workspace behavior and `.skillset/` holds the [canonical source](../glossary.md#canonical-source). Native mode also reads the authored root `AGENTS.md`. Skillset derives output from those inputs and explicit operational state.
 
 Adopted standards establish the portable floor. Provider renderers can preserve additional native capabilities, so the floor does not limit every provider to the same feature set.
 
 ```mermaid
 flowchart TD
     A["skillset.yaml + .skillset/"] --> B["Resolve intent and validate source"]
+    N["Authored root AGENTS.md in native mode"] --> B
     B --> C["Applicable adopted standards: portable baseline"]
     B --> D["Selected providers: native deltas or independent files"]
     C --> E["Destination plan: share compatible files, retain distinct formats"]
