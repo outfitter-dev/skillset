@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "bun:test";
 
+import { createOwnedCliTestEnvironment } from "../../../../scripts/test-helpers/cli-sandbox";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import {
@@ -388,6 +389,21 @@ Use this demo skill.
   await expect(readdir(marketplace)).resolves.not.toContain("plugins-claude");
 }, 15_000);
 
+test("SET-650: parallel marketplace CLI environments cannot observe one another's state", async () => {
+  const [first, second] = await Promise.all([
+    runIsolatedMarketplace("alpha"),
+    runIsolatedMarketplace("beta"),
+  ]);
+
+  expect(first.xdgConfig).not.toBe(second.xdgConfig);
+  expect(first.indexPaths).toEqual([first.workspace]);
+  expect(second.indexPaths).toEqual([second.workspace]);
+  expect(first.indexPaths).not.toContain(second.workspace);
+  expect(second.indexPaths).not.toContain(first.workspace);
+  await expect(Bun.file(join(first.xdgConfig, "skillset", "beta.marker")).exists()).resolves.toBe(false);
+  await expect(Bun.file(join(second.xdgConfig, "skillset", "alpha.marker")).exists()).resolves.toBe(false);
+}, 20_000);
+
 async function fixture(files: Record<string, string>, parent?: string): Promise<string> {
   const root = parent
     ? await mkdtemp(join(parent, "skillset-marketplace-cli-"))
@@ -398,6 +414,59 @@ async function fixture(files: Record<string, string>, parent?: string): Promise<
   return root;
 }
 
+async function runIsolatedMarketplace(id: string): Promise<{
+  readonly indexPaths: readonly string[];
+  readonly workspace: string;
+  readonly xdgConfig: string;
+}> {
+  const owned = await createOwnedCliTestEnvironment();
+  const workspace = await fixture({
+    "skillset.yaml": `
+skillset:
+  name: marketplace-${id}
+marketplaces:
+  outfitter:
+    targets: [claude]
+    plugins:
+      - plugin: local-tools
+`,
+    ".skillset/plugins/local-tools/skillset.yaml": `
+skillset:
+  name: local-tools
+`,
+  });
+  const built = await spawnSkillsetCli(
+    owned.env,
+    "build",
+    "--yes",
+    "--root",
+    workspace
+  );
+  expect(built.exitCode, `${built.stdout}${built.stderr}`).toBe(0);
+  const checked = await spawnSkillsetCli(
+    owned.env,
+    "marketplace",
+    "check",
+    "outfitter",
+    "--root",
+    workspace
+  );
+  expect(checked.exitCode, `${checked.stdout}${checked.stderr}`).toBe(0);
+  const xdgConfig = owned.env.XDG_CONFIG_HOME;
+  if (xdgConfig === undefined) {
+    throw new Error("owned marketplace CLI config root is missing");
+  }
+  await Bun.write(join(xdgConfig, "skillset", `${id}.marker`), `${id}\n`);
+  const index = JSON.parse(
+    await readFile(join(xdgConfig, "skillset", "skillsets.json"), "utf-8")
+  ) as { readonly skillsets: readonly { readonly path: string }[] };
+  return {
+    indexPaths: index.skillsets.map((entry) => entry.path),
+    workspace,
+    xdgConfig,
+  };
+}
+
 async function runSkillsetCli(
   ...args: readonly string[]
 ): Promise<{
@@ -405,8 +474,7 @@ async function runSkillsetCli(
   readonly stderr: string;
   readonly stdout: string;
 }> {
-  const xdgConfigHome = await createTestFixtureRoot("skillset-marketplace-cli-xdg-");
-  return runSkillsetCliWithEnv({ XDG_CONFIG_HOME: xdgConfigHome }, ...args);
+  return runSkillsetCliWithEnv({}, ...args);
 }
 
 async function runSkillsetCliWithEnv(
@@ -417,9 +485,21 @@ async function runSkillsetCliWithEnv(
   readonly stderr: string;
   readonly stdout: string;
 }> {
+  const owned = await createOwnedCliTestEnvironment(env);
+  return spawnSkillsetCli(owned.env, ...args);
+}
+
+async function spawnSkillsetCli(
+  env: Readonly<Record<string, string | undefined>>,
+  ...args: readonly string[]
+): Promise<{
+  readonly exitCode: number;
+  readonly stderr: string;
+  readonly stdout: string;
+}> {
   const proc = Bun.spawn({
     cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
-    env: { ...process.env, ...env },
+    env,
     stderr: "pipe",
     stdout: "pipe",
   });
