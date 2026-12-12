@@ -89,6 +89,179 @@ const printer = ts.createPrinter({
   newLine: ts.NewLineKind.LineFeed,
   removeComments: true,
 });
+
+type LocalTypeDeclaration =
+  | ts.ClassDeclaration
+  | ts.EnumDeclaration
+  | ts.InterfaceDeclaration
+  | ts.ModuleDeclaration
+  | ts.TypeAliasDeclaration;
+
+const TYPE_SCRIPT_GLOBALS = new Set([
+  "Array",
+  "AsyncGenerator",
+  "Awaited",
+  "Error",
+  "Exclude",
+  "Extract",
+  "Map",
+  "NonNullable",
+  "Omit",
+  "Parameters",
+  "Partial",
+  "Pick",
+  "Promise",
+  "Readonly",
+  "ReadonlyArray",
+  "Record",
+  "Required",
+  "ReturnType",
+  "Set",
+  "Uint8Array",
+  "URL",
+]);
+
+const importedTypes = (file: ts.SourceFile) => {
+  const imports = new Set<string>();
+  for (const statement of file.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause;
+      if (!clause) {
+        continue;
+      }
+      if (clause.name) {
+        imports.add(clause.name.text);
+      }
+      const bindings = clause.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) {
+        imports.add(bindings.name.text);
+      } else if (bindings) {
+        for (const element of bindings.elements) {
+          imports.add(element.name.text);
+        }
+      }
+    } else if (ts.isImportEqualsDeclaration(statement)) {
+      imports.add(statement.name.text);
+    }
+  }
+  return imports;
+};
+
+const declarationName = (node: LocalTypeDeclaration) =>
+  node.name && ts.isIdentifier(node.name) ? node.name.text : undefined;
+
+const entityRoot = (name: ts.EntityName): string =>
+  ts.isIdentifier(name) ? name.text : entityRoot(name.left);
+
+const localDeclarations = (file: ts.SourceFile) => {
+  const declarations = new Map<string, LocalTypeDeclaration[]>();
+  for (const statement of file.statements) {
+    if (
+      !(
+        ts.isClassDeclaration(statement) ||
+        ts.isEnumDeclaration(statement) ||
+        ts.isInterfaceDeclaration(statement) ||
+        ts.isModuleDeclaration(statement) ||
+        ts.isTypeAliasDeclaration(statement)
+      )
+    ) {
+      continue;
+    }
+    const name = declarationName(statement);
+    if (!name) {
+      continue;
+    }
+    const existing = declarations.get(name) ?? [];
+    existing.push(statement);
+    declarations.set(name, existing);
+  }
+  return declarations;
+};
+
+const referencedType = (file: ts.SourceFile, node: ts.Node) => {
+  if (ts.isTypeReferenceNode(node)) {
+    return {
+      arguments: node.typeArguments ?? [],
+      name: entityRoot(node.typeName),
+    };
+  }
+  if (ts.isExpressionWithTypeArguments(node)) {
+    const [name] = node.expression.getText(file).split(".", 1);
+    return { arguments: node.typeArguments ?? [], name };
+  }
+};
+
+const bindTypeParameters = (node: ts.Node, bound: ReadonlySet<string>) => {
+  const nested = new Set(bound);
+  if ("typeParameters" in node && Array.isArray(node.typeParameters)) {
+    for (const parameter of node.typeParameters as ts.NodeArray<ts.TypeParameterDeclaration>) {
+      nested.add(parameter.name.text);
+    }
+  }
+  return nested;
+};
+
+/** Preserve local declarations that give sourced field types their meaning. */
+const reachableDeclarationFacts = (
+  file: ts.SourceFile,
+  roots: readonly ts.TypeNode[],
+  source: string,
+  subject: string
+): SourcedFact[] => {
+  const declarations = localDeclarations(file);
+  const external = importedTypes(file);
+  const reached = new Set<string>();
+  const pending = roots.map((node) => ({
+    bound: new Set<string>(),
+    node: node as ts.Node,
+  }));
+  while (pending.length) {
+    const current = pending.pop();
+    if (!current) {
+      continue;
+    }
+    const { bound, node } = current;
+    const reference = referencedType(file, node);
+    if (reference) {
+      for (const argument of reference.arguments) {
+        pending.push({ bound, node: argument });
+      }
+    }
+    if (
+      reference?.name &&
+      !bound.has(reference.name) &&
+      !external.has(reference.name) &&
+      !TYPE_SCRIPT_GLOBALS.has(reference.name)
+    ) {
+      const found = declarations.get(reference.name);
+      if (!found) {
+        throw new Error(`Claude: missing local declaration ${reference.name}`);
+      }
+      if (!reached.has(reference.name)) {
+        reached.add(reference.name);
+        for (const declaration of found) {
+          pending.push({ bound, node: declaration });
+        }
+      }
+    }
+    if (reference) {
+      continue;
+    }
+    const nestedBound = bindTypeParameters(node, bound);
+    ts.forEachChild(node, (child) => {
+      pending.push({ bound: nestedBound, node: child });
+    });
+  }
+  return [...reached].toSorted().map((name) => ({
+    key: `declaration.${name}`,
+    source,
+    subject,
+    value: (declarations.get(name) ?? []).map((declaration) =>
+      printer.printNode(ts.EmitHint.Unspecified, declaration, file)
+    ),
+  }));
+};
+
 const fields = (
   file: ts.SourceFile,
   shape: ts.InterfaceDeclaration | ts.TypeLiteralNode
@@ -119,6 +292,24 @@ const fields = (
     throw new Error("Claude: unsupported input field");
   });
 
+const fieldTypes = (
+  shape: ts.InterfaceDeclaration | ts.TypeLiteralNode
+): ts.TypeNode[] =>
+  shape.members.flatMap((member) => {
+    if (ts.isPropertySignature(member) && member.type) {
+      return [member.type];
+    }
+    if (ts.isIndexSignatureDeclaration(member) && member.type) {
+      return [
+        ...member.parameters.flatMap((parameter) =>
+          parameter.type ? [parameter.type] : []
+        ),
+        member.type,
+      ];
+    }
+    return [];
+  });
+
 const sorted = (
   values: { name: string; type: string; optional: boolean }[],
   label: string
@@ -129,12 +320,12 @@ const sorted = (
   return values.toSorted((a, b) => (a.name < b.name ? -1 : 1));
 };
 
-const objectFields = (file: ts.SourceFile, name: string) => {
+const objectShape = (file: ts.SourceFile, name: string) => {
   const node = alias(file, name);
   if (!ts.isTypeLiteralNode(node) || !node.members.length) {
     throw new Error(`Claude: expected fields of ${name}`);
   }
-  return sorted(fields(file, node), name);
+  return node;
 };
 
 const payload = (file: ts.SourceFile, event: string) => {
@@ -177,7 +368,7 @@ const payload = (file: ts.SourceFile, event: string) => {
   ) {
     throw new Error(`Claude: missing base or wrong discriminator for ${event}`);
   }
-  return values;
+  return { fields: values, types: parts.flatMap(fieldTypes) };
 };
 
 const toolFacts = (file: ts.SourceFile): SourcedFact[] => {
@@ -191,7 +382,8 @@ const toolFacts = (file: ts.SourceFile): SourcedFact[] => {
   const declarations = file.statements
     .filter(ts.isInterfaceDeclaration)
     .filter(exported);
-  return tools.map((name) => {
+  const roots: ts.TypeNode[] = [];
+  const facts = tools.map((name) => {
     const found = declarations.filter((node) => node.name.text === name);
     const [declaration] = found;
     if (
@@ -202,6 +394,7 @@ const toolFacts = (file: ts.SourceFile): SourcedFact[] => {
     ) {
       throw new Error(`Claude: expected a declared tool input for ${name}`);
     }
+    roots.push(...fieldTypes(declaration));
     return {
       key: `input.${name.slice(0, -"Input".length)}`,
       source: "sdk-tools-types",
@@ -209,6 +402,10 @@ const toolFacts = (file: ts.SourceFile): SourcedFact[] => {
       value: sorted(fields(file, declaration), name),
     };
   });
+  return [
+    ...facts,
+    ...reachableDeclarationFacts(file, roots, "sdk-tools-types", "cli"),
+  ];
 };
 
 export const extractClaudeFacts = (
@@ -216,22 +413,27 @@ export const extractClaudeFacts = (
   tools: string
 ): SourcedFact[] => {
   const file = parseSource("sdk.d.ts", sdk);
+  const agent = objectShape(file, "AgentDefinition");
+  const common = objectShape(file, "BaseHookInput");
   const facts: SourcedFact[] = [
     {
       key: "AgentDefinition",
       source: sdkSource,
       subject: "agents",
-      value: objectFields(file, "AgentDefinition"),
+      value: sorted(fields(file, agent), "AgentDefinition"),
     },
     {
       key: "payload.common",
       source: sdkSource,
       subject: "hooks",
-      value: objectFields(file, "BaseHookInput"),
+      value: sorted(fields(file, common), "BaseHookInput"),
     },
     ...toolFacts(parseSource("sdk-tools.d.ts", tools)),
   ];
+  const hookTypes = fieldTypes(common);
   for (const event of hookEvents(file)) {
+    const contract = payload(file, event);
+    hookTypes.push(...contract.types);
     facts.push(
       {
         key: `event.${event}`,
@@ -243,9 +445,13 @@ export const extractClaudeFacts = (
         key: `payload.${event}`,
         source: sdkSource,
         subject: "hooks",
-        value: payload(file, event),
+        value: contract.fields,
       }
     );
   }
+  facts.push(
+    ...reachableDeclarationFacts(file, fieldTypes(agent), sdkSource, "agents"),
+    ...reachableDeclarationFacts(file, hookTypes, sdkSource, "hooks")
+  );
   return sortFacts(facts);
 };

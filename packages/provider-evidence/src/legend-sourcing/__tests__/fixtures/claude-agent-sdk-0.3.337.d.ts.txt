@@ -18,6 +18,44 @@ export declare type AgentDefinition = {
     observer?: string;
     observerMessage?: string;
 };
+export declare type AgentMcpServerSpec = string | Record<string, McpServerConfigForProcessTransport>;
+export declare type McpHttpServerConfig = {
+    type: 'http';
+    url: string;
+    headers?: Record<string, string>;
+    tools?: McpServerToolPolicy[];
+    timeout?: number;
+    alwaysLoad?: boolean;
+};
+export declare type McpSSEServerConfig = {
+    type: 'sse';
+    url: string;
+    headers?: Record<string, string>;
+    tools?: McpServerToolPolicy[];
+    timeout?: number;
+    alwaysLoad?: boolean;
+};
+export declare type McpSdkServerConfig = {
+    type: 'sdk';
+    name: string;
+    timeout?: number;
+    tools?: McpServerToolPolicy[];
+};
+export declare type McpServerConfigForProcessTransport = McpStdioServerConfig | McpSSEServerConfig | McpHttpServerConfig | McpSdkServerConfig;
+export declare type McpServerToolPolicy = {
+    name: string;
+    permission_policy?: 'always_allow' | 'always_ask' | 'always_deny';
+    org_max_permission?: 'allow' | 'ask' | 'blocked';
+};
+export declare type McpStdioServerConfig = {
+    type?: 'stdio';
+    command: string;
+    args?: string[];
+    env?: Record<string, string>;
+    timeout?: number;
+    alwaysLoad?: boolean;
+};
+export declare type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto';
 export declare type BaseHookInput = {
     session_id: string;
     transcript_path: string;
@@ -62,7 +100,70 @@ export declare type ElicitationResultHookInput = BaseHookInput & {
     action: 'accept' | 'decline' | 'cancel';
     content?: Record<string, unknown>;
 };
+export declare type BackgroundTaskSummary = {
+    id: string;
+    type: string;
+    status: string;
+    description: string;
+    command?: string;
+    agent_type?: string;
+    server?: string;
+    tool?: string;
+    name?: string;
+};
 export declare type ExitReason = 'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other';
+export declare type McpServerProvenance = {
+    name: string;
+    source: string;
+    built_in?: true;
+};
+export declare type PermissionBehavior = 'allow' | 'deny' | 'ask';
+export declare type PermissionRuleValue = {
+    toolName: string;
+    ruleContent?: string;
+};
+export declare type PermissionUpdate = {
+    type: 'addRules';
+    rules: PermissionRuleValue[];
+    behavior: PermissionBehavior;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'replaceRules';
+    rules: PermissionRuleValue[];
+    behavior: PermissionBehavior;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'removeRules';
+    rules: PermissionRuleValue[];
+    behavior: PermissionBehavior;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'setMode';
+    mode: PermissionMode;
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'addDirectories';
+    directories: string[];
+    destination: PermissionUpdateDestination;
+} | {
+    type: 'removeDirectories';
+    directories: string[];
+    destination: PermissionUpdateDestination;
+};
+export declare type PermissionUpdateDestination = 'userSettings' | 'projectSettings' | 'localSettings' | 'session' | 'cliArg';
+export declare type PostToolBatchToolCall = {
+    tool_name: string;
+    tool_input: unknown;
+    tool_use_id: string;
+    tool_response?: unknown;
+};
+export declare type SDKAssistantMessageError = 'authentication_failed' | 'oauth_org_not_allowed' | 'account_on_hold' | 'verification_required' | 'billing_error' | 'rate_limit' | 'overloaded' | 'invalid_request' | 'model_not_found' | 'server_error' | 'unknown' | 'max_output_tokens' | 'cloud_credential_error';
+export declare type SessionCronSummary = {
+    id: string;
+    schedule: string;
+    recurring: boolean;
+    prompt: string;
+};
 export declare type FileChangedHookInput = BaseHookInput & {
     hook_event_name: 'FileChanged';
     file_path: string;

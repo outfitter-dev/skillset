@@ -60,6 +60,11 @@ const checkHookFacts = (
 const sdkVersion = "0.3.337";
 const sdk = await fixture(`claude-agent-sdk-${sdkVersion}.d.ts.txt`);
 const tools = await fixture("claude-code-tools-2.1.337.d.ts.txt");
+const claudeSnapshot = (declarations: string) => ({
+  facts: extractClaudeFacts(declarations, tools),
+  provider: "claude",
+  release: { version: sdkVersion },
+});
 
 test("Claude SDK declarations have their own immutable package version", () => {
   const sdkSource = providers
@@ -125,6 +130,92 @@ test("Claude SDK events and payloads retain all five additions independently of 
       tools.replace('tool: "Bash"', '/** prose */ tool: "Bash"')
     )
   ).toEqual(facts);
+});
+
+test("Claude SDK facts retain reachable local declarations and their transitive changes", () => {
+  const before = claudeSnapshot(sdk);
+  expect(
+    before.facts.find(
+      ({ key, subject }) =>
+        key === "declaration.ExitReason" && subject === "hooks"
+    )?.value
+  ).toEqual([expect.stringContaining("'prompt_input_exit'")]);
+  expect(
+    before.facts.find(
+      ({ key, subject }) =>
+        key === "declaration.AgentMcpServerSpec" && subject === "agents"
+    )
+  ).toBeDefined();
+
+  const changed = claudeSnapshot(
+    sdk.replace(
+      "'prompt_input_exit' | 'other'",
+      "'prompt_input_exit' | 'closed'"
+    )
+  );
+  expect(diffSnapshots(before, changed).changed).toEqual([
+    expect.objectContaining({
+      key: "declaration.ExitReason",
+      subject: "hooks",
+    }),
+  ]);
+
+  const transitive = sdk
+    .replace("reason: ExitReason", "reason: SessionExitReason")
+    .replace(
+      "export declare type ExitReason =",
+      "export declare type SessionExitReason = ExitReason;\nexport declare type ExitReason ="
+    );
+  const transitiveFacts = claudeSnapshot(transitive).facts;
+  expect(
+    transitiveFacts.find(({ key }) => key === "declaration.SessionExitReason")
+  ).toBeDefined();
+  expect(
+    transitiveFacts.find(({ key }) => key === "declaration.ExitReason")
+  ).toBeDefined();
+
+  const aliasedTools = tools
+    .replace("command: string", "command: CommandText")
+    .replace(
+      "export interface BashInput",
+      "export type CommandText = string;\nexport interface BashInput"
+    );
+  expect(
+    extractClaudeFacts(sdk, aliasedTools).find(
+      ({ key, subject }) =>
+        key === "declaration.CommandText" && subject === "cli"
+    )
+  ).toBeDefined();
+});
+
+test("Claude declaration reachability is recursion safe and distinguishes external references", () => {
+  const recursive = sdk
+    .replace("reason: ExitReason", "reason: RecursiveReason")
+    .replace(
+      "export declare type ExitReason =",
+      "export declare type RecursiveReason = { next?: RecursiveReason };\nexport declare type ExitReason ="
+    );
+  expect(
+    extractClaudeFacts(recursive, tools).filter(
+      ({ key }) => key === "declaration.RecursiveReason"
+    )
+  ).toHaveLength(1);
+
+  const external = `import type { ExternalReason } from "provider";\n${sdk.replace(
+    "reason: ExitReason",
+    "reason: ExternalReason"
+  )}`;
+  expect(
+    extractClaudeFacts(external, tools).some(
+      ({ key }) => key === "declaration.ExternalReason"
+    )
+  ).toBe(false);
+  expect(() =>
+    extractClaudeFacts(
+      sdk.replace("reason: ExitReason", "reason: MissingReason"),
+      tools
+    )
+  ).toThrow("MissingReason");
 });
 
 test("Claude refuses partial declarations, inconsistent discriminants and invalid syntax", () => {
