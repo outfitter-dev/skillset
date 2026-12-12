@@ -442,19 +442,20 @@ export interface SkillsetBuildAuthorityHooks {
   readonly beforeFinalWriteInspection?: () => Promise<void> | void;
 }
 
-/** Exact workspace bytes that must still authorize the final build transaction. */
-export interface SkillsetBuildWriteAuthority {
-  readonly outputPreimages?: readonly { readonly path: string; readonly content: string }[];
-  readonly readOnlyInputs?: readonly { readonly path: string; readonly content: string }[];
+/** Both sides of one output-wins edit must still match at build commit. */
+interface ReconciliationInputs {
+  readonly generated: { readonly path: string; readonly content: string };
+  readonly source: { readonly path: string; readonly content: string };
 }
 
 export async function buildSkillsetResultWithAuthority(
   rootPath: string,
   options: SkillsetOptions,
-  inspectionOptions: SkillsetBuildInspectionOptions,
-  managedLockRepairPaths: readonly string[] | undefined,
-  hooks: SkillsetBuildAuthorityHooks = {},
-  writeAuthority: SkillsetBuildWriteAuthority = {}
+  inspectionOptions: SkillsetBuildInspectionOptions & {
+    readonly reconciliation?: ReconciliationInputs;
+  },
+  managedLockRepairPaths?: readonly string[],
+  hooks: SkillsetBuildAuthorityHooks = {}
 ): Promise<SkillsetBuildResult> {
   return buildSkillsetResultInternal(rootPath, options, {
     ...(hooks.afterBackupPersistence === undefined
@@ -470,7 +471,9 @@ export async function buildSkillsetResultWithAuthority(
       ? {}
       : { beforeFinalWriteInspection: hooks.beforeFinalWriteInspection }),
     ...(managedLockRepairPaths === undefined ? {} : { managedLockRepairPaths }),
-    writeAuthority,
+    ...(inspectionOptions.reconciliation === undefined
+      ? {}
+      : { reconciliation: inspectionOptions.reconciliation }),
     ...(inspectionOptions.sourceDrivenOutputPaths === undefined
       ? {}
       : { sourceDrivenOutputPaths: inspectionOptions.sourceDrivenOutputPaths }),
@@ -489,7 +492,7 @@ interface SkillsetBuildInternalOptions extends SkillsetBuildInspectionOptions {
   /** @internal Deterministic race injection immediately before final inspection. */
   readonly beforeFinalWriteInspection?: () => Promise<void> | void;
   readonly managedLockRepairPaths?: readonly string[];
-  readonly writeAuthority?: SkillsetBuildWriteAuthority;
+  readonly reconciliation?: ReconciliationInputs;
 }
 
 async function buildSkillsetResultInternal(
@@ -497,11 +500,7 @@ async function buildSkillsetResultInternal(
   options: SkillsetOptions,
   inspectionOptions: SkillsetBuildInternalOptions
 ): Promise<SkillsetBuildResult> {
-  if (
-    options.isolated === true &&
-    ((inspectionOptions.writeAuthority?.outputPreimages?.length ?? 0) > 0 ||
-      (inspectionOptions.writeAuthority?.readOnlyInputs?.length ?? 0) > 0)
-  ) {
+  if (options.isolated === true && inspectionOptions.reconciliation !== undefined) {
     throw new Error("skillset: exact write authority is unavailable for isolated builds");
   }
   // The projection has many exits; the repair plan is reported on every one of
@@ -760,7 +759,7 @@ async function runBuildProjection(
           inspectionOptions.transactionOptions,
           graph.nativeRootRuleSource,
           preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
-          inspectionOptions.writeAuthority
+          inspectionOptions.reconciliation
         );
     return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
   }
@@ -791,7 +790,7 @@ async function runBuildProjection(
         inspectionOptions.transactionOptions,
         graph.nativeRootRuleSource,
         preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
-        inspectionOptions.writeAuthority
+        inspectionOptions.reconciliation
       );
 
   return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
@@ -2208,7 +2207,7 @@ async function applyRenderedFileTransaction(
   nativeSource?: NativeRootRuleSource,
   /** A named repair writes only selected generated output, never authored configuration. */
   preserveAuthoredConfig = false,
-  writeAuthority: SkillsetBuildWriteAuthority = {}
+  reconciliation?: ReconciliationInputs
 ): Promise<{
   readonly deletedPaths: readonly string[];
   readonly writtenPaths: readonly string[];
@@ -2262,19 +2261,12 @@ async function applyRenderedFileTransaction(
     ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.effectiveConfigContent, expectedContent: nativeSource.configContent }]
     : [];
   if (nativeSource !== undefined) await assertNativeRootRuleSource(rootPath, nativeSource);
-  const authorityOutputFor = (path: string) => writeAuthority.outputPreimages?.find((input) =>
-    resolve(rootPath, input.path) === resolve(rootPath, resolveOutputPath(path))
+  // A matching output may be skipped as already current. It must still
+  // authorize the edit, either as a write preimage or as a read-only input.
+  const selectedWrite = reconciliation === undefined ? undefined : writes.find((file) =>
+    resolve(rootPath, reconciliation.generated.path) === resolveOutputPath(file.path)
   );
-  const authorityWritePaths = new Set(
-    writes.flatMap((file) => authorityOutputFor(file.path) === undefined ? [] : [resolve(rootPath, resolveOutputPath(file.path))])
-  );
-  const authorityReadOnlyInputs = [
-    ...(writeAuthority.readOnlyInputs ?? []),
-    ...(writeAuthority.outputPreimages ?? []).filter((input) =>
-      !authorityWritePaths.has(resolve(rootPath, input.path))
-    ),
-  ];
-  const nativeReadOnlyInputs = nativeSource === undefined ? [] : [
+  const readOnlyInputs = nativeSource === undefined ? [] : [
     { path: "AGENTS.md", content: nativeSource.sourceContent },
     { path: ".skillset/RULES.md" },
     ...(configWrite.length === 0 ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.configContent }] : []),
@@ -2282,7 +2274,11 @@ async function applyRenderedFileTransaction(
       ? [{ path: "skillset.lock", ...(nativeSource.lockContent === undefined ? {} : { content: nativeSource.lockContent }) }]
       : []),
   ];
-  if (writes.length === 0 && staleManagedPaths.length === 0 && configWrite.length === 0 && authorityReadOnlyInputs.length === 0) {
+  if (reconciliation !== undefined) {
+    readOnlyInputs.push(reconciliation.source);
+    if (selectedWrite === undefined) readOnlyInputs.push(reconciliation.generated);
+  }
+  if (writes.length === 0 && staleManagedPaths.length === 0 && configWrite.length === 0 && reconciliation === undefined) {
     return { deletedPaths: [], writtenPaths: [] };
   }
   await assertOutputWritePreimages(writePreimages, resolveOutputPath);
@@ -2292,31 +2288,26 @@ async function applyRenderedFileTransaction(
       ...(nativeSource === undefined ? {} : {
         absentDirectoryFiles: [{ directory: ".skillset/rules", suffix: ".md" }],
       }),
-      ...(nativeReadOnlyInputs.length === 0 && authorityReadOnlyInputs.length === 0 ? {} : {
-        readOnlyInputs: [...nativeReadOnlyInputs, ...authorityReadOnlyInputs],
-      }),
+      ...(readOnlyInputs.length === 0 ? {} : { readOnlyInputs }),
       deletes: staleManagedPaths.filter(
         (path) =>
           !caseOnlyMoveSources.has(path) &&
           !missingCaseOnlyMoveSources.has(path)
       ),
       moves: caseOnlyMoves,
-      writes: [...configWrite, ...writes.map((file) => {
-        const authorityOutput = authorityOutputFor(file.path);
-        return {
-          content: file.content,
-          ...(authorityOutput !== undefined
-            ? { expectedContent: authorityOutput.content }
-            : file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
-            ? { expectedContent: nativeSource.lockContent }
-            : {}),
-          ...(writePreimages.get(file.path)?.state === "absent"
-            ? { expectedAbsent: true }
-            : {}),
-          mode: file.mode,
-          path: file.path,
-        };
-      })],
+      writes: [...configWrite, ...writes.map((file) => ({
+        content: file.content,
+        ...(file === selectedWrite && reconciliation !== undefined
+          ? { expectedContent: reconciliation.generated.content }
+          : file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
+          ? { expectedContent: nativeSource.lockContent }
+          : {}),
+        ...(writePreimages.get(file.path)?.state === "absent"
+          ? { expectedAbsent: true }
+          : {}),
+        mode: file.mode,
+        path: file.path,
+      }))],
     },
     transactionOptions
   );

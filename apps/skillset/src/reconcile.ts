@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 
 import {
@@ -16,6 +16,7 @@ import {
   type SourceSuggestionWriteReceipt,
 } from "@skillset/core/internal/authoring";
 import { isPathInside } from "@skillset/core/internal/path";
+import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 import type { GeneratedEntry } from "@skillset/core/internal/types";
 import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
@@ -75,22 +76,12 @@ export async function reconcileManagedPath(
     readonly write?: boolean;
   } = {}
 ): Promise<ReconcileReport> {
-  return withWorkspaceReadBoundary(rootPath, () =>
-    reconcileManagedPathWithinBoundary(rootPath, managedPath, options)
-  );
-}
-
-async function reconcileManagedPathWithinBoundary(
-  rootPath: string,
-  managedPath: string,
-  options: SkillsetOptions & {
-    readonly choice?: ReconcileChoice;
-    readonly testHooks?: ReconcileManagedPathTestHooks;
-    readonly write?: boolean;
-  }
-): Promise<ReconcileReport> {
   const { choice, testHooks, write = false, ...skillsetOptions } = options;
-  const explanation = await explainPath(rootPath, managedPath, skillsetOptions);
+  // Discovery renders sources before we know which path to guard. Keep the
+  // drift check and rebuild outside this boundary so both see current Git ignores.
+  const explanation = await withWorkspaceReadBoundary(rootPath, () =>
+    explainPath(rootPath, managedPath, skillsetOptions)
+  );
   if (explanation.kind.startsWith("source-")) {
     throw new Error(`skillset: reconcile requires a managed generated path; ${managedPath} is source`);
   }
@@ -106,7 +97,10 @@ async function reconcileManagedPathWithinBoundary(
     throw new Error(`skillset: reconcile requires a managed generated path; ${managedPath} has no generated owner`);
   }
 
-  const outputExists = await stat(resolve(rootPath, generatedPath)).then(() => true, () => false);
+  const generated = await prepareRepositoryMutationPath(rootPath, resolve(rootPath, generatedPath), {
+    createParents: false,
+  });
+  const outputExists = await stat(generated.path).then(() => true, () => false);
   const sourcePaths = [...new Set(ownershipEntries.map((entry) => entry.sourcePath))];
   const sourcePath = sourcePaths.length === 1 ? sourcePaths[0] : undefined;
   const auxiliarySkillOutput = ownershipEntries.some((entry) =>
@@ -189,17 +183,12 @@ async function reconcileManagedPathWithinBoundary(
     ): Promise<void> => {
       const built = sourceWrite === undefined
         ? await buildSkillsetResult(rootPath, skillsetOptions)
-        : await buildSkillsetResultWithAuthority(
-            rootPath,
-            skillsetOptions,
-            {},
-            undefined,
-            {},
-            {
-              outputPreimages: [sourceWrite.generated],
-              readOnlyInputs: [{ content: sourceWrite.after, path: sourceWrite.path }],
-            }
-          );
+        : await buildSkillsetResultWithAuthority(rootPath, skillsetOptions, {
+            reconciliation: {
+              generated: sourceWrite.generated,
+              source: { content: sourceWrite.after, path: sourceWrite.path },
+            },
+          });
       if (!built.ok) {
         const reason = built.diagnostics.map((diagnostic) => diagnostic.message).join("; ");
         throw new Error(`skillset: reconcile build failed${reason.length === 0 ? "" : `: ${reason}`}`);

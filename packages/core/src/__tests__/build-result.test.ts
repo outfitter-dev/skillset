@@ -314,15 +314,14 @@ compile:
     await expect(buildSkillsetResultWithAuthority(
       root,
       {},
-      {},
-      [],
       {
-        afterRender: () => writeFile(sourcePath, concurrentSource, "utf8"),
+        reconciliation: {
+          generated: { content: output, path: outputPath },
+          source: { content: source, path: sourcePath },
+        },
       },
-      {
-        outputPreimages: [{ content: output, path: outputPath }],
-        readOnlyInputs: [{ content: source, path: sourcePath }],
-      }
+      undefined,
+      { afterRender: () => writeFile(sourcePath, concurrentSource, "utf8") }
     )).rejects.toThrow("read-only input changed since planning");
     expect(await readFile(sourcePath, "utf8")).toBe(concurrentSource);
     expect(await readFile(outputPath, "utf8")).toBe(output);
