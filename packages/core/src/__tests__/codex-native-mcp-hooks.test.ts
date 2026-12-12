@@ -68,6 +68,27 @@ test("Codex MCP handlers require string group matchers", () => {
   );
 });
 
+test("Codex MCP status belongs on the handler and follows Skillset's non-empty string contract", () => {
+  for (const statusMessage of [false, "", "  "]) {
+    expect(() =>
+      validate(group("PreToolUse", { ...handler, statusMessage }))
+    ).toThrow(/statusMessage/u);
+  }
+  const wrongLevel = { hooks: [handler], statusMessage: "Checking" };
+  expect(() => validate({ hooks: { PreToolUse: [wrongLevel] } })).toThrow(
+    /group.*statusMessage/u
+  );
+});
+
+test("a malformed native group cannot bypass Codex handler validation", () => {
+  expect(() =>
+    validate({ hooks: { PreToolUse: { hooks: [handler] } } })
+  ).toThrow(/PreToolUse.*array/u);
+  expect(() =>
+    validate({ hooks: { PreToolUse: [{ hooks: [handler, null] }] } })
+  ).toThrow(/handlers must be objects/u);
+});
+
 test.each([
   ["server", ""],
   ["tool", "  "],
@@ -79,7 +100,6 @@ test.each([
   ["command", "echo unused"],
   ["timeout", 0],
   ["timeout", 1.5],
-  ["statusMessage", false],
   ["onFailure", "abort"],
   ["additionalContextLimit", 0],
   ["additionalContextLimit", 10_001],

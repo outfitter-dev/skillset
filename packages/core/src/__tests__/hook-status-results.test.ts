@@ -44,7 +44,9 @@ describe("adaptive hook status provenance", () => {
       const cursor = await Bun.file(join(root, output)).json();
       expect(cursor.hooks.beforeSubmitPrompt[0]).not.toHaveProperty("statusMessage");
       const shared = await Bun.file(join(root, "plugins/demo/hooks/hooks.json")).json();
-      expect(shared.hooks.UserPromptSubmit[0].statusMessage).toBe(overridden ? "Override text" : "Definition text");
+      const group = shared.hooks.UserPromptSubmit[0];
+      expect(group).not.toHaveProperty("statusMessage");
+      expect(group.hooks[0].statusMessage).toBe(overridden ? "Override text" : "Definition text");
       const lock = await Bun.file(join(root, "plugins/skillset.lock")).text();
       expect(lock).toContain(code);
       const explained = await explainPath(root, output);

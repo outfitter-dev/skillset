@@ -681,12 +681,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:7308a30e2c355239910fd5b2cd7204c8f0a9ac788a90b996cd41ef7a949450b6",
+      "sha256:9f54a561b0fe7c08bb662560aae209628ed60e896591f11e84192d82b40ffd86",
     path: "packages/core/src/hooks.ts",
   },
   {
     contentHash:
-      "sha256:df6929b06fe99f92ff88a322d0085a58d56074bac8f401f9a5a63d89d6a1f7ac",
+      "sha256:e7a0fbd70f0d522c6754ddf152dadeed55cdbbaa87d0dd2ae148d2680dc49ba6",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -711,8 +711,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Codex MCP validation leaves the Claude native plugin pass-through unchanged.
-      "sha256:c4cb57be1d77cd576750021529f6bf7b3ecf351abef3bbb4d4c6845812ba1cf3",
+      // Codex validation and adaptive handler status leave Claude native pass-through unchanged.
+      "sha256:a567cf7c80cf411116ee2fb6e375da633cc8cec580144f7726f9214e71bdfbe5",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

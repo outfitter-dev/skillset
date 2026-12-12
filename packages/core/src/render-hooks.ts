@@ -18,7 +18,7 @@ import {
   type AdaptiveHookRenderSurface,
 } from "./adaptive-hook-render-support";
 import { readRecord, readString, readStringArray } from "./config";
-import { nativeHookEventName } from "./hook-capabilities";
+import { hookProviderCapabilities, nativeHookEventName } from "./hook-capabilities";
 import { validateHookDefinition } from "./hooks";
 import { compareStrings, isPathInside } from "./path";
 import { pluginPackageComponentFile } from "./plugin-component-paths";
@@ -138,11 +138,11 @@ async function renderAdaptiveHookGroup(
     item.attachment.status ?? readString(item.definition.frontmatter, "status");
   const group: JsonRecord = {
     ...(matcher === undefined ? {} : { matcher }),
-    ...(target === "cursor" || statusMessage === undefined
-      ? {}
-      : { statusMessage }),
     hooks: [
       {
+        ...(hookProviderCapabilities[target].statusMessage && statusMessage !== undefined
+          ? { statusMessage }
+          : {}),
         command: await adaptiveHookCommand(
           graph,
           plugin,
@@ -297,9 +297,9 @@ function renderAdaptiveFrontmatterHookGroup(
     item.attachment.status ?? readString(item.definition.frontmatter, "status");
   return {
     ...(matcher === undefined ? {} : { matcher }),
-    ...(statusMessage === undefined ? {} : { statusMessage }),
     hooks: [
       {
+        ...(statusMessage === undefined ? {} : { statusMessage }),
         command: adaptiveFrontmatterHookCommand(item),
         type: "command",
       },

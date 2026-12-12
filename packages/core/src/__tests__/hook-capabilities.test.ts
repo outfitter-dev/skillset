@@ -157,6 +157,10 @@ describe("hook provider capabilities", () => {
     ]));
     expect(codex.handlerFieldsByType.mcp_tool).not.toContain("command");
     expect(codex.handlerFieldsByType.mcp_tool).not.toContain("async");
+    for (const provider of [codex, hookProviderCapabilities.claude]) {
+      expect(provider.configFields.groupFields).not.toContain("statusMessage");
+      expect(provider.handlerFieldsByType.command).toContain("statusMessage");
+    }
     expect(codex.asyncCommand).toBe(false);
     for (const event of codex.documentedEvents) {
       expect([...hookHandlerTypesForEvent("codex", event)], event).toEqual(event === "SessionEnd" ? ["command"] : ["command", "mcp_tool"]);

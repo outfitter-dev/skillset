@@ -93,7 +93,13 @@ export const validateCodexMcpHandler = (
   if (group.matcher !== undefined && typeof group.matcher !== "string") {
     fail("requires a string group matcher");
   }
-  const fields = hookProviderCapabilities.codex.handlerFieldsByType.mcp_tool;
+  const { configFields, handlerFieldsByType } = hookProviderCapabilities.codex;
+  for (const key of Object.keys(group)) {
+    if (!configFields.groupFields.includes(key)) {
+      fail(`uses unsupported group field ${key}`);
+    }
+  }
+  const fields = handlerFieldsByType.mcp_tool;
   for (const key of Object.keys(handler)) {
     if (!fields?.includes(key)) {
       fail(`uses unsupported field ${key}`);
@@ -105,14 +111,7 @@ export const validateCodexMcpHandler = (
       fail(`requires a non-empty ${key} string`);
     }
   }
-  const { input, statusMessage } = handler;
-  if (
-    statusMessage !== undefined &&
-    (typeof statusMessage !== "string" || !statusMessage.trim())
-  ) {
-    fail("requires a non-empty statusMessage string");
-  }
-
+  const { input } = handler;
   if (input !== undefined && (!isJsonRecord(input) || !representable(input))) {
     fail("requires input to be an object without nulls or unsafe integers");
   }

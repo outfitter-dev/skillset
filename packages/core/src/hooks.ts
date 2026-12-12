@@ -1,3 +1,4 @@
+import { validateHookDefinitionSource } from "@skillset/schema";
 import type { JsonRecord, JsonValue, TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
 import { adaptiveHookMatcherCanReachValue } from "./adaptive-hook-matcher";
@@ -52,6 +53,12 @@ export function validateHookDefinition(
     );
   }
   validateProviderHooks(parsed, context);
+  if (context.target === "codex") {
+    const [issue] = validateHookDefinitionSource(parsed).diagnostics;
+    if (issue) {
+      throw new Error(`skillset: Codex hook file ${context.sourcePath} ${issue.path}: ${issue.message}`);
+    }
+  }
 }
 
 function validateProviderHooks(

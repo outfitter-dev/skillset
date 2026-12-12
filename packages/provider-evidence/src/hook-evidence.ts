@@ -154,8 +154,8 @@ const claudeHookEvidence = defineProviderHookEvidence({
   },
   config: {
     handlerEnvelope: "grouped",
-    groupFields: ["matcher", "hooks", "statusMessage"],
-    handlerCommonFields: ["type", "timeout", "async", "if"],
+    groupFields: ["matcher", "hooks"],
+    handlerCommonFields: ["type", "timeout", "statusMessage", "if"],
     rootFields: ["description", "hooks"],
   },
   events: [
@@ -227,11 +227,11 @@ const claudeHookEvidence = defineProviderHookEvidence({
   ],
   evidenceKind: "docs-backed-overlay",
   handlerTypes: [
-    { type: "agent", fields: ["type", "agent", "prompt", "timeout", "if"] },
-    { type: "command", fields: ["type", "command", "args", "timeout", "async", "if"] },
-    { type: "http", fields: ["type", "url", "headers", "timeout", "async", "if"] },
-    { type: "mcp_tool", fields: ["type", "name", "input", "timeout", "async", "if"] },
-    { type: "prompt", fields: ["type", "prompt", "timeout", "if"] },
+    { type: "agent", fields: ["type", "agent", "prompt", "timeout", "statusMessage", "if"] },
+    { type: "command", fields: ["type", "command", "args", "timeout", "statusMessage", "async", "if"] },
+    { type: "http", fields: ["type", "url", "headers", "timeout", "statusMessage", "async", "if"] },
+    { type: "mcp_tool", fields: ["type", "server", "tool", "input", "timeout", "statusMessage", "if"] },
+    { type: "prompt", fields: ["type", "prompt", "timeout", "statusMessage", "if"] },
   ],
   outputLimits: [
     {
@@ -325,7 +325,7 @@ const codexHookEvidence = defineProviderHookEvidence({
   },
   config: {
     handlerEnvelope: "grouped",
-    groupFields: ["matcher", "hooks", "statusMessage"],
+    groupFields: ["matcher", "hooks"],
     handlerCommonFields: CODEX_COMMON_HANDLER_FIELDS,
     rootFields: ["hooks"],
   },

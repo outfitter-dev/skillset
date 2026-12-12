@@ -127,7 +127,7 @@ function nativeHookGroupCandidate(options: {
     return { reason: `${label} is not a JSON object, so Skillset cannot prove a faithful adaptive lift.` };
   }
 
-  const extraGroupFields = Object.keys(options.group).filter((key) => key !== "hooks" && key !== "matcher" && key !== "statusMessage").sort();
+  const extraGroupFields = Object.keys(options.group).filter((key) => key !== "hooks" && key !== "matcher").sort();
   if (extraGroupFields.length > 0) {
     return { reason: `${label} uses group field ${extraGroupFields.join(", ")}, which adaptive hook lifting does not model yet.` };
   }
@@ -152,12 +152,12 @@ function nativeHookGroupCandidate(options: {
     return { reason: `${label} command handler must have a non-empty command string to lift adaptively.` };
   }
 
-  const extraHandlerFields = Object.keys(handler).filter((key) => key !== "command" && key !== "type").sort();
+  const extraHandlerFields = Object.keys(handler).filter((key) => key !== "command" && key !== "type" && key !== "statusMessage").sort();
   if (extraHandlerFields.length > 0) {
     return { reason: `${label} command handler uses field ${extraHandlerFields.join(", ")}, which adaptive hook lifting does not model yet.` };
   }
 
-  const status = options.group.statusMessage;
+  const status = handler.statusMessage;
   if (status !== undefined && typeof status !== "string") {
     return { reason: `${label} statusMessage must be a string to lift adaptively.` };
   }

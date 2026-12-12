@@ -593,8 +593,7 @@ hooks:
     expect(renderedJson(rendered, "plugins/demo/hooks/hooks.json")).toEqual({
       hooks: {
         PreToolUse: [{
-          hooks: [{ command: "echo ok", type: "command" }],
-          statusMessage: "Checking the definition",
+          hooks: [{ command: "echo ok", statusMessage: "Checking the definition", type: "command" }],
         }],
       },
     });
@@ -939,15 +938,13 @@ Body.
 
     expect(skillFrontmatter.hooks).toEqual({
       PreToolUse: [{
-        hooks: [{ command: "echo skill", type: "command" }],
+        hooks: [{ command: "echo skill", statusMessage: "Checking skill shell", type: "command" }],
         matcher: "Bash",
-        statusMessage: "Checking skill shell",
       }],
     });
     expect(agentFrontmatter.hooks).toEqual({
       Stop: [{
-        hooks: [{ command: "echo agent", type: "command" }],
-        statusMessage: "Checking agent stop",
+        hooks: [{ command: "echo agent", statusMessage: "Checking agent stop", type: "command" }],
       }],
     });
   });
