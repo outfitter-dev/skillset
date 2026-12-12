@@ -114,6 +114,32 @@ const validateManagedTables = (
   return ok(null);
 };
 
+/** Canonical compiler-owned keys, excluding every carried foreign key/table. */
+export const managedEnvironmentContent = (content: string): Result<string> => {
+  let parsed: unknown;
+  try {
+    parsed = parse(content);
+  } catch {
+    return err(`${CODEX_ENV_PATH}: existing file is not parseable TOML`);
+  }
+  if (!isPlainTable(parsed)) {
+    return ok("null");
+  }
+  const managed = validateManagedTables(parsed);
+  if (!managed.ok) {
+    return managed;
+  }
+  return ok(
+    JSON.stringify(
+      ["version", "name", "setup", "cleanup"].map((key) => [
+        key,
+        Object.hasOwn(parsed, key),
+        parsed[key] ?? null,
+      ])
+    )
+  );
+};
+
 const combineForeignContent = (
   planned: string,
   scalarLines: readonly string[],

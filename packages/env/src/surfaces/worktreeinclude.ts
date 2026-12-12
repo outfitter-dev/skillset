@@ -25,6 +25,15 @@ const splitLines = (text: string): string[] => {
 };
 const isPattern = (line: string): boolean =>
   /[^ ]/u.test(line) && !line.startsWith("#");
+
+/** Canonical portion owned by the compiler; comments and blank lines are foreign. */
+export const managedWorktreeincludeContent = (source: string): Result<string> =>
+  ok(
+    `${splitLines(source)
+      .map((line) => line.replace(/\r$/u, ""))
+      .filter((line) => MARKER_LINE.test(line) || isPattern(line))
+      .join("\n")}\n`
+  );
 /**
  * The copy patterns of a .worktreeinclude file, with first-column comments
  * and blank lines dropped. Leading spaces and unsupported escapes remain
@@ -94,6 +103,7 @@ export const worktreeincludeSurface: NativeSurfaceCompiler = {
             {
               content: content(config.share.copy, ctx),
               kind: "file",
+              managedContent: managedWorktreeincludeContent,
               mergeExisting: mergeWorktreeincludeComments,
               path: WORKTREEINCLUDE_PATH,
             },

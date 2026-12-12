@@ -31,7 +31,10 @@ import {
   CODEX_ENV_PATH,
   isAppOwnedEnvironment,
 } from "../surfaces/codex-environment";
-import { mergeForeignEnvironmentContent } from "./codex-foreign";
+import {
+  managedEnvironmentContent,
+  mergeForeignEnvironmentContent,
+} from "./codex-foreign";
 import { tomlString } from "./codex-string";
 import { composePosixCommand } from "./os-command";
 
@@ -105,6 +108,7 @@ export const codexAdapter: EmitterAdapter = {
           isAppOwnedEnvironment(existing) ? "respect" : "refuse",
         content: content.value,
         kind: "file",
+        managedContent: managedEnvironmentContent,
         mergeExisting: mergeForeignEnvironmentContent,
         path: CODEX_ENV_PATH,
       },

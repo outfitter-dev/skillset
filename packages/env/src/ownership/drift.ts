@@ -98,6 +98,30 @@ const editedSinceEmission = (
   record?.kind === "file" &&
   record.lastEmittedHash !== contentHash(write.existing);
 
+const managedContentEditedSinceEmission = (
+  write: ResolvedWrite,
+  record: FileRecord | undefined
+): write is ResolvedWrite & { readonly existing: string } =>
+  write.existing !== null &&
+  write.managedContent?.existing !== null &&
+  write.managedContent?.existing !== undefined &&
+  record?.kind === "file" &&
+  record.lastManagedHash !== undefined &&
+  record.lastManagedHash !== contentHash(write.managedContent.existing) &&
+  write.managedContent.existing !== write.managedContent.desired;
+
+const managedContentHistoryIsAmbiguous = (
+  write: ResolvedWrite,
+  record: FileRecord | undefined
+): write is ResolvedWrite & { readonly existing: string } =>
+  write.existing !== null &&
+  write.managedContent?.existing !== null &&
+  write.managedContent?.existing !== undefined &&
+  write.managedContent.existing !== write.managedContent.desired &&
+  record?.kind === "file" &&
+  record.lastManagedHash === undefined &&
+  record.lastEmittedHash !== contentHash(write.existing);
+
 const retiredClaudeLinks = (
   write: ResolvedWrite,
   record: FileRecord | undefined
@@ -124,6 +148,9 @@ export const classifyWrites = (
       write.existing !== null &&
       ((write.kind === "file" && hasProvenanceMarker(write.existing)) ||
         write.hasManagedProvenance?.(write.existing) === true);
+    const recognizedForeign =
+      write.existing !== null &&
+      write.classifyForeign?.(write.existing) === "respect";
 
     const targetRecord =
       stateRecord?.kind === write.kind
@@ -131,9 +158,18 @@ export const classifyWrites = (
         : undefined;
     const isWholeFileHandEdit =
       markerMatches && editedSinceEmission(write, stateRecord);
+    const isManagedContentHandEdit = managedContentEditedSinceEmission(
+      write,
+      stateRecord
+    );
+    const isManagedContentHistoryAmbiguous = managedContentHistoryIsAmbiguous(
+      write,
+      stateRecord
+    );
     const classification = classifyTarget(
       {
-        desired: write.retirement && write.kind === "file" ? null : write.content,
+        desired:
+          write.retirement && write.kind === "file" ? null : write.content,
         existing: write.existing,
         marked:
           write.retirement && write.kind === "file"
@@ -169,6 +205,21 @@ export const classifyWrites = (
             "since the last recorded emission. Biner will not delete foreign edits; reconcile it manually."
         );
       }
+    } else if (recognizedForeign && !markerMatches && !stateMatches) {
+      // An external owner can replace a formerly generated path. Old history
+      // proves only the bytes biner emitted, not ownership of different,
+      // unmarked content now recognized as app-owned.
+      status = { kind: "respect-foreign" };
+    } else if (isManagedContentHandEdit || isManagedContentHistoryAmbiguous) {
+      const diff = renderDiff(write.existing, write.content);
+      status = { diff, kind: "refuse-foreign" };
+      refusals.push(
+        `${write.path}: the managed part of this generated file differs from the last recorded local apply. ` +
+          "It may have been edited by hand or regenerated in another checkout. " +
+          "biner will not overwrite the mismatch. Move the managed edit into the environment source " +
+          "or restore the generated value before retrying. If this history predates managed content " +
+          `tracking, apply the matching environment source once to refresh it.\n${diff}`
+      );
     } else if (classification.kind === "create") {
       status = { kind: "create" };
     } else if (
@@ -199,10 +250,7 @@ export const classifyWrites = (
       status = { kind: "update-managed", reason: "provenance-marker" };
     } else if (stateMatches) {
       status = { kind: "update-managed", reason: "state-history" };
-    } else if (
-      write.existing !== null &&
-      write.classifyForeign?.(write.existing) === "respect"
-    ) {
+    } else if (write.existing !== null && recognizedForeign) {
       status = { kind: "respect-foreign" };
     } else {
       const diff = renderDiff(write.existing ?? "", write.content);
@@ -266,6 +314,9 @@ export const manifestAfterApply = (
     files[write.path] = {
       kind: write.kind,
       lastEmittedHash: contentHash(write.content),
+      ...(write.managedContent === undefined
+        ? {}
+        : { lastManagedHash: contentHash(write.managedContent.desired) }),
       ...(claudeLinks === undefined ? {} : { claudeLinks }),
     };
   }

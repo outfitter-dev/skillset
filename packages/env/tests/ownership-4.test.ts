@@ -4,11 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import nodePath from "node:path";
 
-import {
-  loadState,
-  saveState,
-  stateDir,
-} from "../src/ownership/state";
+import { loadState, saveState, stateDir } from "../src/ownership/state";
 import { scratchDir } from "./support/fixture";
 
 describe("XDG state", () => {
@@ -35,12 +31,19 @@ describe("XDG state", () => {
       expect(loadState("k-abc", env)).toBe(null);
       saveState("k-abc", env, {
         emitterFormatVersion: 1,
-        files: { "x.txt": { kind: "file", lastEmittedHash: "bb" } },
+        files: {
+          "x.txt": {
+            kind: "file",
+            lastEmittedHash: "bb",
+            lastManagedHash: "cc",
+          },
+        },
         inputHash: "aa",
       });
       const loaded = loadState("k-abc", env);
       expect(loaded?.inputHash).toBe("aa");
       expect(loaded?.files["x.txt"]?.lastEmittedHash).toBe("bb");
+      expect(loaded?.files["x.txt"]?.lastManagedHash).toBe("cc");
       // Corrupt it: reads as "no history", never throws.
       expect(loaded?.generator).toMatch(/^biner /u);
       Bun.write(nodePath.join(stateDir("k-abc", env), "state.json"), "{nope");

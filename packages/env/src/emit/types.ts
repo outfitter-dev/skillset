@@ -90,6 +90,12 @@ export type PlannedSurface =
         planned: string
       ) => Result<string>;
       /**
+       * Return only the bytes or canonical data this compiler owns inside a
+       * shared whole-file format. Local history fingerprints this projection
+       * so foreign edits can ride along while managed hand edits refuse.
+       */
+      readonly managedContent?: (content: string) => Result<string>;
+      /**
        * In-band ownership proof for whole-file formats that cannot carry a
        * provenance comment line (e.g. JSON): recognizes biner-managed
        * content so drift can prove updates without local history.
