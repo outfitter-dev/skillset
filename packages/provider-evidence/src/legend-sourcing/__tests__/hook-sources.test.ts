@@ -26,15 +26,18 @@ const payloads = JSON.parse(await legend("payloads")) as {
 const checkHookFacts = (
   provider: Provider,
   facts: SourcedFact[],
-  extra: string[]
+  alsoDeclared: string[]
 ) => {
   expectSourcedFacts(provider, facts);
   const events = facts
     .filter(({ key }) => key.startsWith("event."))
     .map(({ key }) => key.slice(6));
-  expect(events).toEqual(
-    [...Object.keys(hooks.providers[provider].events), ...extra].toSorted()
-  );
+  // An SDK declaration can also have independent CLI evidence.
+  const expected = new Set([
+    ...Object.keys(hooks.providers[provider].events),
+    ...alsoDeclared,
+  ]);
+  expect(events).toEqual([...expected].toSorted());
   const payload = (event: string) =>
     facts.find(({ key }) => key === `payload.${event}`)?.value;
   const fields = new Set<string>();
@@ -67,7 +70,7 @@ test("Claude SDK declarations have their own immutable package version", () => {
   );
 });
 
-test("Claude SDK event and payload sources expose the five additions without claiming CLI support", () => {
+test("Claude SDK events and payloads retain all five additions independently of CLI evidence", () => {
   const facts = extractClaudeFacts(sdk, tools);
   checkHookFacts("claude", facts, [
     "DirectoryAdded",
