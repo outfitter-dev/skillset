@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, readdir, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, stat, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { describe, expect, test } from "bun:test";
@@ -104,6 +104,58 @@ marketplaces:
       requestedTarget: "codex",
     }));
   });
+
+  test("SET-854: keeps shared Claude catalog evidence out of local plugin lock paths", async () => {
+    const root = await fixture(localMarketplaceResourceFiles());
+    await buildSkillsetResult(root);
+    const updated = await updateMarketplaces(root, { name: "outfitter", write: true });
+
+    const report = await checkMarketplaces(root, { name: "outfitter" });
+
+    expect(updated.ok).toBe(true);
+    expect(report.ok).toBe(true);
+    const claude = report.entries.find((entry) => entry.requestedTarget === "claude");
+    expect(claude).toEqual(expect.objectContaining({
+      generatedPaths: [
+        "plugins/local-tools/.claude-plugin/plugin.json",
+        "plugins/local-tools/skills/demo/SKILL.md",
+        "plugins/local-tools/skills/demo/references/.claude-plugin/marketplace.json",
+      ],
+      lock: expect.objectContaining({ state: "locked" }),
+      readiness: "marketplace-ready",
+    }));
+    expect(claude?.generatedPaths).not.toContain(".claude-plugin/marketplace.json");
+    const lock = JSON.parse(await readFile(join(root, "skillset.lock"), "utf8")) as {
+      readonly items: readonly Record<string, unknown>[];
+    };
+    expect(lock.items).toContainEqual(expect.objectContaining({
+      feature: "marketplaces",
+      files: [".claude-plugin/marketplace.json"],
+      owner: { target: "claude" },
+    }));
+  });
+
+  test.each(["edited", "deleted"] as const)(
+    "SET-854: detects a %s nested marketplace-named plugin resource",
+    async (change) => {
+      const root = await fixture(localMarketplaceResourceFiles());
+      await buildSkillsetResult(root);
+      const resourcePath = "plugins/local-tools/skills/demo/references/.claude-plugin/marketplace.json";
+      if (change === "edited") {
+        await writeFile(join(root, resourcePath), "edited\n");
+      } else {
+        await unlink(join(root, resourcePath));
+      }
+
+      const report = await checkMarketplaces(root, { name: "outfitter" });
+
+      const claude = report.entries.find((entry) => entry.requestedTarget === "claude");
+      expect(claude).toEqual(expect.objectContaining({
+        readiness: "not-ready",
+        reason: expect.stringContaining(resourcePath),
+      }));
+    }
+  );
 
   test("blocks unbuilt and stale provider output", async () => {
     const unbuilt = await fixture(localMarketplaceFiles());
@@ -1160,6 +1212,42 @@ skillset:
 ---
 name: demo
 description: Demo skill.
+---
+
+Use this demo skill.
+`,
+  };
+}
+
+function localMarketplaceResourceFiles(): Record<string, string> {
+  return {
+    ...localMarketplaceFiles(),
+    "skillset.yaml": `
+skillset:
+  name: marketplace-root
+compile:
+  targets: [claude]
+marketplaces:
+  outfitter:
+    targets: [claude]
+    plugins:
+      - plugin: local-tools
+`,
+    ".skillset/plugins/local-tools/shared/references/catalog.json": "{\"catalog\":true}\n",
+    ".skillset/plugins/local-tools/skillset.yaml": `
+skillset:
+  name: local-tools
+  author:
+    name: Local Tools Team
+`,
+    ".skillset/plugins/local-tools/skills/demo/SKILL.md": `
+---
+name: demo
+description: Demo skill.
+resources:
+  references:
+    - from: plugin:references/catalog.json
+      to: references/.claude-plugin/marketplace.json
 ---
 
 Use this demo skill.

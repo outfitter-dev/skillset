@@ -14,6 +14,7 @@ import {
 } from "./marketplace-ref-policy";
 import { compareStrings } from "./path";
 import {
+  isProviderMarketplaceOutputPath,
   providerSourceForPlugin,
   pluginManifestPath as pluginManifestOutputPath,
 } from "./plugin-output";
@@ -797,7 +798,20 @@ function pluginOutputPaths(
     if (result.target !== target) continue;
     if (pluginIdForSelector(result.sourceUnit) !== pluginId) continue;
     if (result.outputs === undefined) continue;
-    for (const output of result.outputs) paths.add(output.path);
+    for (const output of result.outputs) {
+      // The catalog has its own workspace lock item. Plugin-authored metadata
+      // can attribute catalog evidence to this source unit without making the
+      // shared catalog part of the plugin bundle. A plugin resource may have
+      // the same path suffix, so require the catalog render-result contract.
+      const isSharedMarketplaceCatalog =
+        result.destination === "marketplace" &&
+        result.featureId === "marketplaces" &&
+        output.kind === "marketplace" &&
+        isProviderMarketplaceOutputPath(output.path);
+      if (!isSharedMarketplaceCatalog) {
+        paths.add(output.path);
+      }
+    }
   }
   return [...paths].sort(compareStrings);
 }
