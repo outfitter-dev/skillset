@@ -1,6 +1,5 @@
 import { createProjectCopyPlan, projectUseStatusEntries } from "./project-copy-plan";
 import { readFile } from "./workspace-fs";
-import { writeFile } from "node:fs/promises";
 import { join, resolve, relative } from "node:path";
 
 import {
@@ -57,6 +56,7 @@ import {
 } from "./standard-profile-status";
 import { planToolsRealization, type ToolsRealizationPlanEntry } from "./tools-realization";
 import type { BuildGraph, GeneratedEntry, LintIssue, ProjectAgentSkillProvenance, SkillsetOptions, SourceSkill, TargetName } from "./types";
+import { applyWorkspaceTransaction, type WorkspaceTransactionOptions } from "./workspace-transaction";
 import { isJsonRecord, parseMarkdown } from "./yaml";
 import { SKILL_FILE } from "@skillset/provider-evidence";
 
@@ -154,6 +154,8 @@ export interface SourceSuggestionReport {
 
 export interface SourceSuggestionOptions extends SkillsetOptions {
   readonly ownershipEntries?: readonly GeneratedEntry[];
+  /** Internal test seams for the bounded source write transaction. */
+  readonly transactionOptions?: WorkspaceTransactionOptions;
   readonly write?: boolean;
 }
 
@@ -531,14 +533,16 @@ export async function suggestSource(
   }
 
   if (write) {
-    await writeFile(
-      sourceAbsolute,
-      updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
-        ...current,
-        body: generatedParts.body,
-      })),
-      "utf8"
-    );
+    await applyWorkspaceTransaction(rootPath, {
+      writes: [{
+        content: updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
+          ...current,
+          body: generatedParts.body,
+        })),
+        expectedContent: sourceDocument,
+        path: sourceAbsolute,
+      }],
+    }, options.transactionOptions);
   }
   const lockPath = lockPathForEntry(primaryEntry);
 

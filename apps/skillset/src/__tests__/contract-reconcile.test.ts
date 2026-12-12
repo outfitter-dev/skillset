@@ -1,10 +1,11 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 
 import { expect, test } from "bun:test";
 import { buildSkillset } from "@skillset/core";
 import { suggestSource } from "@skillset/core/internal/authoring";
 
+import { reconcileManagedPath } from "../reconcile";
 import {
   contractFixture,
   runSkillsetCli,
@@ -61,6 +62,81 @@ Original source body.
   const removed = await runSkillsetCli("suggest-source", generatedPath, "--root", root);
   expect(removed.exitCode).toBe(2);
   expect(removed.stderr).toContain("expected command");
+});
+
+test("SET-679: output-wins refuses a source reached through a symlinked parent", async () => {
+  const root = await contractFixture({
+    "skillset.yaml": "skillset:\n  name: reconcile-source-boundary\nclaude: true\ncodex: false\n",
+    ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
+  });
+  await buildSkillset(root);
+  const generatedPath = ".claude/skills/demo/SKILL.md";
+  const generatedAbsolute = join(root, generatedPath);
+  await writeFile(
+    generatedAbsolute,
+    (await readFile(generatedAbsolute, "utf8")).replace(
+      "Original source body.",
+      "Edited generated body."
+    ),
+    "utf8"
+  );
+
+  const skillsPath = join(root, ".skillset/skills");
+  const outside = join(root, "..", `${basename(root)}-outside-skills`);
+  await mkdir(outside);
+  try {
+    await rename(join(skillsPath, "demo"), join(outside, "demo"));
+    await rm(skillsPath, { recursive: true });
+    await symlink(outside, skillsPath);
+    const sourceAbsolute = join(outside, "demo/SKILL.md");
+    const sourceBefore = await readFile(sourceAbsolute, "utf8");
+
+    const preview = await runSkillsetCli("reconcile", generatedPath, "--root", root);
+    expect(preview.exitCode).toBe(0);
+    expect(preview.stdout).toContain("output wins: available");
+    const applied = await runSkillsetCli(
+      "reconcile", generatedPath, "--use", "output", "--yes", "--root", root
+    );
+    expect(applied.exitCode).toBe(1);
+    expect(applied.stderr).toContain("refusing to traverse symbolic link: .skillset/skills");
+    expect(await readFile(sourceAbsolute, "utf8")).toBe(sourceBefore);
+  } finally {
+    await rm(outside, { force: true, recursive: true });
+  }
+});
+
+test("SET-679: output-wins preserves a concurrent source edit", async () => {
+  const root = await contractFixture({
+    "skillset.yaml": "skillset:\n  name: reconcile-source-preimage\nclaude: true\ncodex: false\n",
+    ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
+  });
+  await buildSkillset(root);
+  const generatedPath = ".claude/skills/demo/SKILL.md";
+  const generatedAbsolute = join(root, generatedPath);
+  await writeFile(
+    generatedAbsolute,
+    (await readFile(generatedAbsolute, "utf8")).replace(
+      "Original source body.",
+      "Edited generated body."
+    ),
+    "utf8"
+  );
+  const sourceAbsolute = join(root, ".skillset/skills/demo/SKILL.md");
+  const concurrentSource = "---\nname: demo\ndescription: Demo.\n---\n\nConcurrent author body.\n";
+
+  await expect(
+    suggestSource(root, generatedPath, {
+      transactionOptions: {
+        testHooks: {
+          beforeInitialInspection: async () => {
+            await writeFile(sourceAbsolute, concurrentSource, "utf8");
+          },
+        },
+      },
+      write: true,
+    })
+  ).rejects.toThrow("write preimage changed since planning");
+  expect(await readFile(sourceAbsolute, "utf8")).toBe(concurrentSource);
 });
 
 test("SET-322: reconcile preserves provider-rendered frontmatter for body-only edits", async () => {
@@ -609,6 +685,97 @@ test("SET-282: failed output-wins reconciliation restores source", async () => {
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("links to undeclared shared resource");
   expect(await readFile(sourcePath, "utf8")).toBe(originalSource);
+});
+
+test("SET-679: failed output-wins rollback preserves a concurrent source edit", async () => {
+  const root = await contractFixture({
+    "skillset.yaml": "skillset:\n  name: reconcile-rollback-preimage\nclaude: true\ncodex: false\n",
+    ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
+  });
+  await buildSkillset(root);
+  const sourceAbsolute = join(root, ".skillset/skills/demo/SKILL.md");
+  const generatedPath = ".claude/skills/demo/SKILL.md";
+  const generatedAbsolute = join(root, generatedPath);
+  await writeFile(
+    generatedAbsolute,
+    (await readFile(generatedAbsolute, "utf8")).replace(
+      "Original source body.",
+      "Edited generated body."
+    ),
+    "utf8"
+  );
+  const concurrentSource = "---\nname: demo\ndescription: Demo.\n---\n\nConcurrent author body.\n";
+
+  let failure: unknown;
+  try {
+    await reconcileManagedPath(root, generatedPath, {
+      choice: "output",
+      testHooks: {
+        afterSourceWrite: async () => {
+          await writeFile(sourceAbsolute, concurrentSource, "utf8");
+          throw new Error("injected post-write failure");
+        },
+      },
+      write: true,
+    });
+  } catch (error) {
+    failure = error;
+  }
+
+  expect(failure).toBeInstanceOf(Error);
+  expect((failure as Error).message).toContain("source rollback failed");
+  expect((failure as Error).message).toContain("write preimage changed since planning");
+  expect((failure as Error).message).toContain("injected post-write failure");
+  expect(await readFile(sourceAbsolute, "utf8")).toBe(concurrentSource);
+});
+
+test("SET-679: failed output-wins rollback refuses a symlinked source leaf", async () => {
+  const root = await contractFixture({
+    "skillset.yaml": "skillset:\n  name: reconcile-rollback-boundary\nclaude: true\ncodex: false\n",
+    ".skillset/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n",
+  });
+  await buildSkillset(root);
+  const sourceAbsolute = join(root, ".skillset/skills/demo/SKILL.md");
+  const generatedPath = ".claude/skills/demo/SKILL.md";
+  const generatedAbsolute = join(root, generatedPath);
+  await writeFile(
+    generatedAbsolute,
+    (await readFile(generatedAbsolute, "utf8")).replace(
+      "Original source body.",
+      "Edited generated body."
+    ),
+    "utf8"
+  );
+  const outside = join(root, "..", `${basename(root)}-rollback-target.md`);
+  await writeFile(outside, "outside bytes\n", "utf8");
+  try {
+    let failure: unknown;
+    try {
+      await reconcileManagedPath(root, generatedPath, {
+        choice: "output",
+        testHooks: {
+          afterSourceWrite: async () => {
+            await rm(sourceAbsolute);
+            await symlink(outside, sourceAbsolute);
+            throw new Error("injected post-write failure");
+          },
+        },
+        write: true,
+      });
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain("source rollback failed");
+    expect((failure as Error).message).toContain(
+      "refusing to traverse symbolic link: .skillset/skills/demo/SKILL.md"
+    );
+    expect((failure as Error).message).toContain("injected post-write failure");
+    expect(await readFile(outside, "utf8")).toBe("outside bytes\n");
+  } finally {
+    await rm(outside, { force: true });
+  }
 });
 
 test("SET-282: source-wins removes edited output after its source is deleted", async () => {
