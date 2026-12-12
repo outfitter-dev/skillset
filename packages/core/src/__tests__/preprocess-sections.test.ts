@@ -17,6 +17,12 @@ const fixture = async (): Promise<PreprocessContext> => {
 
 test.each([
   "{{#if user}}{{user.name}}{{/if}}",
+  '{{#if (eq user.role "admin")}}{{user.name}}{{/if}}',
+  "{{#each users as |user|}}{{user.name}}{{/each}}",
+  '{{#helpers/show user size="small"}}Photo{{/helpers/show}}',
+  "{{#helper user friends}}List{{/helper}}",
+  "\\{{#if user}}Literal\\{{/if}}",
+  "\\\\{{#if user}}Active{{/if}}",
   "{{ #if user }}{{#each users}}{{name}}{{/each}}{{else}}none{{ /if }}",
   "{{#user.profile}}Hi{{/user.profile}}",
   "{{^empty}}Hi{{/empty}}",
@@ -34,6 +40,12 @@ test.each([
 test.each([
   "{{/if}}",
   "{{#if user}}{{/each}}",
+  "{{#if (eq a b)}}{{/each}}",
+  "\\{{#if user}}{{/if}}",
+  "{{#if user}}\\{{/if}}",
+  "\\\\\\{{#if user}}{{/if}}",
+  "{{{#if user}}}{{/if}}",
+  "{{#../escape}}No{{/../escape}}",
   "{{#if user}}{{#each users}}{{/if}}{{/each}}",
   "{{#if user}}{{../secret.md}}{{/if}}",
   "{{#if user}}{{shared:references/a.md}}{{/if}}",

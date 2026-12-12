@@ -1,6 +1,6 @@
 import { markdownSpecialBlockLines } from "./markdown-block-lines";
 import { markdownAutolinkCandidates } from "./markdown-autolinks";
-import { markdownSectionClosers } from "./markdown-foreign-sections";
+import { markdownSectionDelimiters } from "./markdown-foreign-sections";
 import { readdirSync, readFileSync, readdir, readFile, realpath, stat } from "./workspace-fs";
 import {
   basename,
@@ -240,8 +240,8 @@ async function transformPreprocessReferences(
     /@\{\{\s*([^}\s]+)\s*\}\}|\{\{\s*>\s*([^}\s]+)\s*\}\}|\{\{\s*([^}\s]+)\s*\}\}/g;
   const markdown = isMarkdownSource(context.sourcePath);
   const codeRanges = markdown ? markdownCodeRanges(content) : [];
-  const sectionClosers = markdown && /\{\{\s*[#^]/u.test(content)
-    ? markdownSectionClosers(content, codeRanges)
+  const sectionDelimiters = markdown && /\{\{\s*[#^]/u.test(content)
+    ? markdownSectionDelimiters(content, codeRanges)
     : undefined;
   let expanded = "";
   let cursor = 0;
@@ -275,7 +275,7 @@ async function transformPreprocessReferences(
       });
     } else if (
       bareSpecifier !== undefined &&
-      !sectionClosers?.has(match.index) &&
+      !sectionDelimiters?.has(match.index) &&
       (await isRetiredBareReferenceSpecifier(bareSpecifier, context))
     ) {
       throw unsupportedReferenceSyntax(token, context);
