@@ -60,30 +60,6 @@ export interface T3ManagedScript {
   readonly runOnSettle?: true;
 }
 
-const isUnmarkedT3LifecycleScript = (entry: unknown): boolean => {
-  if (
-    typeof entry !== "object" ||
-    entry === null ||
-    Array.isArray(entry) ||
-    isManagedT3Script(entry)
-  ) {
-    return false;
-  }
-  const script = entry as Record<string, unknown>;
-  if (typeof script["command"] !== "string") {
-    return false;
-  }
-  return (
-    (script["name"] === "Setup Worktree" &&
-      script["icon"] === "configure" &&
-      script["runOnWorktreeCreate"] === true &&
-      script["async"] === false) ||
-    (script["name"] === "Teardown Worktree" &&
-      script["icon"] === "build" &&
-      script["runOnSettle"] === true)
-  );
-};
-
 const toJsonObject = (
   script: T3ManagedScript
 ): { readonly [key: string]: JsonValue } => ({
@@ -175,12 +151,6 @@ export const mergeForeignT3ProjectContent = (
   if (existingScripts !== undefined && !Array.isArray(existingScripts)) {
     return err(
       `${T3_PROJECT_PATH}: existing "scripts" field is not an array — refusing to rewrite it`
-    );
-  }
-  if ((existingScripts ?? []).some(isUnmarkedT3LifecycleScript)) {
-    return err(
-      `${T3_PROJECT_PATH}: a lifecycle-shaped script is missing its biner ownership marker — ` +
-        "refusing to preserve it as foreign content or create a duplicate managed command"
     );
   }
   const foreignCount = (existingScripts ?? []).filter(

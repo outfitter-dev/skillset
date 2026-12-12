@@ -20,6 +20,7 @@ import {
   hasT3ProjectProvenance,
   parseT3ProjectJsonc,
   SETUP_MARKER_PREFIX,
+  TEARDOWN_MARKER_PREFIX,
 } from "../src/surfaces/native";
 import { isolatedSurfaceRegistry, unwrap } from "./support/cursor-adapter";
 import { sandbox } from "./support/pipeline";
@@ -372,19 +373,94 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
     ).toBe("refuse-foreign");
   });
 
-  test("refuses a lifecycle-shaped entry whose ownership marker was removed", () => {
-    const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup"]\n[teardown]\nrun = ["cleanup"]\n`;
-    const projection = planFor(source);
-    const emitted =
-      unwrap(planWrites(projection, () => null))[0]?.content ?? "";
-    const stripped = emitted.replace(SETUP_MARKER_PREFIX, ": marker-removed");
-    const result = planWrites(projection, () => stripped);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.errors.join("\n")).toMatch(
-        /missing.*marker|marker.*removed/u
+  test.each([
+    [
+      "one managed ownership marker is",
+      (content: string) =>
+        content.replace(SETUP_MARKER_PREFIX, ": marker-removed"),
+    ],
+    [
+      "all managed ownership markers are",
+      (content: string) =>
+        content
+          .replace(SETUP_MARKER_PREFIX, ": setup-marker-removed")
+          .replace(TEARDOWN_MARKER_PREFIX, ": teardown-marker-removed"),
+    ],
+  ])(
+    "refuses when %s removed from recorded history",
+    (_label, stripMarkers) => {
+      const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup"]\n[teardown]\nrun = ["cleanup"]\n`;
+      const projection = planFor(source);
+      const first = unwrap(planWrites(projection, () => null));
+      const emitted = first[0]?.content ?? "";
+      const state = {
+        generator: "biner",
+        ...manifestAfterApply(
+          projection.emitterFormatVersion,
+          projection.inputHash,
+          first
+        ),
+      };
+      const writes = unwrap(
+        planWrites(projection, () => stripMarkers(emitted))
+      );
+      const report = classifyWrites(writes, state);
+      expect(report.files[0]?.status.kind).toBe("refuse-foreign");
+      expect(report.refusals.join("\n")).toMatch(
+        /managed part.*last recorded local apply.*restore the generated value/su
+      );
+      expect(report.refusals.join("\n")).toMatch(
+        /\n[+-] .*biner-(?:setup|teardown)/u
       );
     }
+  );
+
+  test("preserves coincidental lifecycle-shaped user scripts as foreign", () => {
+    const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup-a"]\n[teardown]\nrun = ["cleanup"]\n`;
+    const projection = planFor(source);
+    const first = unwrap(planWrites(projection, () => null));
+    const emitted = JSON.parse(first[0]?.content ?? "{}") as {
+      scripts: Record<string, unknown>[];
+      [key: string]: unknown;
+    };
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        projection.emitterFormatVersion,
+        projection.inputHash,
+        first
+      ),
+    };
+    const userSetup = {
+      async: false,
+      command: "bun run user-setup",
+      icon: "configure",
+      name: "Setup Worktree",
+      runOnWorktreeCreate: true,
+    };
+    const userTeardown = {
+      command: "bun run user-cleanup",
+      icon: "build",
+      name: "Teardown Worktree",
+      runOnSettle: true,
+    };
+    const withForeignScripts = `${JSON.stringify(
+      {
+        ...emitted,
+        scripts: [userSetup, ...emitted.scripts, userTeardown],
+      },
+      null,
+      2
+    )}\n`;
+    const changed = planFor(source.replace("setup-a", "setup-b"));
+    const writes = unwrap(planWrites(changed, () => withForeignScripts));
+    expect(classifyWrites(writes, state).refusals).toEqual([]);
+    const { scripts } = JSON.parse(writes[0]?.content ?? "{}") as {
+      scripts: Record<string, unknown>[];
+    };
+    expect(scripts).toContainEqual(userSetup);
+    expect(scripts).toContainEqual(userTeardown);
+    expect(scripts).toHaveLength(4);
   });
 
   test("recognizes and preserves JSONC comments, trailing commas, and UTF-8 BOM", () => {
