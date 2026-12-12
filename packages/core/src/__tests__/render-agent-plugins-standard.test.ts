@@ -538,6 +538,7 @@ cursor: false
     expect(text(rendered, "plugins/README.md")).toContain(
       "`<plugin-id>/`"
     );
+    expect(paths(rendered)).not.toContain("plugins/demo/README.md");
     expect(lockItems(rendered, "plugins/skillset.lock")).toContainEqual(
       expect.objectContaining({
         consumers: [

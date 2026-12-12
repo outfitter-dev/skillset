@@ -9,7 +9,8 @@
     "skills",
     "plugins",
     "claude",
-    "codex"
+    "codex",
+    "cursor"
   ],
   "license": "MIT",
   "name": "skillset",

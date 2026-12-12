@@ -73,7 +73,7 @@ Local generated paths start with `./` and resolve from the repository or selecte
 
 The configured entry `id` becomes the native catalog `name`; without one, it defaults to `plugin`. For local entries, the materialized package manifest supplies version, description, keywords, author, and homepage. Catalog source can supply remote fallbacks and owns category, policy, and reviewed nested `interface` overrides. A legacy entry `displayName` is accepted only as input and normalizes to `interface.displayName`. Local interface assets must resolve to contained files materialized under the package's `assets/`, `scripts/`, or `src/` roots. Remote Git and npm entries omit path-based `composerIcon`, `logo`, `logoDark`, and `screenshots`, because a catalog listing cannot make those paths portable. Catalog metadata never redirects package-owned skills, MCP servers, apps, or hooks.
 
-[OpenAI's administrator import documentation](https://help.openai.com/en/articles/20001504-importing-and-syncing-plugin-marketplaces-from-github) also describes entry `pluginId` for moving an existing workspace plugin under GitHub marketplace management. That is a workspace migration identifier, not part of Skillset's SET-530 source mapping; use the administrator workflow when that migration is required.
+[OpenAI's administrator import documentation](https://help.openai.com/en/articles/20001504-importing-and-syncing-plugin-marketplaces-from-github) also describes entry `pluginId` for moving an existing workspace plugin under GitHub marketplace management. That is a workspace migration identifier, not part of Skillset's marketplace source mapping; use the administrator workflow when that migration is required.
 
 ## Build Local Plugin Output First
 
@@ -95,7 +95,7 @@ All local provider entries point to the shared package root. With the default pl
 
 An explicit `marketplaces` declaration is also the supported workaround for an older implicit Claude catalog that still contains a generated `metadata.pluginRoot`. Declare the local plugin under a Claude catalog, rebuild, and use the resulting catalog before upgrading the compiler. Do not shorten the source to `./local-tools`: the catalog resolves from the repository root and the generated package remains at `./plugins/local-tools`.
 
-Nondefault legacy `claude.plugins.path` values fail before writing a catalog: the shared package currently builds at `plugins/<name>/`, so a nested catalog would advertise a package absent from its standalone marketplace root. Custom package placement belongs to SET-561 through `plugins.output`.
+Nondefault legacy `claude.plugins.path` values fail before writing a catalog: the shared package currently builds at `plugins/<name>/`, so a nested catalog would advertise a package absent from its standalone marketplace root. Custom package placement through `plugins.output` is not implemented yet.
 
 Marketplace entries point to a plugin bundle, not an individual `SKILL.md`. A consumer can select one discovered skill with its `--skill` option. Its default discovery depth and any `--full-depth` expansion remain consumer behavior; Skillset's catalog keeps the plugin boundary and does not promote every nested source file into a catalog entry.
 

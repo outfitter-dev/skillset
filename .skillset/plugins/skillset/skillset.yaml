@@ -11,6 +11,7 @@ skillset:
     - plugins
     - claude
     - codex
+    - cursor
   listing:
     display_name: Skillset
     summary: Build source skills and plugins into Claude, Codex, and Cursor outputs.

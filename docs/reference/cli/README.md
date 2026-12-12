@@ -84,6 +84,6 @@ Interactive prompt cancellation uses `130`.
 
 The accepted [ADR-0023 exit-code contract](../../adrs/0023-versioned-structured-output-for-cli-automation.md#exit-codes-classify-outcomes)
 assigns unexpected unclassified exceptions to `4`, while the current shared
-classifier defaults them to `1`. [SET-678](https://linear.app/outfitter/issue/SET-678)
-tracks the unresolved choice between implementing that accepted contract and
-formally amending it. The behavior described here does not resolve that decision.
+classifier defaults them to `1`. The choice between implementing that accepted
+contract and formally amending it remains unresolved. The behavior described
+here does not resolve that decision.

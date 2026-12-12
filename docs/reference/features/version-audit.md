@@ -38,7 +38,7 @@ The current implementation audits:
 - Claude and Codex plugin-bound and standalone skill manifests;
 - Claude `.claude-plugin/marketplace.json` plugin-entry versions.
 
-Cursor version loci are not currently audited. Codex marketplace metadata is also outside the current audit because Skillset does not emit a Codex-owned marketplace index. The generated support marker describes the workflow's registry status, not a claim that every provider has an audited version surface.
+Cursor version loci are not currently audited. Skillset emits the Codex catalog at `.agents/plugins/marketplace.json`, but that catalog has no package-version locus in the current version audit. The generated support marker describes the workflow's registry status, not a claim that every provider has an audited version surface.
 
 Release state is authoritative when a release scope exists; otherwise source version metadata and inheritance rules supply the expected version. A `supports` range is dependency compatibility metadata, not the artifact's own version.
 

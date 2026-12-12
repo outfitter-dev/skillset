@@ -84,6 +84,14 @@ A generated `skillset.lock` file beside managed output. It records source paths,
 
 The single standard or provider recorded as responsible for writing one physical file in a standard or provider projection. Bundle entries in a lock, such as preserved target-native islands, carry no owner or consumers. When a standard and a provider share a file, the standard owns it and the provider is a [consumer](#consumer). `skillset explain` prints this as, for example, `owner: agent-skills baseline`.
 
+## Output baseline
+
+The recorded hashes and provenance for the last confirmed [generated output](#generated-output). Skillset compares current source and files with this baseline to distinguish clean output, source changes, and edited generated files.
+
+## Output state
+
+The observed relationship among current source, expected rendered bytes, files on disk, and the [output baseline](#output-baseline). Commands report states such as clean, source changed, output edited, missing, or conflicting so an author can choose the right recovery action.
+
 ## Project agent
 
 A repository-scoped subagent authored under `.skillset/subagents/` and rendered to each provider's agent location, such as `.claude/agents/`. Project agents are source; provider settings for them, such as a default model, live under `defaults.<provider>.agents`.
@@ -104,6 +112,14 @@ Data or files shaped for a provider's own supported interface rather than forced
 
 An in-code lookup table inside the compiler, such as the feature registry, the schema registry, or the target registry. In Skillset's own vocabulary the word names only those tables; the npm registry keeps its usual meaning. Recorded facts about [providers](#provider) are provider facts, not a registry. Those facts ship in the [legend](#legend).
 
+## Reconcile
+
+The explicit workflow for resolving a managed source/output conflict by choosing source or generated output as authority. Reconciliation previews the consequence before writing and retains recovery evidence for confirmed replacement.
+
+## Recovery snapshot
+
+A repo-local, Git-backed snapshot of files preserved before a confirmed operation replaces managed output. Recovery snapshots support inspection and restoration; they are operational evidence, not canonical source or reproducible output.
+
 ## Render
 
 To transform validated source intent into one target's provider-native destination shape without installing or activating the result.
@@ -111,6 +127,14 @@ To transform validated source intent into one target's provider-native destinati
 ## Render result
 
 A structured record of what one renderer emitted, skipped, degraded, or could not support, including the evidence needed for diagnostics and provenance.
+
+## Release state
+
+The committed record of the version and changelog projection selected for a release scope. While present, it is version authority for generated release artifacts; source version metadata is the fallback when no release scope exists.
+
+## Report
+
+An immutable operational evidence bundle recorded by a Skillset workflow and inspected with `skillset report`. Reports preserve what a command observed or decided without becoming canonical source or generated output.
 
 ## Rule
 

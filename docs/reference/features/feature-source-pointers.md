@@ -35,13 +35,13 @@ bin:
 
 ## Support Table
 
-| Feature key | Claude | Codex | Status | Notes |
-| --- | --- | --- | --- | --- |
-| `mcp` | `.mcp.json` / manifest field | `.mcp.json` / manifest field | `implemented` | Conventional `<source-root>/plugins/<plugin>/.mcp.json` is auto-discovered. `mcp.source` can point at a repo-owned JSON file. |
-| `bin` | plugin-root `bin/` | `unsupported` | `target_native` / `implemented` for Claude | Conventional `<source-root>/plugins/<plugin>/bin/` is auto-discovered. `bin.source` can point at a repo-owned directory. Codex and Cursor record the executable component as uncovered without blocking supported output. |
-| `apps` | n/a | `.app.json` / manifest field | `target_native` / `implemented pass-through`, `planned` pointer adapter | `.app.json` is copied as a native companion path today. `apps.source` is not supported. |
-| `hooks` | `hooks/hooks.json` | `hooks/hooks.json` | `target_native` / `implemented pass-through`, `planned` pointer adapter | Existing canonical path behavior continues. Plugin-root `hooks.json` and `hooks.source` are not supported. |
-| generic `components.*` | n/a | n/a | `unsupported` | Rejected shape because ownership and target semantics become vague. |
+| Feature key | Claude | Codex | Cursor | Status | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `mcp` | `.mcp.json` + `mcpServers` | `mcp.json` + `mcpServers` | `.cursor-plugin/mcp.json` + `mcpServers` | `implemented` | Conventional `<source-root>/plugins/<plugin>/.mcp.json` is auto-discovered. `mcp.source` can point at a repo-owned JSON file. |
+| `bin` | plugin-root `bin/` | `unsupported` | `unsupported` | `target_native` / `implemented` for Claude | Conventional `<source-root>/plugins/<plugin>/bin/` is auto-discovered. `bin.source` can point at a repo-owned directory. Codex and Cursor record the executable component as uncovered without blocking supported output. |
+| `apps` | n/a | `.app.json` + `extensions.com.openai.apps` | `planned` / no output | `target_native` / `implemented pass-through`, `planned` pointer adapter | `.app.json` is copied as a native companion path today. `apps.source` is not supported. |
+| `hooks` | `hooks/hooks.json` | `hooks/hooks.json` | `hooks/hooks.json` | `target_native` / `implemented pass-through`, `planned` pointer adapter | Existing canonical path behavior continues. Plugin-root `hooks.json` and `hooks.source` are not supported. |
+| generic `components.*` | n/a | n/a | n/a | `unsupported` | Rejected shape because ownership and target semantics become vague. |
 
 ## Target Rendering
 

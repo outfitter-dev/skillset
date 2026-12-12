@@ -10,6 +10,8 @@ import {
   readmeCommandDiagnostics,
 } from "../front-door";
 
+const repositoryRoot = join(import.meta.dir, "../../..");
+
 test("README package examples use canonical public commands", () => {
   expect(
     readmeCommandDiagnostics(
@@ -32,6 +34,73 @@ test("README package examples use canonical public commands", () => {
   ).toContain("README.md documents an invalid command (change nonsense)");
   expect(readmeCommandDiagnostics("skillset build --watch")[0]).toContain(
     "README.md documents an invalid command (build --watch)"
+  );
+});
+
+test("README first session builds before checking output", async () => {
+  const readme = await Bun.file(join(repositoryRoot, "README.md")).text();
+  const firstSession = readme.slice(
+    readme.indexOf("## Install"),
+    readme.indexOf("## Why Skillset")
+  );
+  const commands = [
+    "skillset init --yes",
+    "skillset build\n",
+    "skillset build --yes",
+    "skillset check --only outputs",
+  ];
+  const positions = commands.map((command) => firstSession.indexOf(command));
+  expect(positions.every((position) => position >= 0)).toBe(true);
+  expect(positions).toEqual(positions.toSorted((left, right) => left - right));
+  expect(firstSession.indexOf("skillset check")).toBe(positions.at(-1) ?? -1);
+});
+
+test("glossary defines the first-session state and recovery terms", async () => {
+  const glossary = await Bun.file(
+    join(repositoryRoot, "docs/glossary.md")
+  ).text();
+  for (const term of [
+    "Output baseline",
+    "Output state",
+    "Reconcile",
+    "Recovery snapshot",
+    "Release state",
+    "Report",
+  ]) {
+    expect(glossary).toContain(`## ${term}\n`);
+  }
+});
+
+test("public Skillset package advertises Cursor discovery and its README", async () => {
+  const source = Bun.YAML.parse(
+    await Bun.file(
+      join(repositoryRoot, ".skillset/plugins/skillset/skillset.yaml")
+    ).text()
+  ) as { skillset?: { keywords?: string[] } };
+  expect(source.skillset?.keywords).toContain("cursor");
+
+  const manifests = await Promise.all(
+    [
+      "plugins/skillset/plugin.json",
+      "plugins/skillset/.claude-plugin/plugin.json",
+      "plugins/skillset/.cursor-plugin/plugin.json",
+    ].map(
+      async (manifestPath) =>
+        (await Bun.file(join(repositoryRoot, manifestPath)).json()) as {
+          keywords?: string[];
+        }
+    )
+  );
+  for (const manifest of manifests) {
+    expect(manifest.keywords).toContain("cursor");
+  }
+
+  expect(
+    await Bun.file(join(repositoryRoot, "plugins/skillset/README.md")).text()
+  ).toBe(
+    await Bun.file(
+      join(repositoryRoot, ".skillset/plugins/skillset/README.md")
+    ).text()
   );
 });
 

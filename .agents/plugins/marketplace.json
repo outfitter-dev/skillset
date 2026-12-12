@@ -31,7 +31,8 @@
         "skills",
         "plugins",
         "claude",
-        "codex"
+        "codex",
+        "cursor"
       ],
       "name": "skillset",
       "policy": {
