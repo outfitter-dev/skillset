@@ -46,11 +46,11 @@ const manifestFacts = (
     ...fields.map(({ name, optional }) =>
       fact(name, {
         required: !optional,
-        schema: constraints(properties[name], definitions, name),
+        schema: constraints(properties[name], { $defs: definitions }, name),
       })
     ),
     ...Object.entries(definitions).map(([key, entry]) =>
-      fact(`$defs.${key}`, constraints(entry, definitions, key))
+      fact(`$defs.${key}`, constraints(entry, { $defs: definitions }, key))
     ),
   ];
 };

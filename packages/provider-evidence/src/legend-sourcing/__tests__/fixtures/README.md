@@ -10,7 +10,7 @@ The complete `sdk.d.ts` has SHA-256 `2efad5954766518f193898de2071fe54a6326199545
 
 ## Codex
 
-Run `codex app-server generate-json-schema --out <dir>` and `codex features list` with a clean signed-out home on `0.174.0`. Keep the four hook enums and representative fields of `HookMetadata`, `PluginDetail`, `Config` and `McpServerStatus` from `codex_app_server_protocol.v2.schemas.json`, including each required field. Sample feature rows across stages and include a dotted name. Command payloads use the separate `codex-hook-event-schemas` snapshot from [the pinned repository](https://github.com/openai/codex/tree/6056f5980426da1a38a57067a34f2115b4ac249a). The two model request events share one input contract.
+Run `codex app-server generate-json-schema --out <dir>` and `codex features list` with a clean signed-out home on `0.174.0`. Keep the four hook enums and representative fields of `HookMetadata`, `PluginDetail`, `Config` and `McpServerStatus` from `codex_app_server_protocol.v2.schemas.json`, including each required field. Follow local references until all resolve. For referenced objects with required fields, retain just those fields. Strip title and description annotations. Sample feature rows across stages and include a dotted name. Command payloads use the separate `codex-hook-event-schemas` snapshot from [the pinned repository](https://github.com/openai/codex/tree/6056f5980426da1a38a57067a34f2115b4ac249a). The two model request events share one input contract.
 
 ## Cursor
 

@@ -1,4 +1,5 @@
 import type { ProviderSchemaSetEntry } from "../schema-snapshots";
+import type { SchemaReferences } from "./schema";
 import {
   constraints,
   fieldList,
@@ -87,10 +88,10 @@ const hookFacts = (
 // The app server declares shared fields on HookMetadata and each handler's
 // additional requirements on a sibling oneOf branch. Array order is incidental.
 const handlerFacts = (
-  metadata: unknown,
-  handlers: readonly string[]
+  oneOf: unknown,
+  handlers: readonly string[],
+  refs: SchemaReferences
 ): SourcedFact[] => {
-  const { oneOf } = record(metadata, "HookMetadata");
   if (!Array.isArray(oneOf) || oneOf.length !== handlers.length) {
     throw new Error("HookMetadata: expected one variant per handler type");
   }
@@ -114,14 +115,7 @@ const handlerFacts = (
       key: `HookMetadata.${handler}`,
       source: "app-server-schema",
       subject: "hooks",
-      value: fields.map((field) => ({
-        ...field,
-        schema: constraints(
-          properties[field.name],
-          {},
-          `${label}.${field.name}`
-        ),
-      })),
+      value: constraints(variant, refs, label),
     };
   });
 };
@@ -150,9 +144,6 @@ export const extractCodexFacts = (
       subject: "hooks",
       value: values,
     });
-    if (key === "HookHandlerType") {
-      facts.push(...handlerFacts(definitions.HookMetadata, values));
-    }
   }
   for (const [key, subject, required] of [
     ["HookMetadata", "hooks", ["eventName", "source", "trustStatus"]],
@@ -160,8 +151,30 @@ export const extractCodexFacts = (
     ["Config", "settings", ["model"]],
     ["McpServerStatus", "mcp", ["name", "tools"]],
   ] as const) {
-    const { fields } = objectSchema(definitions[key], key, required);
-    facts.push({ key, source: "app-server-schema", subject, value: fields });
+    const refs = { definitions, referenced: new Set<string>() };
+    let schema = record(definitions[key], key);
+    if (key === "HookMetadata") {
+      const { oneOf, ...shared } = schema;
+      const handlers = stringEnum(
+        definitions.HookHandlerType,
+        "HookHandlerType"
+      );
+      facts.push(...handlerFacts(oneOf, handlers, refs));
+      schema = shared;
+    }
+    objectSchema(schema, key, required);
+    const source = "app-server-schema";
+    facts.push({ key, source, subject, value: constraints(schema, refs, key) });
+    // A field may keep its $ref while the referenced contract changes.
+    // Set iteration visits newly discovered names once, even for cycles.
+    for (const name of refs.referenced) {
+      facts.push({
+        key: `definitions.${name}`,
+        source,
+        subject,
+        value: constraints(definitions[name], refs, name),
+      });
+    }
   }
   return sortFacts(facts);
 };

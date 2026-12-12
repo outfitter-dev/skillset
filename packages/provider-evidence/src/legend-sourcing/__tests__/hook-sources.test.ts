@@ -215,32 +215,24 @@ test("Codex diffs each HookMetadata handler independently of variant order", () 
   const before = snapshot();
   const handler = (type: string) =>
     before.facts.find(({ key }) => key === `HookMetadata.${type}`)?.value;
-  expect(handler("command")).toEqual([
-    {
-      name: "async",
-      optional: true,
-      schema: { default: false, type: "boolean" },
+  expect(handler("command")).toEqual({
+    properties: {
+      async: { default: false, type: "boolean" },
+      command: { type: "string" },
+      handlerType: { enum: ["command"], type: "string" },
     },
-    {
-      name: "command",
-      optional: false,
-      schema: { type: "string" },
+    required: ["command", "handlerType"],
+    type: "object",
+  });
+  expect(handler("mcpTool")).toEqual({
+    properties: {
+      handlerType: { enum: ["mcpTool"], type: "string" },
+      server: { type: "string" },
+      tool: { type: "string" },
     },
-    {
-      name: "handlerType",
-      optional: false,
-      schema: { enum: ["command"], type: "string" },
-    },
-  ]);
-  expect(handler("mcpTool")).toEqual([
-    {
-      name: "handlerType",
-      optional: false,
-      schema: { enum: ["mcpTool"], type: "string" },
-    },
-    { name: "server", optional: false, schema: { type: "string" } },
-    { name: "tool", optional: false, schema: { type: "string" } },
-  ]);
+    required: ["handlerType", "server", "tool"],
+    type: "object",
+  });
   const [command] = variants;
   schema.definitions.HookMetadata.oneOf = variants.toReversed();
   command.required = command.required.toReversed();
@@ -248,10 +240,9 @@ test("Codex diffs each HookMetadata handler independently of variant order", () 
   command.required.push("async");
   const diff = diffSnapshots(before, snapshot());
   expect(diff.changed.map(({ key }) => key)).toEqual(["HookMetadata.command"]);
-  expect(diff.changed[0]?.after).toContainEqual({
-    name: "async",
-    optional: false,
-    schema: { default: false, type: "boolean" },
+  expect(diff.changed[0]?.after).toMatchObject({
+    properties: { async: { default: false, type: "boolean" } },
+    required: ["async", "command", "handlerType"],
   });
 });
 
@@ -266,11 +257,58 @@ test("Codex diffs a HookMetadata handler when only a property default changes", 
   schema.definitions.HookMetadata.oneOf[0].properties.async.default = true;
   const diff = diffSnapshots(before, snapshot());
   expect(diff.changed.map(({ key }) => key)).toEqual(["HookMetadata.command"]);
-  expect(diff.changed[0]?.after).toContainEqual({
-    name: "async",
-    optional: true,
-    schema: { default: true, type: "boolean" },
+  expect(diff.changed[0]?.after).toMatchObject({
+    properties: { async: { default: true, type: "boolean" } },
+    required: ["command", "handlerType"],
   });
+});
+
+test("Codex preserves constraints across settings, plugins, hooks and MCP", () => {
+  const schema = JSON.parse(server);
+  const { Config, PluginDetail, HookMetadata, McpServerStatus } =
+    schema.definitions;
+  const snapshot = () => ({
+    facts: extractCodexFacts(schema, features, inputs),
+    provider: "codex",
+    release: { version: "fixture" },
+  });
+  const before = snapshot();
+  Config.properties.model.type.reverse();
+  Config.properties.model.description = "Only the prose changed";
+  expect(snapshot()).toEqual(before);
+  Config.properties.model.type = "string";
+  PluginDetail.properties.hooks.items = { type: "string" };
+  HookMetadata.properties.enabled.type = "integer";
+  McpServerStatus.properties.tools.additionalProperties = false;
+  expect(
+    diffSnapshots(before, snapshot()).changed.map(({ key }) => key)
+  ).toEqual(["HookMetadata", "McpServerStatus", "PluginDetail", "Config"]);
+  const fields = snapshot();
+  Config.additionalProperties = false;
+  expect(
+    diffSnapshots(fields, snapshot()).changed.map(({ key }) => key)
+  ).toEqual(["Config"]);
+});
+
+test("Codex follows local definitions, fails on dangling references and avoids cycles", () => {
+  const schema = JSON.parse(server);
+  const { Tool, Config } = schema.definitions;
+  const snapshot = () => ({
+    facts: extractCodexFacts(schema, features, inputs),
+    provider: "codex",
+    release: { version: "fixture" },
+  });
+  const before = snapshot();
+  Tool.properties.name.minLength = 1;
+  Tool.properties.parent = { $ref: "#/definitions/Tool" };
+  const { changed } = diffSnapshots(before, snapshot());
+  expect(changed.map(({ key }) => key)).toEqual(["definitions.Tool"]);
+  Config.properties.model = { $ref: "#/definitions/Missing" };
+  expect(snapshot).toThrow("Missing");
+  Config.properties.model = { $ref: "#/$defs/Tool" };
+  expect(snapshot).toThrow("Tool");
+  Config.properties.model = { type: ["null", "typo"] };
+  expect(snapshot).toThrow("type");
 });
 
 test("Codex refuses incomplete or ambiguous handler discriminators", () => {
