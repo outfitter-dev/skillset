@@ -56,22 +56,23 @@ export function createPluginContentPlan(
     });
   }
   async function assertSharedReadmeCompatibility(
-    readme: { readonly output: string; readonly source: string },
-    baseline: Uint8Array | undefined
+    readme: { readonly output: string; readonly source: string }
   ): Promise<void> {
-    if (baseline === undefined) return;
+    const baselinePlan = createPlan(target);
+    await baselinePlan.processFile(readme.source, readme.output);
+    const baseline = await baselinePlan.finish();
     for (const consumer of targetNames()) {
       if (!plugin.targets[consumer].enabled || !isOutputSelected(graph.root.outputs.targetOutputs[consumer].plugins, plugin.id)) continue;
       const candidatePlan = createPlan(consumer);
       await candidatePlan.processFile(readme.source, readme.output);
       const candidateResult = await candidatePlan.finish();
-      const candidate = candidateResult.nestedFiles.get(readme.output);
-      if (candidate !== undefined && Buffer.from(candidate).equals(Buffer.from(baseline))) continue;
+      const conflictPath = readmeGraphConflictPath(baseline, candidateResult);
+      if (conflictPath === undefined) continue;
       throw new SkillsetFeatureDiagnosticError({
         code: "plugin-package-path-conflict",
         featureId: "plugin-packages",
-        message: `skillset: plugin ${plugin.id} package path ${packageRoot}/${readme.output} has conflicting shared and ${consumer} README renderings from ${relative(graph.rootPath, readme.source).replaceAll("\\", "/")}`,
-        path: `${packageRoot}/${readme.output}`,
+        message: `skillset: plugin ${plugin.id} package path ${packageRoot}/${conflictPath} has conflicting shared and ${consumer} README graph renderings from ${relative(graph.rootPath, readme.source).replaceAll("\\", "/")}`,
+        path: `${packageRoot}/${conflictPath}`,
       });
     }
   }
@@ -96,14 +97,25 @@ export function createPluginContentPlan(
       const output = relative(packageRoot, file.path).replaceAll("\\", "/");
       const canonicalReadme = source === join(plugin.path, "README.md");
       if (!file.path.endsWith(".md") || (!canonicalReadme && !isPathInside(join(plugin.path, "subagents"), source) && !isPathInside(join(plugin.path, "shared"), source))) continue;
-      // README was historically a byte-preserving companion. Keep that
-      // contract unless the author opts into preprocessing syntax.
+      // README was historically a byte-preserving companion. The completed
+      // plan below restores raw bytes when no active token changed its text.
       if (canonicalReadme && !Buffer.from(file.content).includes("{{")) continue;
       await plan.processFile(source, output);
       if (canonicalReadme) readme = { output, source };
     }
     const result = await plan.finish();
-    if (readme !== undefined) await assertSharedReadmeCompatibility(readme, result.nestedFiles.get(readme.output));
+    if (readme !== undefined) {
+      await assertSharedReadmeCompatibility(readme);
+      const sourceFile = files.find(file => file.sourcePath !== undefined && resolve(graph.rootPath, file.sourcePath) === readme.source);
+      const renderedReadme = result.nestedFiles.get(readme.output);
+      if (
+        sourceFile !== undefined &&
+        renderedReadme !== undefined &&
+        Buffer.from(renderedReadme).equals(normalizeNewlines(sourceFile.content))
+      ) {
+        result.nestedFiles.set(readme.output, sourceFile.content);
+      }
+    }
     const rendered = files.map(file => scripts.has(file.path) ? { ...file, content: scripts.get(file.path)! } : withSkillContent(file, packageRoot, result.nestedFiles));
     const outputs = new Set(files.map(file => file.path));
     for (const resource of result.resources) {
@@ -123,6 +135,42 @@ export function createPluginContentPlan(
 
 export async function planPluginContent(graph: BuildGraph, plugin: SourcePlugin, packageRoot: string, files: readonly RenderedFile[], target?: TargetName) {
   return createPluginContentPlan(graph, plugin, packageRoot, target).finish(files);
+}
+
+function normalizeNewlines(content: Uint8Array): Buffer {
+  return Buffer.from(Buffer.from(content).toString("utf-8").replaceAll(/\r\n?/gu, "\n"));
+}
+
+function readmeGraphConflictPath(
+  baseline: Awaited<ReturnType<ReturnType<typeof createResourceContentPlan>["finish"]>>,
+  candidate: Awaited<ReturnType<ReturnType<typeof createResourceContentPlan>["finish"]>>
+): string | undefined {
+  const nestedPaths = new Set([...baseline.nestedFiles.keys(), ...candidate.nestedFiles.keys()]);
+  for (const path of [...nestedPaths].toSorted()) {
+    const expected = baseline.nestedFiles.get(path);
+    const actual = candidate.nestedFiles.get(path);
+    if (expected === undefined || actual === undefined || !Buffer.from(actual).equals(Buffer.from(expected))) return path;
+  }
+
+  const resourceSources = (result: typeof baseline) => new Map(
+    result.resources.map(resource => [resource.targetPath, resource.sourcePath])
+  );
+  const baselineResources = resourceSources(baseline);
+  const candidateResources = resourceSources(candidate);
+  const resourcePaths = new Set([...baselineResources.keys(), ...candidateResources.keys()]);
+  for (const path of [...resourcePaths].toSorted()) {
+    if (baselineResources.get(path) !== candidateResources.get(path)) return path;
+  }
+
+  const baselineDependencies = [...baseline.preprocessDependencies].toSorted();
+  const candidateDependencies = [...candidate.preprocessDependencies].toSorted();
+  if (
+    baselineDependencies.length !== candidateDependencies.length ||
+    baselineDependencies.some((dependency, index) => dependency !== candidateDependencies[index])
+  ) {
+    return [...baseline.nestedFiles.keys()].toSorted()[0];
+  }
+  return undefined;
 }
 
 // A textual script substitution cannot quote safely for every language or
