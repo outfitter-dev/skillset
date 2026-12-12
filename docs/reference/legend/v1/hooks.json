@@ -2828,6 +2828,7 @@
           "runtimeNotes": [
             "includes-automatic-switches-and-resume",
             "matches-canonical-target-model",
+            "plain-text-stdout-adds-context",
             "requires-claude-code-2.1.251"
           ],
           "evidenceIds": [
@@ -3476,6 +3477,10 @@
                 {
                   "name": "systemMessage",
                   "required": null
+                },
+                {
+                  "name": "updatedInput",
+                  "required": null
                 }
               ]
             },
@@ -3488,14 +3493,16 @@
               "reason",
               "stopReason",
               "suppressOutput",
-              "systemMessage"
+              "systemMessage",
+              "updatedInput"
             ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
             "can-block-but-cannot-approve-or-rewrite",
             "requires-claude-code-2.1.332",
-            "skill-local-hooks-may-miss-injected-commands"
+            "skill-local-hooks-may-miss-injected-commands",
+            "updated-input-treated-as-deny"
           ],
           "evidenceIds": [
             "claude:PreSkillShellCommand"
@@ -7699,7 +7706,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:1c005701169b06af5db2d503e009b7381edbe3df990bf9a96ef4ef13028e1cf1"
+      "contentHash": "sha256:92ebfb5c4e6fe686b5323766423647c0c2e1817a12dcbf8ab03bbeefe67aa1f2"
     },
     "claude:PostToolBatch": {
       "basis": "provider-docs",
@@ -7753,7 +7760,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:3c41da34105f64b6b4092d4a2d66b60c339bc16b277c681b5d277048c7ae47d1"
+      "contentHash": "sha256:0bf7a43e0a9a8ab5f5921ba4573b6539eb1c8f4b0572f3627ce3620c14e5f5c4"
     },
     "claude:PreToolUse": {
       "basis": "provider-docs",
@@ -7897,7 +7904,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:6c0a2cebbbb2c584f25f5248a6d800d3b8b46c80f8d24963495ff0775b15da94"
+      "contentHash": "sha256:2af8f88966027d522e3b331016baa8763f70885d373c8ac7f4de7a7fd0bf3843"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",
