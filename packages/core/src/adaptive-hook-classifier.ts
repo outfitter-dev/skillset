@@ -236,7 +236,7 @@ function adaptiveHookUnsupportedCapabilityReason(
   const matcherValues = capabilities.matcherValuesByEvent[capabilityEvent] ?? [];
   if (
     capabilities.matcherEvaluationByEvent[capabilityEvent] === "exact-values" &&
-    adaptiveHookMatcherCanReachValue(matcher, target, matcherValues) === false
+    adaptiveHookMatcherCanReachValue(matcher, target, capabilityEvent, matcherValues) === false
   ) {
     return `${label} matcher ${JSON.stringify(matcher)} for adaptive hook event ${item.event} cannot match any documented destination value: ${matcherValues.join(", ")}.`;
   }

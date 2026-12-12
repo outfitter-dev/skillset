@@ -664,8 +664,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Re-reviewed setup-only wording; see docs/development/evidence/2026-12-02-set-925-hook-judgment.md.
-      "sha256:aa32348c7e8a9f732848f56c424fe455b944dfe8bc6400618fd380e7d2453a9a",
+      // Re-reviewed native destination and adaptive matcher wording; the provider-only pass-through scope is unchanged.
+      "sha256:1ed1a7ecd7f2c919caf0f37e0b02ef92a98970cb1b62a1a7114693fdbea8ec92",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

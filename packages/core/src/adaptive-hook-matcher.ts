@@ -193,6 +193,7 @@ const literalRegexAlternatives = (
 export const adaptiveHookMatcherCanReachValue = (
   matcher: unknown,
   target: TargetName,
+  event: string,
   values: readonly string[]
 ): boolean | undefined => {
   if (typeof matcher !== "string" || values.length === 0) {
@@ -209,8 +210,15 @@ export const adaptiveHookMatcherCanReachValue = (
     return true;
   }
 
-  if (target === "claude" && /^[A-Za-z0-9_\- ,|]+$/u.test(matcher)) {
-    const alternatives = matcher.split(/[|,]/u).map((value) => value.trim());
+  const narrowClaudeExactSyntax =
+    event === "FileChanged" || event === "StopFailure";
+  const claudeExactMatcher = narrowClaudeExactSyntax
+    ? /^[A-Za-z0-9_|]+$/u
+    : /^[A-Za-z0-9_\- ,|]+$/u;
+  if (target === "claude" && claudeExactMatcher.test(matcher)) {
+    const alternatives = matcher
+      .split(narrowClaudeExactSyntax ? /\|/u : /[|,]/u)
+      .map((value) => value.trim());
     if (alternatives.some((value) => value.length === 0)) {
       return undefined;
     }

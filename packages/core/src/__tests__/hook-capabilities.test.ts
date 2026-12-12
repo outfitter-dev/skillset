@@ -116,7 +116,7 @@ describe("hook provider capabilities", () => {
     expect(claude.matcherByEvent.Stop).toBe("ignored");
     expect(claude.matcherByEvent.UserPromptSubmit).toBe("ignored");
     expect(claude.matcherValuesByEvent.PreCompact).toEqual(["manual", "auto"]);
-    expect(claude.matcherValuesByEvent.SessionStart).toEqual(["startup", "resume", "clear", "compact"]);
+    expect(claude.matcherValuesByEvent.SessionStart).toEqual(["startup", "resume", "clear", "compact", "fork"]);
     expect(claude.matcherValuesByEvent.StopFailure).toContain("rate_limit");
 
     const codex = hookProviderCapabilities.codex;
@@ -173,6 +173,8 @@ describe("hook provider capabilities", () => {
     expect(cursor.scopeSupport.plugin).toBe("native");
     expect(cursor.scopeSupport.skill).toBe("unsupported");
     expect(cursor.scopeSupport.agent).toBe("unsupported");
+    expect(cursor.matcherEvaluationByEvent.PreCompact).toBe("provider-native");
+    expect(cursor.matcherEvaluationByEvent.SessionStart).toBe("provider-native");
     expect(cursor.runtimeNotesByEvent.SessionStart).toContain("native-event-names-are-lower-camel");
   });
 

@@ -240,7 +240,7 @@ describe("adaptive hook intent classifier", () => {
       adaptiveHookIntentIsRenderable(
         classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "fork" }), "claude", "plugin")
       )
-    ).toBe(false);
+    ).toBe(true);
     expect(
       adaptiveHookIntentIsRenderable(
         classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "fork" }), "codex", "plugin")
@@ -250,7 +250,7 @@ describe("adaptive hook intent classifier", () => {
       adaptiveHookIntentIsRenderable(
         classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "fork" }), "cursor", "plugin")
       )
-    ).toBe(false);
+    ).toBe(true);
     expect(
       adaptiveHookIntentIsRenderable(
         classifyAdaptiveHookIntent(hookItem({ event: "SessionStart", match: "^compact$" }), "cursor", "plugin")
@@ -263,7 +263,34 @@ describe("adaptive hook intent classifier", () => {
     ).toBe(false);
     expect(
       adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "PreCompact", match: "startup" }), "cursor", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
         classifyAdaptiveHookIntent(hookItem({ event: "PreCompact", match: "manual|auto" }), "codex", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match: "rate-limit|rate" }), "claude", "plugin")
+      )
+    ).toBe(true);
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match: "definitely_missing" }), "claude", "plugin")
+      )
+    ).toBe(false);
+    for (const match of ["cloud_credential_error", "verification_required"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match }), "claude", "plugin")
+        )
+      ).toBe(true);
+    }
+    expect(
+      adaptiveHookIntentIsRenderable(
+        classifyAdaptiveHookIntent(hookItem({ event: "Notification", match: "plugin_notification" }), "claude", "plugin")
       )
     ).toBe(true);
 

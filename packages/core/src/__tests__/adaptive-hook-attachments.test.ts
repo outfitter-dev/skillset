@@ -633,6 +633,50 @@ cursor: false
     });
   });
 
+  test("renders current Claude closed-value matchers unchanged for a plugin", async () => {
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/session-start.json": JSON.stringify({
+        events: ["SessionStart"],
+        run: { command: "echo start" },
+      }),
+      ".skillset/plugins/demo/hooks/stop-failure.json": JSON.stringify({
+        events: ["StopFailure"],
+        run: { command: "echo failure" },
+      }),
+      ".skillset/plugins/demo/skillset.yaml": `
+skillset:
+  name: demo
+hooks:
+  SessionStart:
+    - hook: session-start
+      match: fork
+  StopFailure:
+    - hook: stop-failure
+      match: rate-limit|rate
+`,
+      "skillset.yaml": `
+skillset:
+  name: adaptive-hook-current-claude-matchers
+claude: true
+codex: false
+cursor: false
+`,
+    }));
+
+    expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual({
+      hooks: {
+        SessionStart: [{
+          hooks: [{ command: "echo start", type: "command" }],
+          matcher: "fork",
+        }],
+        StopFailure: [{
+          hooks: [{ command: "echo failure", type: "command" }],
+          matcher: "rate-limit|rate",
+        }],
+      },
+    });
+  });
+
   test("preserves a dead matcher in provider-native passthrough", async () => {
     const source = {
       hooks: {

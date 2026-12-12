@@ -19,7 +19,7 @@ Hooks are [rendered](../../glossary.md#render) definitions only. Skillset never 
 
 Skillset supports two hook source styles:
 
-- Native aggregate hooks preserve [provider-native](../../glossary.md#provider-native) plugin hook files at `hooks/hooks.json`.
+- Native aggregate hooks are authored at `hooks/hooks.json`. Claude and Codex share that generated package path. Cursor renders its adapted hook format at `.cursor-plugin/hooks.json`.
 - Adaptive hook units are reusable [source units](../../glossary.md#source-unit) under `hooks/<name>.json` or `hooks/<name>/hook.json`. They attach to plugins, skills, or project agents and render only where Skillset can preserve the intended scope.
 
 ## Skillset-Owned Project SessionStart
@@ -46,11 +46,11 @@ Imported provider-native hook files stay native by default. Skillset should only
 
 | Source | Claude output | Codex output | Cursor output | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `hooks/hooks.json` | `hooks/hooks.json` | `hooks/hooks.json` | `hooks/hooks.json` | `target_native` / `implemented` | Destination-specific native aggregate source rendered with a top-level `hooks` object. |
+| `hooks/hooks.json` | `hooks/hooks.json` | `hooks/hooks.json` | `.cursor-plugin/hooks.json` | `target_native` / `implemented` | Claude and Codex retain the aggregate `hooks` object. Cursor renders its versioned event map in the metadata directory. |
 | root `hooks.json` | n/a | n/a | n/a | `unsupported` | Move the file to `hooks/hooks.json`. |
 | Future `hooks.source` | n/a | n/a | n/a | `planned` | No feature-key source pointer is implemented. |
 
-The Agent Plugins baseline records plugin hooks as [uncovered](plugins.md#uncovered-components) without blocking supported provider hooks. This does not relax destination-specific validation: unsupported event, matcher or handler mappings still follow their error policy, and a shared hook path does not establish identical behavior across providers.
+The Agent Plugins baseline records plugin hooks as [uncovered](plugins.md#uncovered-components) without blocking supported provider hooks. Each destination applies its own validation and error policy to unsupported events, matchers and handlers. Providers can interpret the same source differently.
 
 ## Adaptive Hook Units
 
@@ -71,7 +71,7 @@ Plugin hook `status` is presentation text. Claude and Codex output retain it as 
 
 Directory hook units must resolve to the directory name. If both `hook.json` and `<name>.json` exist in the same hook directory, Skillset fails with an ambiguous manifest diagnostic.
 
-Native aggregate mode and adaptive mode do not merge for the same generated destination. If `hooks/hooks.json` and adaptive hook units would both write a provider plugin `hooks/hooks.json`, Skillset fails and asks the author to choose one source model.
+Native aggregate mode and adaptive mode do not merge for the same provider plugin hook destination. If `hooks/hooks.json` and adaptive hook units would both emit hooks for one target, Skillset fails and asks the author to choose one source model.
 
 ### Scripts
 
@@ -215,13 +215,13 @@ Source `move` and `rename` preview compares resolved adaptive hook identities be
 
 ### Current Render Support
 
-The implemented render slices support plugin-level command/script hooks, plugin-level `run.env` shell assignments, and Claude frontmatter command hooks. When a plugin attachment resolves to a provider-compatible adaptive hook, Skillset writes provider-native `hooks/hooks.json` into generated provider plugin outputs and declares `hooks` in the plugin manifest. When a Claude skill-local or project-agent-local attachment resolves to a command hook, Skillset writes provider-native `hooks` frontmatter for the generated skill or agent.
+The implemented render slices support plugin-level command/script hooks, plugin-level `run.env` shell assignments, and Claude frontmatter command hooks. When a plugin attachment resolves to a provider-compatible adaptive hook, Skillset writes Claude and Codex hooks at `hooks/hooks.json`, writes adapted Cursor hooks at `.cursor-plugin/hooks.json`, and declares the matching path in each provider manifest. When a Claude skill-local or project-agent-local attachment resolves to a command hook, Skillset writes provider-native `hooks` frontmatter for the generated skill or agent.
 
 Skill-local and project-agent-local attachments currently render only to Claude frontmatter. Plugin-shipped agent frontmatter hooks are not implemented; use a plugin-level hook or provider-native aggregate source until that destination has a faithful render path. Scope Codex- or Cursor-incompatible skill or agent attachments with `providers: [claude]` when the intent is Claude-only. If Codex or Cursor is enabled and an attachment cannot be faithfully rendered, build, diff, and output checks surface an `adaptive-hooks` `unsupported:error` [render result](../../glossary.md#render-result) instead of writing a broader plugin or project hook.
 
 Provider blocks are closed, typed overrides for `events`, `match`, `context`, and `run`. An absent field inherits the portable unit; a supplied field replaces that complete semantic unit; `match: null` and `context: null` clear only those values. An override cannot enable a provider excluded by the unit's `providers` list. Skillset resolves this effective definition once per target before validating attachments, scripts, and target capabilities.
 
-Unsupported cases include Codex and Cursor skill/agent no-faithful-destination cases, Claude-only plugin events, ignored matchers, and adaptive matchers that are provably unable to match any value in a destination's closed event value set. Skillset applies each provider's recorded exact-list or regex semantics to statically recognizable literals, alternatives, anchors, and match-all forms. It does not execute authored regular expressions. An unrecognized regex form remains provider-native rather than being guessed dead. Native aggregate hooks remain unchanged. Other unsupported cases include `context.includeRaw` until raw-context semantics exist, ambiguous hooks that define both `run.command` and `run.script`, unsupported `run.args`/`run.cwd` fields, frontmatter `run.env` fields, and frontmatter `run.script` path-proof gaps.
+Unsupported cases include Codex and Cursor skill/agent no-faithful-destination cases, Claude-only plugin events, ignored matchers, and adaptive matchers that are provably unable to match any value in a destination's closed event value set. Skillset applies each provider's recorded event-specific exact-list or regex semantics to statically recognizable literals, alternatives, anchors, and match-all forms. It does not execute authored regular expressions. Open value sets and unrecognized regex forms remain provider-native rather than being guessed dead. Native aggregate hooks remain unchanged. Other unsupported cases include `context.includeRaw` until raw-context semantics exist, ambiguous hooks that define both `run.command` and `run.script`, unsupported `run.args`/`run.cwd` fields, frontmatter `run.env` fields, and frontmatter `run.script` path-proof gaps.
 
 ### Provider Reference
 
