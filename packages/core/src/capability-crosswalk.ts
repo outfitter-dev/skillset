@@ -652,7 +652,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:3e53051dd75574b187c54d792e27be60a2f5cb2828205cacab0ec4cd872b69f4",
+      "sha256:cd6b24fd16d53235ec52b39b11fe9a32cbe74319ac5e67ce0dda1defca456bdb",
     path: "docs/reference/features/skills.md",
   },
   {
