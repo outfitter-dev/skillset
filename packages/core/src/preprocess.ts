@@ -1,5 +1,6 @@
 import { markdownSpecialBlockLines } from "./markdown-block-lines";
 import { markdownAutolinkCandidates } from "./markdown-autolinks";
+import { markdownSectionClosers } from "./markdown-foreign-sections";
 import { readdirSync, readFileSync, readdir, readFile, realpath, stat } from "./workspace-fs";
 import {
   basename,
@@ -237,9 +238,11 @@ async function transformPreprocessReferences(
 ): Promise<string> {
   const partialPattern =
     /@\{\{\s*([^}\s]+)\s*\}\}|\{\{\s*>\s*([^}\s]+)\s*\}\}|\{\{\s*([^}\s]+)\s*\}\}/g;
-  const codeRanges = isMarkdownSource(context.sourcePath)
-    ? markdownCodeRanges(content)
-    : [];
+  const markdown = isMarkdownSource(context.sourcePath);
+  const codeRanges = markdown ? markdownCodeRanges(content) : [];
+  const sectionClosers = markdown && /\{\{\s*[#^]/u.test(content)
+    ? markdownSectionClosers(content, codeRanges)
+    : undefined;
   let expanded = "";
   let cursor = 0;
   let codeRangeIndex = 0;
@@ -272,6 +275,7 @@ async function transformPreprocessReferences(
       });
     } else if (
       bareSpecifier !== undefined &&
+      !sectionClosers?.has(match.index) &&
       (await isRetiredBareReferenceSpecifier(bareSpecifier, context))
     ) {
       throw unsupportedReferenceSyntax(token, context);
@@ -861,11 +865,7 @@ function isSkillsetTripleBraceEscape(
     key.startsWith(">") ||
     key.startsWith("shared:") ||
     key.startsWith("plugin:") ||
-    key.startsWith("this.") ||
-    key.startsWith("skillset.") ||
-    key.startsWith("parent.") ||
-    key.startsWith("$ARGUMENTS") ||
-    (context.variables !== undefined && Object.hasOwn(context.variables, key))
+    classifyPreprocessVariable(key, context.variables) !== undefined
   );
 }
 
