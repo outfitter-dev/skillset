@@ -1657,6 +1657,8 @@ function hookEventGroupsSchema(): SchemaJsonRecord {
 function hookEventGroupSchema(): SchemaJsonRecord {
   return {
     additionalProperties: true,
+    // A flat entry can be a handler. A group delegates status to its handlers.
+    not: { required: ["hooks", "statusMessage"] },
     properties: {
       hooks: arraySchema(hookHandlerSchema()),
       matcher: {

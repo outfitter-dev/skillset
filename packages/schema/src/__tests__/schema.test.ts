@@ -9,6 +9,7 @@ import {
   changeEntryContract,
   deriveSkillsetExampleArtifacts,
   deriveSkillsetJsonSchemaArtifacts,
+  hookContract,
   ruleFrontmatterContract,
   PLUGIN_CONFIG_KEYS,
   pluginConfigContract,
@@ -43,6 +44,22 @@ import {
 } from "../index";
 
 describe("@skillset/schema contracts", () => {
+  it("locates optional status text on hook handlers", () => {
+    const validate = new Ajv2020({ allErrors: true, strict: false }).compile(hookContract.schema);
+    const handler = { command: "echo checking", type: "command" };
+    const misplaced = { hooks: { Stop: [{ hooks: [handler], statusMessage: "Checking" }] } };
+    expect(validate(misplaced)).toBe(false);
+    expect(validateHookDefinitionSource(misplaced).diagnostics).toContainEqual(
+      expect.objectContaining({ code: "schema/hook/status-message", path: "$.Stop[0].statusMessage" })
+    );
+    const nested = { hooks: { Stop: [{ hooks: [{ ...handler, statusMessage: "Checking" }] }] } };
+    expect(validate(nested)).toBe(true);
+    expect(validateHookDefinitionSource(nested).diagnostics).toEqual([]);
+    const flat = { hooks: { Stop: [{ ...handler, statusMessage: "Checking" }] } };
+    expect(validate(flat)).toBe(true);
+    expect(validateHookDefinitionSource(flat).diagnostics).toEqual([]);
+  });
+
   it("SET-540: accepts an adaptive hook override for every canonical target", () => {
     const unit = {
       events: ["PreToolUse"],

@@ -58,7 +58,7 @@ Adaptive hook units are Skillset-authored source. They let authors define a hook
 
 Adaptive hooks are separate from workflow hook guardrails. Guardrails such as `skillset hooks print` and `skillset hooks run stop` help local Git hooks or reviewed agent-runtime snippets call Skillset checks. Adaptive hooks compile source-authored runtime hook definitions into provider-native hook surfaces.
 
-Plugin hook `status` is presentation text. Claude and Codex retain it as `statusMessage` on each command handler. Cursor omits it while retaining the command. Build, lock, and explain results record that weaker presentation as `degraded` with a `hook-status-omitted` diagnostic at the definition or overriding attachment. The diagnostic does not copy the authored text.
+Plugin hook `status` is presentation text. Claude and Codex retain it as `statusMessage` on each command handler. For existing native hook files, move any `statusMessage` alongside a group's `hooks` array into each handler in that array. The schema and compiler reject the group-level form because the runtimes ignore it. Cursor omits adaptive status text while retaining the command. Build, lock, and explain results record that weaker presentation as `degraded` with a `hook-status-omitted` diagnostic at the definition or overriding attachment. The diagnostic does not copy the authored text.
 
 ### Source Model
 

@@ -4,6 +4,7 @@ import { buildSkillsetResult, diffSkillsetResult, explainPath } from "@skillset/
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { targetNames } from "../targets";
+import { validateHookDefinition } from "../hooks";
 import type { SkillsetRenderResult } from "../render-result";
 
 const output = "plugins/demo/.cursor-plugin/hooks.json";
@@ -25,6 +26,19 @@ async function fixture(options: { definitionStatus?: string; attachmentStatus?: 
   for (const [path, content] of Object.entries(files)) await Bun.write(join(root, path), content);
   return root;
 }
+
+test("native Claude and Codex command groups report misplaced status text", () => {
+  const command = { command: "echo start", type: "command" };
+  for (const target of ["claude", "codex"] as const) {
+    const context = { sourcePath: "hooks/hooks.json", target };
+    const group = { hooks: [command], statusMessage: "Checking" };
+    expect(() => validateHookDefinition({ hooks: { SessionStart: [group] } }, context)).toThrow(
+      "group statusMessage must be set on each handler"
+    );
+    const valid = { hooks: [{ ...command, statusMessage: "Checking" }] };
+    expect(() => validateHookDefinition({ hooks: { SessionStart: [valid] } }, context)).not.toThrow();
+  }
+});
 
 describe("adaptive hook status provenance", () => {
   for (const overridden of [false, true]) {

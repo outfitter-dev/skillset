@@ -1524,6 +1524,12 @@
       "additionalProperties": {
         "items": {
           "additionalProperties": true,
+          "not": {
+            "required": [
+              "hooks",
+              "statusMessage"
+            ]
+          },
           "properties": {
             "hooks": {
               "items": {
@@ -1589,6 +1595,12 @@
           "additionalProperties": {
             "items": {
               "additionalProperties": true,
+              "not": {
+                "required": [
+                  "hooks",
+                  "statusMessage"
+                ]
+              },
               "properties": {
                 "hooks": {
                   "items": {

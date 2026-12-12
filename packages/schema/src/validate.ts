@@ -4826,12 +4826,22 @@ function checkHookEventGroups(
         )
       );
     }
-    checkOptionalNonEmptyString(
-      group.statusMessage,
-      `${groupPath}.statusMessage`,
-      "schema/hook/status-message",
-      diagnostics
-    );
+    if (group.hooks !== undefined && group.statusMessage !== undefined) {
+      diagnostics.push(
+        diagnostic(
+          `${groupPath}.statusMessage`,
+          "schema/hook/status-message",
+          `hook event ${event} group statusMessage must be set on each handler`
+        )
+      );
+    } else {
+      checkOptionalNonEmptyString(
+        group.statusMessage,
+        `${groupPath}.statusMessage`,
+        "schema/hook/status-message",
+        diagnostics
+      );
+    }
     if (group.hooks !== undefined && !Array.isArray(group.hooks)) {
       diagnostics.push(
         diagnostic(

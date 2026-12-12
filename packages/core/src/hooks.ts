@@ -53,10 +53,10 @@ export function validateHookDefinition(
     );
   }
   validateProviderHooks(parsed, context);
-  if (context.target === "codex") {
+  if (hookProviderCapabilities[context.target].configFields.handlerEnvelope === "grouped") {
     const [issue] = validateHookDefinitionSource(parsed).diagnostics;
     if (issue) {
-      throw new Error(`skillset: Codex hook file ${context.sourcePath} ${issue.path}: ${issue.message}`);
+      throw new Error(`skillset: ${targetLabel} hook file ${context.sourcePath} ${issue.path}: ${issue.message}`);
     }
   }
 }
