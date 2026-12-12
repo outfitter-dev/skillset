@@ -48,6 +48,7 @@ import {
   type ProviderFormatConformanceRole,
 } from "./provider-format-conformance-validation";
 import { compareStrings } from "./path";
+import { matchesProjectFormat, skillTarget } from "./conformance-project-paths";
 import { skillConformanceAncillaryPaths } from "./skill-conformance-ownership";
 import { pluginComponentPath } from "./plugin-component-paths";
 import { AGENT_SKILLS_FRONTMATTER_KEYS } from "./render-agent-skills-standard";
@@ -202,6 +203,17 @@ function isProviderFormatConformanceFile(file: RenderedFile): boolean {
 function checkProviderFormatConformanceFile(
   file: ProviderFormatConformanceFile
 ): readonly ProviderFormatConformanceIssue[] {
+  // Resolved roles survive relocation. A provider-like prefix in an authored
+  // package name must not redirect another consumer's validation.
+  if (file.destination === "skill" && isSkillMarkdownPath(file.path)) {
+    return checkSkillMarkdown(file);
+  }
+  if (file.target !== undefined && (file.destination === "agent" || file.destination === "agents")) {
+    return agentValidators[file.target](file);
+  }
+  if (file.target === "cursor" && file.destination === "rule") {
+    return checkCursorRule(file);
+  }
   if (isChatGptMarketplacePath(file.path)) {
     return checkChatGptMarketplace(file);
   }
@@ -247,16 +259,16 @@ function checkProviderFormatConformanceFile(
   if (isCodexAgentsMdPath(file.path)) {
     return checkAgentsMarkdown(file);
   }
-  if (isClaudeSubagentFile(file)) {
+  if (isClaudeSubagentPath(file.path)) {
     return checkClaudeSubagent(file);
   }
-  if (isCodexSubagentFile(file)) {
+  if (isCodexSubagentPath(file.path)) {
     return checkCodexSubagent(file);
   }
-  if (isCursorAgentFile(file)) {
+  if (isCursorAgentPath(file.path)) {
     return checkCursorAgent(file);
   }
-  if (isCursorRuleFile(file)) {
+  if (isCursorRulePath(file.path)) {
     return checkCursorRule(file);
   }
   if (isSkillMarkdownPath(file.path)) {
@@ -1031,6 +1043,12 @@ function checkCursorAgent(
   ];
 }
 
+const agentValidators = {
+  claude: checkClaudeSubagent,
+  codex: checkCodexSubagent,
+  cursor: checkCursorAgent,
+} satisfies Record<TargetName, typeof checkClaudeSubagent>;
+
 function checkCursorRule(
   file: ProviderFormatConformanceFile
 ): readonly ProviderFormatConformanceIssue[] {
@@ -1348,62 +1366,23 @@ function isCursorHookFile(file: ProviderFormatConformanceFile): boolean {
 }
 
 function isClaudeSubagentPath(path: string): boolean {
-  return path.endsWith(".md") && (
-    hasSegmentSequence(path, ".claude", "agents") ||
-    (hasPluginTargetSegment(path, "claude") && hasSegment(path, "agents"))
-  );
-}
-
-function isClaudeSubagentFile(file: ProviderFormatConformanceFile): boolean {
-  return (
-    file.target === "claude" &&
-    (file.destination === "agent" || file.destination === "agents")
-  ) || isClaudeSubagentPath(file.path);
+  return matchesProjectFormat(path, "claude-subagent");
 }
 
 function isCodexSubagentPath(path: string): boolean {
-  return path.endsWith(".toml") && hasSegmentSequence(path, ".codex", "agents");
-}
-
-function isCodexSubagentFile(file: ProviderFormatConformanceFile): boolean {
-  return (file.target === "codex" && file.destination === "agent") || isCodexSubagentPath(file.path);
+  return matchesProjectFormat(path, "codex-subagent");
 }
 
 function isCursorAgentPath(path: string): boolean {
-  return path.endsWith(".md") && (
-    hasSegmentSequence(path, ".cursor", "agents") ||
-    (hasPluginTargetSegment(path, "cursor") && hasSegment(path, "agents"))
-  );
-}
-
-function isCursorAgentFile(file: ProviderFormatConformanceFile): boolean {
-  return (
-    file.target === "cursor" &&
-    (file.destination === "agent" || file.destination === "agents")
-  ) || isCursorAgentPath(file.path);
+  return matchesProjectFormat(path, "cursor-agent");
 }
 
 function isCursorRulePath(path: string): boolean {
-  return path.endsWith(".mdc") && (
-    hasSegmentSequence(path, ".cursor", "rules") ||
-    (hasPluginTargetSegment(path, "cursor") && hasSegment(path, "rules"))
-  );
-}
-
-function isCursorRuleFile(file: ProviderFormatConformanceFile): boolean {
-  return (file.target === "cursor" && file.destination === "rule") || isCursorRulePath(file.path);
+  return matchesProjectFormat(path, "cursor-rules");
 }
 
 function isSkillMarkdownPath(path: string): boolean {
   return path === "SKILL.md" || path.endsWith("/SKILL.md");
-}
-
-function skillTarget(path: string): TargetName | undefined {
-  if (!path.endsWith("/SKILL.md")) return undefined;
-  if (hasSegmentSequence(path, ".agents", "skills") || hasPluginTargetSegment(path, "codex")) return "codex";
-  if (hasSegmentSequence(path, ".claude", "skills") || hasPluginTargetSegment(path, "claude")) return "claude";
-  if (hasSegmentSequence(path, ".cursor", "skills") || hasPluginTargetSegment(path, "cursor")) return "cursor";
-  return undefined;
 }
 
 function hasPluginTargetSegment(path: string, target: TargetName): boolean {
@@ -1414,17 +1393,6 @@ function hasPluginTargetSegment(path: string, target: TargetName): boolean {
   return false;
 }
 
-function hasSegment(path: string, segment: string): boolean {
-  return path.split("/").includes(segment);
-}
-
-function hasSegmentSequence(path: string, ...sequence: readonly string[]): boolean {
-  const segments = path.split("/");
-  return segments.some((segment, index) =>
-    segment === sequence[0] &&
-    sequence.every((candidate, offset) => segments[index + offset] === candidate)
-  );
-}
 
 function issueIdentity(finding: ProviderFormatConformanceIssue): string {
   return JSON.stringify([

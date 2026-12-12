@@ -4,7 +4,15 @@ import type { ProviderFormatConformanceFile } from "../provider-format-conforman
 import type { RenderedFile } from "../types";
 
 const content = new TextEncoder().encode("---\nname: demo\ndescription: Demonstrate classification.\n---\n\nBody.\n");
-for (const path of ["other/demo/SKILL.md", "SKILL.md", "plugins/demo/chatgpt/skills/demo/SKILL.md"]) {
+for (const path of [
+  "other/demo/SKILL.md",
+  "SKILL.md",
+  "plugins/demo/chatgpt/skills/demo/SKILL.md",
+  "archive/.claude/skills/demo/SKILL.md",
+  "archive/.agents/skills/demo/SKILL.md",
+  "plugins/demo/claude/assets/SKILL.md",
+  "archive/plugins/demo/cursor/skills/demo/SKILL.md",
+]) {
   test(`reports unclassified skill at ${path} without inventing provider evidence`, () => {
     const file: RenderedFile = { path, content, mode: 0o644, sourcePath: ".skillset/skills/demo/SKILL.md" };
     const selected = providerFormatConformanceFiles([file]);
@@ -25,8 +33,69 @@ test("direct role-aware and conventional callers retain classification", () => {
     { path: "SKILL.md", content, standardProfile: "agent-skills", destination: "skill" },
     { path: "other/demo/SKILL.md", content, target: "codex", destination: "skill" },
     { path: ".claude/skills/demo/SKILL.md", content },
+    { content, path: ".skillset/cache/latest/.cursor/skills/demo/SKILL.md" },
+    { content, path: ".agents/skills/demo/SKILL.md" },
   ];
-  expect(checkProviderFormatConformance(files)).toMatchObject({ checkedFiles: 3, ok: true, issues: [] });
+  expect(checkProviderFormatConformance(files)).toMatchObject({
+    checkedFiles: 5,
+    issues: [],
+    ok: true,
+  });
+});
+
+test("only actual project destinations select provider-specific agent and rule validators", () => {
+  for (const path of [
+    ".claude/agents/review.md",
+    ".codex/agents/review.toml",
+    ".cursor/agents/review.md",
+    ".cursor/rules/nested/review.mdc",
+  ]) {
+    const file = { content, mode: 0o644, path };
+    const mirror = { ...file, path: `.skillset/cache/latest/${path}` };
+    const outside = { ...file, path: `archive/${path}` };
+    expect(providerFormatConformanceFiles([outside])).toEqual([]);
+    expect(providerFormatConformanceFiles([file])).toEqual([file]);
+    expect(providerFormatConformanceFiles([mirror])).toEqual([mirror]);
+  }
+});
+
+test("a shared package uses the declared skill roles even under a provider-like path", () => {
+  const path = "bundle/.claude/agents/SKILL.md";
+  const file = {
+    content: new TextEncoder().encode("---\nname: demo\n---\n\nMissing description.\n"),
+    mode: 0o644,
+    path,
+  };
+  const skill = {
+    destination: "skill",
+    featureId: "plugin-skills",
+    outputs: [{ path }],
+    schema: "skillset-render-result@2",
+    sourceUnit: "plugin.demo.skill:demo",
+    status: "rendered",
+  } as const;
+  const roles = [
+    { ...skill, standardProfile: "agent-plugins-1.0" },
+    { ...skill, target: "claude" },
+    { ...skill, target: "codex" },
+  ] as const;
+  const selected = providerFormatConformanceFiles([file], roles);
+  const report = checkProviderFormatConformance(selected);
+  expect(
+    report.issues.map((issue) => issue.standardProfile ?? issue.target).toSorted()
+  ).toEqual(["agent-plugins-1.0", "claude", "codex"]);
+  const reversed = providerFormatConformanceFiles([file], roles.toReversed());
+  expect(checkProviderFormatConformance(reversed)).toEqual(report);
+});
+
+test("an explicit agent role wins over another provider's conventional path", () => {
+  const agent = {
+    content: new TextEncoder().encode("name = 'review'\ndescription = 'Reviewer'\ndeveloper_instructions = 'Check the branch.'\n"),
+    destination: "agent",
+    path: ".claude/agents/review.md",
+    target: "codex",
+  } as const;
+  expect(checkProviderFormatConformance([agent]).issues).toEqual([]);
 });
 
 test("a missing role is not silently validated with Claude's permissive required fields", () => {

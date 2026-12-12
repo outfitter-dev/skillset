@@ -12,6 +12,16 @@ export type OutputOwner = ProjectionOwner;
 
 export type OutputOwnership = "managed" | "provider-native";
 
+/** Mirror root for isolated builds. The logical output layout is unchanged. */
+export const ISOLATED_OUT_ROOT = ".skillset/cache/latest";
+
+export const logicalOutputPath = (path: string): string => {
+  const normalized = path.replaceAll("\\", "/");
+  return normalized.startsWith(`${ISOLATED_OUT_ROOT}/`)
+    ? normalized.slice(ISOLATED_OUT_ROOT.length + 1)
+    : normalized;
+};
+
 export interface LogicalOutputProjection {
   readonly consumer: OutputConsumer;
   readonly ownership: OutputOwnership;

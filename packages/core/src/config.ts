@@ -1,4 +1,4 @@
-import { listProviderDestinationFormatSnapshots } from "@skillset/provider-evidence";
+import { providerSkillsDirectory } from "@skillset/provider-evidence";
 import {
   CODEX_MARKETPLACE_AUTHENTICATION_POLICIES,
   CODEX_MARKETPLACE_INSTALLATION_POLICIES,
@@ -517,7 +517,7 @@ export function readOutputConfig(
         readString(pluginOutputs, "cursor") ??
         (options.distDir === undefined ? DEFAULT_PLUGIN_OUTPUT_ROOT : `${options.distDir}/cursor`),
     },
-    skills: targetRecord(fixedSkillOutputRoot),
+    skills: targetRecord(providerSkillsDirectory),
     targetOutputs: {
       claude: {
         plugins: claudePlugins.selection,
@@ -1787,19 +1787,6 @@ function rejectLegacySkillOutputRoots(metadata: JsonRecord): void {
       );
     }
   }
-}
-
-function fixedSkillOutputRoot(target: TargetName): string {
-  const snapshot = listProviderDestinationFormatSnapshots().find(
-    (candidate) => candidate.target === target && candidate.destination === "skill"
-  );
-  const format = snapshot?.format;
-  const directoryPattern = isJsonRecord(format) ? format.directoryPattern : undefined;
-  const suffix = "/<skill-name>/";
-  if (typeof directoryPattern !== "string" || !directoryPattern.endsWith(suffix)) {
-    throw new Error(`skillset: ${target} skill destination format has no fixed project root`);
-  }
-  return directoryPattern.slice(0, -suffix.length);
 }
 
 /**
