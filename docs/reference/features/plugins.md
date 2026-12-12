@@ -81,6 +81,8 @@ Authored skill grouping directories organize source only. Generated package skil
 
 The Agent Plugins baseline owns the portable root manifest, shared skill tree, portable `mcp.json`, and recognized neutral support files. Claude and Cursor manifests remain in their documented metadata directories. Package presentation assets are copied once to root `assets/`; skill-local assets and declared `shared:` or `plugin:` resources remain inside their skill directory. The pinned Cursor evidence documents a relative logo but does not establish arbitrary package assets as a native component, so the generated support matrix keeps Cursor asset support planned.
 
+When the Agent Plugins baseline is unavailable, only enabled providers with registry support can supply package companions. Claude, Codex and Cursor can copy `README.md`, `scripts/` and `src/`. Only Codex can copy the package’s `assets/` directory in this case.
+
 The compiler derives component wiring from the final package inventory. Claude's `skills` field points to `./skills/` for the generated immediate-child skill tree; explicit path arrays remain available for genuinely nonstandard routing. Copied scripts preserve source executable intent and render with mode `0755` on Unix; other generated files render with mode `0644`. Any two package producers that require different bytes or modes at the same path fail with `plugin-package-path-conflict` before a write.
 
 `claude.bundle.path` cannot split the shared package. Skillset currently supports only the default `plugins/[name]` placement.

@@ -71,9 +71,7 @@ or modes at one path fail with `plugin-package-path-conflict`. Two skill sources
 that flatten to the same effective name also fail. Skillset never forks a path
 into provider-specific copies to resolve a conflict.
 
-The shared lock keeps one entry per rendered projection, with the `standard`,
-`project-use`, or `bundle` role from
-[ADR-0036](0036-plugin-skills-belong-to-the-standard-package.md#decision).
+The shared `plugins/skillset.lock` records `standard` and `bundle` entries for the package. A `project-use` copy belongs to the lock in the provider's skill root, such as `.agents/skills/skillset.lock`. See [ADR-0036](0036-plugin-skills-belong-to-the-standard-package.md#decision).
 
 When no Agent Plugins baseline can own a skill and policy allows provider output, compatible provider projections still share one file. The first active provider in the target registry owns the `bundle`. Every participating provider remains a `delta` consumer in registry order. Configuration order cannot elect another writer. The missing standard stays visible in the render results. Removing the owner passes ownership to the first remaining consumer. Only the last consumer's removal makes the file stale.
 
@@ -134,8 +132,7 @@ them as current instruction:
 
 ### Positive
 
-- Skill bytes, README, license, and assets render once per plugin, no matter how
-  many providers are enabled.
+- Each shared file has one physical copy. The Agent Plugins baseline owns the package companions when supported. Without that baseline, the feature registry determines which companions each provider can supply. Claude, Codex and Cursor can supply `README.md`, `scripts/` and `src/`. Only Codex can supply `assets/`.
 - One directory installs from every provider marketplace, and catalog sources
   converge on `plugins/<plugin>`.
 - Cross-provider disagreement shows up as a build-time conflict instead of as
