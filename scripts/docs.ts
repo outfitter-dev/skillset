@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 
 import { checkFeatureRegistryDrift } from "../packages/core/src";
 import { generateDocsReferenceArtifacts } from "./docs-reference";
+import { checkTestEvidenceAnchors } from "./docs/test-evidence";
 import {
   checkDocumentation,
   renderDocsCheckResult,
@@ -95,10 +96,12 @@ async function assertReadmeFrontDoorClean(root: string): Promise<void> {
 
 async function assertFeatureRegistryClean(root: string): Promise<void> {
   const report = await checkFeatureRegistryDrift(root);
-  if (report.ok) return;
+  const anchors = await checkTestEvidenceAnchors(root);
+  if (report.ok && anchors.length === 0) return;
   throw new Error(
     [
       "skillset: feature registry documentation is stale",
+      ...anchors.map(issue => `- ${issue}`),
       ...report.issues.map(
         (issue) =>
           `- ${issue.code}: ${issue.ref ?? issue.featureId}: ${issue.message}`

@@ -85,6 +85,8 @@ export interface SkillsetFeatureEvidence {
   readonly note?: string;
   readonly ref: string;
   readonly verifiedAt?: string;
+  /** Maintainer declaration anchor; omitted from persisted render-result evidence. */
+  readonly testTitle?: string;
 }
 
 export interface SkillsetTargetSupport {
@@ -327,8 +329,8 @@ export const skillsetFeatureRegistry = defineFeatureRegistry([
       source("apps/skillset/src/setup.ts"),
       test("packages/core/src/__tests__/render-result.test.ts", "render result schema validation coverage"),
       test("packages/core/src/__tests__/render-result-build.test.ts", "build render results cover rendered, target-native, transformed, unsupported, policy-gated, scoped, and status-matrix results"),
-      test("apps/skillset/src/__tests__/contract.test.ts", "SET-86 import and build warnings carry render result codes"),
-      test("apps/skillset/src/__tests__/adopt.test.ts", "SET-86 adopt survey skips carry render result codes"),
+      test("apps/skillset/src/__tests__/contract.test.ts", "Plugin import retains native hook lift diagnostic codes and source identity without rewriting the hook document.", "SET-10: plugin import reports native hook lift diagnostics without rewriting hooks"),
+      test("apps/skillset/src/__tests__/adopt.test.ts", "A failed adoption retains the Claude commands survey-skip outcome in the domain and Markdown reports.", "adopt preserves survey skip outcomes when imported source cannot load"),
     ],
     id: "render-results",
     kind: "workflow",
@@ -1436,11 +1438,18 @@ function providerEvidenceForSupport(
   return evidence;
 }
 
+/** Preserve legacy ids while distinguishing explicit declarations in one file. */
+export function featureEvidenceId(item: SkillsetFeatureEvidence): string {
+  return item.testTitle === undefined
+    ? `${item.kind}:${item.ref}`
+    : JSON.stringify([item.kind, item.ref, item.testTitle]);
+}
+
 function uniqueEvidence(evidence: readonly SkillsetFeatureEvidence[]): readonly SkillsetFeatureEvidence[] {
   const seen = new Set<string>();
   const unique: SkillsetFeatureEvidence[] = [];
   for (const item of evidence) {
-    const key = `${item.kind}\0${item.ref}\0${item.verifiedAt ?? ""}\0${item.note ?? ""}`;
+    const key = JSON.stringify([featureEvidenceId(item), item.verifiedAt, item.note]);
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
@@ -1452,8 +1461,8 @@ function source(ref: string): SkillsetFeatureEvidence {
   return { kind: "source", ref };
 }
 
-function test(ref: string, note: string): SkillsetFeatureEvidence {
-  return { kind: "test", note, ref };
+function test(ref: string, note: string, testTitle?: string): SkillsetFeatureEvidence {
+  return { kind: "test", note, ref, ...(testTitle === undefined ? {} : { testTitle }) };
 }
 
 function fixture(ref: string): SkillsetFeatureEvidence {
