@@ -23,10 +23,13 @@ export type ProviderHookMatcherKind =
   | "agent-type"
   | "compact-trigger"
   | "config-source"
+  | "directory-add-source"
   | "file-name"
   | "ignored"
   | "instructions-load-reason"
+  | "interrupt-source"
   | "mcp-server"
+  | "model-name"
   | "none"
   | "notification-type"
   | "prompt-command"
@@ -119,6 +122,14 @@ const CLAUDE_TOOL_INPUT_FIELDS = ["tool_name", "tool_input"] as const;
 const CLAUDE_TOOL_OUTPUT_FIELDS = ["decision", "permissionDecision", "permissionDecisionReason", "reason"] as const;
 const CLAUDE_AGENT_INPUT_FIELDS = ["agent_id", "agent_type"] as const;
 
+// CLI matchers, handler sets and decision control checked against
+// https://code.claude.com/docs/en/hooks on 2026-12-12. The Agent SDK
+// 0.3.337 input types confirm which event fields may be absent.
+const CLAUDE_MODEL_SWITCH_FIELDS = [
+  "from_model", "to_model", "requested_model", "source", "context_tokens",
+  "prompt_cache_warm", "cache_ttl", "estimated_cache_write_usd", "pricing",
+] as const;
+
 const CLAUDE_ALL_HANDLER_EVENTS: ReadonlySet<string> = new Set([
   "PermissionDenied",
   "PermissionRequest",
@@ -150,10 +161,24 @@ const claudeHookEvidence = defineProviderHookEvidence({
   events: [
     claudeEvent("ConfigChange", "config-source", ["user_settings", "project_settings", "local_settings", "policy_settings", "skills"], ["config"], true),
     claudeEvent("CwdChanged", "ignored", [], ["cwd"], false),
+    claudeEvent("DirectoryAdded", "directory-add-source", ["slash_command", "register_repo_root"], [], false, {
+      outputFields: ["systemMessage"],
+      rawOutputFields: ["continue", "systemMessage"],
+      requiredInputFields: ["directory", "source"],
+      runtimeNotes: ["runs-in-background-after-add", "register-repo-root-output-is-debug-only"],
+      unsupportedOutputFields: ["continue"],
+    }),
     claudeEvent("Elicitation", "mcp-server", [], ["server_name", "request"], true),
     claudeEvent("ElicitationResult", "mcp-server", [], ["server_name", "response"], true),
     claudeEvent("FileChanged", "file-name", [], ["file_path"], false, { matcherEvaluation: "file-watch-list" }),
     claudeEvent("InstructionsLoaded", "instructions-load-reason", ["session_start", "nested_traversal", "path_glob_match", "include", "compact"], ["reason", "path"], false),
+    claudeEvent("Interrupt", "interrupt-source", ["user", "session", "system"], ["via"], false, {
+      outputFields: ["terminalSequence"],
+      rawOutputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, "terminalSequence"],
+      requiredInputFields: ["source", "reason"],
+      runtimeNotes: ["requires-claude-code-2.1.335", "exit-code-and-output-except-terminal-sequence-ignored"],
+      unsupportedOutputFields: CLAUDE_STANDARD_OUTPUT_FIELDS,
+    }),
     claudeEvent("MessageDisplay", "ignored", [], ["message"], false),
     claudeEvent("Notification", "notification-type", [
       "permission_prompt", "idle_prompt", "auth_success", "auth_storage_failure",
@@ -164,11 +189,26 @@ const claudeHookEvidence = defineProviderHookEvidence({
     claudeEvent("PermissionDenied", "tool", [], [...CLAUDE_TOOL_INPUT_FIELDS, "reason"], false, { outputFields: ["hookSpecificOutput", "retry"] }),
     claudeEvent("PermissionRequest", "tool", [], [...CLAUDE_TOOL_INPUT_FIELDS, "permission"], true, { outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS] }),
     claudeEvent("PostCompact", "compact-trigger", ["manual", "auto"], ["trigger"], false),
+    claudeEvent("PostModelSwitch", "model-name", [], [], false, {
+      outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, "additionalContext"],
+      requiredInputFields: CLAUDE_MODEL_SWITCH_FIELDS,
+      runtimeNotes: ["requires-claude-code-2.1.251", "matches-canonical-target-model", "includes-automatic-switches-and-resume"],
+    }),
     claudeEvent("PostToolBatch", "ignored", [], ["tool_results"], true),
     claudeEvent("PostToolUseFailure", "tool", [], [...CLAUDE_TOOL_INPUT_FIELDS, "error"], false, { outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS] }),
     claudeEvent("PreToolUse", "tool", [], CLAUDE_TOOL_INPUT_FIELDS, true, { outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS] }),
     claudeEvent("PostToolUse", "tool", [], [...CLAUDE_TOOL_INPUT_FIELDS, "tool_response"], false, { outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS] }),
     claudeEvent("PreCompact", "compact-trigger", ["manual", "auto"], ["trigger"], true),
+    claudeEvent("PreModelSwitch", "model-name", [], [], true, {
+      outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS],
+      requiredInputFields: CLAUDE_MODEL_SWITCH_FIELDS,
+      runtimeNotes: ["requires-claude-code-2.1.251", "matches-canonical-target-model", "requested-switches-only", "timeout-blocks-switch"],
+    }),
+    claudeEvent("PreSkillShellCommand", "tool", ["Bash", "PowerShell"], ["command_source"], true, {
+      outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS],
+      requiredInputFields: ["tool_name", "tool_input", "tool_use_id", "command_name", "invoked_by"],
+      runtimeNotes: ["requires-claude-code-2.1.332", "can-block-but-cannot-approve-or-rewrite", "skill-local-hooks-may-miss-injected-commands"],
+    }),
     claudeEvent("SessionEnd", "session-end-reason", ["clear", "resume", "logout", "prompt_input_exit", "other"], ["reason"], false),
     claudeEvent("SessionStart", "session-source", ["startup", "resume", "clear", "compact", "fork"], ["source"], false),
     claudeEvent("Setup", "setup-trigger", ["init", "maintenance"], ["trigger"], false),
@@ -381,6 +421,7 @@ function claudeEvent(
     readonly matcherEvaluation?: ProviderHookMatcherEvaluation;
     readonly outputFields?: readonly string[];
     readonly rawOutputFields?: readonly string[];
+    readonly requiredInputFields?: readonly string[];
     readonly runtimeNotes?: readonly string[];
     readonly unsupportedOutputFields?: readonly string[];
   } = {}
@@ -389,11 +430,12 @@ function claudeEvent(
   const outputFields = uniqueSorted(options.outputFields ?? CLAUDE_STANDARD_OUTPUT_FIELDS);
   const rawOutputFields = uniqueSorted(options.rawOutputFields ?? outputFields);
   const unsupportedOutputFields = uniqueSorted(options.unsupportedOutputFields ?? []);
+  const required = [...CLAUDE_COMMON_INPUT_FIELDS, ...(options.requiredInputFields ?? [])];
   return {
     canBlock,
     evidenceKind: "docs-backed-overlay",
     handlerTypes: claudeHandlerTypesForEvent(name),
-    inputFields: fields([...CLAUDE_COMMON_INPUT_FIELDS, ...inputFields], CLAUDE_COMMON_INPUT_FIELDS),
+    inputFields: fields([...required, ...inputFields], required),
     matcherEvaluation,
     matcherKind,
     matcherValues,

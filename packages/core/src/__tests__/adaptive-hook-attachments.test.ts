@@ -677,6 +677,27 @@ cursor: false
     });
   });
 
+  test("renders new Claude plugin events and rejects unsupported native handlers", async () => {
+    const config = "compile:\n  targets: [claude]";
+    const events = ["DirectoryAdded", "Interrupt", "PreModelSwitch", "PostModelSwitch", "PreSkillShellCommand"];
+    const graph = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/observe.json": JSON.stringify({ events, run: { command: "echo observed" } }),
+      ".skillset/plugins/demo/skillset.yaml": "skillset:\n  name: demo\nhooks:\n  auto: [observe]",
+      "skillset.yaml": config,
+    }));
+    const rendered = renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json");
+    expect(Object.keys(rendered.hooks as JsonRecord).toSorted()).toEqual(events.toSorted());
+
+    const native = await loadBuildGraph(await fixture({
+      ".skillset/plugins/demo/hooks/hooks.json": JSON.stringify({
+        hooks: { PreSkillShellCommand: [{ hooks: [{ prompt: "Check.", type: "prompt" }] }] },
+      }),
+      ".skillset/plugins/demo/skillset.yaml": "skillset:\n  name: demo",
+      "skillset.yaml": config,
+    }));
+    await expect(renderBuildGraph(native)).rejects.toThrow("only runs type: command, type: http, type: mcp_tool");
+  });
+
   test("preserves a dead matcher in provider-native passthrough", async () => {
     const source = {
       hooks: {

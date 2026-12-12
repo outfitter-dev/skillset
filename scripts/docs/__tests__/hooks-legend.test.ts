@@ -58,6 +58,43 @@ test("retains native PreToolUse constraints and makes field-level evidence gaps 
   expect(legend.events.PreToolUse?.providers.cursor.fidelity).toBe("partial");
 });
 
+test("Claude's new native events retain their own matchers, handlers and decision control", () => {
+  const legend = buildHooksLegend();
+  const { events } = legend.providers.claude;
+  const handlerTypes = ["command", "http", "mcp_tool"];
+  expect(events.Interrupt).toMatchObject({
+    canBlock: false,
+    handlerTypes,
+    matcher: { evaluation: "exact-values", subject: "interrupt-source", values: ["session", "system", "user"] },
+    output: { recognizedFields: ["terminalSequence"] },
+  });
+  expect(events.Interrupt?.input).toMatchObject({
+    fields: expect.arrayContaining([{ name: "source", required: true }, { name: "via", required: false }]),
+  });
+  expect(events.DirectoryAdded).toMatchObject({
+    canBlock: false,
+    handlerTypes,
+    matcher: { evaluation: "exact-values", subject: "directory-add-source", values: ["register_repo_root", "slash_command"] },
+  });
+  expect(events.PreSkillShellCommand).toMatchObject({
+    canBlock: true,
+    handlerTypes,
+    input: { fields: expect.arrayContaining([{ name: "command_source", required: false }, { name: "tool_input", required: true }]) },
+    matcher: { evaluation: "exact-values", subject: "tool", values: ["Bash", "PowerShell"] },
+  });
+  for (const name of ["PreModelSwitch", "PostModelSwitch"]) {
+    expect(events[name]).toMatchObject({
+      canBlock: name === "PreModelSwitch",
+      handlerTypes,
+      input: { fields: expect.arrayContaining([{ name: "requested_model", required: true }, { name: "to_model", required: true }]) },
+      matcher: { evaluation: "exact-list-or-regex", subject: "model-name", values: [] },
+    });
+  }
+  expect(legend.providers.codex.events.Interrupt?.matcher.subject).toBe("ignored");
+  expect(legend.events.Interrupt?.providers.claude.fidelity).toBe("unknown");
+  expect(legend.events.PreModelSwitch?.providers.codex.nativeName).toBeUndefined();
+});
+
 test("changed authority invalidates only the relationship pinned to it", () => {
   const subject = { trigger: "first" };
   const peer = { trigger: "unchanged" };

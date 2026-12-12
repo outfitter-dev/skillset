@@ -320,6 +320,21 @@ describe("adaptive hook intent classifier", () => {
     expect(adaptiveHookIntentIsRenderable(definitionMatcher)).toBe(false);
   });
 
+  test.each([
+    ["Interrupt", "session|user", true],
+    ["Interrupt", "permission_denied", false],
+    ["DirectoryAdded", "register_repo_root", true],
+    ["DirectoryAdded", "startup", false],
+    ["PreSkillShellCommand", "^PowerShell$", true],
+    ["PreSkillShellCommand", "Read", false],
+    ["PreModelSwitch", "future-model", true],
+    ["PostModelSwitch", ".*opus.*", true],
+  ] as const)("checks Claude %s matcher %s against its own domain", (event, match, supported) => {
+    const item = hookItem({ event, match });
+    expect(adaptiveHookIntentIsRenderable(classifyAdaptiveHookIntent(item, "claude", "plugin"))).toBe(supported);
+    expect(adaptiveHookIntentIsRenderable(classifyAdaptiveHookIntent(item, "codex", "plugin"))).toBe(false);
+  });
+
   test("classifies native hook lift diagnostics through the adaptive classifier", () => {
     const diagnostics = classifyNativeHookLiftDiagnostics({
       parsed: {

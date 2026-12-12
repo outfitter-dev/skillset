@@ -70,7 +70,6 @@ test("mapped payload fields appear in the hooks legend's field inventory where o
     "claude:model",
     "claude:permission_mode",
     "claude:prompt_id",
-    "claude:tool_use_id",
   ]);
   const unused = new Set(notYetInventoried);
   for (const target of TARGETS) {
