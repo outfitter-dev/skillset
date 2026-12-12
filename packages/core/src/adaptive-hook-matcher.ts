@@ -210,6 +210,13 @@ export const adaptiveHookMatcherCanReachValue = (
     return true;
   }
 
+  // Codex chooses exact matching for the entire plain list, including a
+  // single word. A group or anchor switches the entire expression to regex.
+  // https://github.com/openai/codex/blob/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/src/engine/matcher.rs
+  if (target === "codex" && /^[A-Za-z0-9_|]+$/u.test(matcher)) {
+    return matcher.split("|").some((candidate) => values.includes(candidate));
+  }
+
   const narrowClaudeExactSyntax =
     event === "FileChanged" || event === "StopFailure";
   const claudeExactMatcher = narrowClaudeExactSyntax

@@ -230,11 +230,14 @@ describe("adaptive hook intent classifier", () => {
         match
       ).toBe(true);
     }
-    expect(
-      adaptiveHookIntentIsRenderable(
-        classifyAdaptiveHookIntent(hookItem({ event: "SessionEnd", match: "^logout$" }), "codex", "plugin")
-      )
-    ).toBe(false);
+    for (const match of ["^logout$", "logout|oth"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "SessionEnd", match }), "codex", "plugin")
+        ),
+        match
+      ).toBe(false);
+    }
 
     expect(
       adaptiveHookIntentIsRenderable(
