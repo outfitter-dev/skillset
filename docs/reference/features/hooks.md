@@ -19,7 +19,7 @@ Hooks are [rendered](../../glossary.md#render) definitions only. Skillset never 
 
 Skillset supports two hook source styles:
 
-- Native aggregate hooks are authored at `hooks/hooks.json`. Claude and Codex share that generated package path; Cursor renders its adapted hook format at `.cursor-plugin/hooks.json`.
+- Native aggregate hooks are authored at `hooks/hooks.json`. Claude and Codex share that generated package path. Cursor renders its adapted hook format at `.cursor-plugin/hooks.json`.
 - Adaptive hook units are reusable [source units](../../glossary.md#source-unit) under `hooks/<name>.json` or `hooks/<name>/hook.json`. They attach to plugins, skills, or project agents and render only where Skillset can preserve the intended scope.
 
 ## Skillset-Owned Project SessionStart
@@ -50,7 +50,7 @@ Imported provider-native hook files stay native by default. Skillset should only
 | root `hooks.json` | n/a | n/a | n/a | `unsupported` | Move the file to `hooks/hooks.json`. |
 | Future `hooks.source` | n/a | n/a | n/a | `planned` | No feature-key source pointer is implemented. |
 
-The Agent Plugins baseline records plugin hooks as [uncovered](plugins.md#uncovered-components) without blocking supported provider hooks. This does not relax destination-specific validation: unsupported event, matcher or handler mappings still follow their error policy, and a shared source path does not establish identical behavior across providers.
+The Agent Plugins baseline records plugin hooks as [uncovered](plugins.md#uncovered-components) without blocking supported provider hooks. Each destination applies its own validation and error policy to unsupported events, matchers and handlers. Providers can interpret the same source differently.
 
 ## Adaptive Hook Units
 

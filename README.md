@@ -12,7 +12,7 @@ Install the native global command once with npm:
 npm install --global skillset
 ```
 
-Initialize an existing repository and write the source scaffold:
+Run this from the repository root to write the source scaffold.
 
 ```bash
 skillset init --yes
@@ -27,7 +27,6 @@ Add authored source under `.skillset/`, then preview and write provider-native o
 ```bash
 skillset build
 skillset build --yes
-skillset check --only outputs
 skillset check
 ```
 

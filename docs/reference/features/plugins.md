@@ -83,7 +83,7 @@ The Agent Plugins baseline owns the portable root manifest, shared skill tree, p
 
 The compiler derives component wiring from the final package inventory. Claude's `skills` field points to `./skills/` for the generated immediate-child skill tree; explicit path arrays remain available for genuinely nonstandard routing. Copied scripts preserve source executable intent and render with mode `0755` on Unix; other generated files render with mode `0644`. Any two package producers that require different bytes or modes at the same path fail with `plugin-package-path-conflict` before a write.
 
-`claude.bundle.path` cannot split the shared package. Custom package placement is not implemented; current package planning accepts only the default `plugins/[name]` placement.
+`claude.bundle.path` cannot split the shared package. Skillset currently supports only the default `plugins/[name]` placement.
 
 ## Uncovered Components
 

@@ -90,7 +90,7 @@ The recorded hashes and provenance for the last confirmed [generated output](#ge
 
 ## Output state
 
-The observed relationship among current source, expected rendered bytes, files on disk, and the [output baseline](#output-baseline). Commands report states such as clean, source changed, output edited, missing, or conflicting so an author can choose the right recovery action.
+The observed relationship among current source, expected rendered bytes, files on disk, and the [output baseline](#output-baseline). The CLI reports `no-output-baseline` before the first build, `current` when the files match, `source-ahead` when the source changes, `output-diverged` when managed output changes or disappears, and `blocked` when a diagnostic prevents the operation.
 
 ## Project agent
 
@@ -118,7 +118,7 @@ The explicit workflow for resolving a managed source/output conflict by choosing
 
 ## Recovery snapshot
 
-A repo-local, Git-backed snapshot of files preserved before a confirmed operation replaces managed output. Recovery snapshots support inspection and restoration; they are operational evidence, not canonical source or reproducible output.
+A repo-local, Git-backed snapshot of files preserved before a confirmed operation replaces managed output. Use the snapshot to inspect or restore the original files.
 
 ## Render
 
@@ -130,7 +130,7 @@ A structured record of what one renderer emitted, skipped, degraded, or could no
 
 ## Release state
 
-The committed record of the version and changelog projection selected for a release scope. While present, it is version authority for generated release artifacts; source version metadata is the fallback when no release scope exists.
+The committed record of the version and changelog projection selected for a release scope. Generated release artifacts use this version. If there is no release scope, they use the version from source metadata.
 
 ## Report
 

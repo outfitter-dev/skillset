@@ -47,7 +47,6 @@ test("README first session builds before checking output", async () => {
     "skillset init --yes",
     "skillset build\n",
     "skillset build --yes",
-    "skillset check --only outputs",
     "skillset check\n",
   ];
   const positions = commands.map((command) => firstSession.indexOf(command));
