@@ -78,14 +78,39 @@ for (const write of [false, true]) {
   });
 }
 
-test("oversized plugin coalescing leaves sources, managed outputs and locks unchanged", async () => {
-  const root = await fixture(0, limit + 1);
+test("managed plugin refusal is actionable even when --adopt selects only skills", async () => {
+  const root = await fixture(1, limit + 1);
   const before = await snapshot(root);
-  await expect(adoptSkillset(root, { write: true })).rejects.toThrow(
-    refusal("plugin")
+  const result = await runSkillsetCli(
+    "init",
+    "--root",
+    root,
+    "--adopt",
+    "skills:.agents/skills",
+    "--yes",
+    "--json"
   );
+  expect(result.exitCode).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    diagnostics: [
+      {
+        code: "cli.failure",
+        message: expect.stringContaining(
+          "Managed plugins are always surveyed and --adopt cannot exclude them. Create an isolated copy with at most 200 managed plugin packages, run adoption there, and merge the reviewed authored-source changes back in batches."
+        ),
+      },
+    ],
+    ok: false,
+  });
   expect(await snapshot(root)).toEqual(before);
 }, 30_000);
+
+test("skill refusal limits --adopt recovery advice to selected skill candidates", async () => {
+  const root = await fixture(limit + 1);
+  await expect(adoptSkillset(root)).rejects.toThrow(
+    "Select fewer skill candidates with --adopt <id>; --adopt limits selected skill imports only and does not exclude managed plugins."
+  );
+});
 
 test("refusal precedes acquisition copying into a new destination", async () => {
   const root = await fixture(limit + 1);

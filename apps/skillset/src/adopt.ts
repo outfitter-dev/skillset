@@ -83,7 +83,10 @@ function assertAdoptionCoalescingCapacity(
 ): void {
   for (const [kind, decisions] of [["skill", skillDecisions], ["plugin", pluginDecisions]] as const) {
     if (decisions.length > REPORT_COALESCING_DECISION_LIMIT) {
-      throw new Error(`skillset: ${kind} coalescing requires ${decisions.length} decisions. The limit is ${REPORT_COALESCING_DECISION_LIMIT}. Reduce the adoption scope and rerun.`);
+      const recovery = kind === "skill"
+        ? "Select fewer skill candidates with --adopt <id>; --adopt limits selected skill imports only and does not exclude managed plugins."
+        : `Managed plugins are always surveyed and --adopt cannot exclude them. Create an isolated copy with at most ${REPORT_COALESCING_DECISION_LIMIT} managed plugin packages, run adoption there, and merge the reviewed authored-source changes back in batches.`;
+      throw new Error(`skillset: ${kind} coalescing requires ${decisions.length} decisions. The limit is ${REPORT_COALESCING_DECISION_LIMIT}. ${recovery}`);
     }
   }
 }

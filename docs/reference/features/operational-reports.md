@@ -133,6 +133,8 @@ Adoption previews and usage failures do not publish operation receipts. Applying
 
 Adoption retains every decision about which sources to keep in both JSON and Markdown. A survey with more than 200 skill decisions or more than 200 plugin decisions stops before copying a destination or writing workspace files. The limits apply separately. Existing receipts with longer lists remain readable.
 
+For a skill-decision overage, rerun with fewer skill candidate ids through `--adopt <id>`. That option selects import candidates; it does not exclude managed plugins from the repository survey. Managed-plugin decisions cover every package whose current output ownership points back to authored `.skillset/plugins/` source, even when `--adopt` selects only skills. If that list exceeds 200, create an isolated copy containing at most 200 managed plugin packages, run adoption there, review its authored-source changes, and merge those changes back in batches. Repeat with additional isolated copies rather than deleting source, editing ownership locks, or accepting a truncated report.
+
 ## Failure Behavior
 
 Report retrieval uses the shared [CLI exit classes](../cli/README.md#exit-classes).
