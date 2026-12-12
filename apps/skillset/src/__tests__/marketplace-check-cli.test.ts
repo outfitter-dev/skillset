@@ -370,7 +370,7 @@ Use this demo skill.
   const cache = resolveRemoteRepositoryCache(
     remote.repository,
     { kind: "default" },
-    { env: owned.env, homeDir: owned.env.HOME }
+    { env: owned.env, homeDir: owned.sandboxPath }
   );
   await expect(readFile(join(cache.path, ".git", "HEAD"), "utf-8")).resolves.toBe(
     `${remote.sha}\n`
