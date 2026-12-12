@@ -554,7 +554,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:2576011ea07b1cfe5804a6fd28891c548adcdb7073fa2ac44f8a7c5d657acf87",
+      // Reviewed adoption preflight. Only accepted surveys proceed to the same isolated build and identity proof.
+      "sha256:05c6535b4f957745b6284b705e48fc9db760d1536d604dac52743ae7ddff5cb7",
     path: "apps/skillset/src/adopt.ts",
   },
   {
