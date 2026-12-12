@@ -281,12 +281,19 @@ describe("adaptive hook intent classifier", () => {
         classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match: "definitely_missing" }), "claude", "plugin")
       )
     ).toBe(false);
-    for (const match of ["cloud_credential_error", "verification_required"]) {
+    for (const match of ["cloud_credential_error", "server_error"]) {
       expect(
         adaptiveHookIntentIsRenderable(
           classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match }), "claude", "plugin")
         )
       ).toBe(true);
+    }
+    for (const match of ["overloaded", "verification_required"]) {
+      expect(
+        adaptiveHookIntentIsRenderable(
+          classifyAdaptiveHookIntent(hookItem({ event: "StopFailure", match }), "claude", "plugin")
+        )
+      ).toBe(false);
     }
     expect(
       adaptiveHookIntentIsRenderable(

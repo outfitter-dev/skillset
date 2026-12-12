@@ -3279,11 +3279,9 @@
               "max_output_tokens",
               "model_not_found",
               "oauth_org_not_allowed",
-              "overloaded",
               "rate_limit",
               "server_error",
-              "unknown",
-              "verification_required"
+              "unknown"
             ]
           },
           "handlerTypes": [
@@ -7047,7 +7045,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:b6bf7de7aff9b505fa88ba78c95604e2ff89b03af28a20e69d0359d105e8d6e4"
+      "contentHash": "sha256:c79d46f82ddfaa9c14d5c14628c879ed0ee28e1d6f0f784317cfcc37d4e95574"
     },
     "claude:SubagentStart": {
       "basis": "provider-docs",
@@ -7137,7 +7135,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:1a2c288532ec50849532ce74b1b85c58a5294ef99319053b9302e02476365ec1"
+      "contentHash": "sha256:675046b21b495c76f7c45d257c74915b6b16c5524baa211d9f52a7f0a6bceaa5"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",

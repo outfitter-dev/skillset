@@ -168,7 +168,8 @@ const claudeHookEvidence = defineProviderHookEvidence({
     claudeEvent("SessionStart", "session-source", ["startup", "resume", "clear", "compact", "fork"], ["source"], false),
     claudeEvent("Setup", "setup-trigger", ["init", "maintenance"], ["trigger"], false),
     claudeEvent("Stop", "ignored", [], ["last_assistant_message", "stop_hook_active"], true),
-    claudeEvent("StopFailure", "stop-failure-error", ["authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required", "billing_error", "rate_limit", "overloaded", "invalid_request", "model_not_found", "server_error", "unknown", "max_output_tokens", "cloud_credential_error"], ["error"], false, { outputFields: [], rawOutputFields: CLAUDE_STANDARD_OUTPUT_FIELDS, runtimeNotes: ["output-and-exit-code-ignored"], unsupportedOutputFields: CLAUDE_STANDARD_OUTPUT_FIELDS }),
+    // CLI StopFailure docs are narrower than SDKAssistantMessageError: 529 maps to server_error, while overloaded and verification_required are not emitted matcher values.
+    claudeEvent("StopFailure", "stop-failure-error", ["authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "rate_limit", "invalid_request", "model_not_found", "server_error", "unknown", "max_output_tokens", "cloud_credential_error"], ["error"], false, { outputFields: [], rawOutputFields: CLAUDE_STANDARD_OUTPUT_FIELDS, runtimeNotes: ["output-and-exit-code-ignored"], unsupportedOutputFields: CLAUDE_STANDARD_OUTPUT_FIELDS }),
     claudeEvent("SubagentStart", "agent-type", [], CLAUDE_AGENT_INPUT_FIELDS, false),
     claudeEvent("SubagentStop", "agent-type", [], [...CLAUDE_AGENT_INPUT_FIELDS, "last_assistant_message", "stop_hook_active"], true),
     claudeEvent("TaskCompleted", "ignored", [], ["task_id"], true),
