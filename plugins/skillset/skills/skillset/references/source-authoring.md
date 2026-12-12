@@ -101,8 +101,9 @@ rewrites current selectors and references, updates generated outputs and lock
 provenance, and appends identity history. On plugin-to-workspace moves it
 removes direct `plugins.internal_use` skill or draft selections for that leaf
 and prints a notice rather than converting them into implicit workspace
-selection. `skillset rename` remains the command for changing a leaf inside
-one collection and refuses cross-collection destinations.
+selection.
+
+Use `skillset rename` to change a shipped skill’s leaf within its collection. Preview the selectors first. The rename carries release history and pending changes to the new name. A draft cannot be renamed directly. If the shipped skill has a paired draft, including one under `_drafts/<group>/`, promote or discard that draft first.
 
 Use `.skillset/rules/**/*.md` for durable repo rules. A rule's directory is the directory it governs: `rules/<topic>.md` applies to the whole repository and `rules/docs/<topic>.md` governs `docs/`. `paths` narrows within that scope and is relative to it, so this `rules/docs/writing.md` covers `docs/**/*.md`:
 
