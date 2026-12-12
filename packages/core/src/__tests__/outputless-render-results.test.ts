@@ -86,3 +86,33 @@ test("a plugin-shaped path alone cannot claim the plugin's omission", () => {
     skill,
   ]);
 });
+
+test("a plugin skill owns its own omissions, not sibling skills or package features", () => {
+  const review = {
+    ...missing,
+    featureId: "plugin-skills",
+    sourceUnit: "plugin.demo.skill:review",
+    target: "codex",
+  } as const;
+  const bin = {
+    ...review,
+    destination: "bin",
+    featureId: "plugin-bin",
+    policy: "default",
+    sourceUnit: "plugin.demo.feature:bin",
+    status: "intentionally_skipped",
+  } as const;
+  const skills = {
+    ...lock(".agents/skills"),
+    items: [{ kind: "plugin-skill", name: "review", plugin: "demo" }],
+  };
+  const outcomes = [
+    review,
+    { ...review, sourceUnit: "plugin.demo.skill:other" },
+    { ...review, sourceUnit: "plugin.another.skill:review" },
+    bin,
+  ];
+  expect(
+    renderResultsForLock(".agents/skills/skillset.lock", skills, outcomes)
+  ).toEqual([review]);
+});

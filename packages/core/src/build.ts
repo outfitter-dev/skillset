@@ -11,6 +11,7 @@ import { codexAgentsMdFormat, isCodexAgentsMdPath, providerSkillsDirectory } fro
 
 import { compareStrings, isPathInside } from "./path";
 import { resolveWorkspaceMutationRoot } from "./repository-mutation";
+import { isPluginOwnedSelector, selectorForPluginFeature, selectorForPluginSkill } from "./source-unit-selector";
 import { targetNames } from "./targets";
 import type { PlannedRenderedFile } from "./output-plan";
 import { ISOLATED_OUT_ROOT, mapPlannedOutputPaths, stalePlannedOutputPaths } from "./output-plan";
@@ -2063,22 +2064,24 @@ function noOutputOutcomeBelongsToLock(
     return true;
   }
   if (outcome.sourceUnit.startsWith("plugin.")) {
-    const pluginId = outcome.sourceUnit.slice("plugin.".length).split(".")[0];
     // Scope exclusion describes this invocation, not the output root: an
     // unscoped build never emits it, so persisting it here would make scoped
     // and unscoped locks disagree.
     if (outcome.policy === "scope:excluded") return false;
-    // The same plugin can live in a shared or dedicated package. Membership
-    // comes from the lock items, even when a path looks like a legacy bundle.
-    return (
-      Array.isArray(lock.items) &&
-      lock.items.some(
-        (item) =>
-          isJsonRecord(item) &&
-          (item.plugin === pluginId ||
-            (item.kind === "plugin" && item.name === pluginId))
-      )
-    );
+    // A project copy owns just its selected skill. Only a package item can
+    // claim omissions across the whole plugin, including unrendered features.
+    return Array.isArray(lock.items) && lock.items.some((item) => {
+      if (!isJsonRecord(item)) return false;
+      if (item.kind === "plugin" && typeof item.name === "string") {
+        return isPluginOwnedSelector(outcome.sourceUnit, item.name);
+      }
+      if (typeof item.plugin !== "string") return false;
+      if (item.kind === "plugin-skill" && typeof item.name === "string") {
+        return outcome.sourceUnit === selectorForPluginSkill(item.plugin, item.name);
+      }
+      return item.kind === "plugin-feature" && typeof item.feature === "string" &&
+        outcome.sourceUnit === selectorForPluginFeature(item.plugin, item.feature);
+    });
   }
   if (outcome.sourceUnit.startsWith("skill:")) {
     if (outcome.standardProfile === "agent-skills") {
