@@ -31,7 +31,17 @@ export function assertRenderedMarkdownLinks(
       if ((item.kind === "standalone-skill" || item.kind === "plugin-skill") &&
         basename(output) === "SKILL.md" && file?.sourcePath !== undefined &&
         resolve(graph.rootPath, file.sourcePath) === source) {
-        primaries.set(output, { file, source, boundary: dirname(output), feature: "resources" });
+        const boundary = dirname(output);
+        primaries.set(output, { file, source, boundary, feature: "resources" });
+        const sourceBoundary = dirname(source);
+        for (const member of item.files) {
+          const path = resolve(graph.rootPath, root, member);
+          const rendered = inventory.get(path);
+          if (rendered?.sourcePath === undefined || rendered.markdownBodyOffset === undefined || !isPathInside(boundary, path)) continue;
+          const renderedSource = resolve(graph.rootPath, rendered.sourcePath);
+          if (!isPathInside(sourceBoundary, renderedSource)) continue;
+          primaries.set(path, { file: rendered, source: renderedSource, boundary, feature: "resources" });
+        }
       }
       if (item.kind !== "plugin") continue;
       const plugin = graph.plugins.find((entry) => entry.id === item.name);
@@ -53,11 +63,16 @@ export function assertRenderedMarkdownLinks(
     }
   }
   const parser = new Parser();
+  const decoder = new TextDecoder();
   for (const [output, primary] of primaries) {
     if (scopes !== undefined && !scopes.includes(scopeForPath(graph, primary.file.path))) continue;
-    const text = typeof primary.file.content === "string" ? primary.file.content : new TextDecoder().decode(primary.file.content);
-    // Copied README frontmatter is opaque; remove delimiters without interpreting YAML.
-    const body = text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u, "");
+    const { content, markdownBodyOffset } = primary.file;
+    // Nested documents have a known boundary from before expansion. For other
+    // files, strip only a complete header, including an empty one, without parsing YAML.
+    const body = markdownBodyOffset === undefined
+      ? (typeof content === "string" ? content : decoder.decode(content))
+          .replace(/^\uFEFF?---\r?\n(?:[^\r\n]*\r?\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u, "")
+      : decoder.decode(content.subarray(markdownBodyOffset));
     const walker = parser.parse(body).walker();
     for (let event = walker.next(); event !== null; event = walker.next()) {
       if (!event.entering || (event.node.type !== "link" && event.node.type !== "image")) continue;

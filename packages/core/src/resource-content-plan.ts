@@ -83,11 +83,11 @@ export function createResourceContentPlan(
       }
     }
     const resources = planner.resources().map(resource => ({ ...resource, targetPath: path.posix.join(resourcePrefix, resource.targetPath) }));
-    const documents = new Map<string, { readonly body: string; readonly source: string }>();
+    const documents = new Map<string, { readonly body: string; readonly bodyOffset: number; readonly source: string }>();
     for (const file of pending) {
       const body = rewriteResourceLinks(file.body, resources, file.source, file.output);
       nestedFiles.set(file.output, Buffer.from(file.prefix + body));
-      documents.set(file.output, { body, source: file.source });
+      documents.set(file.output, { body, bodyOffset: Buffer.byteLength(file.prefix), source: file.source });
     }
     return { nestedFiles, preprocessDependencies, resources, documents };
   }

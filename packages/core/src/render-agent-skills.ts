@@ -1,4 +1,4 @@
-import { withSkillContent } from "./skill-content-plan";
+import { type AuthoredMarkdownSources, withSkillContent } from "./skill-content-plan";
 import { readdir } from "./workspace-fs";
 import path from "node:path";
 
@@ -219,6 +219,7 @@ async function renderStandardAgentSkillTree(
     markdown.resources,
     sourceFiles,
     markdown.nestedFiles,
+    markdown.authoredMarkdownSources,
     skillLicense
   );
   const baselineConsumer: OutputConsumer = {
@@ -305,6 +306,7 @@ async function renderBaselineFiles(
   resources: readonly SourceResource[],
   sourceFiles: readonly string[],
   nestedFiles: ReadonlyMap<string, Uint8Array>,
+  authoredMarkdownSources: AuthoredMarkdownSources,
   skillLicense: ResolvedLicense | undefined
 ): Promise<readonly LogicalRenderedFile[]> {
   const baseline: LogicalRenderedFile[] = [];
@@ -333,7 +335,7 @@ async function renderBaselineFiles(
       `${args.skill.sourcePath}.LICENSE.txt`
     );
   }
-  await pushSourceFiles(args, sourceDir, sourceUnit, baseline, relativeFiles, sourceFiles, nestedFiles);
+  await pushSourceFiles(args, sourceDir, sourceUnit, baseline, relativeFiles, sourceFiles, nestedFiles, authoredMarkdownSources);
   await pushEffectiveResources(
     args,
     resources,
@@ -352,7 +354,8 @@ async function pushSourceFiles(
   baseline: LogicalRenderedFile[],
   relativeFiles: Set<string>,
   sourceFiles: readonly string[],
-  nestedFiles: ReadonlyMap<string, Uint8Array>
+  nestedFiles: ReadonlyMap<string, Uint8Array>,
+  authoredMarkdownSources: AuthoredMarkdownSources
 ): Promise<void> {
   for (const file of sourceFiles) {
     const relativeFile = normalizePath(path.relative(sourceDir, file));
@@ -362,7 +365,7 @@ async function pushSourceFiles(
         withSkillContent(await copyFileFromSource(
           file,
           path.join(args.targetSkillDir, relativeFile)
-        ), args.targetSkillDir, nestedFiles),
+        ), args.targetSkillDir, nestedFiles, authoredMarkdownSources),
         sourceUnit,
         args.standardProfile
       ),

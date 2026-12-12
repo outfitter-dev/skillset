@@ -94,6 +94,73 @@ test("SET-627: copied resource Markdown named SKILL.md stays opaque", async () =
   expect((await buildSkillsetResult(root)).ok).toBe(true);
 });
 
+test("SET-627: authored preprocessed nested Markdown checks its emitted links", async () => {
+  const root = await fixture("Body.");
+  await Bun.write(join(root, ".skillset/skills/demo/examples/walkthrough.md"), "[missing](../references/missing.md)\n");
+  try {
+    await buildSkillsetResult(root);
+    throw new Error("expected missing-link failure");
+  } catch (error) {
+    expect(error).toMatchObject({
+      code: "bundle-markdown-link-missing",
+      featureId: "resources",
+      path: ".skillset/skills/demo/examples/walkthrough.md",
+    });
+    expect(String(error)).toContain(".agents/skills/demo/examples/walkthrough.md");
+  }
+});
+
+test("SET-627: a partial can open a nested guide with a thematic break", async () => {
+  const root = await fixture("Body.");
+  await Bun.write(join(root, ".skillset/shared/partials/rule.md"), "---\n");
+  await Bun.write(join(root, ".skillset/skills/demo/examples/guide.md"), "{{> rule}}\n\nGuide.\n");
+  await buildSkillsetResult(root);
+  expect(await Bun.file(join(root, ".agents/skills/demo/examples/guide.md")).text()).toMatch(/^---\n+\s*Guide\./);
+});
+
+for (const [name, prefix] of [
+  ["empty frontmatter", "---\n---\n"],
+  ["BOM and CRLF", "\uFEFF---\r\n---\r\n"],
+  ["an expanded partial", "{{> rule}}\n"],
+] as const) {
+  test(`SET-627: links after ${name} and before a thematic break are still checked`, async () => {
+    const root = await fixture("Body.", "", true);
+    await Bun.write(join(root, ".skillset/shared/partials/rule.md"), "---\n");
+    await Bun.write(join(root, ".skillset/plugins/demo/skills/demo/examples/guide.md"),
+      `${prefix}\n[missing](absent.md)\n\n---\n\nAfter.\n`);
+    await expect(diffSkillsetResult(root)).rejects.toThrow(/bundle Markdown link.*absent\.md/);
+  });
+}
+
+test("SET-627: an empty README header ends before the first link", async () => {
+  const root = await fixture("Body.", "", true);
+  await Bun.write(join(root, ".skillset/plugins/demo/README.md"), "---\n---\n\n[missing](absent.md)\n\n---\n");
+  await expect(diffSkillsetResult(root)).rejects.toThrow(/bundle Markdown link.*absent\.md/);
+});
+
+test("SET-627: a nested UTF-8 header is opaque and its rendered body remains visible", async () => {
+  const root = await fixture("Body.");
+  const header = "\uFEFF---\r\ntitle: 'Résumé — [link](header-only.md)'\r\n---\r\n";
+  const path = join(root, ".skillset/skills/demo/examples/guide.md");
+  await Bun.write(path, header + "Guide.\n");
+  expect((await buildSkillsetResult(root)).ok).toBe(true);
+  await Bun.write(path, header + "[link](body-only.md)\n");
+  await expect(diffSkillsetResult(root)).rejects.toThrow(/bundle Markdown link.*body-only\.md/);
+});
+
+test("SET-627: valid nested Markdown links resolve in the final skill distribution", async () => {
+  const root = await fixture("Body.", "resources:\n  references:\n    - shared:references/guide.md\n", true);
+  await Bun.write(join(root, ".skillset/plugins/demo/skills/demo/examples/walkthrough.md"), "[guide](../references/guide.md)\n");
+  expect((await buildSkillsetResult(root, { isolated: true })).ok).toBe(true);
+});
+
+test("SET-627: explicit nested preprocessing opt-outs remain opaque", async () => {
+  const root = await fixture("Body.");
+  const literal = "---\nskillset:\n  preprocess: false\n---\n[missing](../references/missing.md)\n";
+  await Bun.write(join(root, ".skillset/skills/demo/examples/literal.md"), literal);
+  expect((await buildSkillsetResult(root, { isolated: true })).ok).toBe(true);
+});
+
 test("SET-627: unknown dynamic paths and non-file destinations are not asserted", async () => {
   const root = await fixture('[dynamic](%24ROOT/file.md)\n[remote](//example.com/no.md)\n[mail](mailto:test@example.com)');
   expect((await buildSkillsetResult(root)).ok).toBe(true);
@@ -115,7 +182,8 @@ test("SET-627: plugin subagent links use the package boundary", async () => {
 });
 
 test("SET-627: cold bundle validation needs neither source nor stale disk targets", async () => {
-  const root = await fixture("[guide](references/guide.md)", "resources:\n  references:\n    - shared:references/guide.md\n");
+  const root = await fixture("Body.", "resources:\n  references:\n    - shared:references/guide.md\n");
+  await Bun.write(join(root, ".skillset/skills/demo/examples/walkthrough.md"), "[guide](../references/guide.md)\n");
   const graph = await loadBuildGraph(root);
   const result = await buildSkillsetResult(root);
   const locks = new Map<string, LockRoot>();
@@ -141,6 +209,17 @@ test("SET-627: excluded plugin links do not block repo-scoped build or diff", as
   await expect(listGeneratedEntries(root, { scopes: ["repo"] })).resolves.toBeDefined();
   await expect(explainPath(root, ".agents/skills/demo/SKILL.md", { scopes: ["repo"] })).resolves.toBeDefined();
   await expect(listGeneratedEntries(root, { scopes: ["plugins"] })).rejects.toThrow("absent.md");
+  await expect(buildSkillsetResult(root, { scopes: ["plugins"] })).rejects.toThrow("absent.md");
+  await expect(diffSkillsetResult(root, { scopes: ["plugins"] })).rejects.toThrow("absent.md");
+});
+
+test("SET-627: nested plugin links follow final distribution scope", async () => {
+  const root = await fixture("Body.");
+  await Bun.write(join(root, ".skillset/plugins/other/skillset.yaml"), "skillset:\n  name: other\n");
+  await Bun.write(join(root, ".skillset/plugins/other/skills/other/SKILL.md"), "---\nname: other\ndescription: Other.\n---\nBody.\n");
+  await Bun.write(join(root, ".skillset/plugins/other/skills/other/examples/walkthrough.md"), "[missing](../references/absent.md)\n");
+  expect((await buildSkillsetResult(root, { scopes: ["repo"], isolated: true })).ok).toBe(true);
+  await expect(diffSkillsetResult(root, { scopes: ["repo"] })).resolves.toBeDefined();
   await expect(buildSkillsetResult(root, { scopes: ["plugins"] })).rejects.toThrow("absent.md");
   await expect(diffSkillsetResult(root, { scopes: ["plugins"] })).rejects.toThrow("absent.md");
 });

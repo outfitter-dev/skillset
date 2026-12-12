@@ -85,10 +85,11 @@ The generated skill's `skillset.lock` entry records copied paths, normalized mod
 ## Ordinary links in emitted distributions
 
 Build validates ordinary Markdown links and images in each emitted primary
-`SKILL.md` against that skill's final distribution, after resource copying and
-marked-reference rewriting. A file existing only in source does not satisfy a
-link. Another skill's output cannot satisfy it either. Declare the resource or
-use a marked resource reference so the destination is bundled.
+`SKILL.md` and authored, preprocessed nested Markdown file against that skill's
+final distribution, after resource copying and marked-reference rewriting. A
+file existing only in source does not satisfy a link. Another skill's output
+cannot satisfy it either. Declare the resource or use a marked resource
+reference so the destination is bundled.
 
 The same check covers a plugin's root `README.md` and copied subagent Markdown
 with known source ownership, using the shared plugin package as the boundary.
@@ -103,5 +104,6 @@ validated. A directory link requires an emitted descendant. Link dot segments (`
 network URLs, and fragment-only destinations are outside this file check.
 Dynamic destinations containing substitutions are unvalidated; this check does
 not prove runtime paths. Copied resource Markdown (including a resource named
-`SKILL.md`) and opaque islands are not recursively checked. Their nested link
-graph remains outside this primary-file validation.
+`SKILL.md`), explicit per-file preprocessing opt-outs, and opaque islands are
+not recursively checked. Their nested link graphs remain outside this
+authored-file validation.

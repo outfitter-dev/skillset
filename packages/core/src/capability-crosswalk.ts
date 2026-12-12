@@ -589,7 +589,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:95a490846393c5ea136977bd16db948846bdff06a1b4689c5d0dc078f9473c6b",
+      "sha256:fc3f819de71a575c550aba4989427880f12b0c052a4d844c63caffd7d960b5fb",
     path: "packages/core/src/render.ts",
   },
   {
