@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { buildSkillsetResult } from "@skillset/core";
@@ -82,6 +82,46 @@ test("diff presents new, source-ahead, and output-changed paths from output-stat
   expect(outputChanged.stdout).toContain(
     `~ ${output} [agent-skills baseline + codex delta] — output changed`
   );
+});
+
+test("diff marks a missing managed file and simultaneous edits as output changes", async () => {
+  const root = await fixture();
+  const build = await buildSkillsetResult(root);
+  expect(build.ok).toBe(true);
+  const generated = path.join(root, output);
+  await rm(generated);
+  const missing = await run(root);
+  expect(missing.exitCode).toBe(0);
+  expect(missing.stdout).toContain(
+    `! ${output} [agent-skills baseline + codex delta] — output changed`
+  );
+
+  await appendFile(path.join(root, source), "Source edit.\n");
+  await writeFile(generated, "Output edit.\n");
+  const bothEdited = await run(root);
+  expect(bothEdited.exitCode).toBe(0);
+  expect(bothEdited.stdout).toContain(
+    `~ ${output} [agent-skills baseline + codex delta] — output changed`
+  );
+});
+
+test("diff distinguishes a removed source from an edited output pending removal", async () => {
+  const root = await fixture();
+  await Bun.write(
+    path.join(root, ".skillset/skills/other/SKILL.md"),
+    "---\nname: other\ndescription: Other skill\n---\n\nBody.\n"
+  );
+  const build = await buildSkillsetResult(root);
+  expect(build.ok).toBe(true);
+  await rm(path.dirname(path.join(root, source)), { recursive: true });
+  const removed = await run(root);
+  expect(removed.exitCode).toBe(0);
+  expect(removed.stdout).toContain(`- ${output} — source ahead`);
+
+  await appendFile(path.join(root, output), "Output edit.\n");
+  const edited = await run(root);
+  expect(edited.exitCode).toBe(0);
+  expect(edited.stdout).toContain(`- ${output} — output changed`);
 });
 
 test("diff labels unmanaged collisions, exits nonzero, and does not suggest a refused write", async () => {
