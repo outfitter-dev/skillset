@@ -6,7 +6,7 @@ import { assertNativeRootRuleSource, type NativeRootRuleSource } from "./native-
 import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 
-import { dirname, join, posix, relative, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { codexAgentsMdFormat, isCodexAgentsMdPath } from "@skillset/provider-evidence";
 
 import { compareStrings } from "./path";
@@ -442,12 +442,19 @@ export interface SkillsetBuildAuthorityHooks {
   readonly beforeFinalWriteInspection?: () => Promise<void> | void;
 }
 
+/** Exact workspace bytes that must still authorize the final build transaction. */
+export interface SkillsetBuildWriteAuthority {
+  readonly outputPreimages?: readonly { readonly path: string; readonly content: string }[];
+  readonly readOnlyInputs?: readonly { readonly path: string; readonly content: string }[];
+}
+
 export async function buildSkillsetResultWithAuthority(
   rootPath: string,
   options: SkillsetOptions,
   inspectionOptions: SkillsetBuildInspectionOptions,
-  managedLockRepairPaths: readonly string[],
-  hooks: SkillsetBuildAuthorityHooks = {}
+  managedLockRepairPaths: readonly string[] | undefined,
+  hooks: SkillsetBuildAuthorityHooks = {},
+  writeAuthority: SkillsetBuildWriteAuthority = {}
 ): Promise<SkillsetBuildResult> {
   return buildSkillsetResultInternal(rootPath, options, {
     ...(hooks.afterBackupPersistence === undefined
@@ -462,7 +469,8 @@ export async function buildSkillsetResultWithAuthority(
     ...(hooks.beforeFinalWriteInspection === undefined
       ? {}
       : { beforeFinalWriteInspection: hooks.beforeFinalWriteInspection }),
-    managedLockRepairPaths,
+    ...(managedLockRepairPaths === undefined ? {} : { managedLockRepairPaths }),
+    writeAuthority,
     ...(inspectionOptions.sourceDrivenOutputPaths === undefined
       ? {}
       : { sourceDrivenOutputPaths: inspectionOptions.sourceDrivenOutputPaths }),
@@ -481,6 +489,7 @@ interface SkillsetBuildInternalOptions extends SkillsetBuildInspectionOptions {
   /** @internal Deterministic race injection immediately before final inspection. */
   readonly beforeFinalWriteInspection?: () => Promise<void> | void;
   readonly managedLockRepairPaths?: readonly string[];
+  readonly writeAuthority?: SkillsetBuildWriteAuthority;
 }
 
 async function buildSkillsetResultInternal(
@@ -488,6 +497,13 @@ async function buildSkillsetResultInternal(
   options: SkillsetOptions,
   inspectionOptions: SkillsetBuildInternalOptions
 ): Promise<SkillsetBuildResult> {
+  if (
+    options.isolated === true &&
+    ((inspectionOptions.writeAuthority?.outputPreimages?.length ?? 0) > 0 ||
+      (inspectionOptions.writeAuthority?.readOnlyInputs?.length ?? 0) > 0)
+  ) {
+    throw new Error("skillset: exact write authority is unavailable for isolated builds");
+  }
   // The projection has many exits; the repair plan is reported on every one of
   // them, so it is collected out of band rather than threaded through each.
   const collected: { repair?: SkillsetRepairPlan } = {};
@@ -743,7 +759,8 @@ async function runBuildProjection(
           true,
           inspectionOptions.transactionOptions,
           graph.nativeRootRuleSource,
-          preservesAuthoredConfig(writeInspection.repairScope, options.scopes)
+          preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
+          inspectionOptions.writeAuthority
         );
     return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
   }
@@ -773,7 +790,8 @@ async function runBuildProjection(
         false,
         inspectionOptions.transactionOptions,
         graph.nativeRootRuleSource,
-        preservesAuthoredConfig(writeInspection.repairScope, options.scopes)
+        preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
+        inspectionOptions.writeAuthority
       );
 
   return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
@@ -2189,7 +2207,8 @@ async function applyRenderedFileTransaction(
   transactionOptions: WorkspaceTransactionOptions | undefined,
   nativeSource?: NativeRootRuleSource,
   /** A named repair writes only selected generated output, never authored configuration. */
-  preserveAuthoredConfig = false
+  preserveAuthoredConfig = false,
+  writeAuthority: SkillsetBuildWriteAuthority = {}
 ): Promise<{
   readonly deletedPaths: readonly string[];
   readonly writtenPaths: readonly string[];
@@ -2243,7 +2262,27 @@ async function applyRenderedFileTransaction(
     ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.effectiveConfigContent, expectedContent: nativeSource.configContent }]
     : [];
   if (nativeSource !== undefined) await assertNativeRootRuleSource(rootPath, nativeSource);
-  if (writes.length === 0 && staleManagedPaths.length === 0 && configWrite.length === 0) {
+  const authorityOutputFor = (path: string) => writeAuthority.outputPreimages?.find((input) =>
+    resolve(rootPath, input.path) === resolve(rootPath, resolveOutputPath(path))
+  );
+  const authorityWritePaths = new Set(
+    writes.flatMap((file) => authorityOutputFor(file.path) === undefined ? [] : [resolve(rootPath, resolveOutputPath(file.path))])
+  );
+  const authorityReadOnlyInputs = [
+    ...(writeAuthority.readOnlyInputs ?? []),
+    ...(writeAuthority.outputPreimages ?? []).filter((input) =>
+      !authorityWritePaths.has(resolve(rootPath, input.path))
+    ),
+  ];
+  const nativeReadOnlyInputs = nativeSource === undefined ? [] : [
+    { path: "AGENTS.md", content: nativeSource.sourceContent },
+    { path: ".skillset/RULES.md" },
+    ...(configWrite.length === 0 ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.configContent }] : []),
+    ...(!writes.some((file) => file.path === "skillset.lock")
+      ? [{ path: "skillset.lock", ...(nativeSource.lockContent === undefined ? {} : { content: nativeSource.lockContent }) }]
+      : []),
+  ];
+  if (writes.length === 0 && staleManagedPaths.length === 0 && configWrite.length === 0 && authorityReadOnlyInputs.length === 0) {
     return { deletedPaths: [], writtenPaths: [] };
   }
   await assertOutputWritePreimages(writePreimages, resolveOutputPath);
@@ -2252,14 +2291,9 @@ async function applyRenderedFileTransaction(
     {
       ...(nativeSource === undefined ? {} : {
         absentDirectoryFiles: [{ directory: ".skillset/rules", suffix: ".md" }],
-        readOnlyInputs: [
-          { path: "AGENTS.md", content: nativeSource.sourceContent },
-          { path: ".skillset/RULES.md" },
-          ...(configWrite.length === 0 ? [{ path: relative(rootPath, nativeSource.configPath), content: nativeSource.configContent }] : []),
-          ...(!writes.some((file) => file.path === "skillset.lock")
-            ? [{ path: "skillset.lock", ...(nativeSource.lockContent === undefined ? {} : { content: nativeSource.lockContent }) }]
-            : []),
-        ],
+      }),
+      ...(nativeReadOnlyInputs.length === 0 && authorityReadOnlyInputs.length === 0 ? {} : {
+        readOnlyInputs: [...nativeReadOnlyInputs, ...authorityReadOnlyInputs],
       }),
       deletes: staleManagedPaths.filter(
         (path) =>
@@ -2267,17 +2301,22 @@ async function applyRenderedFileTransaction(
           !missingCaseOnlyMoveSources.has(path)
       ),
       moves: caseOnlyMoves,
-      writes: [...configWrite, ...writes.map((file) => ({
-        content: file.content,
-        ...(file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
-          ? { expectedContent: nativeSource.lockContent }
-          : {}),
-        ...(writePreimages.get(file.path)?.state === "absent"
-          ? { expectedAbsent: true }
-          : {}),
-        mode: file.mode,
-        path: file.path,
-      }))],
+      writes: [...configWrite, ...writes.map((file) => {
+        const authorityOutput = authorityOutputFor(file.path);
+        return {
+          content: file.content,
+          ...(authorityOutput !== undefined
+            ? { expectedContent: authorityOutput.content }
+            : file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
+            ? { expectedContent: nativeSource.lockContent }
+            : {}),
+          ...(writePreimages.get(file.path)?.state === "absent"
+            ? { expectedAbsent: true }
+            : {}),
+          mode: file.mode,
+          path: file.path,
+        };
+      })],
     },
     transactionOptions
   );

@@ -7,6 +7,7 @@ import {
   readCurrentGeneratedLockFromDisk,
   type ParsedGeneratedLock,
 } from "@skillset/core";
+import { buildSkillsetResultWithAuthority } from "@skillset/core/internal/build";
 import {
   explainPath,
   listGeneratedEntries,
@@ -18,6 +19,7 @@ import { isPathInside } from "@skillset/core/internal/path";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 import type { GeneratedEntry } from "@skillset/core/internal/types";
 import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
+import { withWorkspaceReadBoundary } from "@skillset/core/internal/workspace-read-boundary";
 
 import {
   formatGeneratedEntryIdentity,
@@ -72,6 +74,20 @@ export async function reconcileManagedPath(
     readonly testHooks?: ReconcileManagedPathTestHooks;
     readonly write?: boolean;
   } = {}
+): Promise<ReconcileReport> {
+  return withWorkspaceReadBoundary(rootPath, () =>
+    reconcileManagedPathWithinBoundary(rootPath, managedPath, options)
+  );
+}
+
+async function reconcileManagedPathWithinBoundary(
+  rootPath: string,
+  managedPath: string,
+  options: SkillsetOptions & {
+    readonly choice?: ReconcileChoice;
+    readonly testHooks?: ReconcileManagedPathTestHooks;
+    readonly write?: boolean;
+  }
 ): Promise<ReconcileReport> {
   const { choice, testHooks, write = false, ...skillsetOptions } = options;
   const explanation = await explainPath(rootPath, managedPath, skillsetOptions);
@@ -168,8 +184,22 @@ export async function reconcileManagedPath(
   let backupManifestPath: string | undefined;
   let backupRunId: string | undefined;
   if (write && choice !== undefined) {
-    const applyBuild = async (): Promise<void> => {
-      const built = await buildSkillsetResult(rootPath, skillsetOptions);
+    const applyBuild = async (
+      sourceWrite?: SourceSuggestionWriteReceipt
+    ): Promise<void> => {
+      const built = sourceWrite === undefined
+        ? await buildSkillsetResult(rootPath, skillsetOptions)
+        : await buildSkillsetResultWithAuthority(
+            rootPath,
+            skillsetOptions,
+            {},
+            undefined,
+            {},
+            {
+              outputPreimages: [sourceWrite.generated],
+              readOnlyInputs: [{ content: sourceWrite.after, path: sourceWrite.path }],
+            }
+          );
       if (!built.ok) {
         const reason = built.diagnostics.map((diagnostic) => diagnostic.message).join("; ");
         throw new Error(`skillset: reconcile build failed${reason.length === 0 ? "" : `: ${reason}`}`);
@@ -198,7 +228,7 @@ export async function reconcileManagedPath(
           throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
         }
         await testHooks?.afterSourceWrite?.(sourceAbsolute);
-        await applyBuild();
+        await applyBuild(sourceWrite);
       } catch (error) {
         if (sourceWrite === undefined) throw error;
         try {
@@ -210,7 +240,8 @@ export async function reconcileManagedPath(
             }],
           });
         } catch (rollbackError) {
-          throw new Error(
+          throw new AggregateError(
+            [error, rollbackError],
             `skillset: reconcile failed and source rollback failed: ${errorMessage(rollbackError)}; original error: ${errorMessage(error)}`,
             { cause: error }
           );

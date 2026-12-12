@@ -302,6 +302,32 @@ compile:
     expect(await readFile(settingsPath, "utf8")).toBe(`${JSON.stringify(raced, null, 2)}\n`);
   });
 
+  it("checks exact source authority even when the selected output is already current", async () => {
+    const root = await fixture(DEMO_FIXTURE);
+    expect((await buildSkillsetResult(root)).ok).toBe(true);
+    const sourcePath = join(root, ".skillset/skills/demo/SKILL.md");
+    const outputPath = join(root, ".claude/skills/demo/SKILL.md");
+    const source = await readFile(sourcePath, "utf8");
+    const output = await readFile(outputPath, "utf8");
+    const concurrentSource = source.replace("Body.", "Concurrent body.");
+
+    await expect(buildSkillsetResultWithAuthority(
+      root,
+      {},
+      {},
+      [],
+      {
+        afterRender: () => writeFile(sourcePath, concurrentSource, "utf8"),
+      },
+      {
+        outputPreimages: [{ content: output, path: outputPath }],
+        readOnlyInputs: [{ content: source, path: sourcePath }],
+      }
+    )).rejects.toThrow("read-only input changed since planning");
+    expect(await readFile(sourcePath, "utf8")).toBe(concurrentSource);
+    expect(await readFile(outputPath, "utf8")).toBe(output);
+  });
+
   it("retains private mode while adding and removing the owned settings entry", async () => {
     if (process.platform === "win32") return;
     const config = `${DEMO_FIXTURE["skillset.yaml"]}\ncompile:\n  session_start_hook: on\n`;

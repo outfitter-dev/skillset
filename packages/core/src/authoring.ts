@@ -56,7 +56,8 @@ import {
 } from "./standard-profile-status";
 import { planToolsRealization, type ToolsRealizationPlanEntry } from "./tools-realization";
 import type { BuildGraph, GeneratedEntry, LintIssue, ProjectAgentSkillProvenance, SkillsetOptions, SourceSkill, TargetName } from "./types";
-import { applyWorkspaceTransaction } from "./workspace-transaction";
+import { applyWorkspaceTransaction, type WorkspaceTransactionOptions } from "./workspace-transaction";
+import { prepareRepositoryMutationPath } from "./repository-mutation";
 import { isJsonRecord, parseMarkdown } from "./yaml";
 import { SKILL_FILE } from "@skillset/provider-evidence";
 
@@ -156,12 +157,15 @@ export interface SourceSuggestionOptions extends SkillsetOptions {
   /** Internal receipt for callers that must roll back this exact write. */
   readonly onSourceWrite?: (write: SourceSuggestionWriteReceipt) => void;
   readonly ownershipEntries?: readonly GeneratedEntry[];
+  /** @internal Deterministic transaction seams for containment tests. */
+  readonly transactionOptions?: WorkspaceTransactionOptions;
   readonly write?: boolean;
 }
 
 export interface SourceSuggestionWriteReceipt {
   readonly after: string;
   readonly before: string;
+  readonly generated: { readonly content: string; readonly path: string };
   readonly path: string;
 }
 
@@ -473,6 +477,8 @@ export async function suggestSource(
 
   const sourceAbsolute = resolve(rootPath, sourcePath);
   const generatedAbsolute = resolve(rootPath, generatedPath);
+  await prepareRepositoryMutationPath(rootPath, sourceAbsolute, { createParents: false });
+  await prepareRepositoryMutationPath(rootPath, generatedAbsolute, { createParents: false });
   const generatedSource = await readFile(generatedAbsolute, "utf8");
   const graph = await loadBuildGraph(rootPath, options);
   const expectedGenerated = scopedRenderedFiles(
@@ -544,15 +550,17 @@ export async function suggestSource(
       body: generatedParts.body,
     }));
     await applyWorkspaceTransaction(rootPath, {
+      readOnlyInputs: [{ content: generatedSource, path: generatedAbsolute }],
       writes: [{
         content: nextSourceDocument,
         expectedContent: sourceDocument,
         path: sourceAbsolute,
       }],
-    });
+    }, options.transactionOptions);
     options.onSourceWrite?.({
       after: nextSourceDocument,
       before: sourceDocument,
+      generated: { content: generatedSource, path: generatedAbsolute },
       path: sourceAbsolute,
     });
   }
