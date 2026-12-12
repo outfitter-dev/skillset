@@ -213,6 +213,7 @@ async function planAuthoredSourceRename(
               ? {}
               : {
                   internalUsePluginId: plugin.id,
+                  internalUseSelectionKinds: ["skills"],
                   internalUseToLeaf: basename(toPath),
                 }),
             leaf: basename(fromPath),

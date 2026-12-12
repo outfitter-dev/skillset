@@ -6,6 +6,7 @@ import {
   access,
   chmod,
   mkdir,
+  readdir,
   readFile,
   rm,
   stat,
@@ -87,15 +88,17 @@ describe("source rename planner", () => {
     ]);
   });
 
-  test("preserves plugin internal-use selections across a skill rename", async () => {
+  test("renames live internal-use selection without retargeting its paired draft", async () => {
     const root = await fixture({
+      ".skillset/plugins/tools/skills/_drafts/old/SKILL.md":
+        "---\nname: old\ndescription: Old draft.\n---\n\nDraft.\n",
       ".skillset/plugins/tools/skills/old/SKILL.md":
         "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
       ".skillset/plugins/tools/skills/keep/SKILL.md":
         "---\nname: keep\ndescription: Keep skill.\n---\n\nKeep.\n",
       ".skillset/plugins/tools/skillset.yaml": "skillset:\n  name: tools\n",
       "skillset.yaml":
-        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\nplugins:\n  internal_use:\n    skills:\n      tools: [old, keep]\n",
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\nplugins:\n  internal_use:\n    skills:\n      tools: [old, keep]\n    drafts:\n      tools: [old]\n",
     });
     const request = {
       from: ".skillset/plugins/tools/skills/old",
@@ -108,7 +111,13 @@ describe("source rename planner", () => {
 
     const rootConfig = await readFile(join(root, "skillset.yaml"), "utf-8");
     expect(rootConfig).toContain("tools: [new, keep]");
-    expect(rootConfig).not.toMatch(/- ['"]?!?old/u);
+    expect(rootConfig).toContain("drafts:\n      tools: [old]");
+    expect(
+      await readFile(
+        join(root, ".skillset/plugins/tools/skills/_drafts/old/SKILL.md"),
+        "utf-8"
+      )
+    ).toContain("name: old");
   });
 
   test("rolls back the identity event and pending rewrite after a late skill rename failure", async () => {
@@ -127,24 +136,29 @@ describe("source rename planner", () => {
       to: ".skillset/skills/new",
     };
     const plan = await planSourceRename(request);
+    const eventsPath = join(root, ".skillset/changes/events");
+    const eventsBefore = await readdir(eventsPath).catch(() => []);
+    let sawPendingEvent = false;
     await expect(
       renameSource({
         ...request,
         expectedPlanHash: plan.planHash,
         transactionOptions: {
           testHooks: {
-            beforeApply: (operation) => {
-              if (
-                operation.kind === "write" &&
-                operation.path.endsWith("SKILL.md")
-              ) {
-                throw new Error("injected identity rename failure");
+            beforeApply: async (operation) => {
+              if (operation.kind === "delete") {
+                const pendingEvents = await readdir(eventsPath).catch(() => []);
+                if (pendingEvents.length > 0) {
+                  sawPendingEvent = true;
+                  throw new Error("injected post-append deletion failure");
+                }
               }
             },
           },
         },
       })
-    ).rejects.toThrow("injected identity rename failure");
+    ).rejects.toThrow("injected post-append deletion failure");
+    expect(sawPendingEvent).toBe(true);
     expect(
       await readFile(join(root, ".skillset/changes/aaaaaaaaaaaa.md"), "utf-8")
     ).toBe(pending);
@@ -152,9 +166,42 @@ describe("source rename planner", () => {
       await readFile(join(root, ".skillset/skills/old/SKILL.md"), "utf-8")
     ).toContain("name: old");
     await expect(access(join(root, ".skillset/skills/new"))).rejects.toThrow();
+    expect(await readdir(eventsPath).catch(() => [])).toEqual(eventsBefore);
+  });
+
+  test("checks the caller-owned ledger fence before appending rename identity", async () => {
+    const root = await fixture({
+      ".skillset/skills/old/SKILL.md":
+        "---\nname: old\ndescription: Old skill.\n---\n\nOld.\n",
+      "skillset.yaml":
+        "skillset:\n  name: rename-fixture\ncompile:\n  targets: [claude]\n",
+    });
+    await buildSkillset(root);
+    const request = {
+      from: ".skillset/skills/old",
+      rootPath: root,
+      to: ".skillset/skills/new",
+    };
+    const plan = await planSourceRename(request);
+    let fenceChecks = 0;
     await expect(
-      access(join(root, ".skillset/changes/ledger.jsonl"))
-    ).rejects.toThrow();
+      renameSource({
+        ...request,
+        assertLedgerOwned: () => {
+          fenceChecks += 1;
+          return Promise.reject(new Error("lost rename ledger ownership"));
+        },
+        expectedPlanHash: plan.planHash,
+      })
+    ).rejects.toThrow("lost rename ledger ownership");
+    expect(fenceChecks).toBe(1);
+    expect(
+      await readFile(join(root, ".skillset/skills/old/SKILL.md"), "utf-8")
+    ).toContain("name: old");
+    await expect(access(join(root, ".skillset/skills/new"))).rejects.toThrow();
+    expect(
+      await readdir(join(root, ".skillset/changes/events")).catch(() => [])
+    ).toEqual([]);
   });
 
   test("refuses colliding pending evidence without changing source or history", async () => {

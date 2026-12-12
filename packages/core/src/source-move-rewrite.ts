@@ -19,6 +19,8 @@ import { isJsonRecord, parseMarkdown } from "./yaml";
 export interface SourceMoveConfigRewrite {
   readonly fromSelector: string;
   readonly internalUsePluginId?: string;
+  /** Internal-use collections whose leaf follows this source mutation. */
+  readonly internalUseSelectionKinds?: readonly ("drafts" | "skills")[];
   /** Preserves an internal-use selection while its skill leaf is renamed. */
   readonly internalUseToLeaf?: string;
   readonly leaf: string;
@@ -262,7 +264,7 @@ function rewriteInternalUseSelection(
 
   let removed = false;
   const internalUse = writableRecord(config.plugins.internal_use);
-  for (const key of ["skills", "drafts"] as const) {
+  for (const key of rewrite.internalUseSelectionKinds ?? ["skills", "drafts"]) {
     const byPlugin = internalUse[key];
     if (!isJsonRecord(byPlugin)) {
       continue;
