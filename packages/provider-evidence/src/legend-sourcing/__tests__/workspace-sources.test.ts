@@ -101,6 +101,10 @@ test("T3 Code reads the project schema and actual environment assignments, ignor
   expectSourcedFacts("t3code", facts);
   const fact = (key: string) => facts.find((entry) => entry.key === key);
   expect(fact("defaultThreadEnvMode")?.value).toEqual(["local", "worktree"]);
+  expect(fact("ignoreRepositories")?.value).toEqual({
+    items: { type: "string" },
+    type: "array",
+  });
   expect(fact("worktreeSubmodules")?.value).toEqual([
     "none",
     "recursive",
@@ -156,32 +160,39 @@ test("T3 Code reads the project schema and actual environment assignments, ignor
   expect(extractT3CodeFacts({ help, project, scripts: decoys })).toEqual(facts);
 });
 
-test("T3 Code includes script field constraints in release diffs", () => {
+const projectChanges = (next: typeof project) => {
   const snapshot = (schema: typeof project) => ({
     facts: extractT3CodeFacts({ help, project: schema, scripts }),
     provider: "t3code",
     release: { version: "fixture" },
   });
+  return diffSnapshots(snapshot(project), snapshot(next)).changed.map(
+    (c) => c.key
+  );
+};
+
+test("T3 Code tracks changes to ignored repository items", () => {
+  const next = structuredClone(project);
+  next.properties.ignoreRepositories.items.type = "number";
+  expect(projectChanges(next)).toEqual(["ignoreRepositories"]);
+});
+
+test("T3 Code includes script field constraints in release diffs", () => {
   const next = structuredClone(project);
   next.properties.scripts.items.properties.previewUrl.minLength = 10;
-  expect(
-    diffSnapshots(snapshot(project), snapshot(next)).changed.map((c) => c.key)
-  ).toEqual(["scripts"]);
+  expect(projectChanges(next)).toEqual(["scripts"]);
 });
 
 test("T3 Code includes worktree layout and path constraints in release diffs", () => {
-  const snapshot = (schema: typeof project) => ({
-    facts: extractT3CodeFacts({ help, project: schema, scripts }),
-    provider: "t3code",
-    release: { version: "fixture" },
-  });
   const next = structuredClone(project);
   next.properties.iconPath.maxLength = 1024;
   next.properties.worktreeLayout.properties.create.minLength = 2;
   next.properties.worktreeSparsePatternsPath.minLength = 2;
-  expect(
-    diffSnapshots(snapshot(project), snapshot(next)).changed.map((c) => c.key)
-  ).toEqual(["iconPath", "worktreeLayout", "worktreeSparsePatternsPath"]);
+  expect(projectChanges(next)).toEqual([
+    "iconPath",
+    "worktreeLayout",
+    "worktreeSparsePatternsPath",
+  ]);
 });
 
 test("T3 Code refuses unaccounted environment writes and alternative returns", () => {

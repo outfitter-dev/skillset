@@ -161,6 +161,7 @@ export const extractT3CodeFacts = ({
   const { properties, fields } = closedObject(root, "t3.json", [
     "defaultThreadEnvMode",
     "iconPath",
+    "ignoreRepositories",
     "worktreeSubmodules",
     "worktreeLayout",
     "worktreeSparsePatternsPath",
@@ -214,12 +215,23 @@ export const extractT3CodeFacts = ({
   const source = "t3-json-schema";
   return sortFacts([
     { key: "properties", source, subject: "settings", value: fields },
-    {
-      key: "iconPath",
-      source,
-      subject: "settings",
-      value: constraints(properties.iconPath, {}, "iconPath"),
-    },
+    ...fields
+      .filter(
+        ({ name }) =>
+          ![
+            "defaultThreadEnvMode",
+            "worktreeSubmodules",
+            "worktreeLayout",
+            "scripts",
+          ].includes(name)
+      )
+      .map(({ name }): SourcedFact => ({
+        key: name,
+        source,
+        subject:
+          name === "worktreeSparsePatternsPath" ? "worktrees" : "settings",
+        value: constraints(properties[name], {}, name),
+      })),
     {
       key: "defaultThreadEnvMode",
       source,
@@ -247,16 +259,6 @@ export const extractT3CodeFacts = ({
           `worktreeLayout.${field.name}`
         ),
       })),
-    },
-    {
-      key: "worktreeSparsePatternsPath",
-      source,
-      subject: "worktrees",
-      value: constraints(
-        properties.worktreeSparsePatternsPath,
-        {},
-        "worktreeSparsePatternsPath"
-      ),
     },
     {
       key: "scripts",
