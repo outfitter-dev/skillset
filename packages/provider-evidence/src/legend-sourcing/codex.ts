@@ -78,6 +78,41 @@ const hookFacts = (
   return facts;
 };
 
+// The app server declares shared fields on HookMetadata and each handler's
+// additional requirements on a sibling oneOf branch. Array order is incidental.
+const handlerFacts = (
+  metadata: unknown,
+  handlers: readonly string[]
+): SourcedFact[] => {
+  const { oneOf } = record(metadata, "HookMetadata");
+  if (!Array.isArray(oneOf) || oneOf.length !== handlers.length) {
+    throw new Error("HookMetadata: expected one variant per handler type");
+  }
+  const remaining = new Set(handlers);
+  return oneOf.map((variant: unknown) => {
+    const label = "HookMetadata.oneOf";
+    const { fields, properties } = objectSchema(variant, label, [
+      "handlerType",
+    ]);
+    const types = stringEnum(properties.handlerType, `${label}.handlerType`);
+    const [handler] = types;
+    if (
+      !handler ||
+      types.length !== 1 ||
+      !remaining.delete(handler) ||
+      fields.some(({ name, optional }) => name === "handlerType" && optional)
+    ) {
+      throw new Error(`${label}: expected a unique required handler type`);
+    }
+    return {
+      key: `HookMetadata.${handler}`,
+      source: "app-server-schema",
+      subject: "hooks",
+      value: fields,
+    };
+  });
+};
+
 /** The v2 schema bundle and features list must come from a signed-out CLI.
  * Handler enum membership does not establish that a handler runs. */
 export const extractCodexFacts = (
@@ -95,12 +130,16 @@ export const extractCodexFacts = (
     ...featureFacts(features),
   ];
   for (const key of ["HookSource", "HookTrustStatus", "HookHandlerType"]) {
+    const values = stringEnum(definitions[key], key);
     facts.push({
       key: `values.${key}`,
       source: "app-server-schema",
       subject: "hooks",
-      value: stringEnum(definitions[key], key),
+      value: values,
     });
+    if (key === "HookHandlerType") {
+      facts.push(...handlerFacts(definitions.HookMetadata, values));
+    }
   }
   for (const [key, subject, required] of [
     ["HookMetadata", "hooks", ["eventName", "source", "trustStatus"]],

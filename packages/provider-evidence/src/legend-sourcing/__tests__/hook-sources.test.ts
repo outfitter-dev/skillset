@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { getProviderSchemaSnapshot } from "../../schema-snapshots";
 import { extractClaudeFacts } from "../claude";
 import { extractCodexFacts } from "../codex";
+import { diffSnapshots } from "../snapshot";
 import type { SourcedFact } from "../snapshot";
 import {
   expectSourcedFacts,
@@ -198,6 +199,62 @@ test("Codex joins CLI events with the pinned command payloads and keeps stage se
       inputs.toReversed()
     )
   ).toEqual(facts);
+});
+
+test("Codex diffs each HookMetadata handler independently of variant order", () => {
+  const schema = JSON.parse(server);
+  const variants = schema.definitions.HookMetadata.oneOf;
+  const snapshot = () => ({
+    facts: extractCodexFacts(schema, features, inputs),
+    provider: "codex",
+    release: { version: "0.174.0" },
+  });
+  const before = snapshot();
+  const handler = (type: string) =>
+    before.facts.find(({ key }) => key === `HookMetadata.${type}`)?.value;
+  expect(handler("command")).toEqual([
+    { name: "async", optional: true },
+    { name: "command", optional: false },
+    { name: "handlerType", optional: false },
+  ]);
+  expect(handler("mcpTool")).toEqual([
+    { name: "handlerType", optional: false },
+    { name: "server", optional: false },
+    { name: "tool", optional: false },
+  ]);
+  const [command] = variants;
+  schema.definitions.HookMetadata.oneOf = variants.toReversed();
+  command.required = command.required.toReversed();
+  expect(snapshot()).toEqual(before);
+  command.required.push("async");
+  const diff = diffSnapshots(before, snapshot());
+  expect(diff.changed.map(({ key }) => key)).toEqual(["HookMetadata.command"]);
+  expect(diff.changed[0]?.after).toContainEqual({
+    name: "async",
+    optional: false,
+  });
+});
+
+test("Codex refuses incomplete or ambiguous handler discriminators", () => {
+  const schema = JSON.parse(server);
+  const metadata = schema.definitions.HookMetadata;
+  const variants = metadata.oneOf;
+  const [command] = variants;
+  const read = () => extractCodexFacts(schema, features, inputs);
+  metadata.oneOf = undefined;
+  expect(read).toThrow("HookMetadata");
+  metadata.oneOf = variants.slice(1);
+  expect(read).toThrow("HookMetadata");
+  metadata.oneOf = [variants[1], ...variants.slice(1)];
+  expect(read).toThrow("HookMetadata");
+  metadata.oneOf = variants;
+  command.properties.handlerType.enum = ["future"];
+  expect(read).toThrow("HookMetadata");
+  command.properties.handlerType.enum = ["command", "prompt"];
+  expect(read).toThrow("HookMetadata");
+  command.properties.handlerType.enum = ["command"];
+  command.required = ["command"];
+  expect(read).toThrow("HookMetadata");
 });
 
 test("Codex never turns missing schema inputs, malformed feature rows or duplicates into a partial snapshot", () => {
