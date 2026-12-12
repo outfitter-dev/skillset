@@ -108,7 +108,8 @@ const canonicalJsonValue = (value: unknown): unknown => {
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
       Object.entries(value)
-        .toSorted(([left], [right]) => left.localeCompare(right))
+        // Object keys are unique. Locale collation can equate distinct keys.
+        .toSorted(([left], [right]) => (left < right ? -1 : 1))
         .map(([key, child]) => [key, canonicalJsonValue(child)])
     );
   }

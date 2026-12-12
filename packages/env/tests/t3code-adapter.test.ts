@@ -334,7 +334,7 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
           command,
           metadata: {
             labels: ["first", "second"],
-            nested: { alpha: 1, beta: 2 },
+            nested: { "\u00e9": 1, "e\u0301": 2 },
           },
           name: "Setup Worktree",
         },
@@ -345,7 +345,7 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
         {
           name: "Setup Worktree",
           metadata: {
-            nested: { beta: 2, alpha: 1 },
+            nested: { "e\u0301": 2, "\u00e9": 1 },
             labels: ["first", "second"],
           },
           command,
