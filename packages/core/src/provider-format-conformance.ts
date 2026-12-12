@@ -48,7 +48,7 @@ import {
   type ProviderFormatConformanceRole,
 } from "./provider-format-conformance-validation";
 import { compareStrings } from "./path";
-import { matchesProjectFormat, skillTarget } from "./conformance-project-paths";
+import { matchesProjectFormat, nativeIslandProjectDestination, skillTarget } from "./conformance-project-paths";
 import { skillConformanceAncillaryPaths } from "./skill-conformance-ownership";
 import { pluginComponentPath } from "./plugin-component-paths";
 import { AGENT_SKILLS_FRONTMATTER_KEYS } from "./render-agent-skills-standard";
@@ -129,8 +129,12 @@ export function providerFormatConformanceFiles(
       if (file === undefined) continue;
       if ((outcome.featureId === "standalone-skills" || outcome.featureId === "plugin-skills") && ancillaryPaths.has(file.path)) continue;
       const sourcePath = outcome.sourcePath ?? file.sourcePath;
+      const nativeDestination = outcome.target === undefined
+        ? undefined
+        : nativeIslandProjectDestination(outcome.target, outcome.sourceUnit);
+      const destination = nativeDestination ?? outcome.destination;
       const role: ProviderFormatConformanceRole = {
-        ...(outcome.destination === undefined ? {} : { destination: outcome.destination }),
+        ...(destination === undefined ? {} : { destination }),
         featureId: outcome.featureId,
         ...(sourcePath === undefined ? {} : { sourcePath }),
         ...(outcome.standardProfile === undefined ? {} : { standardProfile: outcome.standardProfile }),
@@ -177,6 +181,9 @@ function isProviderFormatConformanceOutcome(outcome: SkillsetRenderResult): bool
   if (outcome.featureId === "plugin-agents" && outcome.target === "cursor") return true;
   if (outcome.featureId === "project-instructions" && outcome.target === "codex") return true;
   if (outcome.featureId === "project-instructions" && outcome.target === "cursor") return true;
+  if (outcome.featureId === "target-native-islands") {
+    return nativeIslandProjectDestination(outcome.target, outcome.sourceUnit) !== undefined;
+  }
   return false;
 }
 

@@ -6,6 +6,8 @@ import {
 
 import { logicalOutputPath } from "./output-plan";
 import { DEFAULT_PLUGIN_OUTPUT_ROOT } from "./plugin-output";
+import { targetDescriptor } from "./config";
+import { targetNativeSurface } from "./source-unit-selector";
 import { targetNames } from "./targets";
 import type { TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
@@ -66,4 +68,37 @@ export const matchesProjectFormat = (
       id === "cursor-rules" ? "rules" : "agents"
     )
   );
+};
+
+const projectNativeFormats = [
+  { destination: "agent", id: "claude-subagent" },
+  { destination: "agent", id: "codex-subagent" },
+  { destination: "agent", id: "cursor-agent" },
+  { destination: "rule", id: "cursor-rules" },
+] as const satisfies readonly {
+  readonly destination: "agent" | "rule";
+  readonly id: ProviderDestinationFormatSnapshotId;
+}[];
+
+/** Resolve a project-native conformance role from its owner-scoped source identity. */
+export const nativeIslandProjectDestination = (
+  target: TargetName,
+  sourceUnit: string
+): "agent" | "rule" | undefined => {
+  const separator = sourceUnit.indexOf(":");
+  if (separator < 0) return undefined;
+  const identity = sourceUnit.slice(0, separator);
+  const relativePath = sourceUnit.slice(separator + 1);
+  if (
+    relativePath.length === 0 ||
+    identity !== `${target}.${targetNativeSurface(target, relativePath)}`
+  ) {
+    return undefined;
+  }
+  const descriptorPath = `${targetDescriptor(target).projectRoot}/${relativePath}`;
+  return projectNativeFormats.find(
+    (entry) =>
+      getProviderDestinationFormatSnapshot(entry.id)?.target === target &&
+      matchesProjectFormat(descriptorPath, entry.id)
+  )?.destination;
 };

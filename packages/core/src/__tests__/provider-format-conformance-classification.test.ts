@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { buildSkillsetResult } from "../build";
 import { checkProviderFormatConformance, formatProviderFormatConformanceReport, providerFormatConformanceFiles } from "../provider-format-conformance";
 import type { ProviderFormatConformanceFile } from "../provider-format-conformance";
 import type { RenderedFile } from "../types";
@@ -98,15 +101,64 @@ test("an explicit agent role wins over another provider's conventional path", ()
   expect(checkProviderFormatConformance([agent]).issues).toEqual([]);
 });
 
+test("validates relocated project-native agents and Cursor rules by resolved source identity", async () => {
+  const root = await createTestFixtureRoot("conformance-relocated-native-");
+  for (const [path, text] of Object.entries({
+    "skillset.yaml": `skillset:
+  name: relocated-native
+compile:
+  targets: [claude, codex, cursor]
+claude:
+  projectRoot: packages/api/.claude
+codex:
+  projectRoot: packages/api/.codex
+cursor:
+  projectRoot: packages/api/.cursor
+`,
+    ".skillset/_claude/agents/review.md": "---\nname: review\n---\n\nReview.\n",
+    ".skillset/_codex/agents/review.toml": "name = 'review'\n",
+    ".skillset/_cursor/agents/review.md": "---\nname: review\n---\n\nReview.\n",
+    ".skillset/_cursor/rules/review.mdc": "---\nname: review\n---\n\nReview.\n",
+  })) await Bun.write(join(root, path), text);
+
+  const build = await buildSkillsetResult(root, { isolated: true });
+  expect(build.ok).toBe(true);
+  const lookalike = {
+    content: new TextEncoder().encode("---\nname: lookalike\n---\n\nUnmanaged.\n"),
+    mode: 0o644,
+    path: ".skillset/cache/latest/archive/packages/api/.claude/agents/lookalike.md",
+  };
+  const selected = providerFormatConformanceFiles(
+    [...build.data, lookalike],
+    build.renderResults
+  );
+  expect(selected.some((file) => file.path === lookalike.path)).toBe(false);
+  expect(
+    selected
+      .filter((file) => file.featureId === "target-native-islands")
+      .map((file) => [file.target, file.destination, file.path])
+  ).toEqual([
+    ["claude", "agent", ".skillset/cache/latest/packages/api/.claude/agents/review.md"],
+    ["codex", "agent", ".skillset/cache/latest/packages/api/.codex/agents/review.toml"],
+    ["cursor", "agent", ".skillset/cache/latest/packages/api/.cursor/agents/review.md"],
+    ["cursor", "rule", ".skillset/cache/latest/packages/api/.cursor/rules/review.mdc"],
+  ]);
+  const report = checkProviderFormatConformance(selected);
+  expect(report.ok).toBe(false);
+  expect([...new Set(report.issues.map((issue) => issue.providerRef))].toSorted()).toEqual([
+    "claude-subagent-frontmatter-overlay",
+    "codex-subagent-toml-overlay",
+    "cursor-agent",
+    "cursor-rules",
+  ]);
+});
+
 test("a missing role is not silently validated with Claude's permissive required fields", () => {
   const file = { path: "unknown/SKILL.md", content: new TextEncoder().encode("No frontmatter.\n") };
   expect(checkProviderFormatConformance([file])).toMatchObject({ ok: false, issues: [{ code: "unclassified-skill" }] });
 });
 
 test("does not classify a known plugin support asset as a primary skill", async () => {
-  const { createTestFixtureRoot } = await import("../../../../scripts/test-helpers/fixture-root");
-  const { buildSkillsetResult } = await import("../build");
-  const { join } = await import("node:path");
   const root = await createTestFixtureRoot("conformance-asset-role-");
   for (const [path, text] of Object.entries({
     "skillset.yaml": "skillset:\n  name: asset-role\n",
