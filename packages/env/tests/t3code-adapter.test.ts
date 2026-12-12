@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import {
+  managedT3ProjectContent,
   T3_MAX_SCRIPTS,
   T3_PROJECT_PATH,
   T3_SCHEMA_URL,
@@ -323,6 +324,72 @@ run = ["printf '%s\\\\n' 'quoted \\\\ok'"]
     expect(refused.refusals.join("\n")).toMatch(
       /managed part.*edited by hand/u
     );
+  });
+
+  test("managed lifecycle snapshots ignore object key order but preserve array order", () => {
+    const command = `: biner-setup fmt-v${EMITTER_FORMAT_VERSION}; setup`;
+    const first = JSON.stringify({
+      scripts: [
+        {
+          command,
+          metadata: {
+            labels: ["first", "second"],
+            nested: { alpha: 1, beta: 2 },
+          },
+          name: "Setup Worktree",
+        },
+      ],
+    });
+    const reorderedKeys = JSON.stringify({
+      scripts: [
+        {
+          name: "Setup Worktree",
+          metadata: {
+            nested: { beta: 2, alpha: 1 },
+            labels: ["first", "second"],
+          },
+          command,
+        },
+      ],
+    });
+    const reorderedArray = reorderedKeys.replace(
+      '["first","second"]',
+      '["second","first"]'
+    );
+
+    expect(unwrap(managedT3ProjectContent(first))).toBe(
+      unwrap(managedT3ProjectContent(reorderedKeys))
+    );
+    expect(unwrap(managedT3ProjectContent(first))).not.toBe(
+      unwrap(managedT3ProjectContent(reorderedArray))
+    );
+
+    const source = `version = 1\ntargets = ["t3code"]\n[setup]\nrun = ["setup"]\n`;
+    const projection = planFor(source);
+    const initial = unwrap(planWrites(projection, () => null));
+    const emitted = JSON.parse(initial[0]?.content ?? "{}") as {
+      scripts: Record<string, unknown>[];
+      [key: string]: unknown;
+    };
+    const reorderedScript = Object.fromEntries(
+      Object.entries(emitted.scripts[0] ?? {}).reverse()
+    );
+    const reorderedFile = `${JSON.stringify(
+      { ...emitted, scripts: [reorderedScript] },
+      null,
+      2
+    )}\n`;
+    const state = {
+      generator: "biner",
+      ...manifestAfterApply(
+        projection.emitterFormatVersion,
+        projection.inputHash,
+        initial
+      ),
+    };
+
+    const repeated = unwrap(planWrites(projection, () => reorderedFile));
+    expect(classifyWrites(repeated, state).refusals).toEqual([]);
   });
 
   test("treats setup and teardown positions as foreign while protecting their content", () => {

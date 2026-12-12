@@ -100,6 +100,21 @@ const managedTeardownCommand = (command: string): string =>
 const serializeT3Project = (document: Record<string, unknown>): string =>
   `${JSON.stringify(document, null, 2)}\n`;
 
+/** Sort object keys recursively for semantic hashing while retaining array order. */
+const canonicalJsonValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(canonicalJsonValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .toSorted(([left], [right]) => left.localeCompare(right))
+        .map(([key, child]) => [key, canonicalJsonValue(child)])
+    );
+  }
+  return value;
+};
+
 /** Canonical managed lifecycle scripts; user scripts and top-level keys are foreign. */
 export const managedT3ProjectContent = (content: string): Result<string> => {
   const parsed = parseT3ProjectJsonc(content);
@@ -118,10 +133,12 @@ export const managedT3ProjectContent = (content: string): Result<string> => {
   }
   const entries = scripts ?? [];
   return ok(
-    JSON.stringify([
-      ...entries.filter(isManagedT3SetupScript),
-      ...entries.filter(isManagedT3TeardownScript),
-    ])
+    JSON.stringify(
+      canonicalJsonValue([
+        ...entries.filter(isManagedT3SetupScript),
+        ...entries.filter(isManagedT3TeardownScript),
+      ])
+    )
   );
 };
 
