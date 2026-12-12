@@ -18,9 +18,9 @@ From the Skillset repo root, these commands only read the example, so they
 are safe to run in place:
 
 ```bash
+bun ./apps/skillset/src/cli.ts build --root examples/minimal
 bun ./apps/skillset/src/cli.ts check --root examples/minimal
 bun ./apps/skillset/src/cli.ts check --only outputs --root examples/minimal
-bun ./apps/skillset/src/cli.ts build --root examples/minimal
 bun ./apps/skillset/src/cli.ts dev --root examples/minimal
 ```
 
@@ -37,10 +37,9 @@ bun ./apps/skillset/src/cli.ts check --only outputs --root "$work"
 From a standalone copy after installing Skillset, use the package command:
 
 ```bash
-skillset check
 skillset build
 skillset build --yes
-skillset check --only outputs
+skillset check
 skillset dev
 ```
 
@@ -63,7 +62,7 @@ Build commands render files without installing, trusting, activating, symlinking
 
 ## Edit The Source
 
-Make edits in your copy, not in the Skillset checkout. Change the skill body or rule guidance. The first check below is expected to report generated-output drift and exit non-zero; then preview and write the regeneration:
+Change the skill body or rule guidance in your disposable copy. The first check should now report drift and exit nonzero because your changes came after the initial build. Preview and apply the new output, then check again.
 
 ```bash
 skillset check

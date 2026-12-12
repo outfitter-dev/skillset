@@ -14,7 +14,7 @@ From the repository root, print a non-interactive setup plan:
 skillset init --json
 ```
 
-The JSON result records an empty write set. If the repository already has `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, or provider skills, first review the [existing-repository guidance](../troubleshooting.md#the-first-build-finds-existing-root-guidance) and [adoption workflow](../guides/importing.md). Native root `AGENTS.md` is retained automatically; other provider originals may require reviewed cutover. Review the plan, then authorize initialization:
+In the JSON result, `data.state` is `planned` and `data.report.files` lists the proposed scaffold. The preview leaves `data.writes` empty because it hasn’t written any files. If the repository already has `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, or provider skills, first review the [existing-repository guidance](../troubleshooting.md#the-first-build-finds-existing-root-guidance) and [adoption workflow](../guides/importing.md). Skillset retains a native root `AGENTS.md` automatically. Review the plan and any other provider originals before confirming initialization.
 
 ```bash
 skillset init --yes
@@ -36,7 +36,7 @@ Print a non-interactive source-scaffold plan:
 skillset new skill "Review Notes" --json
 ```
 
-The JSON result records an empty write set. Review it, then rerun the same scaffold with explicit write authority:
+Look for `.skillset/skills/review-notes/SKILL.md` in `data.report.files`. As with initialization, `data.state` is `planned` and `data.writes` is empty. Confirm the plan to create the file.
 
 ```bash
 skillset new skill "Review Notes" --yes
@@ -72,7 +72,7 @@ skillset build
 
 The plan includes root guidance as well as any skills you added. Native `AGENTS.md` is never a write destination; the default Claude front page remains generated. Existing unmanaged provider files block a live write until you review and resolve their collisions.
 
-The plan names the repo-local [destinations](../glossary.md#destination) that would change. `compile.targets` selects provider output such as `.claude/skills/` and `.cursor/skills/`. Separately, applicable skill source produces `.agents/skills/` whenever the Agent Skills [standard profile](../glossary.md#standard-profile) is adopted. Codex can consume that same physical tree as a provider [delta](../glossary.md#delta); the nearby [lock](../glossary.md#lock) records one [owner](../glossary.md#owner) and both logical [consumers](../glossary.md#consumer) instead of treating `agents` as a provider.
+The output plan names the repo-local [destinations](../glossary.md#destination) classified as added, changed, missing, or removed. Use `skillset build --yes` to apply the plan. `compile.targets` selects provider output such as `.claude/skills/` and `.cursor/skills/`. Separately, applicable skill source produces `.agents/skills/` whenever the Agent Skills [standard profile](../glossary.md#standard-profile) is adopted. Codex can consume that same physical tree as a provider [delta](../glossary.md#delta). The nearby [lock](../glossary.md#lock) records one [owner](../glossary.md#owner) and both logical [consumers](../glossary.md#consumer) instead of treating `agents` as a provider.
 
 ## Write and verify
 
@@ -82,13 +82,7 @@ Write the reviewed plan:
 skillset build --yes
 ```
 
-Then prove the checked-in output matches source:
-
-```bash
-skillset check --only outputs
-```
-
-The comprehensive check should now pass too:
+Verify source, compatibility and generated output together.
 
 ```bash
 skillset check
@@ -108,6 +102,8 @@ skillset check --only outputs
 ```
 
 That is the core source-first loop: edit [canonical source](../glossary.md#canonical-source), inspect [drift](../glossary.md#drift), write deliberately, and verify.
+
+`skillset diff` summarizes the output plan by path. Compare added, changed, missing, and removed files with the [output state](../glossary.md#output-state). Use `skillset build` to preview what would be written. If you edited a generated file, [`skillset reconcile`](../reference/features/reconcile.md) helps you decide which version to keep.
 
 ## Next
 

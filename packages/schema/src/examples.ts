@@ -714,7 +714,7 @@ export const skillsetSchemaExamples: readonly SkillsetSchemaExample[] = [
         },
       ],
       group: {
-        id: "SET-182",
+        id: "DOCS-42",
         provider: "linear",
       },
       id: "01abcdef1234",

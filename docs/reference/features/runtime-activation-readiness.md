@@ -190,8 +190,8 @@ The complete JSON also contains stable requirement ids, source paths, source-uni
 - `apps/skillset/src/activation-presentation.ts`
 - `apps/skillset/src/__tests__/activation-cli.test.ts`
 - `apps/skillset/src/__tests__/fixtures/activation/provider-outputs.json`
-- [SET-131](https://linear.app/outfitter/issue/SET-131/research-mcp-and-app-install-or-activation-assistance-without-runtime)
-- [SET-390](https://linear.app/outfitter/issue/SET-390/define-registry-backed-activation-readiness-and-static-planning)
-- [SET-391](https://linear.app/outfitter/issue/SET-391/add-bounded-provider-activation-evidence-adapters)
-- [SET-392](https://linear.app/outfitter/issue/SET-392/expose-activation-readiness-through-status-explain-and-lookup)
-- [SET-393](https://linear.app/outfitter/issue/SET-393/bind-activation-readiness-to-current-declared-runtime-proof)
+- Research MCP and app installation or activation assistance without runtime mutation.
+- Define registry-backed activation readiness and static planning.
+- Add bounded provider activation evidence adapters.
+- Expose activation readiness through status, explain, and lookup.
+- Bind activation readiness to current declared runtime proof.

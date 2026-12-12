@@ -35,19 +35,19 @@ bin:
 
 ## Support Table
 
-| Feature key | Claude | Codex | Status | Notes |
-| --- | --- | --- | --- | --- |
-| `mcp` | `.mcp.json` / manifest field | `.mcp.json` / manifest field | `implemented` | Conventional `<source-root>/plugins/<plugin>/.mcp.json` is auto-discovered. `mcp.source` can point at a repo-owned JSON file. |
-| `bin` | plugin-root `bin/` | `unsupported` | `target_native` / `implemented` for Claude | Conventional `<source-root>/plugins/<plugin>/bin/` is auto-discovered. `bin.source` can point at a repo-owned directory. Codex and Cursor record the executable component as uncovered without blocking supported output. |
-| `apps` | n/a | `.app.json` / manifest field | `target_native` / `implemented pass-through`, `planned` pointer adapter | `.app.json` is copied as a native companion path today. `apps.source` is not supported. |
-| `hooks` | `hooks/hooks.json` | `hooks/hooks.json` | `target_native` / `implemented pass-through`, `planned` pointer adapter | Existing canonical path behavior continues. Plugin-root `hooks.json` and `hooks.source` are not supported. |
-| generic `components.*` | n/a | n/a | `unsupported` | Rejected shape because ownership and target semantics become vague. |
+| Feature key | Claude | Codex | Cursor | Status | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `mcp` | `.mcp.json` + `mcpServers` | `mcp.json` + `mcpServers` | `.cursor-plugin/mcp.json` + `mcpServers` | `implemented` | Conventional `<source-root>/plugins/<plugin>/.mcp.json` is auto-discovered. `mcp.source` can point at a repo-owned JSON file. |
+| `bin` | plugin-root `bin/` | `unsupported` | `unsupported` | `target_native` / `implemented` for Claude | Conventional `<source-root>/plugins/<plugin>/bin/` is auto-discovered. `bin.source` can point at a repo-owned directory. Codex and Cursor record the executable component as uncovered without blocking supported output. |
+| `apps` | n/a | `.app.json` + `extensions.com.openai.apps` | `planned` / no output | `target_native` / `implemented pass-through`, `planned` pointer adapter | `.app.json` is copied as a native companion path today. `apps.source` is not supported. |
+| `hooks` | `hooks/hooks.json` | `hooks/hooks.json` | `.cursor-plugin/hooks.json` | `target_native` / `implemented`, `planned` pointer adapter | Existing canonical path behavior continues. Plugin-root `hooks.json` and `hooks.source` are not supported. |
+| generic `components.*` | n/a | n/a | n/a | `unsupported` | Rejected shape because ownership and target semantics become vague. |
 
 ## Target Rendering
 
 Feature pointers are resolved by the feature adapter that knows the target schema and output path. A pointer does not bypass validation, provenance, or unsupported-target checks. Conventional discovery is warning-free when it finds expected files, and disabled or unsupported features are visible through missing output, lock provenance, or fail-loud diagnostics.
 
-Pass-through companion paths such as Codex `.app.json` and plugin `hooks/hooks.json` are implemented through their native path renderers, not through feature-key pointer adapters. Authors should place those files in their conventional source paths until a future issue explicitly adds `apps.source` or `hooks.source`.
+Pass-through companion source such as Codex `.app.json` and plugin `hooks/hooks.json` is implemented through native path renderers, not through feature-key pointer adapters. Cursor adapts the latter to `.cursor-plugin/hooks.json`. Authors should place those files in their conventional source paths until a future issue explicitly adds `apps.source` or `hooks.source`.
 
 Claude plugin-root `bin/` is a documented target-native component added to the Bash tool `PATH` while the plugin is enabled. It is copied into Claude plugin output and recorded as a `plugin-feature` lock entry, but it does not add a manifest field. Plugin-root `settings.json` is target-native too, but live settings suggestion and mutation remain future-only.
 

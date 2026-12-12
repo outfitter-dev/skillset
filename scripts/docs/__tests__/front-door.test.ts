@@ -10,6 +10,8 @@ import {
   readmeCommandDiagnostics,
 } from "../front-door";
 
+const repositoryRoot = join(import.meta.dir, "../../..");
+
 test("README package examples use canonical public commands", () => {
   expect(
     readmeCommandDiagnostics(
@@ -32,6 +34,88 @@ test("README package examples use canonical public commands", () => {
   ).toContain("README.md documents an invalid command (change nonsense)");
   expect(readmeCommandDiagnostics("skillset build --watch")[0]).toContain(
     "README.md documents an invalid command (build --watch)"
+  );
+});
+
+for (const path of [
+  "README.md",
+  "docs/start/quickstart.md",
+  "docs/start/first-author.md",
+  "examples/minimal/README.md",
+]) {
+  test(`${path} previews and builds before the first standalone check`, async () => {
+    const text = await Bun.file(join(repositoryRoot, path)).text();
+    const commands = text.split(/\r?\n/u).filter((line) =>
+      /^skillset (?:build|check)\b/u.test(line)
+    );
+    expect(commands.slice(0, 3)).toEqual([
+      "skillset build",
+      "skillset build --yes",
+      "skillset check",
+    ]);
+    if (path === "README.md" || path === "docs/start/quickstart.md") {
+      expect(text.indexOf("skillset init --yes")).toBeGreaterThanOrEqual(0);
+      expect(text.indexOf("skillset init --yes")).toBeLessThan(text.indexOf("skillset build\n"));
+    }
+  });
+}
+
+test("the source pointer table locates Cursor hooks in the metadata directory", async () => {
+  const page = await Bun.file(
+    join(repositoryRoot, "docs/reference/features/feature-source-pointers.md")
+  ).text();
+  const row = page.split("\n").find((line) => line.startsWith("| `hooks` |"));
+  expect(row).toContain(
+    "| `hooks/hooks.json` | `hooks/hooks.json` | `.cursor-plugin/hooks.json` |"
+  );
+});
+
+test("glossary defines the first-session state and recovery terms", async () => {
+  const glossary = await Bun.file(
+    join(repositoryRoot, "docs/glossary.md")
+  ).text();
+  for (const term of [
+    "Output baseline",
+    "Output state",
+    "Reconcile",
+    "Recovery snapshot",
+    "Release state",
+    "Report",
+  ]) {
+    expect(glossary).toContain(`## ${term}\n`);
+  }
+});
+
+test("public Skillset package advertises Cursor discovery and its README", async () => {
+  const source = Bun.YAML.parse(
+    await Bun.file(
+      join(repositoryRoot, ".skillset/plugins/skillset/skillset.yaml")
+    ).text()
+  ) as { skillset?: { keywords?: string[] } };
+  expect(source.skillset?.keywords).toContain("cursor");
+
+  const manifests = await Promise.all(
+    [
+      "plugins/skillset/plugin.json",
+      "plugins/skillset/.claude-plugin/plugin.json",
+      "plugins/skillset/.cursor-plugin/plugin.json",
+    ].map(
+      async (manifestPath) =>
+        (await Bun.file(join(repositoryRoot, manifestPath)).json()) as {
+          keywords?: string[];
+        }
+    )
+  );
+  for (const manifest of manifests) {
+    expect(manifest.keywords).toContain("cursor");
+  }
+
+  expect(
+    await Bun.file(join(repositoryRoot, "plugins/skillset/README.md")).text()
+  ).toBe(
+    await Bun.file(
+      join(repositoryRoot, ".skillset/plugins/skillset/README.md")
+    ).text()
   );
 });
 

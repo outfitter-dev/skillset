@@ -4,7 +4,7 @@ description: Defines the canonical Skillset workspace tree, authored source fami
 
 # Workspace Layout
 
-A Skillset [workspace](../../glossary.md#workspace) keeps its root `skillset.yaml` manifest beside a flat `.skillset/` [source root](../../glossary.md#source-root). These are the authored inputs. Lock-owned [build](../../glossary.md#build) [destinations](../../glossary.md#destination) and their provenance are derived [generated output](../../glossary.md#generated-output), not competing source truth. Setup may also create authored or user-owned scaffolds, including the root manifest and an optional CI workflow; those files remain user-owned configuration rather than disposable output.
+A Skillset [workspace](../../glossary.md#workspace) keeps its root `skillset.yaml` manifest beside a flat `.skillset/` [source root](../../glossary.md#source-root). Native mode adds the authored root `AGENTS.md` as a source input. The [build](../../glossary.md#build) produces lock-owned [destinations](../../glossary.md#destination) and records their provenance as [generated output](../../glossary.md#generated-output). Configuration that setup creates, including the root manifest and optional CI workflow, belongs to the author.
 
 ## Authored workspace
 
@@ -58,7 +58,8 @@ Use the [project configuration guide](../../configuration/project-configuration.
 | Source path | Purpose |
 | --- | --- |
 | `.skillset/skills/<skill>/` | Standalone skills and their skill-local support files. |
-| `.skillset/RULES.md` | Unscoped rule front page for root `AGENTS.md` and Claude's `.claude/CLAUDE.md`. |
+| `.skillset/RULES.md` | Default unscoped rule front page for generated root `AGENTS.md` and Claude's `.claude/CLAUDE.md`. |
+| Root `AGENTS.md` in native mode | Authored front page when `workspace.nativeAgents` is true. Use it instead of `.skillset/RULES.md` and unscoped root rules. [Scoped rules](../features/rules.md) can still generate nested instructions. |
 | `.skillset/rules/**/*.md` | Durable portable project rules; a rule's directory is the repository directory it governs. |
 | `.skillset/subagents/*.md` | Portable project-agent definitions. |
 | `.skillset/hooks/` | Adaptive project hook definitions. |
@@ -80,7 +81,7 @@ Codex command-policy files are one important distinction: `.skillset/_codex/rule
 
 ## Generated destinations and provenance
 
-An enabled [target](../../glossary.md#target) receives files in its native repository layout. Standalone skills normally render below `.claude/skills/`, `.agents/skills/`, or `.cursor/skills/`; plugin-owned skills render once inside `plugins/<plugin>/skills/`; project rules render to Claude and Cursor rule roots or Codex `AGENTS.md` files; provider manifests and supported components share the same `plugins/<plugin>/` package. Custom package placement remains unsupported until SET-561. A plugin-owned skill appears in a repository skill root only through a separately owned project-use projection.
+An enabled [target](../../glossary.md#target) receives files in its native repository layout. Standalone skills normally render below `.claude/skills/`, `.agents/skills/`, or `.cursor/skills/`. Plugin-owned skills render once inside `plugins/<plugin>/skills/`. Project rules render to Claude and Cursor rule roots or Codex `AGENTS.md` files. Provider manifests and supported components share the same `plugins/<plugin>/` package. Custom package placement is not implemented. A plugin-owned skill appears in a repository skill root only through a separately owned project-use projection.
 
 Nearby `skillset.lock` files record source paths, destination ownership, projection role, hashes, and render evidence. Current locks distinguish `standard`, `project-use`, and provider `bundle` roles. Each lock entry carries its own provenance hash and a header hash covers the configuration-derived fields, so branches that change different units edit different lock lines and merge as plain text ([ADR-0045](../../adrs/0045-generated-state-merges-as-plain-text.md)). Generated paths are reviewable and may be committed, but edit `.skillset/` when the intent is portable. Use `skillset explain <path>` to trace one source or destination and its role, and `skillset check --only outputs` to detect [drift](../../glossary.md#drift). Exact flags belong to the generated [CLI reference](../cli/README.md).
 

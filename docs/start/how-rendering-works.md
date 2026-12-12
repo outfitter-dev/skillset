@@ -4,13 +4,14 @@ description: Traces canonical Skillset source through validation and target rend
 
 # How Rendering Works
 
-A Skillset [workspace](../glossary.md#workspace) has two authored inputs: `skillset.yaml` selects workspace behavior, and `.skillset/` contains the [canonical source](../glossary.md#canonical-source). Everything Skillset writes is derived from those inputs and explicit operational state.
+In a Skillset [workspace](../glossary.md#workspace), `skillset.yaml` selects workspace behavior and `.skillset/` holds the [canonical source](../glossary.md#canonical-source). Native mode also reads the authored root `AGENTS.md`. Skillset derives output from those inputs and explicit operational state.
 
 Adopted standards establish the portable floor. Provider renderers can preserve additional native capabilities, so the floor does not limit every provider to the same feature set.
 
 ```mermaid
 flowchart TD
     A["skillset.yaml + .skillset/"] --> B["Resolve intent and validate source"]
+    N["Authored root AGENTS.md in native mode"] --> B
     B --> C["Applicable adopted standards: portable baseline"]
     B --> D["Selected providers: native deltas or independent files"]
     C --> E["Destination plan: share compatible files, retain distinct formats"]
@@ -38,6 +39,8 @@ When a target cannot represent an intent faithfully, the build reports that boun
 Rendering has two independent axes. Each applicable adopted [Agent standard](../glossary.md#agent-standard) produces its portable [baseline](../glossary.md#baseline) from the source graph; `compile.targets` selects provider [renderers](../glossary.md#render), which emit independent [provider-native](../glossary.md#provider-native) files or add a native [delta](../glossary.md#delta) to a compatible baseline. There is no standards selector in workspace, plugin, or frontmatter configuration.
 
 In the first-author fixture, one [rule](../glossary.md#rule) becomes a Claude rule and contributes to Codex `AGENTS.md`; when Agent Instructions is adopted, the same source also inherently owns the portable root or scoped `AGENTS.md` baseline. The planner writes a compatible shared file once and records its standard [owner](../glossary.md#owner) plus provider [consumer](../glossary.md#consumer).
+
+A workspace that already owns its root `AGENTS.md` can use that file as [authored guidance](../reference/features/rules.md). In native mode, the compiler reads it to derive applicable provider guidance and leaves the original bytes untouched. Scoped rules can still produce nested `AGENTS.md` files.
 
 A destination is the concrete path and format receiving one output. A render is the transformation that produces it. The complete deterministic set is a [projection](../glossary.md#projection).
 

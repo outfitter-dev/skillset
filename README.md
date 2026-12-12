@@ -12,10 +12,9 @@ Install the native global command once with npm:
 npm install --global skillset
 ```
 
-Initialize an existing repository, inspect the plan, and write the source scaffold:
+Run this from the repository root to write the source scaffold.
 
 ```bash
-skillset init
 skillset init --yes
 ```
 
@@ -26,10 +25,9 @@ The npm route uses a small Node 18 launcher to select the matching native packag
 Add authored source under `.skillset/`, then preview and write provider-native output:
 
 ```bash
-skillset check
 skillset build
 skillset build --yes
-skillset check --only outputs
+skillset check
 ```
 
 `init` and `build` preview by default. `--yes` confirms the exact plan. Start with the [first-author journey](docs/start/README.md) or run the checked-in [minimal example](examples/minimal/README.md).

@@ -84,7 +84,7 @@ project-agent:
 
 `select.skills.plugin` is available for plugin-bound skills, but `select.plugins.skills` is the clearer spelling when the test starts from plugins. `targets` filters provider renderings; `select` filters source units. `--only` filters generated [destinations](../../glossary.md#destination), and `skillset test` rejects build/write flags such as `--only`, `--yes`, `--updated`, `--all`.
 
-The test runner copies only source-relevant files into an isolated run workspace: root `skillset.yaml`, `.skillset/`, and source-adjacent state such as `.skillset/changes/`. It then prunes unselected source units before building. It does not stage operational `.skillset/cache/` or `.skillset/snapshots/` contents. If the repo has an existing workspace `skillset.lock`, the test stages that lock too so source-adjacent generated files such as entity `CHANGELOG.md` files remain recognized as managed inside the run.
+The test runner stages root `skillset.yaml`, `.skillset/` and source-adjacent state such as `.skillset/changes/` in an isolated workspace. When the workspace uses [native root guidance](rules.md), it also stages the authored root `AGENTS.md`. It then prunes unselected source units before building. It does not stage operational `.skillset/cache/` or `.skillset/snapshots/` contents. If the repo has an existing workspace `skillset.lock`, the test stages that lock too so source-adjacent generated files such as entity `CHANGELOG.md` files remain recognized as managed inside the run.
 
 Generated test output uses the logical cache root in reports and `latest.json`; Skillset stores the physical files in the repo's XDG cache bucket:
 

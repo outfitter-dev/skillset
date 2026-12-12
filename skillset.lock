@@ -22,14 +22,14 @@
       ],
       "kind": "plugin-feature",
       "name": "chatgpt-marketplace",
-      "outputHash": "sha256:80062ec81dd6d4fb5404a1db4d3b6c635e30be78a784c4880f6dff9eac5681bc",
+      "outputHash": "sha256:68c875b64901d1aa61b48887b0b825391a682ffb73fb1f491224cb28280ed5aa",
       "outputPath": ".agents/plugins/marketplace.json",
       "owner": {
         "target": "codex"
       },
-      "provenanceHash": "sha256:1e3ad5eed5e3238adad3f644b2ae93ffc9150da7ae225b18240d5395976d5bf9",
+      "provenanceHash": "sha256:1bd1ff091f9e46e779ab82b1f7fb5a6b6efaec4f97a489bcbd61185b553ac5df",
       "role": "bundle",
-      "sourceHash": "sha256:c1cd8f6f9a31f5213dbf62ec3cdbadb52b81c449fd0ca9b57b6c6eb6929ee672",
+      "sourceHash": "sha256:76147c34154810a889d0971e896e50d8a748bb4234305674e47b0a0a4a185c6f",
       "sourcePath": "skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
@@ -50,14 +50,14 @@
       ],
       "kind": "plugin-feature",
       "name": "claude-marketplace",
-      "outputHash": "sha256:73980450d2e0bf7884d4ecfb99495771aaf16bd76fb4c1966787d1c15a9fb16e",
+      "outputHash": "sha256:9b7692d402698b77b6c85fadbb5646a6243d0f2c7a9466eedaceb00f31c5937f",
       "outputPath": ".claude-plugin/marketplace.json",
       "owner": {
         "target": "claude"
       },
-      "provenanceHash": "sha256:f968e6e575ba885cfcc25c7a99c4ec1c9761b4732544c1eba707afc503262b17",
+      "provenanceHash": "sha256:25f6e035940d3cd8dee0d348dbf59fbdc718cf0a2a2ecac23dc523e07ddc4cad",
       "role": "bundle",
-      "sourceHash": "sha256:a4586ac6504ed511640de31cb2d69e6892b964eab1f5b89ca2abc88ef01b481c",
+      "sourceHash": "sha256:6ae290276ff61129f1ab00c0245b4f1f2eabd2030af0f5a8fa790091369bc95c",
       "sourcePath": "skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
@@ -147,9 +147,9 @@
       "owner": {
         "target": "cursor"
       },
-      "provenanceHash": "sha256:80ba708aef4e18b63ca82b368fbdb65f38dfc0488e47ebe1f8394965c1a9116e",
+      "provenanceHash": "sha256:ec53bf47e24f11acdff329b7753e489e2f347384f0ba619162f240328b8f8383",
       "role": "bundle",
-      "sourceHash": "sha256:e8ab0e8a20551d714f4c80eb30f6a060af237ad8777fd53a2bd54a8669a8d98d",
+      "sourceHash": "sha256:0cae4d63ef260f54cdfc68371e2ac35620f6dd3adfc3de106a473f34534a52cf",
       "sourcePath": "skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
