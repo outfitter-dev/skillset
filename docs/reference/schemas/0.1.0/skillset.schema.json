@@ -1698,6 +1698,16 @@
                   ],
                   "type": "object"
                 },
+                "defaults": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agents": {},
+                    "plugins": {},
+                    "rules": {},
+                    "skills": {}
+                  },
+                  "type": "object"
+                },
                 "opaque": {
                   "items": {
                     "description": "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
@@ -1758,6 +1768,16 @@
                 ]
               },
               "properties": {
+                "defaults": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agents": {},
+                    "plugins": {},
+                    "rules": {},
+                    "skills": {}
+                  },
+                  "type": "object"
+                },
                 "opaque": {
                   "items": {
                     "description": "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
@@ -1818,6 +1838,16 @@
                 ]
               },
               "properties": {
+                "defaults": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agents": {},
+                    "plugins": {},
+                    "rules": {},
+                    "skills": {}
+                  },
+                  "type": "object"
+                },
                 "opaque": {
                   "items": {
                     "description": "Directory relative to this plugin's provider island; all contained files are copied byte-for-byte without document parsing.",
@@ -1866,6 +1896,39 @@
           ]
         },
         "defaults": {
+          "additionalProperties": false,
+          "properties": {
+            "claude": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
+            "codex": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
+            "cursor": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            }
+          },
           "type": "object"
         },
         "dependencies": {
@@ -5032,6 +5095,16 @@
                 ]
               },
               "properties": {
+                "defaults": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agents": {},
+                    "plugins": {},
+                    "rules": {},
+                    "skills": {}
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "anyOf": [
                     {
@@ -5092,6 +5165,16 @@
                 ]
               },
               "properties": {
+                "defaults": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agents": {},
+                    "plugins": {},
+                    "rules": {},
+                    "skills": {}
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "anyOf": [
                     {
@@ -5219,6 +5302,16 @@
                 ]
               },
               "properties": {
+                "defaults": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agents": {},
+                    "plugins": {},
+                    "rules": {},
+                    "skills": {}
+                  },
+                  "type": "object"
+                },
                 "skills": {
                   "anyOf": [
                     {
@@ -5258,6 +5351,39 @@
           ]
         },
         "defaults": {
+          "additionalProperties": false,
+          "properties": {
+            "claude": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
+            "codex": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
+            "cursor": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            }
+          },
           "type": "object"
         },
         "dependencies": {

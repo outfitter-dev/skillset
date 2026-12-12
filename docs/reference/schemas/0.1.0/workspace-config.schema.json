@@ -41,6 +41,16 @@
             ]
           },
           "properties": {
+            "defaults": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
             "skills": {
               "anyOf": [
                 {
@@ -101,6 +111,16 @@
             ]
           },
           "properties": {
+            "defaults": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
             "skills": {
               "anyOf": [
                 {
@@ -228,6 +248,16 @@
             ]
           },
           "properties": {
+            "defaults": {
+              "additionalProperties": false,
+              "properties": {
+                "agents": {},
+                "plugins": {},
+                "rules": {},
+                "skills": {}
+              },
+              "type": "object"
+            },
             "skills": {
               "anyOf": [
                 {
@@ -267,6 +297,39 @@
       ]
     },
     "defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "claude": {
+          "additionalProperties": false,
+          "properties": {
+            "agents": {},
+            "plugins": {},
+            "rules": {},
+            "skills": {}
+          },
+          "type": "object"
+        },
+        "codex": {
+          "additionalProperties": false,
+          "properties": {
+            "agents": {},
+            "plugins": {},
+            "rules": {},
+            "skills": {}
+          },
+          "type": "object"
+        },
+        "cursor": {
+          "additionalProperties": false,
+          "properties": {
+            "agents": {},
+            "plugins": {},
+            "rules": {},
+            "skills": {}
+          },
+          "type": "object"
+        }
+      },
       "type": "object"
     },
     "dependencies": {
