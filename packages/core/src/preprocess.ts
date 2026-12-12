@@ -996,9 +996,7 @@ function normalizePath(path: string): string {
   return path.replaceAll("\\", "/") || ".";
 }
 
-function isMarkdownSource(path: string): boolean {
-  return path.endsWith(".md");
-}
+export const isMarkdownSource = (path: string): boolean => /\.mdc?$/.test(path);
 
 type CodeRange = readonly [start: number, end: number];
 

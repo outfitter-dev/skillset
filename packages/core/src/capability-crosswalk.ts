@@ -492,6 +492,7 @@ const judgments: readonly CapabilityJudgment[] = [
     fidelity: "partial",
     implementationPaths: [
       "packages/core/src/render.ts",
+      "packages/core/src/project-agent-preprocess.ts",
       "packages/core/src/project-agent-skills.ts",
       "packages/core/src/__tests__/project-agent-skills.test.ts",
       "apps/skillset/src/__tests__/skillset.test.ts",
@@ -629,7 +630,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:fc3f819de71a575c550aba4989427880f12b0c052a4d844c63caffd7d960b5fb",
+      "sha256:81ba83516eb9d2c3df43b76d820496d621698ff28c63d929d33fef3d91404cbf",
     path: "packages/core/src/render.ts",
   },
   {
@@ -641,6 +642,11 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
     contentHash:
       "sha256:c1efd8f659af4b136d97994960cf3512ba40164bb9cde5e47f8be06ae7af7d41",
     path: "packages/core/src/__tests__/skill-invocation-policy.test.ts",
+  },
+  {
+    contentHash:
+      "sha256:28dbc8f0ed5b90bdc4ceee707f38777f60b65e21e1e3c82a73d3db904d5a0a27",
+    path: "packages/core/src/project-agent-preprocess.ts",
   },
   {
     contentHash:
@@ -694,7 +700,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:f16df253a459dcd50fdda23737b621ebf3d0fff38dffe53e449fb02d36228257",
+      "sha256:e85bc19d3efd02d7f03adff48a57ee12b0d1c4d08502d59b203fbc72a974fdf1",
     path: "docs/reference/features/agents.md",
   },
   {

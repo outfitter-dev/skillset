@@ -1,4 +1,4 @@
-import { isOpaquePluginIsland } from "@skillset/core/internal/native-island-preprocess";
+import { isOpaquePluginIsland, isTextIslandFile } from "@skillset/core/internal/native-island-preprocess";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,13 +13,14 @@ import {
   type SkillsetDiff,
 } from "@skillset/core";
 import { RETIRED_RULE_KIND, RULE_SOURCE_HASH_DOMAIN } from "@skillset/schema";
-import { readString } from "@skillset/core/internal/config";
+import { preprocessProjectAgentText } from "@skillset/core/internal/project-agent-preprocess";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
 import { normalizeGeneratedFileMode } from "@skillset/core/internal/generated-file-mode";
 import { gitSafeEnv } from "./git-env";
 import { removeTemporaryRootBestEffort } from "./temporary-root";
 import {
   formatPreprocessDependency,
+  isMarkdownSource,
   preprocessText,
   readPreprocessDependencySync,
 } from "@skillset/core/internal/preprocess";
@@ -692,25 +693,14 @@ async function projectAgentPreprocessDependencies(
   agent: SourceProjectAgent
 ): Promise<readonly string[]> {
   const dependencies = new Set<string>();
-  const collect = async (content: string | undefined): Promise<void> => {
-    if (content === undefined) return;
-    await preprocessText(content, {
-      frontmatter: agent.frontmatter,
+  for (const target of targetNames()) {
+    if (!agent.targets[target].enabled) continue;
+    await preprocessProjectAgentText(agent, target, {
       preprocessDependencies: dependencies,
       rootPath: graph.rootPath,
-      sourcePath: agent.sourcePath,
       sourceRoot: graph.sourceRoot,
     });
-  };
-
-  await collect(agent.body);
-  await collect(readString(agent.frontmatter, "initialPrompt"));
-  for (const target of targetNames()) {
-    // Cursor emits initialPrompt verbatim in its generated frontmatter.
-    if (target === "cursor") continue;
-    await collect(readString(agent.targets[target].options, "initialPrompt"));
   }
-  await collect(readString(agent.targets.codex.options, "developer_instructions"));
 
   return formattedPreprocessDependencies(graph, dependencies);
 }
@@ -723,7 +713,7 @@ async function islandPreprocessDependencies(
 
   const dependencies = new Set<string>();
   const source = await readFile(island.sourcePath, "utf8");
-  if (isMarkdownIslandFile(island.relativePath)) {
+  if (isMarkdownSource(island.relativePath)) {
     const parsed = parseMarkdown(source, island.sourcePath);
     await preprocessText(parsed.body, {
       frontmatter: parsed.frontmatter,
@@ -752,14 +742,6 @@ function formattedPreprocessDependencies(
   return [...dependencies]
     .map((dependency) => formatPreprocessDependency(graph.rootPath, dependency))
     .sort(compareStrings);
-}
-
-function isTextIslandFile(path: string): boolean {
-  return /\.(json|mdc?|rules|toml|txt|ya?ml)$/.test(path);
-}
-
-function isMarkdownIslandFile(path: string): boolean {
-  return /\.mdc?$/.test(path);
 }
 
 async function collectFiles(root: string): Promise<readonly string[]> {

@@ -1,7 +1,11 @@
 import { stat } from "node:fs/promises";
 import { assertRealPathInside, isPathInside, logicalDiagnosticPath, resolveInside } from "./path";
 import { readStringArray } from "./config";
+import { isMarkdownSource } from "./preprocess";
 import type { BuildGraph, SourceIslandFile, SourcePlugin, TargetName } from "./types";
+
+export const isTextIslandFile = (path: string): boolean =>
+  isMarkdownSource(path) || /\.(json|rules|toml|txt|ya?ml)$/.test(path);
 
 /** Explicit native resource directories bypass document parsing as well as preprocessing. */
 export function isOpaquePluginIsland(graph: BuildGraph, island: SourceIslandFile): boolean {
@@ -11,7 +15,7 @@ export function isOpaquePluginIsland(graph: BuildGraph, island: SourceIslandFile
   if (directories.some((directory) => isPathInside(directory, island.relativePath))) return true;
   // Preserve the existing structured/default-hook opt-out for authored configs.
   return plugin.metadata.preprocess === false &&
-    (isPathInside("hooks", island.relativePath) || !/\.mdc?$/.test(island.relativePath));
+    (isPathInside("hooks", island.relativePath) || !isMarkdownSource(island.relativePath));
 }
 
 /** An explicit copy declaration must name an existing, contained directory. */
