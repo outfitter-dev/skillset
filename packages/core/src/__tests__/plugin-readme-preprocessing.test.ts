@@ -232,6 +232,60 @@ test("canonical plugin README coalesces an identical linked resource graph", asy
   }
 });
 
+test("canonical plugin README compatibility uses resources registered by sibling package docs", async () => {
+  const root = await fixture();
+  const source = path.join(root, ".skillset/plugins/demo");
+  await Bun.write(
+    path.join(source, "README.md"),
+    "---\ntitle: Demo\n---\n# {{this.title}}\n\nDetails: [guide](plugin:references/guide.md)\n"
+  );
+  await Bun.write(
+    path.join(source, "shared/references/index.md"),
+    "Unrelated argument: {{$ARGUMENTS}}\nGuide: @{{plugin:references/guide.md}}\n"
+  );
+  await Bun.write(
+    path.join(source, "shared/references/guide.md"),
+    "Shared guide.\n"
+  );
+
+  const result = await buildSkillsetResult(root);
+  expect(result.ok).toBe(true);
+  expect(
+    await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")
+  ).toBe("---\ntitle: Demo\n---\n# Demo\n\nDetails: [guide](shared/references/guide.md)\n");
+});
+
+test("canonical plugin README preserves unknown Handlebars triples beside active Skillset tokens", async () => {
+  const root = await fixture();
+  const source = [
+    "---",
+    "title: Canonical Demo",
+    "---",
+    "# {{this.title}}",
+    "",
+    "Inline Handlebars: {{{body}}}",
+    "",
+    "```hbs",
+    "{{{fencedBody}}}",
+    "{{unknown}}",
+    "```",
+    "",
+    "Skillset escape: {{{this.title}}}",
+    "",
+  ].join("\n");
+  await Bun.write(path.join(root, ".skillset/plugins/demo/README.md"), source);
+
+  const result = await buildSkillsetResult(root);
+  expect(result.ok).toBe(true);
+  expect(
+    await readFile(path.join(root, "plugins/demo/README.md"), "utf-8")
+  ).toBe(
+    source
+      .replace("# {{this.title}}", "# Canonical Demo")
+      .replace("{{{this.title}}}", "{{this.title}}")
+  );
+});
+
 test("canonical plugin README rejects a target-dependent linked resource graph", async () => {
   const root = await fixture();
   await Bun.write(

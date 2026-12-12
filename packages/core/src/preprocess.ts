@@ -65,9 +65,9 @@ export async function preprocessText(
   }
 
   const escapedTokens: string[] = [];
-  let expanded = escapeTripleBraceTokens(normalizeText(content), escapedTokens);
+  let expanded = escapeTripleBraceTokens(normalizeText(content), escapedTokens, context);
   expanded = await expandPartialsAtBoundary(expanded, context);
-  expanded = escapeTripleBraceTokens(expanded, escapedTokens);
+  expanded = escapeTripleBraceTokens(expanded, escapedTokens, context);
   expanded = await expandVariables(expanded, context);
   return restoreTripleBraceTokens(expanded, escapedTokens);
 }
@@ -83,7 +83,8 @@ export async function resolveMarkedPathReferences(
   const escapedTokens: string[] = [];
   const normalized = escapeTripleBraceTokens(
     normalizeText(content),
-    escapedTokens
+    escapedTokens,
+    context
   );
   const expanded = await expandPartialsAtBoundary(normalized, context, "references-only");
   return restoreTripleBraceTokens(expanded, escapedTokens);
@@ -133,7 +134,8 @@ export async function rewritePreprocessReferences(
   const escapedTokens: string[] = [];
   const normalized = escapeTripleBraceTokens(
     normalizeText(content),
-    escapedTokens
+    escapedTokens,
+    context
   );
   const rewritten = await transformPreprocessReferences(
     normalized,
@@ -832,12 +834,34 @@ function isJsonRecord(value: JsonValue | undefined): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function escapeTripleBraceTokens(content: string, escapedTokens: string[]): string {
-  return content.replace(/\{\{\{\s*([^{}]+?)\s*\}\}\}/g, (_token, key: string) => {
+function escapeTripleBraceTokens(
+  content: string,
+  escapedTokens: string[],
+  context: PreprocessContext
+): string {
+  return content.replace(/\{\{\{\s*([^{}]+?)\s*\}\}\}/g, (token, key: string) => {
+    if (!isSkillsetTripleBraceEscape(key, context)) return token;
     const marker = `\u0000skillset-escaped-${escapedTokens.length}\u0000`;
     escapedTokens.push(`{{${key.trim()}}}`);
     return marker;
   });
+}
+
+function isSkillsetTripleBraceEscape(
+  rawKey: string,
+  context: PreprocessContext
+): boolean {
+  const key = rawKey.trim();
+  return (
+    key.startsWith(">") ||
+    key.startsWith("shared:") ||
+    key.startsWith("plugin:") ||
+    key.startsWith("this.") ||
+    key.startsWith("skillset.") ||
+    key.startsWith("parent.") ||
+    key.startsWith("$ARGUMENTS") ||
+    (context.variables !== undefined && Object.hasOwn(context.variables, key))
+  );
 }
 
 function restoreTripleBraceTokens(content: string, escapedTokens: readonly string[]): string {

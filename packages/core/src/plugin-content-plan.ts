@@ -10,7 +10,7 @@ import { formatPreprocessDependency } from "./preprocess";
 import { createResourceContentPlan } from "./resource-content-plan";
 import { copyPath } from "./render-support";
 import { targetNames } from "./targets";
-import type { BuildGraph, RenderedFile, SourcePlugin, TargetName } from "./types";
+import type { BuildGraph, RenderedFile, SourcePlugin, SourceResource, TargetName } from "./types";
 
 /** Plan emitted plugin Markdown and explicit marked hook/script arguments. */
 export function createPluginContentPlan(
@@ -19,8 +19,15 @@ export function createPluginContentPlan(
   packageRoot: string,
   target?: TargetName
 ) {
-  const createPlan = (consumer?: TargetName) => createResourceContentPlan(graph, plugin, [], plugin.configPath, consumer, {
+  const createPlan = (
+    consumer?: TargetName,
+    resourceInventory: readonly SourceResource[] = []
+  ) => createResourceContentPlan(graph, plugin, [], plugin.configPath, consumer, {
     resourcePrefix: "shared",
+    seedResources: resourceInventory.map(resource => ({
+      ...resource,
+      targetPath: posix.relative("shared", resource.targetPath),
+    })),
     validateReference: async (reference) => {
       if (reference.scheme !== "shared") return;
       const sharedRelative = relative(join(graph.sourceRootPath, "shared"), reference.resolvedPath);
@@ -55,14 +62,15 @@ export function createPluginContentPlan(
     });
   }
   async function assertSharedReadmeCompatibility(
-    readme: { readonly output: string; readonly source: string }
+    readme: { readonly output: string; readonly source: string },
+    resourceInventory: readonly SourceResource[]
   ): Promise<void> {
-    const baselinePlan = createPlan(target);
+    const baselinePlan = createPlan(target, resourceInventory);
     await baselinePlan.processFile(readme.source, readme.output);
     const baseline = await baselinePlan.finish();
     for (const consumer of targetNames()) {
       if (!plugin.targets[consumer].enabled || !isOutputSelected(graph.root.outputs.targetOutputs[consumer].plugins, plugin.id)) continue;
-      const candidatePlan = createPlan(consumer);
+      const candidatePlan = createPlan(consumer, resourceInventory);
       await candidatePlan.processFile(readme.source, readme.output);
       const candidateResult = await candidatePlan.finish();
       const conflictPath = readmeGraphConflictPath(baseline, candidateResult);
@@ -108,7 +116,7 @@ export function createPluginContentPlan(
     }
     const result = await plan.finish();
     if (readme !== undefined) {
-      await assertSharedReadmeCompatibility(readme);
+      await assertSharedReadmeCompatibility(readme, result.resources);
       const sourceFile = files.find(file => file.sourcePath !== undefined && resolve(graph.rootPath, file.sourcePath) === readme.source);
       const renderedReadme = result.nestedFiles.get(readme.output);
       if (
@@ -163,16 +171,6 @@ function readmeGraphConflictPath(
     const expected = baseline.nestedFiles.get(path);
     const actual = candidate.nestedFiles.get(path);
     if (expected === undefined || actual === undefined || !Buffer.from(actual).equals(Buffer.from(expected))) return path;
-  }
-
-  const resourceSources = (result: typeof baseline) => new Map(
-    result.resources.map(resource => [resource.targetPath, resource.sourcePath])
-  );
-  const baselineResources = resourceSources(baseline);
-  const candidateResources = resourceSources(candidate);
-  const resourcePaths = new Set([...baselineResources.keys(), ...candidateResources.keys()]);
-  for (const path of [...resourcePaths].toSorted()) {
-    if (baselineResources.get(path) !== candidateResources.get(path)) return path;
   }
 
   const baselineDependencies = [...baseline.preprocessDependencies].toSorted();
