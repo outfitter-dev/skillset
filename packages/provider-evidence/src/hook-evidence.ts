@@ -192,7 +192,7 @@ const claudeHookEvidence = defineProviderHookEvidence({
     claudeEvent("PostModelSwitch", "model-name", [], [], false, {
       outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, "additionalContext"],
       requiredInputFields: CLAUDE_MODEL_SWITCH_FIELDS,
-      runtimeNotes: ["requires-claude-code-2.1.251", "matches-canonical-target-model", "includes-automatic-switches-and-resume"],
+      runtimeNotes: ["requires-claude-code-2.1.251", "matches-canonical-target-model", "includes-automatic-switches-and-resume", "plain-text-stdout-adds-context"],
     }),
     claudeEvent("PostToolBatch", "ignored", [], ["tool_results"], true),
     claudeEvent("PostToolUseFailure", "tool", [], [...CLAUDE_TOOL_INPUT_FIELDS, "error"], false, { outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS] }),
@@ -205,9 +205,9 @@ const claudeHookEvidence = defineProviderHookEvidence({
       runtimeNotes: ["requires-claude-code-2.1.251", "matches-canonical-target-model", "requested-switches-only", "timeout-blocks-switch"],
     }),
     claudeEvent("PreSkillShellCommand", "tool", ["Bash", "PowerShell"], ["command_source"], true, {
-      outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS],
+      outputFields: [...CLAUDE_STANDARD_OUTPUT_FIELDS, ...CLAUDE_TOOL_OUTPUT_FIELDS, "updatedInput"],
       requiredInputFields: ["tool_name", "tool_input", "tool_use_id", "command_name", "invoked_by"],
-      runtimeNotes: ["requires-claude-code-2.1.332", "can-block-but-cannot-approve-or-rewrite", "skill-local-hooks-may-miss-injected-commands"],
+      runtimeNotes: ["requires-claude-code-2.1.332", "can-block-but-cannot-approve-or-rewrite", "updated-input-treated-as-deny", "skill-local-hooks-may-miss-injected-commands"],
     }),
     claudeEvent("SessionEnd", "session-end-reason", ["clear", "resume", "logout", "prompt_input_exit", "other"], ["reason"], false),
     claudeEvent("SessionStart", "session-source", ["startup", "resume", "clear", "compact", "fork"], ["source"], false),

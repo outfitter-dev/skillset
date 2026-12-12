@@ -81,7 +81,10 @@ test("Claude's new native events retain their own matchers, handlers and decisio
     handlerTypes,
     input: { fields: expect.arrayContaining([{ name: "command_source", required: false }, { name: "tool_input", required: true }]) },
     matcher: { evaluation: "exact-values", subject: "tool", values: ["Bash", "PowerShell"] },
+    output: { recognizedFields: expect.arrayContaining(["updatedInput"]) },
+    runtimeNotes: expect.arrayContaining(["updated-input-treated-as-deny"]),
   });
+  expect(events.PostModelSwitch?.runtimeNotes).toContain("plain-text-stdout-adds-context");
   for (const name of ["PreModelSwitch", "PostModelSwitch"]) {
     expect(events[name]).toMatchObject({
       canBlock: name === "PreModelSwitch",
