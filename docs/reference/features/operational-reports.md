@@ -131,6 +131,8 @@ Adoption previews and usage failures do not publish operation receipts. Applying
 
 `skillset report show` does not infer a legacy report kind, wrap an old file on demand, or read arbitrary filesystem content. Earlier adoption/import/fixture cache reports remain legacy evidence; only completed bundles with the validated `skillset.report@1` envelope are global receipts. Typed receipts do not add unimplemented migration or bridge commands, and new producers still need an explicit projection into a supported closed report kind.
 
+Adoption retains every decision about which sources to keep in both JSON and Markdown. A survey with more than 200 skill decisions or more than 200 plugin decisions stops before copying a destination or writing workspace files. The limits apply separately. Existing receipts with longer lists remain readable.
+
 ## Failure Behavior
 
 Report retrieval uses the shared [CLI exit classes](../cli/README.md#exit-classes).

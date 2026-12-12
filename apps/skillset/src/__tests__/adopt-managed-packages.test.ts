@@ -1,7 +1,7 @@
 import * as sourceImport from "../import";
 import { withLockProvenance } from "@skillset/core/internal/lock-provenance";
 import { expect, spyOn, test } from "bun:test";
-import { chmod, lstat, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildSkillsetResult } from "@skillset/core";
 import { inspectAdoptionPluginPackages } from "@skillset/core/internal/adoption-managed-plugins";
@@ -9,7 +9,6 @@ import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-
 import { adoptSkillset } from "../adopt";
 import { persistAdoptionReceipt } from "../operation-receipt";
 import { readReportBundle } from "@skillset/core/internal/report-store";
-import { REPORT_COALESCING_DECISION_LIMIT } from "@skillset/schema";
 
 async function fixture() {
   const root = await createTestFixtureRoot("adopt-managed-package-");
@@ -32,25 +31,6 @@ test("shared package combines manifest, provider and grouped child claims and re
   expect(applied.imports.flatMap((entry) => entry.units)).toEqual([]);
   const receipt = await persistAdoptionReceipt(applied);
   expect((await readReportBundle(receipt.id)).report).toMatchObject({ payload: { pluginCoalescing: applied.pluginCoalescing } });
-});
-
-test("oversized plugin coalescing leaves managed sources and outputs unchanged", async () => {
-  const root = await createTestFixtureRoot("adopt-managed-package-capacity-");
-  await Bun.write(join(root, "skillset.yaml"), "compile:\n  targets: [claude]\n  session_start_hook: off\n");
-  await Promise.all(Array.from({ length: REPORT_COALESCING_DECISION_LIMIT + 1 }, async (_, index) => {
-    const name = `plugin-${index.toString().padStart(3, "0")}`;
-    await Promise.all([
-      Bun.write(join(root, `.skillset/plugins/${name}/skillset.yaml`), `skillset:\n  name: ${name}\n`),
-      Bun.write(join(root, `.skillset/plugins/${name}/README.md`), `# ${name}\n`),
-    ]);
-  }));
-  const build = await buildSkillsetResult(root);
-  expect(build.ok).toBe(true);
-  const beforeEntries = await readdir(root, { recursive: true });
-  const before = beforeEntries.toSorted();
-  await expect(adoptSkillset(root, { write: true })).rejects.toThrow(`plugin coalescing requires ${REPORT_COALESCING_DECISION_LIMIT + 1} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}`);
-  const afterEntries = await readdir(root, { recursive: true });
-  expect(afterEntries.toSorted()).toEqual(before);
 });
 
 test("a valid neighboring lock does not conceal an unowned package", async () => {

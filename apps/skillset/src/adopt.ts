@@ -77,16 +77,16 @@ export interface AdoptAcquisition {
 }
 
 /** Refuse new reports that exceed the finite retention contract. Receipt validation intentionally remains more permissive so legacy reports remain readable. */
-export const assertAdoptionCoalescingCapacity = (
+function assertAdoptionCoalescingCapacity(
   skillDecisions: readonly SkillCoalescingDecision[],
-  pluginDecisions: readonly PluginCoalescingDecision[],
-): void => {
+  pluginDecisions: readonly PluginCoalescingDecision[]
+): void {
   for (const [kind, decisions] of [["skill", skillDecisions], ["plugin", pluginDecisions]] as const) {
     if (decisions.length > REPORT_COALESCING_DECISION_LIMIT) {
-      throw new Error(`skillset: ${kind} coalescing requires ${decisions.length} decisions; limit is ${REPORT_COALESCING_DECISION_LIMIT}. No adoption files were written; select fewer candidates and rerun`);
+      throw new Error(`skillset: ${kind} coalescing requires ${decisions.length} decisions. The limit is ${REPORT_COALESCING_DECISION_LIMIT}. Reduce the adoption scope and rerun.`);
     }
   }
-};
+}
 
 /** A plugin or skill landed in `.skillset/` by one candidate import. */
 export interface AdoptImportedUnit {
