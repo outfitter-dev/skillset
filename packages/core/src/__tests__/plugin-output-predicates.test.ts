@@ -11,6 +11,7 @@ import {
   isTargetPluginManifestPath,
   LEGACY_CODEX_PLUGIN_MANIFEST,
   pluginManifestPath,
+  targetMarketplacePath,
 } from "../plugin-output";
 import { checkProviderFormatConformance } from "../provider-format-conformance";
 
@@ -28,6 +29,14 @@ function manifestAndCatalogPaths(): readonly string[] {
 }
 
 describe("SET-542: manifest and marketplace path predicates", () => {
+  it("resolves the exact workspace catalog for default and custom output roots", () => {
+    expect(targetMarketplacePath("plugins", "claude")).toBe(".claude-plugin/marketplace.json");
+    expect(targetMarketplacePath("custom", "claude")).toBe("custom/.claude-plugin/marketplace.json");
+    expect(targetMarketplacePath("plugins", "cursor")).toBe(".cursor-plugin/marketplace.json");
+    expect(targetMarketplacePath("custom", "cursor")).toBe("custom/.cursor-plugin/marketplace.json");
+    expect(targetMarketplacePath("custom", "codex")).toBe(".agents/plugins/marketplace.json");
+  });
+
   it("matches each target's own manifest and catalog and nothing else", () => {
     for (const target of TARGET_NAMES) {
       for (const other of TARGET_NAMES) {
