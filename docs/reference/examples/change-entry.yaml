@@ -3,7 +3,7 @@ evidence:
   - scope: skill:docs-cli
     sourceHash: sha256:123456
 group:
-  id: SET-182
+  id: DOCS-42
   provider: linear
 id: 01abcdef1234
 ignored: false
