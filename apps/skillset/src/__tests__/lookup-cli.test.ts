@@ -254,6 +254,11 @@ test("SET-524: lookup locations exposes versioned static paths and unknowns", as
   expect(known.stdout).toContain("runtime-hook: <project>/.claude/settings.json (Shared project SessionStart");
   expect(known.stdout).toContain("runtime-hook: <project>/.claude/settings.local.json (Local");
   expect(known.stdout).toContain("runtime-hook: ~/.claude/settings.json (User");
+  const hooks = known.stdout.split("\n").filter((line) => line.includes("runtime-hook:"));
+  expect(hooks).toHaveLength(3);
+  for (const hook of hooks) {
+    expect(hook).toContain("2.1.346 (verified 2026-12-12)");
+  }
   expect(known.stdout).not.toContain("argv");
 
   expect(unknown.exitCode).toBe(0);

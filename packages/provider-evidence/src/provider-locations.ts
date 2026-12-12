@@ -70,6 +70,11 @@ export type ProviderLocationFact =
       readonly note?: string;
       readonly path: string;
       readonly status: "verified";
+      /** A later check of this fact alone leaves the other locations at the entry version. */
+      readonly verification?: {
+        readonly providerVersion: string;
+        readonly verifiedAt: string;
+      };
     }
   | {
       readonly kind: ProviderLocationKind;
@@ -159,6 +164,7 @@ const entries = [
         ...setting,
         kind: "runtime-hook" as const,
         status: "verified" as const,
+        verification: { providerVersion: "2.1.346", verifiedAt: "2026-12-12" },
       })),
     ],
     providerName: "Claude Code",
@@ -542,6 +548,16 @@ export function assertProviderLocationEvidence(
         throw new Error(
           `skillset: verified provider-location fact ${entry.surface} requires a path`
         );
+      if (
+        fact.status === "verified" &&
+        fact.verification !== undefined &&
+        (fact.verification.providerVersion.length === 0 ||
+          !isCalendarDate(fact.verification.verifiedAt))
+      ) {
+        throw new Error(
+          `skillset: provider-location evidence ${entry.surface} has invalid fact verification`
+        );
+      }
       if (fact.status === "unknown" && fact.reason.length === 0)
         throw new Error(
           `skillset: unknown provider-location fact ${entry.surface} requires a reason`

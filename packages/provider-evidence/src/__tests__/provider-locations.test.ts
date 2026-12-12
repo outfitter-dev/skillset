@@ -305,9 +305,31 @@ describe("SET-538 runtime-hook destinations", () => {
     const evidence = listProviderLocationEvidence().find((entry) => entry.surface === "claude-code-cli");
     expect(evidence?.facts).toContainEqual(local);
     expect(evidence?.facts).toContainEqual(user);
+    for (const fact of evidence?.facts ?? []) {
+      if (fact.kind === "runtime-hook") {
+        expect(fact).toMatchObject({
+          verification: { providerVersion: "2.1.346", verifiedAt: "2026-12-12" },
+        });
+      } else {
+        expect(fact).not.toHaveProperty("verification");
+      }
+    }
     expect(evidence?.sources).toContainEqual(expect.objectContaining({
       url: "https://code.claude.com/docs/en/hooks",
     }));
+  });
+
+  test("rejects malformed fact verification metadata", () => {
+    expect(() => defineProviderLocationEvidence([
+      validEvidence({
+        facts: [{
+          kind: "runtime-hook",
+          path: "<project>/.codex/hooks.json",
+          status: "verified",
+          verification: { providerVersion: "0.154.0", verifiedAt: "2026-99-99" },
+        }],
+      }),
+    ])).toThrow("invalid fact verification");
   });
 
   test("ties the Codex runtime-hook destination to official provenance", () => {

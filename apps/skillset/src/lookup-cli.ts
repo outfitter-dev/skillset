@@ -227,14 +227,17 @@ function printLookupReport(
   if (report.locations.length > 0) {
     writeLine(writer, "  locations:");
     for (const entry of report.locations) {
-      writeLine(writer, `    [${entry.target}] ${entry.surface} ${entry.providerVersion} (verified ${entry.verifiedAt})`);
+      writeLine(writer, `    [${entry.target}] ${entry.surface} ${formatLocationVerification(entry)}`);
       for (const fact of entry.facts) {
-        writeLine(
-          writer,
-          fact.status === "verified"
-            ? `      ${fact.kind}: ${fact.path}${fact.note === undefined ? "" : ` (${fact.note})`}`
-            : `      ${fact.kind}: unknown (${fact.reason})`
-        );
+        if (fact.status === "unknown") {
+          writeLine(writer, `      ${fact.kind}: unknown (${fact.reason})`);
+          continue;
+        }
+        const note = fact.note === undefined ? "" : ` (${fact.note})`;
+        const verification = fact.verification === undefined
+          ? ""
+          : ` — ${formatLocationVerification(fact.verification)}`;
+        writeLine(writer, `      ${fact.kind}: ${fact.path}${note}${verification}`);
       }
       writeLine(writer, `      sources: ${entry.sources.map((source) => source.url).join(", ")}`);
     }
@@ -286,6 +289,13 @@ function printLookupReport(
     writer,
     `skillset: lookup ${lookupFailed(report) ? "reported diagnostics" : "complete"}`
   );
+}
+
+function formatLocationVerification(evidence: {
+  readonly providerVersion: string;
+  readonly verifiedAt: string;
+}): string {
+  return `${evidence.providerVersion} (verified ${evidence.verifiedAt})`;
 }
 
 function formatLookupValue(value: unknown): string {
