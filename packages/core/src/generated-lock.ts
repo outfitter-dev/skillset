@@ -6,6 +6,8 @@ import {
 } from "@skillset/provider-evidence";
 
 import { hasValidLockProvenance, usesPerEntryProvenance } from "./lock-provenance";
+import { sharedProviderTargets } from "./output-plan";
+import { isSlug } from "./path";
 import {
   parseRenderResult,
   RenderResultValidationError,
@@ -25,7 +27,7 @@ import type {
 } from "./types";
 import { isJsonRecord } from "./yaml";
 
-export type GeneratedLockSchemaVersion = 1 | 2 | 3 | 4 | 5;
+export type GeneratedLockSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
 export type GeneratedLockHashSchema =
   | "skillset-output-v1"
   | "skillset-output-v2";
@@ -108,7 +110,7 @@ export type ParsedCurrentGeneratedLock = Omit<
   ParsedGeneratedLock,
   "schemaVersion"
 > & {
-  readonly schemaVersion: 4 | 5;
+  readonly schemaVersion: 4 | 5 | 6;
 };
 
 export interface ParseGeneratedLockOptions {
@@ -167,6 +169,12 @@ export function parseGeneratedLock(
   const items = value.items.map((item, index) =>
     parseGeneratedLockItem(item, schemaVersion, `${label}.items[${index}]`)
   );
+  if (schemaVersion === 6) {
+    if (target !== "workspace" || outputRoot !== "plugins") {
+      throw invalidLock(label, "schema v6 is limited to the shared plugin lock");
+    }
+    validateProviderBundles(items, selectedTargets, label);
+  }
 
   const rawRenderResults = value.renderResults;
   if (rawRenderResults !== undefined && !Array.isArray(rawRenderResults)) {
@@ -341,7 +349,7 @@ function parseGeneratedLockItem(
     throw invalidLock(label, "pre-v4 items cannot declare role");
   }
   const role = schemaVersion >= 4 ? parseRole(value.role, label) : undefined;
-  validateOwnerConsumerRelationship(consumers, owner, label);
+  validateOwnerConsumerRelationship(consumers, owner, schemaVersion, label);
   if (role !== undefined) validateRoleOwnership(role, owner, label);
   if (kind === "settings-entry" && (ownedEntries === undefined || ownedEntries.length === 0)) {
     throw invalidLock(label, "settings-entry items require ownedEntries");
@@ -543,9 +551,46 @@ function parseRole(value: unknown, label: string): GeneratedLockRole {
   );
 }
 
+/** v6 adds one ownership shape. Only the skill's own files can share its writer. */
+function validateProviderBundles(
+  items: readonly ParsedGeneratedLockItem[],
+  selectedTargets: readonly TargetName[],
+  label: string
+): void {
+  let found = false;
+  for (const [index, item] of items.entries()) {
+    const targets = sharedProviderTargets(item.consumers);
+    if (!targets) continue;
+    found = true;
+    const entry = `${label}.items[${index}]`;
+    const directory = `${item.plugin}/skills/${item.name}/`;
+    if (
+      item.kind !== "plugin-skill" || item.role !== "bundle" ||
+      !isSlug(item.plugin ?? "") || !isSlug(item.name ?? "") ||
+      item.outputPath !== `${directory}SKILL.md` || !item.files.includes(item.outputPath) ||
+      item.files.some((path) => !path.startsWith(directory))
+    ) {
+      throw invalidLock(entry, "shared provider consumers require a plugin skill bundle");
+    }
+    if (targets.some((target) => !selectedTargets.includes(target))) {
+      throw invalidLock(entry, "shared skill consumers must be selected targets");
+    }
+    if (
+      !item.owner || !("target" in item.owner) || item.owner.target !== targets[0] ||
+      item.consumers.some((consumer, i) => consumer.phase !== "delta" || consumer.target !== targets[i])
+    ) {
+      throw invalidLock(entry, "provider bundles require registry order and the first provider as owner");
+    }
+  }
+  if (!found) {
+    throw invalidLock(label, "schema v6 requires a shared provider plugin skill");
+  }
+}
+
 function validateOwnerConsumerRelationship(
   consumers: readonly GeneratedLockConsumer[],
   owner: GeneratedLockOwner | undefined,
+  schemaVersion: GeneratedLockSchemaVersion,
   label: string
 ): void {
   if (consumers.length === 0 && owner === undefined) return;
@@ -571,7 +616,7 @@ function validateOwnerConsumerRelationship(
       "standards baseline consumer must precede provider deltas"
     );
   }
-  if (consumers.length > 1 && baselineIndexes.length === 0) {
+  if (schemaVersion < 6 && consumers.length > 1 && baselineIndexes.length === 0) {
     throw invalidLock(label, "shared consumers require a standards baseline");
   }
   const ownerKey = identityKey(owner);
@@ -614,7 +659,7 @@ function parseSchemaVersion(
   value: unknown,
   label: string
 ): GeneratedLockSchemaVersion {
-  if (value === 1 || value === 2 || value === 3 || value === 4 || value === 5) {
+  if (value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6) {
     return value;
   }
   throw invalidLock(label, `unsupported schemaVersion ${String(value)}`);

@@ -4,7 +4,7 @@ slug: one-shared-plugin-package-per-plugin
 title: One Shared Plugin Package per Plugin
 status: accepted
 created: 2026-09-25
-updated: 2026-09-25
+updated: 2026-12-12
 owners: ['[galligan](https://github.com/galligan)']
 depends_on: [2, 23, 28, 30, 32, 33, 36]
 amends: [2, 23, 28, 30, 32, 33]
@@ -74,6 +74,10 @@ into provider-specific copies to resolve a conflict.
 The shared lock keeps one entry per rendered projection, with the `standard`,
 `project-use`, or `bundle` role from
 [ADR-0036](0036-plugin-skills-belong-to-the-standard-package.md#decision).
+
+When no Agent Plugins baseline can own a skill and policy allows provider output, compatible provider projections still share one file. The first active provider in the target registry owns the `bundle`. Every participating provider remains a `delta` consumer in registry order. Configuration order cannot elect another writer. The missing standard stays visible in the render results. Removing the owner passes ownership to the first remaining consumer. Only the last consumer's removal makes the file stale.
+
+Only a plugin lock containing this multi-provider relationship uses schema v6. It retains the header and item hashes from [ADR-0045](0045-generated-state-merges-as-plain-text.md#lock-schema-v5-per-entry-provenance). A standard baseline or a sole provider needs no new representation. When the last such relationship disappears, the compiler writes v5 again. Older compilers may reject v6, so every builder and reader of this package must understand v6 before enabling the second consumer.
 
 ### Placement is fixed until configured placement lands
 

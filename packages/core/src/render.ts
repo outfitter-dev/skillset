@@ -40,7 +40,7 @@ import {
   type RenderedSkillCopy,
 } from "./project-use";
 import { withLockProvenance } from "./lock-provenance";
-import { assertCasePortableRenderedPaths, planRenderedFiles } from "./output-plan";
+import { assertCasePortableRenderedPaths, planRenderedFiles, sharedProviderTargets } from "./output-plan";
 import { normalizeGeneratedFileMode } from "./generated-file-mode";
 import {
   isDefaultPluginOutputRoot,
@@ -954,15 +954,15 @@ async function renderPluginSharedSkillFiles(
     sourceDir,
     transforms: mergedMarkdown.transforms,
   });
-  const baseline = consumers.find((consumer) => consumer.phase === "baseline");
+  const [first] = consumers;
+  if (!first) throw new Error("skillset: a rendered plugin skill requires a consumer");
   lockRootsFor(lockRoots, "plugins", "workspace").items.push({
     ...item,
     consumers,
-    owner:
-      baseline === undefined
-        ? { target: targets[0] ?? "codex" }
-        : { standardProfile: "agent-plugins-1.0" },
-    role: baseline === undefined ? "bundle" : "standard",
+    owner: first.phase === "baseline"
+      ? { standardProfile: first.standardProfile }
+      : { target: first.target },
+    role: first.phase === "baseline" ? "standard" : "bundle",
   });
   return rendered;
 }
@@ -2418,7 +2418,9 @@ async function renderLockFiles(
       selectedStandards: [...graph.standardProjections.adopted],
       skillsetMetadata: graph.root.compile.skillset.metadata,
       outputRoot,
-      schemaVersion: 5,
+      schemaVersion: lock.items.some(
+        (item) => item.kind === "plugin-skill" && item.role === "bundle" && sharedProviderTargets(item.consumers)
+      ) ? 6 : 5,
       sourceRoot: graph.sourceRoot,
       target: lock.target,
     };

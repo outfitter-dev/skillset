@@ -113,7 +113,41 @@ describe("physical output planning", () => {
     ).toThrow("conflicting source identities");
   });
 
-  test("rejects provider-only sharing because no sole physical owner exists", () => {
+  test("a shared plugin skill elects its first provider independent of arrival order", () => {
+    const path = "plugins/demo--x/skills/review/SKILL.md";
+    const source = "plugin.demo--x.skill:review";
+    const claude = providerFile(path, source, "claude", "review");
+    const cursor = providerFile(path, source, "cursor", "review");
+    const plan = planRenderedFiles([cursor, claude]);
+    expect(plan).toEqual(planRenderedFiles([claude, cursor]));
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.outputPlan).toMatchObject({
+      consumers: [
+        { phase: "delta", target: "claude" },
+        { phase: "delta", target: "cursor" },
+      ],
+      owner: { target: "claude" },
+    });
+    expect(() =>
+      planRenderedFiles([claude, { ...cursor, mode: 0o755 }])
+    ).toThrow("incompatible modes");
+    expect(() =>
+      planRenderedFiles([
+        claude,
+        { ...cursor, content: encoder.encode("different") },
+      ])
+    ).toThrow("incompatible bytes");
+  });
+
+  test("rejects provider-only sharing outside plugin bundles", () => {
+    const select = "plugin.demo--x.skill:review";
+    const mismatched = "plugins/another/skills/review/SKILL.md";
+    expect(() =>
+      planRenderedFiles([
+        providerFile(mismatched, select, "claude", "shared\n"),
+        providerFile(mismatched, select, "cursor", "shared\n"),
+      ])
+    ).toThrow("without a standard owner");
     expect(() =>
       planRenderedFiles([
         providerFile("shared/SKILL.md", "skill:shared", "claude", "shared\n"),
@@ -231,7 +265,7 @@ function standardFile(
 function providerFile(
   path: string,
   sourceUnit: string,
-  target: "claude" | "codex",
+  target: "claude" | "codex" | "cursor",
   content: string,
   root = "/workspace"
 ): LogicalRenderedFile {

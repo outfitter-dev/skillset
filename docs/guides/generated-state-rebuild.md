@@ -45,7 +45,7 @@ bunx @skillset/cli@<version> diff --root /absolute/path/to/repository
 git -C /absolute/path/to/repository status --short
 ```
 
-Save and inspect the unconfirmed build plan before running the `--yes` command. The receipt must identify the repository and source commit, Skillset version, pre-rebuild diagnostic, backup, preview, generated diff, current (v5) locks, physical owners and `standard`/`project-use`/`bundle` roles, relevant disposable consumer proof, owner acceptance, date, and limitations. Retain the backup until the owner accepts the rebuilt result.
+Save and inspect the unconfirmed build plan before running the `--yes` command. The receipt must identify the repository and source commit, Skillset version, pre-rebuild diagnostic, backup, preview, generated diff, current locks (v5, or v6 for a [shared provider bundle](../reference/features/plugins.md#provenance)), physical owners and `standard`/`project-use`/`bundle` roles, relevant disposable consumer proof, owner acceptance, date, and limitations. Retain the backup until the owner accepts the rebuilt result.
 
 Package publication and active CLI upgrades are separate release operations. Record the version that `--version` reports; it must be the one exact release you chose, 0.28.0 or later. Do not treat a source checkout or development binary as proof of released-version migration.
 

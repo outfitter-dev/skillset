@@ -124,6 +124,10 @@ Import compares native candidates using manifest identity plus deterministic non
 
 Plugin lock entries record resolved version authority, included and skipped skills, target state, source and output hashes, file modes, and feature-key components. [`skillset explain`](../cli/explain.md) traces a plugin or generated file back to those decisions; [`skillset check --only outputs`](../cli/check.md) detects stale manifests and bundle files.
 
+If a package cannot meet the Agent Plugins contract, `compile.unsupportedDestination: warn` can still emit compatible provider output. For example, Claude and Cursor can share the same skill under `plugins/demo--x/skills/`. The warning remains visible. Both providers appear in `skillset explain`, with Claude as the writer because it comes first in the target registry. Conflicting skill bodies, incompatible frontmatter and different modes still block the build.
+
+That shared bundle requires `plugins/skillset.lock` schema v6. Upgrade all consumers of the lock before enabling this combination. A package with an Agent Plugins baseline or a single provider still uses v5 unless another skill in the same lock needs v6. Removing the last shared provider bundle returns the lock to v5 on the next build. See [one writer per path](../../adrs/0037-one-shared-plugin-package-per-plugin.md#one-writer-per-path).
+
 ## Import Identity Evidence
 
 When import synthesizes a plugin's `skillset.yaml`, its `normalizations` report records manifest name and description assignments. `manifest.name` identifies the selected unchanged manifest name input; agreeing secondary manifests and explicit matching `--name` choices do not claim that assignment. `manifest.name-remap` identifies a name changed to the selected plugin ID, including explicit `--name` mappings or normalization during name selection. `manifest.description` identifies only the selected native description field, including Codex's `interface.shortDescription` or `interface.longDescription` fallback. Agent Plugins imports retain pointers into the original `plugin.json` even though the copied manifest is removed during conversion.
