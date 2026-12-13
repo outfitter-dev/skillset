@@ -1306,17 +1306,50 @@ describe("workspace transactions", () => {
         })
       ).rejects.toThrow("path escapes workspace root");
 
-      await symlink(outside, nodePath.join(root, "linked"));
-      await expect(
-        applyWorkspaceTransaction(root, {
-          writes: [{ content: "nope\n", path: "linked/escaped.txt" }],
-        })
-      ).rejects.toThrow("refusing to traverse symbolic link");
+      await mkdir(nodePath.join(root, "nested"));
+      await symlink(outside, nodePath.join(root, "nested", "linked"), "dir");
+      for (const path of ["nested/linked", "nested/linked/escaped.txt"]) {
+        await expect(
+          applyWorkspaceTransaction(root, {
+            writes: [{ content: "nope\n", path }],
+          })
+        ).rejects.toMatchObject({
+          cause: expect.objectContaining({ logicalPath: "nested/linked" }),
+          logicalPath: "nested/linked",
+          message: "skillset: workspace transaction refusing to traverse symbolic link: nested/linked",
+          name: "RepositoryMutationError",
+        });
+      }
       await expect(
         access(nodePath.join(outside, "escaped.txt"))
       ).rejects.toThrow();
     });
   });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps the inspection error and logical path when a parent denies access",
+    async () => {
+      await withWorkspace(async (root) => {
+        const parent = nodePath.join(root, "private");
+        await mkdir(parent, { mode: 0o700 });
+        await chmod(parent, 0o000);
+        try {
+          await expect(
+            applyWorkspaceTransaction(root, {
+              writes: [{ content: "blocked", path: "private/file.txt" }],
+            })
+          ).rejects.toMatchObject({
+            cause: expect.objectContaining({ cause: expect.objectContaining({ code: "EACCES" }) }),
+            code: "EACCES",
+            logicalPath: "private/file.txt",
+            name: "RepositoryMutationError",
+          });
+        } finally {
+          await chmod(parent, 0o700);
+        }
+      });
+    }
+  );
 
   test("keeps the mutation error cause and logical path when a write parent is swapped for a symlink", async () => {
     await withWorkspace(async (root) => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
@@ -11,8 +12,27 @@ import {
 import { toLogicalDiagnosticPath } from "../path";
 import { renderBuildGraph } from "../render";
 import { loadBuildGraph } from "../resolver";
+import { applyWorkspaceTransaction } from "../workspace-transaction";
 
 describe("logical diagnostic path normalization", () => {
+  it("reports the non-directory component of a transaction with logical separators", async () => {
+    const root = await createTestFixtureRoot("skillset-transaction-diagnostic-");
+    await mkdir(path.join(root, "nested"));
+    const blocker = path.join(root, "nested", "file");
+    await writeFile(blocker, "preserved");
+    await expect(
+      applyWorkspaceTransaction(root, {
+        writes: [{ content: "blocked", path: path.join("nested", "file", "child") }],
+      })
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({ logicalPath: "nested/file" }),
+      logicalPath: "nested/file",
+      message: "skillset: workspace transaction refusing to traverse non-directory path: nested/file",
+      name: "RepositoryMutationError",
+    });
+    expect(await readFile(blocker, "utf8")).toBe("preserved");
+  });
+
   it("converts literal Windows separators and leaves POSIX and selectors unchanged", () => {
     expect(toLogicalDiagnosticPath(".skillset\\plugins\\alpha\\hooks.json", "\\")).toBe(
       ".skillset/plugins/alpha/hooks.json"

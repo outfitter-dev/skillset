@@ -321,6 +321,27 @@ describe("repository mutation ancestry", () => {
     });
   });
 
+  test("preserves ENOTDIR when a parent changes during inspection", async () => {
+    await withRoots(async (root) => {
+      const failure = Object.assign(new Error("not a directory"), { code: "ENOTDIR" });
+      await mkdir(join(root, "nested"));
+      await expect(
+        prepareRepositoryMutationPath(root, "nested/deeper/output", {
+          testHooks: {
+            beforeInspectComponent: (path) => {
+              if (path === "nested/deeper") throw failure;
+            },
+          },
+        })
+      ).rejects.toMatchObject({
+        cause: failure,
+        code: "ENOTDIR",
+        logicalPath: "nested/deeper",
+        name: "RepositoryMutationError",
+      });
+    });
+  });
+
   test("keeps a chmod-denied parent as EACCES when the process is not root", async () => {
     if (process.platform === "win32" || process.getuid?.() === 0) {
       return;
