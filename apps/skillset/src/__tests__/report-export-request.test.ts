@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { constants } from "node:fs";
+import { constants, mkdirSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -639,6 +639,60 @@ test("SET-445: artifact publication never replaces a late collision", async () =
       (entry) => entry.startsWith(".stage-") || entry.endsWith(".lock")
     )
   ).toEqual([]);
+});
+
+test("artifact publication preserves an empty directory created at the final rename", async () => {
+  const fixture = await createSandboxFixture();
+  await writeChildReport(fixture, FIRST_ID, "workspace");
+  await registerRequests(fixture, [FIRST_ID]);
+  const parent = join(fixture.root, "artifact-parent");
+  const artifactDirectory = join(parent, "skillset-reports");
+  await mkdir(parent);
+
+  await expect(
+    importRequestedSandboxReports({
+      artifactDirectory,
+      childEnv: fixture.env,
+      expectedRepoRoot: process.cwd(),
+      parentXdg: { state: fixture.parentState },
+      testHooks: {
+        renameDirectory: (_staged, destination) => {
+          mkdirSync(destination);
+          return { kind: "occupied" };
+        },
+      },
+    })
+  ).rejects.toThrow("report artifact directory already exists");
+
+  expect(await readdir(artifactDirectory)).toEqual([]);
+  expect(await readdir(parent)).toEqual(["skillset-reports"]);
+});
+
+test("artifact publication refuses an unsupported atomic rename and cleans staging", async () => {
+  const fixture = await createSandboxFixture();
+  await writeChildReport(fixture, FIRST_ID, "workspace");
+  await registerRequests(fixture, [FIRST_ID]);
+  const parent = join(fixture.root, "artifact-parent");
+  await mkdir(parent);
+
+  await expect(
+    importRequestedSandboxReports({
+      artifactDirectory: join(parent, "skillset-reports"),
+      childEnv: fixture.env,
+      expectedRepoRoot: process.cwd(),
+      parentXdg: { state: fixture.parentState },
+      testHooks: {
+        renameDirectory: () => ({
+          kind: "unsupported",
+          reason: "unsupported filesystem",
+        }),
+      },
+    })
+  ).rejects.toThrow(
+    "cannot publish report artifacts without replacement: unsupported filesystem"
+  );
+
+  expect(await readdir(parent)).toEqual([]);
 });
 
 type SandboxFixture = Awaited<ReturnType<typeof createSandboxFixture>>;
