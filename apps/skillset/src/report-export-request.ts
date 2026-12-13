@@ -6,12 +6,12 @@ import {
   open,
   opendir,
   realpath,
-  rename,
   rm,
   type FileHandle,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
+import { renameDirectoryNoReplace } from "@skillset/core/internal/directory-rename-no-replace";
 import {
   createReportBundle,
   readReportBundle,
@@ -65,6 +65,7 @@ interface OwnershipTestHooks {
 }
 
 interface ReportExportRequestTestHooks extends OwnershipTestHooks {
+  readonly renameDirectory?: typeof renameDirectoryNoReplace;
   readonly afterRequestEnumeration?: (context: {
     readonly requestDirectory: string;
   }) => Promise<void> | void;
@@ -272,11 +273,18 @@ async function publishImportedReportArtifacts(
         parentIdentity,
         "report artifact parent"
       );
-      await assertMissing(
-        finalPath,
-        "report artifact directory already exists"
-      );
-      await rename(stagingPath, finalPath);
+      // The lock only coordinates other exporters. An ordinary rename could
+      // replace an empty directory created by a different process.
+      const claim = testHooks?.renameDirectory ?? renameDirectoryNoReplace;
+      const result = claim(stagingPath, finalPath);
+      if (result.kind === "occupied") {
+        throw new Error("skillset: report artifact directory already exists");
+      }
+      if (result.kind === "unsupported") {
+        throw new Error(
+          `skillset: cannot publish report artifacts without replacement: ${result.reason}`
+        );
+      }
       completed = true;
       return finalPath;
     } finally {

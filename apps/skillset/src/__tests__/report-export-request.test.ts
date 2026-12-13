@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { constants } from "node:fs";
+import { constants, lstatSync, mkdirSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -16,6 +16,7 @@ import {
 import { dirname, join } from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
+import { renameDirectoryNoReplace } from "@skillset/core/internal/directory-rename-no-replace";
 import { createOperationReport } from "@skillset/core/internal/report";
 import {
   createReportBundle,
@@ -639,6 +640,63 @@ test("SET-445: artifact publication never replaces a late collision", async () =
       (entry) => entry.startsWith(".stage-") || entry.endsWith(".lock")
     )
   ).toEqual([]);
+});
+
+test("artifact publication preserves an empty directory created at the final rename", async () => {
+  const fixture = await createSandboxFixture();
+  await writeChildReport(fixture, FIRST_ID, "workspace");
+  await registerRequests(fixture, [FIRST_ID]);
+  const parent = join(fixture.root, "artifact-parent");
+  const artifactDirectory = join(parent, "skillset-reports");
+  await mkdir(parent);
+  let occupant: number | undefined;
+
+  await expect(
+    importRequestedSandboxReports({
+      artifactDirectory,
+      childEnv: fixture.env,
+      expectedRepoRoot: process.cwd(),
+      parentXdg: { state: fixture.parentState },
+      testHooks: {
+        renameDirectory: (staged, destination) => {
+          mkdirSync(destination);
+          occupant = lstatSync(destination).ino;
+          return renameDirectoryNoReplace(staged, destination);
+        },
+      },
+    })
+  ).rejects.toThrow("report artifact directory already exists");
+
+  expect(occupant).toBe((await lstat(artifactDirectory)).ino);
+  expect(await readdir(artifactDirectory)).toEqual([]);
+  expect(await readdir(parent)).toEqual(["skillset-reports"]);
+});
+
+test("artifact publication refuses an unsupported atomic rename and cleans staging", async () => {
+  const fixture = await createSandboxFixture();
+  await writeChildReport(fixture, FIRST_ID, "workspace");
+  await registerRequests(fixture, [FIRST_ID]);
+  const parent = join(fixture.root, "artifact-parent");
+  await mkdir(parent);
+
+  await expect(
+    importRequestedSandboxReports({
+      artifactDirectory: join(parent, "skillset-reports"),
+      childEnv: fixture.env,
+      expectedRepoRoot: process.cwd(),
+      parentXdg: { state: fixture.parentState },
+      testHooks: {
+        renameDirectory: () => ({
+          kind: "unsupported",
+          reason: "unsupported filesystem",
+        }),
+      },
+    })
+  ).rejects.toThrow(
+    "cannot publish report artifacts without replacement: unsupported filesystem"
+  );
+
+  expect(await readdir(parent)).toEqual([]);
 });
 
 type SandboxFixture = Awaited<ReturnType<typeof createSandboxFixture>>;
