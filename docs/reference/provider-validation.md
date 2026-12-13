@@ -11,16 +11,16 @@ The [maintainer runbook](../development/features/feature-registry.md#hosted-prov
 
 | Lane | Authority | Exact pin | Source published | Retrieved | Last successful validation | Targets | Covered surfaces |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `agent-skills-reference` | standards-reference | `69ef37e9424c0a7ea9dd2293b559e43ec8176379` | 2026-08-09T20:36:04.000Z | 2026-09-11T23:20:27.000Z | [2026-11-18T16:36:19.000Z](https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028) for `69ef37e9424c0a7ea9dd2293b559e43ec8176379` | claude, codex, cursor | every generated SKILL.md |
+| `agent-skills-reference` | standards-reference | `83021e2be457a9b6679148719c1f6074f0ad975e` | 2026-11-04T19:47:24.000Z | 2026-12-13T13:16:01.090Z | [2026-11-18T16:36:19.000Z](https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028) for `69ef37e9424c0a7ea9dd2293b559e43ec8176379` | claude, codex, cursor | every generated SKILL.md |
 | `claude-product` | product-validator | `@anthropic-ai/claude-code@2.1.269` | 2026-09-11T18:12:49.253Z | 2026-09-11T23:20:27.000Z | [2026-11-18T16:36:19.000Z](https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028) for `@anthropic-ai/claude-code@2.1.269` | claude | claude marketplace, claude plugin manifest, claude plugin skills |
 | `codex-authoring` | provider-source | `6b9826e3aa83b1a5947db50f4332cb9c65f1b340` | 2026-09-09T21:43:48.000Z | 2026-09-11T23:20:27.000Z | [2026-11-18T16:36:19.000Z](https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028) for `6b9826e3aa83b1a5947db50f4332cb9c65f1b340` | codex | codex marketplace source resolution, codex plugin manifest, codex plugin skills |
-| `cursor-authoring` | provider-source | `f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d` | 2026-09-11T01:17:03.000Z | 2026-09-11T23:20:27.000Z | [2026-11-18T16:36:19.000Z](https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028) for `f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d` | cursor | cursor marketplace, cursor plugin manifest |
+| `cursor-authoring` | provider-source | `67f6abcbeaa4b549c30f7fd7074424b3f747dcab` | 2026-12-13T01:00:39.000Z | 2026-12-13T13:16:01.605Z | [2026-11-18T16:36:19.000Z](https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028) for `f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d` | cursor | cursor marketplace, cursor plugin manifest, version agreement across staged plugin manifests |
 
 ## Acquisition Evidence
 
 ### agent-skills-reference
 
-- archive: [immutable source](https://codeload.github.com/agentskills/agentskills/tar.gz/69ef37e9424c0a7ea9dd2293b559e43ec8176379) — `sha256:0c9eabbe602095c4f4d771ee55bf74f6bc7e1c770f25d4fe29ce9802981daa20`
+- archive: [immutable source](https://codeload.github.com/agentskills/agentskills/tar.gz/83021e2be457a9b6679148719c1f6074f0ad975e) — `sha256:b1c1829fc7ae2223d1a14f62d6e079522883ce0cbb2e372d02d18b756ad34149`
 - dependency: `skills-ref frozen upstream lock@0.1.0` — `sha256:c2d1b9a8638e81f763f04928e8107741886160b6bda2b8cb9784336bebeec94a`
 
 ### claude-product
@@ -37,9 +37,9 @@ The [maintainer runbook](../development/features/feature-registry.md#hosted-prov
 
 ### cursor-authoring
 
-- source: [immutable source](https://raw.githubusercontent.com/cursor/plugins/f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d/scripts/validate-plugins.mjs) — `sha256:1b38ddfecf37f292acfa80a3c575f13bfca07d9e06f0ddfc9b72df3ed4dbb929`
-- source: [immutable source](https://raw.githubusercontent.com/cursor/plugins/f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d/schemas/plugin.schema.json) — `sha256:31db124b1c7e43c22abb13ebf7e7c74556482e480fd492b80638d815c85b96b1`
-- source: [immutable source](https://raw.githubusercontent.com/cursor/plugins/f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d/schemas/marketplace.schema.json) — `sha256:50c85058bf329588401fd2fc93180a574fa64abbb6c2606400febfb6f4d094e8`
+- source: [immutable source](https://raw.githubusercontent.com/cursor/plugins/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/scripts/validate-plugins.mjs) — `sha256:9525c6798458e3d35da294d6202fa90d68034a9e0c70b562d3edb3cd9a4dda70`
+- source: [immutable source](https://raw.githubusercontent.com/cursor/plugins/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/schemas/plugin.schema.json) — `sha256:31db124b1c7e43c22abb13ebf7e7c74556482e480fd492b80638d815c85b96b1`
+- source: [immutable source](https://raw.githubusercontent.com/cursor/plugins/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/schemas/marketplace.schema.json) — `sha256:50c85058bf329588401fd2fc93180a574fa64abbb6c2606400febfb6f4d094e8`
 - dependency: `ajv@8.20.0` ([artifact](https://registry.npmjs.org/ajv/-/ajv-8.20.0.tgz)) — `sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==`
 - dependency: `ajv-formats@3.0.1` ([artifact](https://registry.npmjs.org/ajv-formats/-/ajv-formats-3.0.1.tgz)) — `sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==`
 - dependency: `fast-deep-equal@3.1.3` ([artifact](https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz)) — `sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==`
