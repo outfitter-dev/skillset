@@ -66,6 +66,11 @@ test("SET-679: reconcile refuses unrelated automatic hook placement drift", asyn
 
 test("SET-679: output-wins agrees through a symlinked workspace root", async () => {
   const fixture = await outputWinsFixture("reconcile-symlinked-root");
+  await writeFile(
+    fixture.generatedAbsolute,
+    fixture.generatedEdit.trimEnd(),
+    "utf-8"
+  );
   const rootAlias = path.join(
     path.dirname(fixture.root),
     `${path.basename(fixture.root)}-alias`
@@ -94,6 +99,7 @@ test("SET-679: output-wins agrees through a symlinked workspace root", async () 
     expect(await readFile(fixture.sourceAbsolute, "utf-8")).toContain(
       "Edited generated body."
     );
+    expect(await readFile(fixture.generatedAbsolute, "utf-8")).toEndWith("\n");
   } finally {
     await rm(rootAlias, { force: true });
   }
@@ -343,21 +349,30 @@ test("SET-679: output-wins build preserves a concurrent source edit", async () =
 
 test("SET-679: output-wins build preserves a concurrent generated edit and rolls source back", async () => {
   const fixture = await outputWinsFixture("reconcile-build-output-authority");
+  const rootAlias = path.join(
+    path.dirname(fixture.root),
+    `${path.basename(fixture.root)}-authority-alias`
+  );
   const concurrentOutput = fixture.generatedEdit.replace(
     "Edited generated body.",
     "Concurrent generated body."
   );
+  await symlink(fixture.root, rootAlias);
 
-  await expect(
-    reconcileManagedPath(fixture.root, fixture.generatedPath, {
-      choice: "output",
-      testHooks: {
-        afterSourceWrite: () =>
-          writeFile(fixture.generatedAbsolute, concurrentOutput, "utf-8"),
-      },
-      write: true,
-    })
-  ).rejects.toThrow("write preimage changed since planning");
+  try {
+    await expect(
+      reconcileManagedPath(rootAlias, fixture.generatedPath, {
+        choice: "output",
+        testHooks: {
+          afterSourceWrite: () =>
+            writeFile(fixture.generatedAbsolute, concurrentOutput, "utf-8"),
+        },
+        write: true,
+      })
+    ).rejects.toThrow("write preimage changed since planning");
+  } finally {
+    await rm(rootAlias, { force: true });
+  }
 
   expect(await readFile(fixture.sourceAbsolute, "utf-8")).toBe(
     fixture.sourceBefore

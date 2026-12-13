@@ -9,7 +9,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { codexAgentsMdFormat, isCodexAgentsMdPath } from "@skillset/provider-evidence";
 
-import { compareStrings } from "./path";
+import { compareStrings, isPathInside } from "./path";
+import { resolveWorkspaceMutationRoot } from "./repository-mutation";
 import { targetNames } from "./targets";
 import { mapPlannedOutputPaths, stalePlannedOutputPaths, type PlannedRenderedFile } from "./output-plan";
 import {
@@ -2263,9 +2264,27 @@ async function applyRenderedFileTransaction(
   if (nativeSource !== undefined) await assertNativeRootRuleSource(rootPath, nativeSource);
   // A matching output may be skipped as already current. It must still
   // authorize the edit, either as a write preimage or as a read-only input.
-  const selectedWrite = reconciliation === undefined ? undefined : writes.find((file) =>
-    resolve(rootPath, reconciliation.generated.path) === resolveOutputPath(file.path)
-  );
+  const selectedRoot = resolve(rootPath);
+  const canonicalRoot = reconciliation === undefined
+    ? undefined
+    : await resolveWorkspaceMutationRoot(rootPath);
+  const selectedGeneratedPath = reconciliation === undefined
+    ? undefined
+    : resolve(reconciliation.generated.path);
+  const selectedGeneratedRelative =
+    canonicalRoot !== undefined &&
+      selectedGeneratedPath !== undefined &&
+      isPathInside(canonicalRoot, selectedGeneratedPath)
+      ? relative(canonicalRoot, selectedGeneratedPath)
+      : undefined;
+  const selectedWrite = reconciliation === undefined ? undefined : writes.find((file) => {
+    const outputPath = resolveOutputPath(file.path);
+    return selectedGeneratedPath === outputPath || (
+      selectedGeneratedRelative !== undefined &&
+      isPathInside(selectedRoot, outputPath) &&
+      relative(selectedRoot, outputPath) === selectedGeneratedRelative
+    );
+  });
   const readOnlyInputs = nativeSource === undefined ? [] : [
     { path: "AGENTS.md", content: nativeSource.sourceContent },
     { path: ".skillset/RULES.md" },
