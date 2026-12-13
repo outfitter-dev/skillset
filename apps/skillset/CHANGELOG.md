@@ -1,5 +1,44 @@
 # skillset
 
+## 0.34.0
+
+### Patch Changes
+
+- 1d251da: Stage nested adoption destinations correctly on POSIX when a directory name starts with two dots and a literal backslash.
+
+  Keep nested plugins separate during adoption on Windows, including when the repository root is itself a plugin.
+
+  Use the shared filesystem boundary check for transaction cleanup while preserving case-sensitive move identities.
+
+- c0d02f6: Reject non-portable backslash names when discovering, comparing and staging plugin sources on macOS and Linux. This keeps literal filenames distinct from nested paths, matching the existing direct import check.
+- 0ac6511: Refuse new adoptions before any write when either skill or plugin coalescing would retain more than 200 decisions. Existing receipts remain readable, and accepted reports continue to retain every decision in JSON and Markdown without truncation. Explain that `--adopt` can reduce selected skill candidates but cannot exclude managed plugins, which require isolated smaller survey workspaces.
+- 67d2e87: Keep change status comparisons inside the temporary Git snapshot. Legacy layout migration now refuses symbolic links in paths it would rewrite, move or remove.
+- fc0b197: Check the pinned Cursor plugin format before preserving a distinct keyword list during adoption. If that format cannot carry the list, report the metadata conflict before writing.
+- d22df4a: Record Claude Code's `DirectoryAdded`, `Interrupt`, `PreModelSwitch`, `PostModelSwitch` and `PreSkillShellCommand` events in the hooks legend. Use each event's documented matchers and handler types when checking plugin hooks. Report skill- and agent-local pre-command hooks that cannot guard every injected command, and shared interrupt filters that Codex ignores.
+- ea25c4d: Distinguish shared, local and user Claude Code hook locations in lookup. Read project SessionStart paths and local hook suggestions from the same provider evidence while preserving their separate destinations.
+- 0252f2f: Support native Codex plugin hooks that call an MCP tool. Validate the handler fields for each event and keep `SessionEnd` command-only. Emit adaptive status text on the Claude and Codex handlers that display it. The shared schema and compiler now reject misplaced group-level `statusMessage`. Move it into each affected handler in native files.
+- 1f34aaf: Keep `reconcile --use output` source writes and failure rollback inside the workspace, and preserve source edits made concurrently with reconciliation.
+- 2fa341b: Present `skillset diff` as a path-level output plan with authority labels for new output, source-ahead changes, output-side changes, and unmanaged collisions.
+- 9b6950d: Show the first build before checking generated output in the installation instructions. Use a fictional Linear group in the change-entry example.
+- 92ce6ea: Refuse an adoption destination that follows a symbolic link before copying source files or initializing a new Git repository.
+- f89cd48: Keep document variables, partials and foreign templates distinct during preprocessing. A sibling file cannot hide a reserved variable, and missing fields report the original token and source path. Paired Mustache and Handlebars section tags in Markdown stay literal during import and build while Skillset still validates the references inside them.
+
+  Treat Cursor `.mdc` rules as Markdown. Track project-agent dependencies using the enabled outputs and effective prompts so an unused partial no longer causes a false change or a missing-file error.
+
+- 51a5285: Show the provider default and the file Skillset generates in a shared plugin package for manifest, MCP and native plugin hook lookups. Include both paths in JSON, human output and the bundled comparison.
+- cbf5e65: Preserve user settings when a project hook root changes only in capitalization. Update the hook once on case-insensitive filesystems and remove only the owned hook from the previous settings file on case-sensitive filesystems.
+
+  On Windows, match rendered files to their lock paths so a rebuild keeps unrelated skills and preserves the recorded mode when returning settings to an authored file.
+
+- a3ca6da: Keep an existing report artifact directory intact even when it appears just as the export finishes. Report an error if the filesystem cannot publish the directory without replacing another entry.
+- c34bc73: Refresh the Cursor and Agent Skills validators used to check generated plugins and skills. Cursor now checks that the manifest versions in a shared plugin agree. Generated files and lock formats stay unchanged.
+- 12cad0b: Anchor registry test evidence to exact static declarations and correct the render-result evidence descriptions.
+- c96a67c: Preserve a shipped skill's identity across `skillset rename`, including release history, pending change evidence, distribution and internal-use selectors, and the append-only `source.moved` lifecycle event. Refuse retired-name history collisions and live renames that would detach a paired draft.
+- 21170ca: Route omitted results to their resolved skill roots and check declared provider roles before interpreting paths, including relocated project-native agents and Cursor rules. An unrelated folder named `skills` or `agents` can no longer claim output just because its name matches.
+- 3ea0edf: Share the defaults surface vocabulary and retired-key diagnostics across Schema, Workbench, and Core. Generated workspace and plugin schemas now reject unknown defaults surfaces and malformed defaults maps while retaining feature-specific nested option handling.
+- a2dbf94: Keep one skill file and all compatible provider consumers when a plugin has no supported Agent Plugins baseline. Only a plugin lock that needs this shared ownership uses schema v6. Upgrade all readers before enabling the second provider. Other locks continue to use v5, and earlier lock formats keep their existing read and recovery rules.
+- a17cfd1: Preserve a Windows command processor path containing spaces and keep commas, semicolons and equals signs inside individual arguments passed to batch hook runners.
+
 ## 0.33.0
 
 ### Patch Changes
