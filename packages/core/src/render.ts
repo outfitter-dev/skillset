@@ -33,7 +33,7 @@ import {
   renderCodexDependencyNotice,
 } from "./dependencies";
 import { resolveLicense, type ResolvedLicense } from "./licenses";
-import { compareStrings, isPathInside, logicalDiagnosticPath } from "./path";
+import { compareStrings, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { getSkillsetFeature } from "./feature-registry";
 import {
@@ -330,7 +330,10 @@ export async function renderBuildGraph(
       }
     }
   }
-  rendered.push(...projectHooks.map((hook) => hook.file));
+  // A retired entry is a one-time cleanup write. Only the current spelling is
+  // a destination, so normal output and prefix collisions remain errors.
+  const cleanup = projectHooks.filter((hook) => hook.file.settingsCaseRole === "retired");
+  rendered.push(...projectHooks.filter((hook) => hook.file.settingsCaseRole !== "retired").map((hook) => hook.file));
   const managedProjectHooks = projectHooks.filter((item) => item.managed);
   if (managedProjectHooks.length > 0) {
     const projectHookLock = lockRootsFor(lockRoots, WORKSPACE_LOCK_ROOT, "workspace");
@@ -344,7 +347,7 @@ export async function renderBuildGraph(
   }
   assertPluginPackagePathCompatibility(graph, rendered);
   rendered.push(...(await renderLockFiles(graph, lockRoots)));
-  const planned = [...planRenderedFiles(rendered)]
+  const planned = [...planRenderedFiles(rendered), ...cleanup.map((hook) => hook.file)]
     .sort((left, right) => compareStrings(left.path, right.path))
     .map((file) => validateRenderedFile(file));
   assertRenderedMarkdownLinks(graph, planned, lockRoots, scopes);
@@ -1382,7 +1385,9 @@ async function renderProjectIslands(
   for (const island of graph.projectIslands.filter((item) => item.plugin === undefined)) {
     if (!graph.root.targets[island.target].enabled) continue;
     const targetRoot = targetProjectRoot(graph, island.target);
-    const targetPath = join(targetRoot, island.relativePath);
+    // Project hook composition looks up the island by its lock path before
+    // the rest of the rendered files enter the output planner.
+    const targetPath = toLogicalDiagnosticPath(join(targetRoot, island.relativePath));
     const result = await renderIslandFile(graph, island, targetPath);
     rendered.push(result.file);
     lockRootsFor(lockRoots, WORKSPACE_LOCK_ROOT, "workspace").items.push(

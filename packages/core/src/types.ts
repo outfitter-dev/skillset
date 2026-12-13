@@ -530,6 +530,8 @@ export interface RenderedFile {
   readonly path: string;
   /** A provider settings file is composed around field-level owned entries. */
   readonly partialOwnership?: "settings-entry";
+  /** Distinct files on a case-sensitive volume during a settings root change. */
+  readonly settingsCaseRole?: "current" | "retired";
   /** Digest of the provider settings bytes read before composing owned entries. */
   readonly partialSourceHash?: string;
   readonly sourcePath?: string;

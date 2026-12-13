@@ -39,6 +39,8 @@ import type { GeneratedFileMode } from "./types";
 /** A file written as part of a bounded workspace transaction. */
 export interface WorkspaceTransactionWrite {
   readonly content: string | Uint8Array;
+  /** An approved settings cleanup paired with a separately composed current file. */
+  readonly settingsCaseRole?: "current" | "retired";
   /** The caller approved this target only while it was absent. */
   readonly expectedAbsent?: boolean;
   /** Existing bytes approved by the caller; checked against the staged preimage. */
@@ -239,6 +241,7 @@ interface NormalizedCopy {
 
 interface NormalizedWrite {
   readonly content: string | Uint8Array;
+  readonly settingsCaseRole?: "current" | "retired";
   readonly expectedAbsent?: boolean;
   /** Existing bytes approved by the caller; checked against the staged preimage. */
   readonly expectedContent?: string;
@@ -373,6 +376,7 @@ export async function applyWorkspaceTransaction(
   await assertReadOnlyInputs(resolvedWorkspaceRoot, readOnlyInputs);
   await assertDirectoryFileAbsence(resolvedWorkspaceRoot, plan.absentDirectoryFiles ?? []);
   assertExpectedAbsentWriteTargets(prepared, initialEntries);
+  await assertDistinctSettingsWrites(prepared.writes);
   assertCopyTargetCollisions(prepared, initialEntries);
   await assertMoveTargetCollisions(prepared, initialEntries);
 
@@ -509,6 +513,7 @@ function preparePlan(
       const path = normalizePath(workspaceRoot, write.path);
       return {
         content: write.content,
+        ...(write.settingsCaseRole === undefined ? {} : { settingsCaseRole: write.settingsCaseRole }),
         ...(write.expectedContent === undefined ? {} : { expectedContent: write.expectedContent }),
         ...(write.expectedAbsent === undefined
           ? {}
@@ -665,6 +670,18 @@ function assertExpectedAbsentWriteTargets(
   }
 }
 
+async function assertDistinctSettingsWrites(writes: readonly NormalizedWrite[]): Promise<void> {
+  for (const old of writes) {
+    if (old.settingsCaseRole !== "retired") continue;
+    const current = writes.find((write) => write.settingsCaseRole === "current" &&
+      sameCaseInsensitivePath(old.path.relative, write.path.relative));
+    if (current === undefined || current.expectedAbsent) continue;
+    if ((await realpath(old.path.absolute)) === (await realpath(current.path.absolute))) {
+      throw transactionError(`settings writes address the same file: ${old.path.relative} and ${current.path.relative}`);
+    }
+  }
+}
+
 function assertPlanPaths(
   copies: readonly NormalizedCopy[],
   writes: readonly NormalizedWrite[],
@@ -733,7 +750,12 @@ function assertPlanPaths(
             (move.from.relative === right.path &&
               move.to.relative === left.path)
         );
-        if (!isOneCaseOnlyMove) {
+        const pair = writes.filter((write) => write.path.relative === left.path || write.path.relative === right.path);
+        const isSettingsTransition = left.role === "write" && right.role === "write" &&
+          pair.some((write) => write.settingsCaseRole === "retired" && write.expectedContent !== undefined) &&
+          pair.some((write) => write.settingsCaseRole === "current" &&
+            (write.expectedContent !== undefined || write.expectedAbsent === true));
+        if (!isOneCaseOnlyMove && !isSettingsTransition) {
           throw transactionError(
             `ambiguous case-only planned paths: ${left.path} and ${right.path}`
           );

@@ -9,7 +9,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { codexAgentsMdFormat, isCodexAgentsMdPath, providerSkillsDirectory } from "@skillset/provider-evidence";
 
-import { compareStrings, isPathInside } from "./path";
+import { compareStrings, isPathInside, toLogicalDiagnosticPath } from "./path";
 import { resolveWorkspaceMutationRoot } from "./repository-mutation";
 import { isPluginOwnedSelector, selectorForPluginFeature, selectorForPluginSkill } from "./source-unit-selector";
 import { targetNames } from "./targets";
@@ -100,7 +100,7 @@ export { ISOLATED_OUT_ROOT } from "./output-plan";
 /** Maps a repo-relative generated path to its on-disk location. */
 type OutPath = (path: string) => string;
 
-const livePath: OutPath = (path) => path;
+const livePath: OutPath = (path) => toLogicalDiagnosticPath(path);
 
 function managedOutputProvenancePolicy(
   rendered: readonly RenderedFile[]
@@ -159,7 +159,7 @@ async function workspaceLockOwnsInstructions(graph: BuildGraph, options: Skillse
 
 function outPathMapper(options: SkillsetOptions): OutPath {
   if (options.isolated !== true) return livePath;
-  return (path) => join(ISOLATED_OUT_ROOT, path);
+  return (path) => posix.join(ISOLATED_OUT_ROOT, livePath(path));
 }
 
 function normalizeRepairOptions(
@@ -740,66 +740,50 @@ async function runBuildProjection(
     );
   }
 
-  if (graph.root.compile.build === "all") {
-    const { deletedPaths, writtenPaths } = options.isolated === true
-      ? {
-          deletedPaths: await removeStaleGeneratedFiles(
-            new Set(writeStale),
-            expectedPaths,
-            writePreimages,
-            resolveOutputPath
-          ),
-          writtenPaths: await writeRenderedFiles(
-            writeRendered,
-            writePreimages,
-            resolveOutputPath
-          ),
-        }
-      : await applyRenderedFileTransaction(
-          rootPath,
-          writeRendered,
-          writeStale,
-          writePreimages,
-          resolveOutputPath,
-          true,
-          inspectionOptions.transactionOptions,
-          graph.nativeRootRuleSource,
-          preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
-          inspectionOptions.reconciliation
-        );
-    return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
+  const writeAll = graph.root.compile.build === "all";
+  let summary: SkillsetWriteSummary;
+  if (options.isolated !== true) {
+    const { deletedPaths, writtenPaths } = await applyRenderedFileTransaction(
+      rootPath,
+      writeRendered,
+      writeStale,
+      writePreimages,
+      resolveOutputPath,
+      writeAll,
+      inspectionOptions.transactionOptions,
+      graph.nativeRootRuleSource,
+      preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
+      inspectionOptions.reconciliation
+    );
+    summary = writeSummary(writtenPaths, deletedPaths);
+  } else if (writeRendered.some((file) =>
+    file.partialOwnership === "settings-entry" && writePreimages.get(file.path)?.state === "present"
+  )) {
+    // An existing mirror entry can be hard-linked to a second settings path
+    // or the live tree. Stage replacements and the lock in one transaction,
+    // keeping the mirror prefix on reports but outside the transaction root.
+    const mirrorRoot = resolveOutputPath(ISOLATED_OUT_ROOT);
+    const local = (path: string) => relative(mirrorRoot, resolveOutputPath(path)).split(sep).join("/");
+    const { deletedPaths, writtenPaths } = await applyRenderedFileTransaction(
+      mirrorRoot,
+      writeRendered.map((file) => ({ ...file, path: local(file.path) })),
+      writeStale.map(local),
+      new Map([...writePreimages].map(([path, before]) => [local(path), before])),
+      (path) => resolveOutputPath(outPath(path)),
+      writeAll,
+      inspectionOptions.transactionOptions
+    );
+    summary = writeSummary(writtenPaths.map(outPath), deletedPaths.map(outPath));
+  } else {
+    const deletedPaths = await removeStaleGeneratedFiles(
+      new Set(writeStale), expectedPaths, writePreimages, resolveOutputPath
+    );
+    const writtenPaths = writeAll
+      ? await writeRenderedFiles(writeRendered, writePreimages, resolveOutputPath)
+      : await writeChangedRenderedFiles(writeRendered, writeInspection.actualPaths, writePreimages, resolveOutputPath);
+    summary = writeSummary(writtenPaths, deletedPaths);
   }
-
-  const actualPaths = writeInspection.actualPaths;
-  const { deletedPaths, writtenPaths } = options.isolated === true
-    ? {
-        deletedPaths: await removeStaleGeneratedFiles(
-          new Set(writeStale),
-          expectedPaths,
-          writePreimages,
-          resolveOutputPath
-        ),
-        writtenPaths: await writeChangedRenderedFiles(
-          writeRendered,
-          actualPaths,
-          writePreimages,
-          resolveOutputPath
-        ),
-      }
-    : await applyRenderedFileTransaction(
-        rootPath,
-        writeRendered,
-        writeStale,
-        writePreimages,
-        resolveOutputPath,
-        false,
-        inspectionOptions.transactionOptions,
-        graph.nativeRootRuleSource,
-        preservesAuthoredConfig(writeInspection.repairScope, options.scopes),
-        inspectionOptions.reconciliation
-      );
-
-  return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(writeSummary(writtenPaths, deletedPaths), safety.backup));
+  return buildResult(rendered, diagnostics, writeOutputState, renderResultsWithDiagnostics, withBackupSummary(summary, safety.backup));
 }
 
 /**
@@ -2327,6 +2311,7 @@ async function applyRenderedFileTransaction(
       moves: caseOnlyMoves,
       writes: [...configWrite, ...writes.map((file) => ({
         content: file.content,
+        ...settingsTransitionWrite(file, writePreimages.get(file.path)),
         ...(file === selectedWrite && reconciliation !== undefined
           ? { expectedContent: reconciliation.generated.content }
           : file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
@@ -2366,6 +2351,18 @@ async function assertOutputWritePreimages(
   for (const targetPath of [...preimages.keys()].sort(compareStrings)) {
     await assertOutputWritePreimage(targetPath, preimages, resolveOutputPath);
   }
+}
+
+/** Each side of a case-only hook move retains its own foreign bytes. */
+function settingsTransitionWrite(file: RenderedFile, before: OutputWritePreimage | undefined) {
+  if (file.settingsCaseRole === undefined) return {};
+  if (file.partialOwnership !== "settings-entry" || before === undefined) {
+    throw new Error(`skillset: missing settings preimage for ${file.path}`);
+  }
+  return {
+    settingsCaseRole: file.settingsCaseRole,
+    ...(before.state === "present" ? { expectedContent: Buffer.from(before.content).toString("utf8") } : {}),
+  };
 }
 
 async function writeChangedRenderedFiles(
