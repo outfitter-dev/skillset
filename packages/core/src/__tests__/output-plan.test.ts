@@ -1,6 +1,7 @@
 /* eslint-disable func-style, no-use-before-define -- Fixture builders follow the scenarios they support. */
 
 import { describe, expect, test } from "bun:test";
+import nodePath from "node:path";
 
 import {
   mapPlannedOutputPaths,
@@ -12,6 +13,16 @@ import type { LogicalRenderedFile } from "../output-plan";
 const encoder = new TextEncoder();
 
 describe("physical output planning", () => {
+  test("matches native render destinations to logical lock paths before stale deletion", () => {
+    const skill = "plugins/demo/skills/a/SKILL.md";
+    const native = nodePath.join("plugins", "demo", "skills", "a", "SKILL.md");
+    const planned = planRenderedFiles([
+      providerFile(native, "skill:a", "claude", "skill\n"),
+    ]);
+    expect(planned[0]?.path).toBe(skill);
+    expect(stalePlannedOutputPaths(new Set([skill]), planned)).toEqual([]);
+  });
+
   test("coalesces a standard baseline and provider delta into one standard-owned write", () => {
     const planned = planRenderedFiles([
       providerFile("AGENTS.md", "rules:root", "codex", "instructions\n"),

@@ -9,7 +9,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { codexAgentsMdFormat, isCodexAgentsMdPath, providerSkillsDirectory } from "@skillset/provider-evidence";
 
-import { compareStrings, isPathInside } from "./path";
+import { compareStrings, isPathInside, toLogicalDiagnosticPath } from "./path";
 import { resolveWorkspaceMutationRoot } from "./repository-mutation";
 import { isPluginOwnedSelector, selectorForPluginFeature, selectorForPluginSkill } from "./source-unit-selector";
 import { targetNames } from "./targets";
@@ -100,7 +100,7 @@ export { ISOLATED_OUT_ROOT } from "./output-plan";
 /** Maps a repo-relative generated path to its on-disk location. */
 type OutPath = (path: string) => string;
 
-const livePath: OutPath = (path) => path;
+const livePath: OutPath = (path) => toLogicalDiagnosticPath(path);
 
 function managedOutputProvenancePolicy(
   rendered: readonly RenderedFile[]
@@ -159,7 +159,7 @@ async function workspaceLockOwnsInstructions(graph: BuildGraph, options: Skillse
 
 function outPathMapper(options: SkillsetOptions): OutPath {
   if (options.isolated !== true) return livePath;
-  return (path) => join(ISOLATED_OUT_ROOT, path);
+  return (path) => posix.join(ISOLATED_OUT_ROOT, livePath(path));
 }
 
 function normalizeRepairOptions(

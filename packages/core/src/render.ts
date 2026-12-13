@@ -33,7 +33,7 @@ import {
   renderCodexDependencyNotice,
 } from "./dependencies";
 import { resolveLicense, type ResolvedLicense } from "./licenses";
-import { compareStrings, isPathInside, logicalDiagnosticPath } from "./path";
+import { compareStrings, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { getSkillsetFeature } from "./feature-registry";
 import {
@@ -1385,7 +1385,9 @@ async function renderProjectIslands(
   for (const island of graph.projectIslands.filter((item) => item.plugin === undefined)) {
     if (!graph.root.targets[island.target].enabled) continue;
     const targetRoot = targetProjectRoot(graph, island.target);
-    const targetPath = join(targetRoot, island.relativePath);
+    // Project hook composition looks up the island by its lock path before
+    // the rest of the rendered files enter the output planner.
+    const targetPath = toLogicalDiagnosticPath(join(targetRoot, island.relativePath));
     const result = await renderIslandFile(graph, island, targetPath);
     rendered.push(result.file);
     lockRootsFor(lockRoots, WORKSPACE_LOCK_ROOT, "workspace").items.push(

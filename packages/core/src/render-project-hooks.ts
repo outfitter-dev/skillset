@@ -12,6 +12,7 @@ import { hasWorkspaceReadBoundary } from "./workspace-read-boundary";
 import { readString } from "./config";
 import type { ParsedGeneratedLockItem } from "./generated-lock";
 import { readCurrentGeneratedLockFromDisk } from "./generated-lock-read";
+import { supportsGeneratedFileModes } from "./generated-file-mode";
 import { hasValidLockProvenance } from "./lock-provenance";
 import { projectHookCaseTransitions } from "./project-hook-case-transition";
 import { WORKSPACE_LOCK_ROOT } from "./render-support";
@@ -237,13 +238,19 @@ async function renderProjectHook(
     if (isNotFound(error)) return undefined;
     throw error;
   });
+  // Match the lock reader on Windows. stat() supplies synthetic permissions
+  // there, so an unchanged island must retain its trusted recorded mode.
+  const recordedMode = (previous ?? previousIsland)?.fileModes?.[previousPath];
+  const mode = supportsGeneratedFileModes()
+    ? (existingStat?.mode ?? 0o644) & 0o777
+    : Number.parseInt(recordedMode ?? "0644", 8);
   if ((!removeOnly || placement.moved) && island !== undefined && partialSourceHash !== "absent" && previous === undefined && previousOwnership.island === undefined) {
     throw new Error(`skillset: ${outputPath} authored settings island conflicts with an unmanaged live file; reconcile before build`);
   }
   if (previousIsland !== undefined && island !== undefined && liveBytes !== undefined && existingStat !== undefined) {
     if (previousIsland.sourceHash !== island.sourceHash) {
       const liveOutputHash = hashRenderedFiles(WORKSPACE_LOCK_ROOT, [
-        { ...island.file, path: previousPath, content: liveBytes, mode: existingStat.mode & 0o777 },
+        { ...island.file, path: previousPath, content: liveBytes, mode },
       ]);
       const cleanHandback = liveOutputHash === previousIsland.outputHash &&
         (previousIsland.renderInputsHash === undefined ||
@@ -309,7 +316,7 @@ async function renderProjectHook(
   return {
     file: {
       content: textEncoder.encode(content),
-      mode: existingStat === undefined ? 0o644 : existingStat.mode & 0o777,
+      mode,
       partialOwnership: "settings-entry",
       partialSourceHash,
       path: outputPath,

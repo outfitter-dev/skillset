@@ -1,6 +1,6 @@
 /* eslint-disable func-style, no-use-before-define -- Named planner phases and hoisted guards keep the ownership algorithm readable. */
 
-import { compareStrings, isSlug } from "./path";
+import { compareStrings, isSlug, toLogicalDiagnosticPath } from "./path";
 import { selectorForPluginSkill } from "./source-unit-selector";
 import { targetNames } from "./targets";
 import type {
@@ -74,9 +74,12 @@ export function planRenderedFiles(
   assertCasePortableRenderedPaths(files.map((file) => file.path));
   const byPath = new Map<string, (RenderedFile | LogicalRenderedFile)[]>();
   for (const file of files) {
-    const existing = byPath.get(file.path) ?? [];
-    existing.push(file);
-    byPath.set(file.path, existing);
+    // These keys also identify lock claims and stale files. Normalize native
+    // separators before grouping, without rewriting literal POSIX backslashes.
+    const path = toLogicalDiagnosticPath(file.path);
+    const existing = byPath.get(path) ?? [];
+    existing.push(path === file.path ? file : { ...file, path });
+    byPath.set(path, existing);
   }
 
   return [...byPath.entries()]

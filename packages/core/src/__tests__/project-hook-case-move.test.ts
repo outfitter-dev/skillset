@@ -81,7 +81,14 @@ for (const target of ["claude", "codex"] as const) {
       if (supportsGeneratedFileModes()) {
         await chmod(from, 0o600);
       }
-      expect(await buildSkillsetResult(root)).toMatchObject({ ok: true });
+      const moved = await buildSkillsetResult(root);
+      expect(moved.ok).toBe(true);
+      // Mixing native separators with lock paths can delete this unrelated
+      // managed skill as "stale" on one build and resurrect it on the next.
+      const skill = "plugins/demo/skills/a/SKILL.md";
+      expect(moved.writes.deletedPaths).toEqual([]);
+      expect(moved.data.map((file) => file.path)).toContain(skill);
+      expect(await Bun.file(path.join(root, skill)).exists()).toBe(true);
       const before = await readFile(from, "utf-8");
       const after = await readFile(to, "utf-8");
       expect(before).toContain('"foreign" : "old"');
@@ -108,7 +115,7 @@ for (const target of ["claude", "codex"] as const) {
       );
       expect(await buildSkillsetResult(root)).toMatchObject({
         ok: true,
-        writes: { writtenPaths: [] },
+        writes: { deletedPaths: [], writtenPaths: [] },
       });
       const diff = await diffSkillsetResult(root);
       expect(diff.data).toEqual({
@@ -258,9 +265,13 @@ for (const changed of [false, true]) {
 }
 
 test("turning the hook off while moving hands back the authored settings island", async () => {
-  const { alias, from, next, root, to, lock } = await fixture("claude", "off", {
-    island: true,
-  });
+  const { alias, from, next, root, source, to, lock } = await fixture(
+    "claude",
+    "off",
+    {
+      island: true,
+    }
+  );
   expect(await buildSkillsetResult(root)).toMatchObject({ ok: true });
   expect(await readFile(to, "utf-8")).not.toContain(SESSION_START_COMMAND);
   expect(await Bun.file(to).json()).toMatchObject({ foreign: "old" });
@@ -273,10 +284,17 @@ test("turning the hook off while moving hands back the authored settings island"
       item.kind === "settings-entry" || item.kind === "island"
   );
   expect(claims).toMatchObject([{ kind: "island", outputPath: next }]);
+  if (!supportsGeneratedFileModes()) {
+    expect(claims[0].fileModes).toEqual({ [next]: "0644" });
+  }
   expect(await buildSkillsetResult(root)).toMatchObject({
     ok: true,
     writes: { writtenPaths: [] },
   });
+  await writeFile(source, other);
+  const updated = await buildSkillsetResult(root);
+  expect(updated.ok).toBe(true);
+  expect(await Bun.file(to).json()).toMatchObject({ foreign: "new" });
 });
 
 test("an authored move cannot overwrite independent foreign changes", async () => {
@@ -341,7 +359,7 @@ for (const build of ["changed", "all"] as const) {
     const moved = await buildSkillsetResult(root, options);
     expect(moved.ok).toBe(true);
     expect(moved.writes.writtenPaths).toContain(
-      path.join(ISOLATED_OUT_ROOT, "skillset.lock")
+      path.posix.join(ISOLATED_OUT_ROOT, "skillset.lock")
     );
     expect(await readFile(live)).toEqual(prior);
     expect(await readFile(to, "utf-8")).toContain(SESSION_START_COMMAND);
