@@ -40,6 +40,23 @@ describe("git env guard", () => {
     ])).toEqual([6, 7, 8]);
   });
 
+  test("follows module aliases for promisified Git calls without crossing shadows", () => {
+    expect(reportedLines([
+      'import * as cp from "node:child_process";',
+      'import util, { promisify } from "node:util";',
+      'const child = cp;',
+      'const run = promisify(child.execFile);',
+      'run("git", ["status"]);',
+      'run("git", ["log"], { env: gitReadOnlyEnv() });',
+      'const tools = util;',
+      'const nested = (child as typeof cp);',
+      'tools.promisify(nested.exec)("git status");',
+      'function f(cp) { const local = cp; promisify(local.execFile)("git", []); }',
+      'const self = self;',
+      'promisify(self.execFile)("git", []);',
+    ])).toEqual([5, 9]);
+  });
+
   test("checks the final environment on Bun shell pipelines", () => {
     expect(reportedLines([
       'import { $ as sh } from "bun";',

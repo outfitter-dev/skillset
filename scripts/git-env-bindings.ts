@@ -101,23 +101,6 @@ export const importedName = (
   return (binding.propertyName ?? binding.name).text;
 };
 
-export const isModule = (
-  receiver: ts.Expression,
-  moduleName: string
-): boolean => {
-  if (!ts.isIdentifier(receiver)) {
-    return false;
-  }
-  const binding = declarationOf(receiver);
-  if (!binding) {
-    return moduleName === "child_process" || receiver.text === moduleName;
-  }
-  return (
-    (ts.isNamespaceImport(binding) || ts.isImportClause(binding)) &&
-    importedFrom(binding, moduleName)
-  );
-};
-
 export const unwrapExpression = (node: ts.Expression): ts.Expression => {
   let current = node;
   while (
@@ -129,6 +112,31 @@ export const unwrapExpression = (node: ts.Expression): ts.Expression => {
     current = current.expression;
   }
   return current;
+};
+
+export const isModule = (
+  receiver: ts.Expression,
+  moduleName: string
+): boolean => {
+  const seen = new Set<ts.Identifier>();
+  let current = unwrapExpression(receiver);
+  while (ts.isIdentifier(current) && !seen.has(current)) {
+    const initializer = localInitializer(current);
+    if (initializer) {
+      seen.add(current);
+      current = unwrapExpression(initializer);
+      continue;
+    }
+    const binding = declarationOf(current);
+    if (!binding) {
+      return moduleName === "child_process" || current.text === moduleName;
+    }
+    return (
+      (ts.isNamespaceImport(binding) || ts.isImportClause(binding)) &&
+      importedFrom(binding, moduleName)
+    );
+  }
+  return false;
 };
 
 export const staticPropertyName = (
