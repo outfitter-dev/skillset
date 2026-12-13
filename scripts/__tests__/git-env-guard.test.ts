@@ -89,6 +89,45 @@ describe("git env guard", () => {
     ])).toEqual([2, 4, 6, 7, 8, 9, 13, 16]);
   });
 
+  test("rejects destructured ambient variables, mutable aliases and hoisted shadows", () => {
+    expect(reportedLines([
+      'const { env: inherited } = Bun;',
+      'execSync("git status", { env: { ...gitSafeEnv(), ...inherited } });',
+      'let env = gitSafeEnv();',
+      'env = Bun.env;',
+      'Bun.spawn(["git"], { env });',
+      'Bun.spawn(["git"], { env: { ...gitSafeEnv(), ...env } });',
+      'const trusted = gitSafeEnv();',
+      'function f() {',
+      '  Bun.spawn(["git"], { env: trusted });',
+      '  if (flag) { var trusted = Bun.env; }',
+      '}',
+      'Bun.spawn(["git"], { env: trusted });',
+      'const { env: nodeEnv } = process;',
+      'execSync("git log", { env: { ...nodeEnv, ...trusted } });',
+      'const { LANG } = process.env;',
+      'execSync("git log", { env: { ...trusted, LANG } });',
+    ])).toEqual([2, 5, 6, 9, 14]);
+  });
+
+  test("distinguishes node launchers from shadowing functions and unrelated methods", () => {
+    expect(reportedLines([
+      'import * as cp from "node:child_process";',
+      'import util from "node:util";',
+      'function promisify(fn) { return fn; }',
+      'function exec(command) {}',
+      'const local = promisify(exec);',
+      'local("git status");',
+      'const unrelated = { promisify(fn) { return fn; } };',
+      'unrelated.promisify(cp.exec)("git status");',
+      'util.promisify(exec)("git status");',
+      'promisify(cp.exec)("git status");',
+      'util.promisify(cp.exec)("git status");',
+      'function f(util) { util.promisify(cp.exec)("git status"); }',
+      'function g(cp) { util.promisify(cp.exec)("git status"); }',
+    ])).toEqual([11]);
+  });
+
   test("SET-632: flags a newly introduced bare git spawn", () => {
     const violations = scanGitEnvSource(
       "packages/core/src/example.ts",

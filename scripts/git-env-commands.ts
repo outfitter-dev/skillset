@@ -5,7 +5,7 @@ import {
   calleeName,
   findProperty,
   importedName,
-  localBinding,
+  isModule,
   localInitializer,
   unwrapExpression,
 } from "./git-env-bindings";
@@ -64,8 +64,8 @@ const shellDefaults = (
   if (!ts.isIdentifier(tag)) {
     return undefined;
   }
-  const binding = localBinding(tag);
-  if (binding && !ts.isImportSpecifier(binding)) {
+  const binding = localInitializer(tag);
+  if (binding) {
     return shellDefaults(binding, seen);
   }
   return importedName(tag, "bun") === "$" ? { env: undefined } : undefined;
@@ -109,14 +109,16 @@ const launcher = (
   seen.add(expr);
   const node = unwrapExpression(expr);
   if (ts.isPropertyAccessExpression(node)) {
-    return node.name.text;
+    return isModule(node.expression, "child_process")
+      ? node.name.text
+      : undefined;
   }
   if (ts.isIdentifier(node)) {
-    const binding = localBinding(node);
-    if (binding && !ts.isImportSpecifier(binding)) {
+    const binding = localInitializer(node);
+    if (binding) {
       return launcher(binding, seen);
     }
-    return importedName(node, "child_process") ?? node.text;
+    return importedName(node, "child_process");
   }
   if (!ts.isCallExpression(node)) {
     return undefined;
@@ -127,10 +129,10 @@ const launcher = (
     return undefined;
   }
   if (
-    (ts.isIdentifier(method) &&
-      (method.text === "promisify" ||
-        importedName(method, "util") === "promisify")) ||
-    (ts.isPropertyAccessExpression(method) && method.name.text === "promisify")
+    (ts.isIdentifier(method) && importedName(method, "util") === "promisify") ||
+    (ts.isPropertyAccessExpression(method) &&
+      method.name.text === "promisify" &&
+      isModule(method.expression, "util"))
   ) {
     return launcher(wrapped, seen);
   }

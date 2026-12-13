@@ -24,6 +24,7 @@ import {
   findProperty,
   localInitializer,
   staticPropertyName,
+  untrustedAlias,
   unwrapExpression,
 } from "./git-env-bindings";
 import { gitShell, isGitSpawn, optionsObject } from "./git-env-commands";
@@ -79,7 +80,7 @@ function envIsSanitized(node: ts.CallExpression): boolean {
   const envProp = findProperty(options, "env");
   if (envProp === undefined) return false;
   if (ts.isShorthandPropertyAssignment(envProp)) {
-    return identifierIsSanitized(envProp.name);
+    return expressionIsSanitized(envProp.name);
   }
   if (ts.isPropertyAssignment(envProp)) {
     return expressionIsSanitized(envProp.initializer);
@@ -99,7 +100,8 @@ function expressionIsSanitized(
   }
   if (ts.isIdentifier(expression)) {
     const initializer = localInitializer(expression);
-    return initializer !== undefined && expressionIsSanitized(initializer, nextSeen);
+    return !untrustedAlias(expression) && initializer !== undefined &&
+      expressionIsSanitized(initializer, nextSeen);
   }
   if (ts.isObjectLiteralExpression(expression)) {
     let includesSanitizedEnv = false;
@@ -125,11 +127,6 @@ function expressionIsSanitized(
 function sanitizerCallName(node: ts.CallExpression): string | undefined {
   const name = calleeName(node);
   return name !== undefined && SANITIZER_NAMES.has(name) ? name : undefined;
-}
-
-function identifierIsSanitized(id: ts.Identifier): boolean {
-  const initializer = localInitializer(id);
-  return initializer !== undefined && expressionIsSanitized(initializer);
 }
 
 function restoresGitVariable(property: ts.ObjectLiteralElementLike): boolean {
@@ -168,7 +165,8 @@ function expressionIsAmbientEnv(
   }
   if (ts.isIdentifier(expression)) {
     const initializer = localInitializer(expression);
-    return initializer !== undefined && expressionIsAmbientEnv(initializer, nextSeen);
+    return untrustedAlias(expression) ||
+      (initializer !== undefined && expressionIsAmbientEnv(initializer, nextSeen));
   }
   if (ts.isObjectLiteralExpression(expression)) {
     return expression.properties.some(
