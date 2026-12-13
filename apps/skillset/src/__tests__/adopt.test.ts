@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
@@ -151,6 +151,67 @@ test("SET-277: adoption resolves relative destinations from the caller cwd", asy
   expect(await Bun.file(join(cwd, "destination/AGENTS.md")).exists()).toBe(true);
 });
 
+for (const entry of ["parent", "leaf", "dangling"] as const) {
+  test(`adoption refuses a linked destination ${entry} before copying`, async () => {
+    const cwd = await createTestFixtureRoot("skillset-acquisition-");
+    const source = await fixture({ "AGENTS.md": AGENTS_CONTENT });
+    const outside = join(cwd, "outside");
+    const link = join(cwd, "link");
+    if (entry !== "dangling") await mkdir(outside);
+    await symlink(outside, link, process.platform === "win32" ? "junction" : "dir");
+    const destination = entry === "leaf" ? link : join(link, "new", "repo");
+
+    await expect(adoptSkillset(source, { cwd, destination, write: true }))
+      .rejects.toThrow("symbolic link");
+
+    expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    if (entry === "dangling") expect(await exists(outside)).toBe(false);
+    else expect(await readdir(outside)).toEqual([]);
+  });
+}
+
+test("adoption checks absolute destinations outside the caller root", async () => {
+  const source = await fixture({ "AGENTS.md": AGENTS_CONTENT });
+  const parent = await createTestFixtureRoot("skillset-acquisition-");
+  const actual = join(parent, "real");
+  const linked = join(parent, "linked");
+  await mkdir(actual);
+  await symlink(actual, linked, process.platform === "win32" ? "junction" : "dir");
+  await expect(adoptSkillset(source, { cwd: source, destination: join(linked, "repo"), write: true }))
+    .rejects.toThrow("symbolic link");
+  expect(await readdir(actual)).toEqual([]);
+});
+
+test("adoption accepts only empty existing destination directories", async () => {
+  const cwd = await createTestFixtureRoot("skillset-acquisition-");
+  const source = await fixture({ "AGENTS.md": AGENTS_CONTENT });
+  const destination = join(cwd, "repo");
+  const sentinel = join(destination, "owner.txt");
+  await mkdir(destination);
+  await writeFile(sentinel, "preserve this");
+  await expect(adoptSkillset(source, { cwd, destination, write: true }))
+    .rejects.toThrow("destination must be empty");
+  expect(await readFile(sentinel, "utf8")).toBe("preserve this");
+  expect(await readdir(destination)).toEqual(["owner.txt"]);
+
+  await rm(sentinel);
+  expect((await adoptSkillset(source, { cwd, destination, write: true })).ok).toBe(true);
+  expect(await exists(join(destination, ".git"))).toBe(true);
+});
+
+test("adoption accepts an aliased caller root and creates ordinary child directories", async () => {
+  const parent = await createTestFixtureRoot("skillset-acquisition-");
+  const cwd = join(parent, "alias");
+  const physical = join(parent, "project");
+  await mkdir(physical);
+  await symlink(physical, cwd, process.platform === "win32" ? "junction" : "dir");
+  const source = await fixture({ "AGENTS.md": AGENTS_CONTENT });
+  const result = await adoptSkillset(source, { cwd, destination: "new/repo", write: true });
+
+  expect(result.ok).toBe(true);
+  expect(await exists(join(physical, "new", "repo", ".git"))).toBe(true);
+});
+
 test("SET-277: local acquisition copies the adoption plan without source Git metadata", async () => {
   const source = await gitFixture(MARKETPLACE_FIXTURE);
   const parent = await createTestFixtureRoot("skillset-init-from-");
@@ -210,9 +271,11 @@ test("SET-277: adoption preserves an explicit destination", async () => {
   expect(await walkFiles(source)).toEqual(before);
 });
 
-test("SET-277: adoption can copy into a destination nested below its source", async () => {
+test.each(["missing", "empty"])("adoption excludes the nested destination from its snapshot when %s", async (state) => {
   const source = await gitFixture(MARKETPLACE_FIXTURE);
   const destination = join(source, "migrated");
+  if (state === "empty") await mkdir(destination);
+  await Bun.write(join(source, "migrated-notes", "keep.txt"), "keep");
 
   const result = await adoptSkillset(source, {
     destination,
@@ -222,6 +285,7 @@ test("SET-277: adoption can copy into a destination nested below its source", as
   expect(result.ok).toBe(true);
   expect(await exists(join(destination, ".skillset", "plugins", "demo", "skillset.yaml"))).toBe(true);
   expect(await exists(join(destination, "migrated"))).toBe(false);
+  expect(await readFile(join(destination, "migrated-notes", "keep.txt"), "utf8")).toBe("keep");
 });
 
 test.skipIf(process.platform === "win32")("adoption stages a nested POSIX directory with a literal backslash", async () => {
