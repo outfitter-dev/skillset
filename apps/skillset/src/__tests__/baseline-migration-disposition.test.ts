@@ -19,7 +19,7 @@ test("merges overlapping snapshot trees instead of replacing an existing destina
   await writeFile(join(from, "skills/demo/SKILL.md"), "legacy-demo\n");
   await writeFile(join(to, "skills/other/SKILL.md"), "canonical-other\n");
 
-  await moveLegacyBaselinePath(from, to);
+  await moveLegacyBaselinePath(root, from, to);
 
   expect(await readFile(join(to, "skills/demo/SKILL.md"), "utf8")).toBe("legacy-demo\n");
   expect(await readFile(join(to, "skills/other/SKILL.md"), "utf8")).toBe("canonical-other\n");
@@ -34,7 +34,7 @@ test("refuses a file occupying a canonical baseline destination", async () => {
   await writeFile(join(from, "keep.txt"), "from\n");
   await writeFile(to, "destination-file\n");
 
-  await expect(moveLegacyBaselinePath(from, to)).rejects.toThrow(
+  await expect(moveLegacyBaselinePath(root, from, to)).rejects.toThrow(
     `cannot normalize baseline because ${to} already exists`
   );
   expect(await readFile(to, "utf8")).toBe("destination-file\n");
@@ -48,7 +48,7 @@ test("renames an absent canonical destination inside owned snapshot state", asyn
   await mkdir(from);
   await writeFile(join(from, "keep.txt"), "moved\n");
 
-  await moveLegacyBaselinePath(from, to);
+  await moveLegacyBaselinePath(root, from, to);
 
   expect(await readFile(join(to, "keep.txt"), "utf8")).toBe("moved\n");
   await expect(readdir(from)).rejects.toMatchObject({ code: "ENOENT" });

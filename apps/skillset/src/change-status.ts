@@ -1,6 +1,6 @@
 import { isOpaquePluginIsland } from "@skillset/core/internal/native-island-preprocess";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
@@ -24,6 +24,7 @@ import {
   readPreprocessDependencySync,
 } from "@skillset/core/internal/preprocess";
 import { readReleaseState } from "@skillset/core/internal/release-state";
+import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import { isEmptySourceGraphError } from "@skillset/core/internal/empty-source-graph";
 import { detectWorkspaceSourceDir, loadBuildGraph } from "@skillset/core/internal/resolver";
 import {
@@ -954,6 +955,13 @@ function canRetryBaselineWithDetectedLayout(error: unknown): boolean {
   return isEmptySourceGraphError(error);
 }
 
+// Git preserves symlinks in the archive. Check paths used by migration before
+// probing them, including dangling links that stat would treat as absent.
+const baselinePathExists = async (snapshotPath: string, path: string): Promise<boolean> => {
+  await prepareRepositoryMutationPath(snapshotPath, path, { createParents: false });
+  return exists(path);
+};
+
 async function normalizeLegacyBaselineSnapshot(
   snapshotPath: string,
   options: SkillsetOptions
@@ -961,34 +969,37 @@ async function normalizeLegacyBaselineSnapshot(
   const sourceDir = options.sourceDir ?? WORKSPACE_SOURCE_DIR;
   if (sourceDir !== WORKSPACE_SOURCE_DIR) return;
 
-  await moveLegacyBaselinePath(join(snapshotPath, "skillset"), join(snapshotPath, WORKSPACE_SOURCE_DIR));
-
   const skillsetPath = join(snapshotPath, sourceDir);
-  if (!(await exists(skillsetPath))) return;
+  await moveLegacyBaselinePath(snapshotPath, join(snapshotPath, "skillset"), skillsetPath);
+  if (!(await baselinePathExists(snapshotPath, skillsetPath))) return;
 
   for (const [from, to] of LEGACY_BASELINE_SOURCE_MOVES) {
-    await moveLegacyBaselinePath(join(skillsetPath, from), join(skillsetPath, to));
+    await moveLegacyBaselinePath(snapshotPath, join(skillsetPath, from), join(skillsetPath, to));
   }
-  await moveLegacyBaselinePluginProviderDirs(join(skillsetPath, "plugins"));
+  await moveLegacyBaselinePluginProviderDirs(snapshotPath, join(skillsetPath, "plugins"));
   await writeCanonicalBaselineRootConfig(snapshotPath, skillsetPath);
-  await removeEmptyDirectory(join(skillsetPath, LEGACY_SOURCE_ROOT_DIR));
+  await removeEmptyDirectory(snapshotPath, join(skillsetPath, LEGACY_SOURCE_ROOT_DIR));
 }
 
-async function moveLegacyBaselinePluginProviderDirs(pluginsPath: string): Promise<void> {
-  if (!(await exists(pluginsPath))) return;
+async function moveLegacyBaselinePluginProviderDirs(snapshotPath: string, pluginsPath: string): Promise<void> {
+  if (!(await baselinePathExists(snapshotPath, pluginsPath))) return;
   const entries = await readdir(pluginsPath, { withFileTypes: true });
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const pluginPath = join(pluginsPath, entry.name);
-    await moveLegacyBaselinePath(join(pluginPath, LEGACY_ROOT_CONFIG_FILE), join(pluginPath, ROOT_SOURCE_MANIFEST_FILE));
-    await moveLegacyBaselinePath(join(pluginPath, "claude"), join(pluginPath, "_claude"));
-    await moveLegacyBaselinePath(join(pluginPath, "codex"), join(pluginPath, "_codex"));
+    await moveLegacyBaselinePath(
+      snapshotPath,
+      join(pluginPath, LEGACY_ROOT_CONFIG_FILE),
+      join(pluginPath, ROOT_SOURCE_MANIFEST_FILE)
+    );
+    await moveLegacyBaselinePath(snapshotPath, join(pluginPath, "claude"), join(pluginPath, "_claude"));
+    await moveLegacyBaselinePath(snapshotPath, join(pluginPath, "codex"), join(pluginPath, "_codex"));
   }
 }
 
 async function writeCanonicalBaselineRootConfig(snapshotPath: string, skillsetPath: string): Promise<void> {
   const rootConfigPath = join(snapshotPath, ROOT_SOURCE_MANIFEST_FILE);
-  let canonical = await readYamlRecordIfExists(rootConfigPath) ?? {};
+  let canonical = await readYamlRecordIfExists(snapshotPath, rootConfigPath) ?? {};
   const legacyConfigPaths = [
     join(skillsetPath, LEGACY_SOURCE_ROOT_DIR, ROOT_SOURCE_MANIFEST_FILE),
     join(skillsetPath, ROOT_SOURCE_MANIFEST_FILE),
@@ -997,7 +1008,7 @@ async function writeCanonicalBaselineRootConfig(snapshotPath: string, skillsetPa
 
   let changed = false;
   for (const legacyConfigPath of legacyConfigPaths) {
-    const legacyConfig = await readYamlRecordIfExists(legacyConfigPath);
+    const legacyConfig = await readYamlRecordIfExists(snapshotPath, legacyConfigPath);
     if (legacyConfig === undefined) continue;
     canonical = mergeMissingConfigKeys(canonical, legacyConfig);
     await rm(legacyConfigPath, { force: true });
@@ -1009,8 +1020,8 @@ async function writeCanonicalBaselineRootConfig(snapshotPath: string, skillsetPa
   }
 }
 
-async function readYamlRecordIfExists(path: string): Promise<JsonRecord | undefined> {
-  if (!(await exists(path))) return undefined;
+async function readYamlRecordIfExists(snapshotPath: string, path: string): Promise<JsonRecord | undefined> {
+  if (!(await baselinePathExists(snapshotPath, path))) return undefined;
   return parseYamlRecord(await readFile(path, "utf8"), path);
 }
 
@@ -1033,25 +1044,23 @@ async function stripRetiredBaselineTests(
   snapshotPath: string,
   options: SkillsetOptions
 ): Promise<void> {
-  await stripRetiredTestsKey(join(snapshotPath, ROOT_SOURCE_MANIFEST_FILE));
-
-  const sourceDir = options.sourceDir ?? WORKSPACE_SOURCE_DIR;
-  await stripRetiredTestsKey(join(snapshotPath, sourceDir, ROOT_SOURCE_MANIFEST_FILE));
-  await stripRetiredTestsKey(join(snapshotPath, sourceDir, LEGACY_SOURCE_ROOT_DIR, ROOT_SOURCE_MANIFEST_FILE));
-  await stripRetiredTestsKey(join(snapshotPath, sourceDir, LEGACY_ROOT_CONFIG_FILE));
+  const source = join(snapshotPath, options.sourceDir ?? WORKSPACE_SOURCE_DIR);
+  await stripRetiredTestsKey(snapshotPath, join(snapshotPath, ROOT_SOURCE_MANIFEST_FILE));
+  await stripRetiredTestsKey(snapshotPath, join(source, ROOT_SOURCE_MANIFEST_FILE));
+  await stripRetiredTestsKey(snapshotPath, join(source, LEGACY_SOURCE_ROOT_DIR, ROOT_SOURCE_MANIFEST_FILE));
+  await stripRetiredTestsKey(snapshotPath, join(source, LEGACY_ROOT_CONFIG_FILE));
 }
 
-async function removeEmptyDirectory(path: string): Promise<void> {
-  if (!(await exists(path))) return;
+async function removeEmptyDirectory(snapshotPath: string, path: string): Promise<void> {
+  if (!(await baselinePathExists(snapshotPath, path))) return;
   const entries = await readdir(path);
   if (entries.length > 0) return;
   await rmdir(path);
 }
 
-async function stripRetiredTestsKey(configPath: string): Promise<void> {
-  if (!(await exists(configPath))) return;
-  const config = parseYamlRecord(await readFile(configPath, "utf8"), configPath);
-  if (config.tests === undefined) return;
+async function stripRetiredTestsKey(snapshotPath: string, configPath: string): Promise<void> {
+  const config = await readYamlRecordIfExists(snapshotPath, configPath);
+  if (config?.tests === undefined) return;
   const { tests: _tests, ...rest } = config;
   await writeFile(configPath, stringifyYaml(rest), "utf8");
 }
@@ -1065,8 +1074,9 @@ async function stripRetiredTestsKey(configPath: string): Promise<void> {
  * competing Skillset process publishes into the snapshot, and a file already
  * occupying the canonical path still fails closed.
  */
-export async function moveLegacyBaselinePath(from: string, to: string): Promise<void> {
-  if (!(await exists(from))) return;
+export async function moveLegacyBaselinePath(snapshotPath: string, from: string, to: string): Promise<void> {
+  if (!(await baselinePathExists(snapshotPath, from))) return;
+  await prepareRepositoryMutationPath(snapshotPath, to);
   if (await exists(to)) {
     const [fromStat, toStat] = await Promise.all([stat(from), stat(to)]);
     if (!fromStat.isDirectory() || !toStat.isDirectory()) {
@@ -1074,12 +1084,11 @@ export async function moveLegacyBaselinePath(from: string, to: string): Promise<
     }
     const entries = await readdir(from, { withFileTypes: true });
     for (const entry of entries) {
-      await moveLegacyBaselinePath(join(from, entry.name), join(to, entry.name));
+      await moveLegacyBaselinePath(snapshotPath, join(from, entry.name), join(to, entry.name));
     }
     await rmdir(from);
     return;
   }
-  await mkdir(dirname(to), { recursive: true });
   await rename(from, to);
 }
 
