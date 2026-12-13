@@ -18,7 +18,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 - Destination: [claude-hooks](#claude-hooks). Support: `transformed`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:52f04319bd6e6693ed278504ef96ec7b7003d7d8b71a4f7d6688f174a5eea953`. Standards: none recorded.
+- Authority: `sha256:ff41ee12e1c20bfb24e3f8e9916d122cb80abf9d72ed5e13194fa21ae6f36a1e`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -28,7 +28,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 - Destination: none recorded. Support: `degraded`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:a0b8a4082e74cb4238b2006bcf8fa7a17ccbe5e39510eebb7d6e8785a152ad93`. Standards: none recorded.
+- Authority: `sha256:c21e93f50446c5beee68309a35eef92d1ea7d1a8f99dc46427b7b5e1771c16b2`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 - Limitation: Codex supports plugin-level command hooks, but has no faithful skill-local or project-agent hook destination and narrower event/matcher support.
@@ -39,7 +39,7 @@ Reusable hook behavior. Family: hooks. Exact aliases: `hooks`, `hook.json`.
 - Destination: [cursor-hooks](#cursor-hooks). Support: `degraded`.
 - Realization: Defines reusable adaptive hook units and renders supported plugin and Claude frontmatter hook destinations with explicit unsupported-destination results.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:400fccbb7a7aa382d60c8b8de7b7375ccf4d996bdf0211d196512852d6a6b81f`. Standards: none recorded.
+- Authority: `sha256:49ba4b2f056ae6f0482e20ccec1a4f27340ee9586e78a5f71e7e0d76d578b798`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 - Limitation: Cursor supports plugin-level command hooks, but has no faithful skill-local or project-agent hook destination and uses provider-native lower-camel event names.
@@ -120,7 +120,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Provider default: `./.claude-plugin/plugin.json`. Compiler output: `./.claude-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:3159f6fe0e37a877436567520ab57ad3472c56a03aac901b48b7e35d280949fb`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:397dbdb7f89f83629e1d9cf6416e1d172bfc761866603f02092332642e81fe96`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -131,7 +131,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Provider default: `./.codex-plugin/plugin.json`. Compiler output: `./plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:0e8c77d406c780920d0d4b665f6194300a693cb02385bee2c41cd26d71435422`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:5d891273e41ed5de9b01047ff6020500a19e272f67756af70c7b6674c9c6e6da`. Standards: `agent-plugins-1.0`.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -143,7 +143,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Provider default: `./.cursor-plugin/plugin.json`. Compiler output: `./.cursor-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:4b9408fac0173d658c6e4e1eb37633273298dd2a95962935868ed6d86326f9a9`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:38ac041d13f3edc9596016b1d1cc1023dad1328256733d175236020dc8371b91`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -154,7 +154,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Provider default: `./.mcp.json`. Compiler output: `./.mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:25dbd1f6f0985c3cb0ea0ed97849dc3f6e70a4c32ed0bc81d394ceceaf02c39d`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:46f97b415d4a4a779eb048586c1f98dcf453975d50ad94966f4ccfad04682740`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -165,7 +165,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Provider default: `./.mcp.json`. Compiler output: `./mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:3a840a2f35291d2be74b11a811352e63572ce758f3385067e8b0f5159e67bad8`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:2efc5b80519d0cddb43989322e8fadecc69983c85c6dc4b0f835d73747660ef4`. Standards: `agent-plugins-1.0`.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -177,7 +177,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Provider default: `./mcp.json`. Compiler output: `./.cursor-plugin/mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:c9aa8186a810826d52ee5939a28d5e652afa51ecd1d88051f103b3f213c48365`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:2925c0bb692d8148add5795925684fad34e7d8e7009f69817f890c6ab0d06e04`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -187,7 +187,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin README companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:6a91a445b87464f9a59393c29bb0addd2adb72b288cf5494ff895ec8245270d9`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:aac75ab09eaf8f6ed25bcf396c7208a0f4f9c3440012911618037d644d770ca8`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -197,7 +197,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin README companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:7e4349efb82b6ee5924706b3642fe75c3aaa70f9108e1308f9b7cac72c19bd19`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:a0731d589e65a0650e994d94abb5015eea49dbdee526e431f92ad0c31358a0b9`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -207,7 +207,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin README companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:88bc46cc77fe9ce59423fd5143abd442449af9d1812f450634df74673bd1785c`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:9efa37e32e6e03e5bf959796e639577b0fb2aa3066324b5a2740f5dbbbbe6f45`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -217,7 +217,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin script companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:2747884505521f8cc76cb4443c139e1ef68b45aa831ebb3c0a147620f1299462`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:b3bdab396325f02cdc90c46b5646b22b1a0a78550014cd7655af2e0197e5e80c`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -227,7 +227,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin script companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:686807d90fe40a608af6c433551410d8a0917da46343df8ec0b42a6a818b3b07`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:142309a69038c204f06c3bfdca62f98936547bcb70ae25019eb8b520da0b5d24`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -237,7 +237,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin script companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:83fca2bbfdc953f34cf406a4075235975435a7659441519cfffbf859a6cffd7a`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:5be05b9258abb94f5e1b563018013a4dbc2e0e0c572504f369eb7f18e18b5b1b`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -277,7 +277,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin source companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:47281d3031a3fc14bd986d6b9d0cca5400794752934ef9d8d8dc0266e2539e70`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:2f8d4024ac6d3191c86194229bdd7669bdc04c31db0d0dd0f45d4b19f66cd704`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -287,7 +287,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin source companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:315677ff66b8f65e89bb72194663378580eed930e1c688c6e41fb2f125033217`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:903c6240d2bb9d05034e18987888051bec6ac82f8c77e46c0ed81338c97782d7`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -297,7 +297,7 @@ Agent Plugins portable baseline. Family: standards. Exact aliases: `agent-plugin
 - Destination: none recorded. Support: `pass_through`.
 - Realization: Copies plugin source companions into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:d9f76307183676a17db83a1d8f4b2c3c389eba33da3c2ed5402e55c4653c6da9`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:c7a16f4e73ba4ea6e01064715a01e5f8c28d8fcad275e2944a09c2d1445ea902`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -346,7 +346,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 - Provider default: `./.claude-plugin/plugin.json`. Compiler output: `./.claude-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **exact**. Scope: Selected direct Claude manifest name and description strings retain their identity and descriptive metadata meaning through canonical configuration and the actual same-provider manifest, only when all three values are equal and no overriding route participates.
-- Authority: `sha256:d9a23e9d71c78e5535ac699fc6d8c23eae1c66ccbdda857f29b92607ab0b4ae5`. Standards: none recorded.
+- Authority: `sha256:7f69592ab60c6f9b9e443e2da098903fb0f3df84754c8b9318a81b110d1262d4`. Standards: none recorded.
 - Limitation: Excludes name remaps, defaults, whitespace changes, listing or native overrides, absent or unselected output, all other fields and providers, and runtime activation or behavior.
 
 ### codex: plugin-manifests
@@ -356,7 +356,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 - Provider default: `./.codex-plugin/plugin.json`. Compiler output: `./plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:d719814f995d244e740354b45a1129c88f0222637bcd6202b1f7661ed9f00a1a`. Standards: none recorded.
+- Authority: `sha256:a92760f9c902b6d3cc52db193ad29df086a5903a91688dbeda953d7af8784683`. Standards: none recorded.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -368,7 +368,7 @@ Direct Claude manifest identity round trip. Family: plugins. Exact aliases: none
 - Provider default: `./.cursor-plugin/plugin.json`. Compiler output: `./.cursor-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b894060021e5a63a0fd838ba5de186dd7de38108e0ae3bf7d183dda8ddbfc6dd`. Standards: none recorded.
+- Authority: `sha256:621df25cdd0ee4d6f85c78f2302cbe00ab3209ae88e810e7359d934555d16c06`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -383,7 +383,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **provider-only**. Scope: Claude-native plugin hook declarations without explicit marked resource arguments retain Claude event and handler semantics through validated pass-through.
-- Authority: `sha256:3bbb513e38d4733ecf4c61aa1c18e04cdb3d40f93f14a1afb2678f316ffa21c0`. Standards: none recorded.
+- Authority: `sha256:55285e8ca5692bdf3d9e6deb60fc9ef85a54267760413aa27723953605577ce0`. Standards: none recorded.
 - Limitation: The declaration is provider-native; identically spelled events on other providers do not establish equivalence. Use adaptive hooks for explicitly supported adaptation. Explicit marked command arguments use the separately validated resource-lifting path and are outside this pass-through judgment.
 
 ### codex: plugin-hooks
@@ -393,7 +393,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:cb3ad39d5037066660674cd929a05876a196ddb9b157b7b99980fb9f86345501`. Standards: none recorded.
+- Authority: `sha256:81e01926751ee7268d8974647bd8a9ab4a1cafad96752dedd302d962e591c3dd`. Standards: none recorded.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -405,7 +405,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Provider default: `./hooks/hooks.json`. Compiler output: `./.cursor-plugin/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:c8152a5892a14eac7f4287f94c5430397c2fcc567dd131b591f04be921a8996e`. Standards: none recorded.
+- Authority: `sha256:021d39d8e1cc1dd083b2ece54ba173e6a4e39def442c13ea32a4a08a5dfab34e`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -419,7 +419,7 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 - Destination: [claude-subagent](#claude-subagent). Support: `pass_through`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:db81ae01640f8e043e8262303bd319c95216dde173650544e71be942b93c2702`. Standards: none recorded.
+- Authority: `sha256:2616bd13bbe48900dad21f251b757e1b049e42d73170d0b34c543021ab9095d7`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -429,7 +429,7 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 - Destination: [codex-plugin](#codex-plugin). Support: `unsupported`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unavailable**. Scope: The pinned Codex plugin contract has no plugin agents component; Skillset cannot faithfully emit plugin-packaged agents there.
-- Authority: `sha256:f6860f99354cd7083def66a68835e9d19241c56c57c44f7c6579d675dc43e9cc`. Standards: none recorded.
+- Authority: `sha256:a4c274947f58c11537ab4aabcbd309a49c27eff47a0908cc5f2d6b3a84e0ce72`. Standards: none recorded.
 - Limitation: This is a plugin-packaging limitation. It does not mean Codex project agents are unavailable.
 - Limitation: Codex plugin documentation does not include a plugin agents component.
 
@@ -439,7 +439,7 @@ Plugin-packaged agents. Family: plugins. Exact aliases: `agents/`.
 - Destination: [cursor-agent](#cursor-agent). Support: `pass_through`.
 - Realization: Allows Claude plugin agents as target-native companion files and rejects Codex plugin agents.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:fbc8b60716e79082276f1f6a15869ed73446b6712b4035f6dd8508a5c9496334`. Standards: none recorded.
+- Authority: `sha256:c5bdf2b691ad345e2f6d3da5bac22e8dfc351dfe97489a89ddeab2bb19f48c3d`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -454,7 +454,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Provider default: `./.claude-plugin/plugin.json`. Compiler output: `./.claude-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:1a6af28f9ba7fe726b5957fe062bf5118012e5d98d58c5a9be4557118fa3b240`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:0dc0bc0ba5b4dd22056568fbde80ba0a4ca610b36670b1df87814770e21523fb`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -465,7 +465,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Provider default: `./.codex-plugin/plugin.json`. Compiler output: `./plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:7bb0e15f8ede5f8ab2fea28aec8c21006efd8562bf9d5303e96911d41519a9bb`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:deaa50601160a3b57c5577a06ab6ae8cf95c8f5dbf43e9eb9e3f28855f3cc8d9`. Standards: `agent-plugins-1.0`.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -477,7 +477,7 @@ Plugin identity and components. Family: plugins. Exact aliases: `plugins`, `plug
 - Provider default: `./.cursor-plugin/plugin.json`. Compiler output: `./.cursor-plugin/plugin.json`.
 - Realization: Projects plugin metadata and component wiring into target-native plugin manifests.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b6d6dfd3664ce5ebe74c8082eb461d4b27499fa715207dcb4f21e1425fa9a014`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:08fd42964191d88ce672215d881392608cbdeb2a2921e7c869f18ea0354c1e5e`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -492,7 +492,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Provider default: `./.mcp.json`. Compiler output: `./.mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:5d853687cb5de782162dc0190fe15d77a41a20eaf7de921dbe87c825abfc1f54`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:312b323c3607c8cdfcdad60f31e812be02fce926509d08e130f6214e86d03894`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
@@ -503,7 +503,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Provider default: `./.mcp.json`. Compiler output: `./mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:01b492249ebcea163a2426a00cce9f241eca8fd3cc01a67423221c74c7181153`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:48c0f7b126bf9e532e318fef140e1b25bd50cd9c98c0fe088c2fe04399c9cb5e`. Standards: `agent-plugins-1.0`.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -515,7 +515,7 @@ Plugin MCP servers. Family: mcp. Exact aliases: `mcp`, `mcpServers`, `.mcp.json`
 - Provider default: `./mcp.json`. Compiler output: `./.cursor-plugin/mcp.json`.
 - Realization: Normalizes portable plugin MCP server definitions and renders them into generated provider plugin outputs.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:f11bba0e0895cb27d5cfbadfd91090108429ba757a180e34ca59c8fd8cf69bc4`. Standards: `agent-plugins-1.0`.
+- Authority: `sha256:73614a2c4bb2050520b599b2166f0755857c7bf195603df371c86cd98638e8bd`. Standards: `agent-plugins-1.0`.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 
