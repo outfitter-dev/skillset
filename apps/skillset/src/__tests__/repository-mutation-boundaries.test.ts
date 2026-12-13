@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 
 import { buildSkillset } from "@skillset/core";
-import { writeReleaseState } from "@skillset/core/internal/release-state";
+import { readReleaseState, writeReleaseState } from "@skillset/core/internal/release-state";
 
 import {
   createTestGitFixtureRoot,
@@ -264,6 +264,49 @@ describe("SET-637 repository mutation boundaries", () => {
       expect(await readFile(reasonFile, "utf8")).toBe(reasonBefore);
       expect(await readFile(legacyFile, "utf8")).toBe(legacyBefore);
       expect(await readFile(join(outside, "sentinel.txt"), "utf8")).toBe("outside\n");
+    });
+  });
+
+  test("release state publication replaces a linked leaf without writing to its target", async () => {
+    await withBoundary(async (root, outside) => {
+      const state = join(root, ".skillset/changes/state.json");
+      await mkdir(join(root, ".skillset/changes"), { recursive: true });
+      await symlink(join(outside, "sentinel.txt"), state, "file");
+      await writeReleaseState(root, { scopes: {} });
+      expect((await lstat(state)).isFile()).toBe(true);
+      expect(await readReleaseState(root)).toEqual({ scopes: {} });
+      expect(await readFile(join(outside, "sentinel.txt"), "utf8")).toBe("outside\n");
+    });
+  });
+
+  test("pending removal and rollback replace only the leaf entry", async () => {
+    await withBoundary(async (root, outside) => {
+      await initWorkspace(root);
+      await scaffoldSourceUnit(root, { kind: "skill", name: "demo", write: true });
+      await commitWorkspace(root);
+      const { entry } = await addChangeEntry(root, {
+        bump: "patch",
+        reason: { kind: "inline", value: "Exercise pending removal and rollback with a linked entry." },
+        scopes: ["skill:demo"],
+      });
+      const pending = join(root, entry.path);
+      const original = await readFile(pending, "utf8");
+      const target = join(outside, "sentinel.txt");
+      await expect(applyRelease(root, {
+        beforePendingRemoval: async (path) => {
+          expect(path).toBe(entry.path);
+          await rm(pending);
+          await symlink(target, pending, "file");
+        },
+        beforeBuild: async () => {
+          await expect(lstat(pending)).rejects.toHaveProperty("code", "ENOENT");
+          await symlink(target, pending, "file");
+          throw new Error("stop before build");
+        },
+      })).rejects.toThrow("stop before build");
+      expect((await lstat(pending)).isFile()).toBe(true);
+      expect(await readFile(pending, "utf8")).toBe(original);
+      expect(await readFile(target, "utf8")).toBe("outside\n");
     });
   });
 

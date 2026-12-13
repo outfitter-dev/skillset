@@ -26,11 +26,12 @@ import {
 } from "./change-ledger-write";
 import { renameDirectoryNoReplace } from "./directory-rename-no-replace";
 import { supportsGeneratedFileModes } from "./generated-file-mode";
-import { compareStrings, isAncestorPath, isPathInside } from "./path";
+import { compareStrings, isAncestorPath, isPathInside, logicalDiagnosticPath } from "./path";
 import {
   prepareRepositoryMutationPath,
   RepositoryMutationError,
   resolveWorkspaceMutationRoot,
+  wrapInspectError,
   type RepositoryMutationTestHooks,
 } from "./repository-mutation";
 import { hashSkillDirectory } from "./source-tree-identity";
@@ -1912,20 +1913,21 @@ async function inspectPath(workspaceRoot: string, path: NormalizedPath) {
       if (isMissing(error)) {
         return;
       }
-      throw error;
+      throw asTransactionError(
+        wrapInspectError(error, logicalDiagnosticPath(workspaceRoot, current))
+      );
     });
     if (entry === undefined) {
       return;
     }
-    if (entry.isSymbolicLink()) {
-      throw transactionError(
-        `refusing to traverse symbolic link: ${nodePath.relative(workspaceRoot, current)}`
-      );
-    }
-    if (current !== path.absolute && !entry.isDirectory()) {
-      throw transactionError(
-        `refusing to traverse non-directory path: ${nodePath.relative(workspaceRoot, current)}`
-      );
+    const isLink = entry.isSymbolicLink();
+    if (isLink || (current !== path.absolute && !entry.isDirectory())) {
+      const logicalPath = logicalDiagnosticPath(workspaceRoot, current);
+      const kind = isLink ? "symbolic link" : "non-directory path";
+      throw asTransactionError(new RepositoryMutationError(
+        `refusing to traverse ${kind}: ${logicalPath}`,
+        { logicalPath }
+      ));
     }
     if (current === path.absolute) {
       return entry;

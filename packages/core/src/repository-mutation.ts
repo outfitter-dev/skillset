@@ -248,12 +248,6 @@ async function inspectComponent(path: string, logicalPath: string) {
     if (isErrno(error, "ENOENT")) {
       return;
     }
-    if (isErrno(error, "ENOTDIR")) {
-      throw new RepositoryMutationError(
-        `refusing to traverse non-directory parent: ${logicalPath}`,
-        { logicalPath }
-      );
-    }
     throw wrapInspectError(error, logicalPath);
   }
 }
@@ -284,11 +278,17 @@ function assertPlainDirectory(
   }
 }
 
-function wrapInspectError(error: unknown, logicalPath: string): Error {
+export function wrapInspectError(error: unknown, logicalPath: string): Error {
   if (error instanceof RepositoryMutationError) {
     return error;
   }
   const code = errnoCode(error);
+  if (code === "ENOTDIR") {
+    return new RepositoryMutationError(
+      `refusing to traverse non-directory parent: ${logicalPath}`,
+      { cause: error, code, logicalPath }
+    );
+  }
   if (code !== undefined && INSPECT_FAILURE_CODES.has(code)) {
     return new RepositoryMutationError(
       `unable to inspect ${logicalPath}: ${code}`,
