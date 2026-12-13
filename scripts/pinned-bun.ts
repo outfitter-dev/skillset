@@ -80,6 +80,14 @@ export function pinnedBunRoot(
   );
 }
 
+const hashFile = async (path: string): Promise<string> => {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) {
+    hash.update(chunk);
+  }
+  return hash.digest("hex");
+};
+
 /** Name of the `bunx` shim beside the interpreter. */
 export function pinnedBunxExecutableName(
   platform: NodeJS.Platform = process.platform
@@ -109,14 +117,27 @@ export async function ensurePinnedBunx(
   binDir: string,
   executableName = pinnedBunExecutableName(),
   bunxName = pinnedBunxExecutableName(),
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  digest = hashFile
 ): Promise<void> {
   const bunPath = join(binDir, executableName);
   const bunxPath = join(binDir, bunxName);
   if (!(await isExecutable(bunPath))) {
     throw new Error(`pinned Bun interpreter is missing or unusable at ${bunPath}`);
   }
-  if (await isPinnedBunx(binDir, executableName, bunxName, platform)) return;
+  const isPublished = async () => {
+    try {
+      return await isPinnedBunx(binDir, executableName, bunxName, platform, digest);
+    } catch (error) {
+      if (platform === "win32" && isWindowsReplaceContention(error)) {
+        throw new WindowsBunxContentionError(`could not inspect pinned bunx at ${bunxPath}`, error);
+      }
+      throw error;
+    }
+  };
+  if (await isPublished()) {
+    return;
+  }
   const stagedPath = join(binDir, `${bunxName}.${randomUUID()}.tmp`);
   try {
     if (platform === "win32") {
@@ -128,16 +149,14 @@ export async function ensurePinnedBunx(
       await symlink(executableName, stagedPath);
     }
     if (platform === "win32") {
-      await replaceWindowsBunx(stagedPath, bunxPath, () =>
-        isPinnedBunx(binDir, executableName, bunxName, platform)
-      );
+      await replaceWindowsBunx(stagedPath, bunxPath, isPublished);
     } else {
       await rename(stagedPath, bunxPath);
     }
   } finally {
     await rm(stagedPath, { force: true }).catch(() => {});
   }
-  if (!(await isPinnedBunx(binDir, executableName, bunxName, platform))) {
+  if (!(await isPublished())) {
     throw new Error(`pinned bunx could not be repaired at ${bunxPath}`);
   }
 }
@@ -161,35 +180,110 @@ export async function replaceWindowsBunx(
   stagedPath: string,
   bunxPath: string,
   isPublished: () => Promise<boolean>,
-  renameFile: (from: string, to: string) => Promise<void> = rename
+  renameFile: (from: string, to: string) => Promise<void> = rename,
+  delay: (milliseconds: number) => Promise<void> = Bun.sleep
 ): Promise<void> {
+  let contention: unknown;
   for (let attempt = 1; ; attempt += 1) {
-    try {
-      await renameFile(stagedPath, bunxPath);
-      return;
-    } catch (error) {
-      if (!isWindowsReplaceContention(error)) throw error;
-      if (await isPublished()) return;
-      if (attempt >= WINDOWS_REPLACE_ATTEMPTS) throw error;
-      await chmod(bunxPath, 0o755).catch(() => {});
-      await Bun.sleep(50 * attempt);
+    if (contention === undefined) {
+      try {
+        await renameFile(stagedPath, bunxPath);
+        return;
+      } catch (error) {
+        if (!isWindowsReplaceContention(error)) {
+          throw error;
+        }
+        contention = error;
+      }
     }
+    // Another publisher may have finished. If the same lock also blocks
+    // inspection, spend the next attempt checking before mutating anything.
+    let published: boolean | undefined;
+    try {
+      published = await isPublished();
+    } catch (error) {
+      if (!isWindowsReplaceContention(error)) {
+        throw error;
+      }
+    }
+    if (published) {
+      return;
+    }
+    if (attempt >= WINDOWS_REPLACE_ATTEMPTS) {
+      throw new WindowsBunxContentionError(
+        `could not replace pinned bunx at ${bunxPath} after ${attempt} attempts`,
+        contention
+      );
+    }
+    if (published === false) {
+      await chmod(bunxPath, 0o755).catch(() => {});
+      contention = undefined;
+    }
+    await delay(50 * attempt);
+  }
+}
+
+class WindowsBunxContentionError extends Error {
+  readonly code: string;
+
+  constructor(operation: string, cause: unknown) {
+    const code = errorCode(cause) ?? "UNKNOWN";
+    super(
+      `${operation} because it remains in use or otherwise locked (${code})`,
+      { cause }
+    );
+    this.name = "WindowsBunxContentionError";
+    this.code = code;
   }
 }
 
 function isWindowsReplaceContention(error: unknown): boolean {
+  const code = errorCode(error);
+  return code !== undefined && WINDOWS_REPLACE_CONTENTION.has(code);
+}
+
+function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("code" in error)) {
+    return undefined;
+  }
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+/** Keep a failed in-place repair visible only when every fallback also fails. */
+export function pinnedBunFallbackFailure(
+  fallbackFailure: unknown,
+  repairFailure: unknown
+): unknown {
+  if (!(repairFailure instanceof WindowsBunxContentionError)) {
+    return fallbackFailure;
+  }
+  return new AggregateError(
+    [repairFailure, fallbackFailure],
+    `pinned Bun provisioning failed after bunx repair contention: ${repairFailure.message}; fallback failed: ${errorMessage(fallbackFailure)}`,
+    { cause: fallbackFailure }
+  );
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// Missing entries can be repaired. Other inspection failures say nothing
+// about the existing bytes and must not authorize replacement or quarantine.
+const absentOrThrow = (error: unknown): false => {
+  const code = errorCode(error);
+  if (code === "ENOENT" || code === "ENOTDIR") {
     return false;
   }
-  const { code } = error;
-  return typeof code === "string" && WINDOWS_REPLACE_CONTENTION.has(code);
-}
+  throw error;
+};
 
 async function isPinnedBunx(
   binDir: string,
   executableName: string,
   bunxName: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  digest: typeof hashFile
 ): Promise<boolean> {
   const bunxPath = join(binDir, bunxName);
   try {
@@ -202,19 +296,13 @@ async function isPinnedBunx(
     // A copied Windows launcher has no link target to inspect. Compare its
     // bytes with the pinned interpreter rather than trusting an existing name.
     const [bunHash, bunxHash] = await Promise.all([
-      hashFile(join(binDir, executableName)),
-      hashFile(bunxPath),
+      digest(join(binDir, executableName)),
+      digest(bunxPath),
     ]);
     return bunHash === bunxHash;
-  } catch {
-    return false;
+  } catch (error) {
+    return absentOrThrow(error);
   }
-}
-
-async function hashFile(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest("hex");
 }
 
 /** Native executable name produced by Bun's platform installer. */
@@ -286,8 +374,8 @@ async function isExecutable(path: string): Promise<boolean> {
       info.isFile() &&
       (process.platform === "win32" || (info.mode & 0o111) !== 0)
     );
-  } catch {
-    return false;
+  } catch (error) {
+    return absentOrThrow(error);
   }
 }
 
@@ -374,30 +462,30 @@ async function pathExists(path: string): Promise<boolean> {
  * it. Every branch that accepts a root gates on this, so none can hand back
  * a root whose `bunx` falls through to the ambient PATH.
  *
- * `unknown` means the question could not be answered right now — the file is
- * there but could not be executed. Callers that destroy state must treat it as
- * "leave alone", never as "wrong".
+ * `unknown` means inspection or execution could not complete. Callers that
+ * replace cache entries must leave the existing root alone.
  */
 export type CacheRootState = "valid" | "invalid" | "unknown";
 
 export async function pinnedBunRootState(
   root: string,
   version: string,
-  executableName: string
+  executableName: string,
+  platform: NodeJS.Platform = process.platform,
+  digest = hashFile
 ): Promise<CacheRootState> {
   const binDir = join(root, "bin");
   const binPath = join(binDir, executableName);
-  if (!(await isExecutable(binPath))) return "invalid";
-  if (!(await isOwnedLayout(root, executableName))) return "invalid";
-  if (
-    !(await isPinnedBunx(
-      binDir,
-      executableName,
-      pinnedBunxExecutableName(),
-      process.platform
-    ))
-  ) {
-    return "invalid";
+  try {
+    if (!(await isOwnedLayout(root, executableName))) {
+      return "invalid";
+    }
+    const shim = pinnedBunxExecutableName(platform);
+    if (!(await isPinnedBunx(binDir, executableName, shim, platform, digest))) {
+      return "invalid";
+    }
+  } catch {
+    return "unknown";
   }
   const probe = await probeVersion(binPath);
   if (probe.kind === "unavailable") return "unknown";
@@ -411,8 +499,12 @@ export async function pinnedBunRootState(
  * so the caller reports `invalid` instead of throwing mid-publication.
  */
 async function isOwnedEntry(path: string): Promise<boolean> {
-  const info = await lstat(path).catch(() => undefined);
-  return info !== undefined && !info.isSymbolicLink();
+  try {
+    const info = await lstat(path);
+    return !info.isSymbolicLink();
+  } catch (error) {
+    return absentOrThrow(error);
+  }
 }
 
 /**
@@ -451,15 +543,13 @@ export async function publishPinnedBunCache(
   version: string,
   staging: string,
   targetRoot: string,
-  executableName = pinnedBunExecutableName()
+  executableName = pinnedBunExecutableName(),
+  delay: (milliseconds: number) => Promise<void> = Bun.sleep
 ): Promise<void> {
   const stagedState = await pinnedBunRootState(staging, version, executableName);
   if (stagedState === "unknown") {
-    // Twin of the target-side case: a spawn that failed for a transient reason
-    // says nothing about what was staged, so it must not be reported as a
-    // wrong-version interpreter.
     throw new Error(
-      `could not verify the staged bun-v${version} runtime: it could not be executed on this host`
+      `could not verify the staged bun-v${version} runtime: it could not be inspected or executed on this host`
     );
   }
   if (stagedState !== "valid") {
@@ -470,10 +560,8 @@ export async function publishPinnedBunCache(
     const state = await pinnedBunRootState(targetRoot, version, executableName);
     if (state === "valid") return;
     if (state === "unknown") {
-      // Could not execute the existing interpreter. That is not evidence it is
-      // wrong, so back off and re-probe rather than quarantining a root another
-      // process may be using.
-      await Bun.sleep(50 * (attempt + 1));
+      // Re-probe without quarantining a runtime another process may be using.
+      await delay(50 * (attempt + 1));
       continue;
     }
 
@@ -484,7 +572,7 @@ export async function publishPinnedBunCache(
       const after = await pinnedBunRootState(targetRoot, version, executableName);
       if (after === "valid") return;
       if (after === "unknown") {
-        await Bun.sleep(50 * (attempt + 1));
+        await delay(50 * (attempt + 1));
         continue;
       }
       if (!(await pathExists(targetRoot))) continue;
@@ -519,7 +607,7 @@ export async function publishPinnedBunCache(
     // the root was deliberately left alone. Saying "could not publish" here
     // would send a reader looking for corruption that is not there.
     throw new Error(
-      `could not verify bun-v${version} cache at ${targetRoot}: the interpreter there could not be executed on this host after repeated attempts, and the existing cache was left untouched`
+      `could not verify bun-v${version} cache at ${targetRoot}: the runtime could not be inspected or executed after repeated attempts, and the existing cache was left untouched`
     );
   }
   throw new Error(`could not publish bun-v${version} cache at ${targetRoot}`);
@@ -637,8 +725,15 @@ export async function resolvePinnedBun(repoRoot: string): Promise<PinnedBun> {
   // shim, so a failed repair cannot let `bunx` fall through to ambient PATH.
   // Never repair through a linked root or bin/: that would rewrite the
   // bunx of whatever install the link points at.
-  if (await isOwnedLayout(root, pinnedBunExecutableName())) {
-    await ensurePinnedBunx(binDir).catch(() => {});
+  let bunxRepairFailure: unknown;
+  try {
+    if (await isOwnedLayout(root, pinnedBunExecutableName())) {
+      await ensurePinnedBunx(binDir);
+    }
+  } catch (error) {
+    if (error instanceof WindowsBunxContentionError) {
+      bunxRepairFailure = error;
+    }
   }
   if (await isPinnedBunRoot(root, version, pinnedBunExecutableName())) {
     return { binDir, binPath, source: "cached", version };
@@ -653,14 +748,19 @@ export async function resolvePinnedBun(repoRoot: string): Promise<PinnedBun> {
     }
   }
 
-  await installPinnedBun(version, root);
+  try {
+    await installPinnedBun(version, root);
+  } catch (error) {
+    throw pinnedBunFallbackFailure(error, bunxRepairFailure);
+  }
   const observed = await reportedVersion(binPath);
   if (observed !== version) {
-    throw new Error(
+    const failure = new Error(
       `pinned Bun ${version} could not be provisioned at ${binPath}; ` +
         `the interpreter there reports ${observed ?? "nothing"}. ` +
         `Ambient Bun is ${Bun.version}.`
     );
+    throw pinnedBunFallbackFailure(failure, bunxRepairFailure);
   }
   return { binDir, binPath, source: "installed", version };
 }

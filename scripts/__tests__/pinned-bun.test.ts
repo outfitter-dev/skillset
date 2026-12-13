@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   chmod,
   copyFile,
+  lstat,
   mkdir,
   readFile,
   readlink,
@@ -17,11 +18,11 @@ import {
   ensurePinnedBunx,
   isTransientSpawnFailure,
   pinnedBunExecutableName,
+  pinnedBunFallbackFailure,
   pinnedBunxExecutableName,
-  pinnedBunRoot,
   pinnedBunRootState,
+  publishPinnedBunCache,
   replaceWindowsBunx,
-  resolvePinnedBun,
 } from "../pinned-bun";
 import { createTestFixtureRoot } from "../test-helpers/fixture-root";
 
@@ -42,6 +43,15 @@ async function temporaryDir(label: string): Promise<string> {
   return createTestFixtureRoot(`skillset-pinned-bun-${label}-`);
 }
 
+async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected promise to reject");
+}
+
 /**
  * A stand-in interpreter that reports the version asked of it.
  *
@@ -56,14 +66,6 @@ async function fakeInterpreter(version: string): Promise<string> {
   await chmod(path, 0o755);
   return path;
 }
-
-// Skipped on a cold cache: resolving would adopt, writing about 61 MB into the
-// contributor's real home, outside the sandbox's XDG containment. Decided at
-// module scope so a skip is reported as a skip; returning early from the test
-// would record a pass on the machine where the guard never ran.
-const cacheIsWarm =
-  (await pinnedBunRootState(pinnedBunRoot(Bun.version), Bun.version, "bun")) ===
-  "valid";
 
 const posix = process.platform !== "win32";
 
@@ -137,6 +139,42 @@ test("ensurePinnedBunx repairs a stale Windows-style copy", async () => {
   expect(await readFile(bunx, "utf8")).toBe("pinned runtime");
 });
 
+for (const code of ["EBUSY", "EMFILE", "EACCES"] as const) {
+  test(`a Windows shim hash failure (${code}) leaves the cache unclassified and untouched`, async () => {
+    const root = await temporaryDir("bunx-unreadable");
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    const interpreter = join(bin, "bun.exe");
+    const shim = join(bin, "bunx.exe");
+    await writeFile(interpreter, "pinned runtime");
+    await chmod(interpreter, 0o755);
+    await writeFile(shim, "existing shim");
+    const before = await stat(shim);
+    const unavailable = Object.assign(new Error(code), { code });
+    const hash = (file: string) =>
+      file === shim ? Promise.reject(unavailable) : Promise.resolve("hash");
+
+    expect(await pinnedBunRootState(root, "1.4.0", "bun.exe", "win32", hash)).toBe("unknown");
+    const failure = await rejectionOf(
+      ensurePinnedBunx(bin, "bun.exe", "bunx.exe", "win32", hash)
+    );
+    const fallback = new Error("installer failed");
+    const combined = pinnedBunFallbackFailure(fallback, failure);
+    if (code === "EMFILE") {
+      expect(failure).toBe(unavailable);
+      expect(combined).toBe(fallback);
+    } else {
+      expect(failure).toMatchObject({ cause: unavailable, code });
+      expect((combined as Error).message).toContain("could not inspect pinned bunx");
+      expect((combined as Error).message).toContain(shim);
+      expect((combined as Error).message).toContain("installer failed");
+    }
+    expect(await readFile(shim, "utf-8")).toBe("existing shim");
+    const after = await stat(shim);
+    expect(after.ino).toBe(before.ino);
+  });
+}
+
 describe("replaceWindowsBunx", () => {
   // Windows refuses to rename over a file another handle holds open (a
   // concurrent repair hashing it, or a scanner) with EPERM. POSIX rename never
@@ -146,11 +184,25 @@ describe("replaceWindowsBunx", () => {
 
   test("retries a contended replace until it lands", async () => {
     let calls = 0;
-    await replaceWindowsBunx("staged", "target", async () => false, async () => {
-      calls += 1;
-      if (calls < 3) throw contended(calls === 1 ? "EPERM" : "EBUSY");
-    });
+    const delays: number[] = [];
+    await replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
+        calls += 1;
+        if (calls < 3) {
+          throw contended(calls === 1 ? "EPERM" : "EBUSY");
+        }
+        return Promise.resolve();
+      },
+      (milliseconds) => {
+        delays.push(milliseconds);
+        return Promise.resolve();
+      }
+    );
     expect(calls).toBe(3);
+    expect(delays).toEqual([50, 100]);
   });
 
   test("stops once a concurrent repair has published the pinned copy", async () => {
@@ -162,26 +214,191 @@ describe("replaceWindowsBunx", () => {
     expect(calls).toBe(1);
   });
 
-  test("gives up after bounded attempts and rethrows the contention", async () => {
-    let calls = 0;
-    await expect(
-      replaceWindowsBunx("staged", "target", async () => false, async () => {
-        calls += 1;
+  test("rechecks a locked concurrent publication before touching the shim again", async () => {
+    let inspections = 0;
+    let renames = 0;
+    const delays: number[] = [];
+    await replaceWindowsBunx(
+      "staged",
+      "target",
+      () => {
+        inspections += 1;
+        if (inspections < 3) {
+          throw contended(inspections === 1 ? "EBUSY" : "EACCES");
+        }
+        return Promise.resolve(true);
+      },
+      () => {
+        renames += 1;
         throw contended("EPERM");
-      })
-    ).rejects.toThrow("EPERM");
+      },
+      (ms) => {
+        delays.push(ms);
+        return Promise.resolve();
+      }
+    );
+    expect({ delays, inspections, renames }).toEqual({
+      delays: [50, 100],
+      inspections: 3,
+      renames: 1,
+    });
+  });
+
+  test("preserves the original contention for fallback when every publication check is locked", async () => {
+    const renameError = contended("EPERM");
+    const delays: number[] = [];
+    let inspections = 0;
+    let renames = 0;
+    const failure = await rejectionOf(replaceWindowsBunx(
+      "staged",
+      "target",
+      () => {
+        inspections += 1;
+        throw contended("EBUSY");
+      },
+      () => {
+        renames += 1;
+        throw renameError;
+      },
+      (ms) => {
+        delays.push(ms);
+        return Promise.resolve();
+      }
+    ));
+    expect(inspections).toBe(10);
+    expect(renames).toBe(1);
+    expect(delays).toEqual([50, 100, 150, 200, 250, 300, 350, 400, 450]);
+    expect(failure).toMatchObject({ cause: renameError, code: "EPERM" });
+    const fallback = new Error("installer failed");
+    const combined = pinnedBunFallbackFailure(fallback, failure);
+    expect(combined).toBeInstanceOf(AggregateError);
+    expect((combined as AggregateError).errors).toEqual([failure, fallback]);
+  });
+
+  test("resumes replacement only after a locked shim can be classified as stale", async () => {
+    const order: string[] = [];
+    await replaceWindowsBunx(
+      "staged",
+      "target",
+      () => {
+        order.push("inspect");
+        if (order.length === 2) {
+          throw contended("EPERM");
+        }
+        return Promise.resolve(false);
+      },
+      () => {
+        order.push("rename");
+        if (order.length === 1) {
+          throw contended("EBUSY");
+        }
+        return Promise.resolve();
+      },
+      () => Promise.resolve()
+    );
+    expect(order).toEqual(["rename", "inspect", "inspect", "rename"]);
+  });
+
+  test("propagates inspection errors unrelated to Windows contention", async () => {
+    const unavailable = contended("EMFILE");
+    const failure = await rejectionOf(replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.reject(unavailable),
+      () => Promise.reject(contended("EPERM")),
+      () => Promise.resolve()
+    ));
+    expect(failure).toBe(unavailable);
+  });
+
+  test("explains exhausted contention without waiting in the test", async () => {
+    let calls = 0;
+    const delays: number[] = [];
+    const contention = contended("EPERM");
+    const replacement = replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
+        calls += 1;
+        throw contention;
+      },
+      (milliseconds) => {
+        delays.push(milliseconds);
+        return Promise.resolve();
+      }
+    );
+    const failure = await rejectionOf(replacement);
     expect(calls).toBe(10);
+    expect(delays).toEqual([50, 100, 150, 200, 250, 300, 350, 400, 450]);
+    expect(failure).toMatchObject({ cause: contention, code: "EPERM" });
+    expect((failure as Error).message).toContain(
+      "could not replace pinned bunx at target after 10 attempts because it remains in use"
+    );
   });
 
   test("does not retry an unrelated failure", async () => {
     let calls = 0;
-    await expect(
-      replaceWindowsBunx("staged", "target", async () => false, async () => {
+    const delays: number[] = [];
+    const unrelated = contended("ENOENT");
+    const replacement = replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
         calls += 1;
-        throw contended("ENOENT");
-      })
-    ).rejects.toThrow("ENOENT");
+        throw unrelated;
+      },
+      (milliseconds) => {
+        delays.push(milliseconds);
+        return Promise.resolve();
+      }
+    );
+    const failure = await rejectionOf(replacement);
     expect(calls).toBe(1);
+    expect(delays).toEqual([]);
+    expect(failure).toBe(unrelated);
+  });
+
+  test("retains exhausted repair context only when fallback provisioning fails", async () => {
+    const contention = contended("EPERM");
+    const replacement = replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.resolve(false),
+      () => {
+        throw contention;
+      },
+      () => Promise.resolve()
+    );
+    const repairFailure = await rejectionOf(replacement);
+    const fallbackFailure = new Error("installer failed");
+
+    const failure = pinnedBunFallbackFailure(
+      fallbackFailure,
+      repairFailure
+    );
+
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors).toEqual([
+      repairFailure,
+      fallbackFailure,
+    ]);
+    expect(failure).toMatchObject({ cause: fallbackFailure });
+    expect((failure as Error).message).toContain(
+      "could not replace pinned bunx at target"
+    );
+    expect((failure as Error).message).toContain("installer failed");
+  });
+
+  test("leaves fallback failures unchanged after unrelated repair errors", () => {
+    const fallbackFailure = new Error("installer failed");
+    expect(
+      pinnedBunFallbackFailure(
+        fallbackFailure,
+        contended("ENOENT")
+      )
+    ).toBe(fallbackFailure);
   });
 });
 
@@ -376,23 +593,95 @@ describe.skipIf(!posix)("pinnedBunRootState", () => {
   });
 });
 
-describe("resolvePinnedBun", () => {
-  test.skipIf(!cacheIsWarm)(
-    "resolves inside the version-scoped cache, never an ambient directory",
-    async () => {
-    const cacheRoot = pinnedBunRoot(Bun.version);
-    const repoRoot = await temporaryDir("repo");
-    await writeFile(join(repoRoot, ".bun-version"), `${Bun.version}\n`);
-
-    const resolved = await resolvePinnedBun(repoRoot);
-
-    // Structural guard against reintroducing a branch that hands back
-    // whichever directory the ambient interpreter happened to occupy.
-    expect(resolved.version).toBe(Bun.version);
-    expect(resolved.binDir).toBe(join(cacheRoot, "bin"));
-    expect(dirname(resolved.binPath)).toBe(resolved.binDir);
+test.skipIf(!posix || process.getuid?.() === 0)(
+  "publication leaves a cache it cannot inspect untouched",
+  async () => {
+    const parent = await temporaryDir("bun-unreadable");
+    const version = "9.9.9";
+    const source = await fakeInterpreter(version);
+    const staging = join(parent, "staging");
+    const target = join(parent, "target");
+    await adoptPinnedBun(version, staging, source);
+    await adoptPinnedBun(version, target, source);
+    const bin = join(target, "bin");
+    const before = await stat(target);
+    const delays: number[] = [];
+    await chmod(bin, 0o000);
+    try {
+      expect(await pinnedBunRootState(target, version, "bun")).toBe("unknown");
+      await expect(
+        publishPinnedBunCache(version, staging, target, "bun", (wait) => {
+          delays.push(wait);
+          return Promise.resolve();
+        })
+      ).rejects.toThrow("existing cache was left untouched");
+    } finally {
+      await chmod(bin, 0o755);
     }
+    const after = await stat(target);
+    expect(after.ino).toBe(before.ino);
+    expect(delays).toEqual([50, 100, 150, 200, 250]);
+    expect(await pinnedBunRootState(target, version, "bun")).toBe("valid");
+    expect(await pinnedBunRootState(staging, version, "bun")).toBe("valid");
+  }
+);
+
+test("resolvePinnedBun repairs a legacy cache in place and reuses it on the next run", async () => {
+  const home = await temporaryDir("home");
+  const { version } = Bun;
+  const cacheRoot = join(
+    home,
+    ".cache",
+    "skillset",
+    "bun",
+    `${process.platform}-${process.arch}`,
+    version
   );
+  const binDir = join(cacheRoot, "bin");
+  const binPath = join(binDir, pinnedBunExecutableName());
+  await writeFile(join(home, ".bun-version"), version);
+  await mkdir(binDir, { recursive: true });
+  await copyFile(process.execPath, binPath);
+  const before = await lstat(binPath, { bigint: true });
+
+  // Bun caches the home directory on startup. Refuse to touch a real cache
+  // if the child ignored the fixture profile.
+  const expectCachedRuntime = (): void => {
+    const probe = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `import { pinnedBunRoot, resolvePinnedBun } from "./pinned-bun.ts";
+         if (pinnedBunRoot(Bun.version) !== process.env.EXPECTED_CACHE) throw new Error("unexpected home");
+         console.log(JSON.stringify(await resolvePinnedBun(process.env.HOME)));`,
+      ],
+      cwd: join(import.meta.dir, ".."),
+      env: {
+        ...process.env,
+        EXPECTED_CACHE: cacheRoot,
+        HOME: home,
+        PATH: binDir,
+        USERPROFILE: home,
+      },
+    });
+    expect(probe.exitCode, probe.stderr.toString()).toBe(0);
+    expect(JSON.parse(probe.stdout.toString())).toEqual({
+      binDir,
+      binPath,
+      source: "cached",
+      version,
+    });
+  };
+
+  expectCachedRuntime();
+  const shim = join(binDir, pinnedBunxExecutableName());
+  const repaired = await lstat(shim, { bigint: true });
+
+  expectCachedRuntime();
+  const reused = await lstat(shim, { bigint: true });
+  const after = await lstat(binPath, { bigint: true });
+  expect(reused.ino).toBe(repaired.ino);
+  expect(after.ino).toBe(before.ino);
 });
 
 describe("isTransientSpawnFailure", () => {
