@@ -69,7 +69,7 @@ describe("workbench source contract schema checks", () => {
     expect(checkWorkbenchSourceContract({
       content: JSON.stringify({
         hooks: {
-          SessionStart: [{ hooks: [{ command: "./run.sh", type: "command" }] }],
+          SessionStart: [{ hooks: [{ command: "./run.sh", timeout: 0.5, type: "command" }] }],
         },
       }),
       kind: "hook",

@@ -4921,7 +4921,7 @@ function checkHookHandlers(
       handler.timeout !== undefined &&
       !(
         typeof handler.timeout === "number" &&
-        Number.isInteger(handler.timeout) &&
+        Number.isFinite(handler.timeout) &&
         handler.timeout >= 0
       )
     ) {
@@ -4929,7 +4929,7 @@ function checkHookHandlers(
         diagnostic(
           `${handlerPath}.timeout`,
           "schema/hook/handler-timeout",
-          `hook event ${event} timeout must be a non-negative integer when present`
+          `hook event ${event} timeout must be a non-negative finite number when present`
         )
       );
     }

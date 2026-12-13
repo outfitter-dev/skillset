@@ -60,6 +60,19 @@ describe("@skillset/schema contracts", () => {
     expect(validateHookDefinitionSource(flat).diagnostics).toEqual([]);
   });
 
+  it("keeps provider-native fractional hook timeouts structurally valid", () => {
+    const source = {
+      hooks: {
+        PreToolUse: [{
+          hooks: [{ command: "echo checking", timeout: 0.5, type: "command" }],
+        }],
+      },
+    };
+    const validate = new Ajv2020({ allErrors: true, strict: false }).compile(hookContract.schema);
+    expect(validate(source)).toBe(true);
+    expect(validateHookDefinitionSource(source).diagnostics).toEqual([]);
+  });
+
   it("SET-540: accepts an adaptive hook override for every canonical target", () => {
     const unit = {
       events: ["PreToolUse"],

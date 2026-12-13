@@ -212,7 +212,7 @@ export const adaptiveHookMatcherCanReachValue = (
 
   // Codex chooses exact matching for the entire plain list, including a
   // single word. A group or anchor switches the entire expression to regex.
-  // https://github.com/openai/codex/blob/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/src/engine/matcher.rs
+  // https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/matcher.rs#L12-L29
   if (target === "codex" && /^[A-Za-z0-9_|]+$/u.test(matcher)) {
     return matcher.split("|").some((candidate) => values.includes(candidate));
   }

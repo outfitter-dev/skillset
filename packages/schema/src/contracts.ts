@@ -1679,7 +1679,7 @@ function hookHandlerSchema(): SchemaJsonRecord {
       command: nonEmptyStringSchema(),
       prompt: nonEmptyStringSchema(),
       statusMessage: nonEmptyStringSchema(),
-      timeout: { minimum: 0, type: "integer" },
+      timeout: { minimum: 0, type: "number" },
       type: nonEmptyStringSchema(),
     },
     required: ["type"],

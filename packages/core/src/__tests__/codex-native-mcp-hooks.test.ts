@@ -8,6 +8,7 @@ import type { JsonRecord } from "../types";
 
 const sourcePath = "hooks/hooks.json";
 const handler = { server: "workspace", tool: "annotate", type: "mcp_tool" };
+const commandHandler = { command: "echo checking", type: "command" };
 const group = (event: string, value: JsonRecord) => ({
   hooks: { [event]: [{ hooks: [value] }] },
 });
@@ -66,6 +67,39 @@ test("Codex MCP handlers require string group matchers", () => {
   expect(() => validate(forMatcher({ tool: "Bash" }))).toThrow(
     /mcp_tool.*matcher/u
   );
+});
+
+test("Codex rejects unsupported matcher syntax without guessing escaped, class or commented text", () => {
+  for (const matcher of ["(?=Bash)Bash", "(?!Write)Bash", "(?<=run)Bash", "(?<!run)Bash"]) {
+    expect(() => validate(forMatcher(matcher))).toThrow(/invalid.*matcher/iu);
+    expect(() =>
+      validate({
+        hooks: { PreToolUse: [{ hooks: [commandHandler], matcher }] },
+      })
+    ).toThrow(/invalid.*matcher/iu);
+  }
+  for (const matcher of [
+    String.raw`\(\?=Bash\)`,
+    "[(?=)]",
+    "(?x)# (?= ignored)\nBash",
+    "(?x:# (?= ignored)\nBash)",
+    "(?P<tool>Bash)",
+  ]) {
+    expect(() => validate(forMatcher(matcher))).not.toThrow();
+  }
+});
+
+test("Codex command handlers require command even beside a valid MCP handler", () => {
+  expect(() =>
+    validate(group("PreToolUse", { type: "command" }))
+  ).toThrow(/command.*requires.*command/iu);
+  expect(() =>
+    validate({
+      hooks: {
+        PreToolUse: [{ hooks: [handler, { type: "command" }] }],
+      },
+    })
+  ).toThrow(/command.*requires.*command/iu);
 });
 
 test("Codex MCP status belongs on the handler and follows Skillset's non-empty string contract", () => {

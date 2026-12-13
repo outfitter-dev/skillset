@@ -2,7 +2,7 @@ import { validateHookDefinitionSource } from "@skillset/schema";
 import type { JsonRecord, JsonValue, TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
 import { adaptiveHookMatcherCanReachValue } from "./adaptive-hook-matcher";
-import { validateCodexMcpHandler } from "./codex-mcp-hook";
+import { validateCodexHookHandler } from "./codex-mcp-hook";
 import {
   canonicalHookEventName,
   hookHandlerTypesForEvent,
@@ -164,8 +164,8 @@ function validateProviderHooks(
               `Use a supported handler type or set ${context.target}: false for this plugin.`
           );
         }
-        if (context.target === "codex" && type === "mcp_tool") {
-          validateCodexMcpHandler(handler, group, event, context.sourcePath);
+        if (context.target === "codex") {
+          validateCodexHookHandler(handler, group, event, context.sourcePath);
         }
         if (type === "command" && handler.async === true && !capabilities.asyncCommand) {
           throw new Error(
