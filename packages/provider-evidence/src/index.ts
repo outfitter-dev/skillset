@@ -427,11 +427,11 @@ const snapshots = [
     },
     id: "cursor-plugin",
     provenance: {
-      contentHash: "sha256:3e1929d4816292e8d1901324d31b4e5cd57857f73217a9951503901e602cfb5b",
+      contentHash: "sha256:271a27e9ceead7b5324aeae8d1b81944a53cceab03c6159900f71c795318f6b7",
       fetchedAt: "2026-08-14T00:00:00-04:00",
       sources: [
         {
-          note: "Official pinned authoring schema; the installed 2026.07.23 Cursor Agent consuming parser differs on discovery-field placement, so Skillset emits the shared keywords field only.",
+          note: "The pinned schema accepts keywords. Cursor Agent 2026.07.23 differs from the schema on category and tags placement.",
           url: "https://github.com/cursor/plugins/blob/2a8044425c7bddf429c3bdedf3ab61e791d34d65/schemas/plugin.schema.json",
         },
       ],

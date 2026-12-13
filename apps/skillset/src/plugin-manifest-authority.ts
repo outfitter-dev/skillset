@@ -1,5 +1,6 @@
 import type { JsonRecord, TargetName } from "@skillset/core/internal/types";
 import type { JsonValue } from "@skillset/core";
+import { listProviderPluginManifestFields } from "@skillset/provider-evidence";
 import { readSourceAuthorRecord, validateSourceMetadata } from "@skillset/schema";
 
 export const PORTABLE_PLUGIN_METADATA_FIELDS = [
@@ -39,6 +40,7 @@ export function cursorKeywordBoundary(manifests: Iterable<ProviderPluginManifest
   readonly canonical: { readonly provider: "claude"; readonly value: string[] };
   readonly cursor: string[];
 } | undefined {
+  if (!listProviderPluginManifestFields("cursor").includes("keywords")) return undefined;
   const entries = [...manifests];
   const exactList = (provider: TargetName): string[] | undefined => {
     const values = entries.filter(([target]) => target === provider).map(([, manifest]) => manifest.keywords);
