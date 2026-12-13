@@ -12,7 +12,7 @@ import {
   AGENT_PLUGIN_MANIFEST_SCHEMA,
   renderAgentPluginManifest,
 } from "./agent-plugin-manifest";
-import { DEFAULT_PLUGIN_OUTPUT_ROOT } from "./plugin-output";
+import { AGENT_PLUGINS_MCP_FILE, DEFAULT_PLUGIN_OUTPUT_ROOT } from "./plugin-output";
 import { pluginDependencySummaries } from "./dependencies";
 import { resolveLicense, type ResolvedLicense } from "./licenses";
 import { compareStrings, isPathInside } from "./path";
@@ -153,7 +153,7 @@ export async function renderAgentPluginStandardPackages(
       if (mcp !== undefined) {
         rootFiles.push(
           textFile(
-            path.posix.join(packageRoot, "mcp.json"),
+            path.posix.join(packageRoot, AGENT_PLUGINS_MCP_FILE),
             renderValidatedJson(mcp, `${plugin.id} Agent Plugins MCP`),
             normalizePath(path.relative(graph.rootPath, mcpFeature.sourcePath))
           )

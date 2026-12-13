@@ -94,6 +94,10 @@ export function setLookupField(current: string | undefined, value: string): stri
   return value;
 }
 
+const writeLine = (writer: FiniteCommandWriter, line: string): void => {
+  writer.stdout.write(`${line}\n`);
+};
+
 function printLookupReport(
   report: LookupReport,
   writer: FiniteCommandWriter
@@ -131,7 +135,24 @@ function printLookupReport(
       if (row.semanticScope !== undefined) writeLine(writer, `    scope: ${row.semanticScope}`);
       writeLine(writer, `    source: ${row.canonical.shape}`);
       writeLine(writer, `    realization: ${row.realization.description}`);
-      writeLine(writer, `    destination: ${row.destination?.id ?? "no format snapshot"}; support: ${row.realization.destinationSupport}`);
+      const destination =
+        row.destination === undefined && row.providerDefault !== undefined
+          ? ""
+          : `destination: ${row.destination?.id ?? "no format snapshot"}; `;
+      writeLine(
+        writer,
+        `    ${destination}support: ${row.realization.destinationSupport}`
+      );
+      if (row.providerDefault !== undefined && row.compilerOutput !== undefined) {
+        writeLine(
+          writer,
+          `    provider default: ${row.providerDefault} (bundled plugin format)`
+        );
+        writeLine(
+          writer,
+          `    compiler output: ${row.compilerOutput} (shared package when rendered)`
+        );
+      }
       for (const limitation of row.limitations) writeLine(writer, `    limitation: ${limitation}`);
       writeLine(writer, `    evidence: ${row.evidence.map(({ id }) => id).join(", ") || "none"}`);
     }
@@ -301,8 +322,4 @@ function formatLocationVerification(evidence: {
 function formatLookupValue(value: unknown): string {
   if (typeof value === "string") return value;
   return JSON.stringify(value);
-}
-
-function writeLine(writer: FiniteCommandWriter, line: string): void {
-  writer.stdout.write(`${line}\n`);
 }

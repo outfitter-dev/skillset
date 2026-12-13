@@ -20,9 +20,12 @@ export interface PluginComponent {
   readonly path: string;
 }
 
-export function pluginComponents(
-  target: TargetName
-): readonly PluginComponent[] {
+const isRecord = (
+  value: ProviderDestinationFormatJsonValue | undefined
+): value is Readonly<Record<string, ProviderDestinationFormatJsonValue>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const pluginFormat = (target: TargetName) => {
   const snapshotId = PLUGIN_SNAPSHOT_IDS[target];
   const snapshot = getProviderDestinationFormatSnapshot(snapshotId);
   if (snapshot === undefined || !isRecord(snapshot.format)) {
@@ -30,7 +33,25 @@ export function pluginComponents(
       `skillset: provider snapshot ${snapshotId} has no plugin format`
     );
   }
-  const rawComponents = snapshot.format.components;
+  return snapshot.format;
+};
+
+/** Path given by the provider snapshot, including the legacy Codex format. */
+export const pluginManifestDefaultPath = (target: TargetName): string => {
+  const { manifest } = pluginFormat(target);
+  if (!isRecord(manifest) || typeof manifest.path !== "string") {
+    throw new Error(
+      `skillset: provider snapshot ${PLUGIN_SNAPSHOT_IDS[target]} has no manifest path`
+    );
+  }
+  return `./${manifest.path}`;
+};
+
+export const pluginComponents = (
+  target: TargetName
+): readonly PluginComponent[] => {
+  const snapshotId = PLUGIN_SNAPSHOT_IDS[target];
+  const rawComponents = pluginFormat(target).components;
   if (!Array.isArray(rawComponents)) {
     throw new Error(
       `skillset: provider snapshot ${snapshotId} has no plugin component table`
@@ -62,7 +83,7 @@ export function pluginComponents(
       path: `./${defaultPath}`,
     };
   });
-}
+};
 
 export function pluginComponentPath(target: TargetName, kind: string): string {
   return pluginComponent(target, kind).path;
@@ -112,10 +133,4 @@ function pluginComponent(target: TargetName, kind: string): PluginComponent {
   throw new Error(
     `skillset: provider snapshot ${PLUGIN_SNAPSHOT_IDS[target]} has no plugin component ${kind}`
   );
-}
-
-function isRecord(
-  value: ProviderDestinationFormatJsonValue | undefined
-): value is Readonly<Record<string, ProviderDestinationFormatJsonValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
