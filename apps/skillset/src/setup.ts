@@ -18,6 +18,7 @@ import { isEmptySourceGraphError } from "@skillset/core/internal/empty-source-gr
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import { gitSafeEnv } from "./git-env";
 import { isPathInside, validateSlug } from "@skillset/core/internal/path";
+import { parsePortableImportPath } from "./import-paths";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import { withLockProvenance } from "@skillset/core/internal/lock-provenance";
 import { selectorForTargetNativeIsland } from "@skillset/core/internal/source-unit-selector";
@@ -27,6 +28,7 @@ import { workspaceChangesDir } from "@skillset/core";
 import { parseYamlRecord } from "@skillset/core/internal/yaml";
 import {
   classifyPluginAdoptionCandidates,
+  nonPortablePluginPathDiagnostic,
   type PluginAdoptionDiagnostic,
   type PluginAdoptionRelation,
 } from "./plugin-adoption";
@@ -493,13 +495,20 @@ async function detectImportCandidates(
   if (rootIsAgentPlugin) {
     agentPluginPaths.push(".");
   }
+  const blockedPaths = new Set<string>();
+  const addSource = (paths: string[], nativePath: string): void => {
+    const path = parsePortableImportPath(nativePath);
+    if (path === undefined) {
+      blockedPaths.add(nativePath);
+    } else if (!paths.includes(path)) {
+      paths.push(path);
+    }
+  };
   for (const path of [...(await marketplacePluginSources(rootPath)), ...(await nestedPluginSources(rootPath))]) {
-    if (!pluginPaths.includes(path)) pluginPaths.push(path);
+    addSource(pluginPaths, path);
   }
   for (const path of await nestedAgentPluginSources(rootPath)) {
-    if (!agentPluginPaths.includes(path)) {
-      agentPluginPaths.push(path);
-    }
+    addSource(agentPluginPaths, path);
   }
   const ownership = await inspectAdoptionPluginPackages(rootPath, [...new Set([...pluginPaths, ...agentPluginPaths])]);
   const excluded = new Set(ownership.filter((entry) => entry.kind !== "unmanaged").map((entry) => entry.path));
@@ -545,8 +554,12 @@ async function detectImportCandidates(
     pluginCoalescing,
     candidates: candidates.sort((left, right) => compareCandidate(left, right)),
     diagnostics: [
+      ...[...blockedPaths].map(nonPortablePluginPathDiagnostic),
       ...ownershipDiagnostics,
-      ...pluginClassification.diagnostics,
+      // A root plugin can encounter the same rejected directory in its inventory.
+      ...pluginClassification.diagnostics.filter(({ code, paths }) =>
+        code !== "non-portable-plugin-path" || !paths.some((path) => blockedPaths.has(path))
+      ),
       ...agentPluginClassification.diagnostics,
       ...crossSourceDiagnostics,
     ],
@@ -723,7 +736,7 @@ async function nestedPluginSources(rootPath: string): Promise<readonly string[]>
     if (!(await hasNativePluginManifest(absolutePath))) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    const path = relative(realRoot, realSource).replaceAll("\\", "/");
+    const path = relative(realRoot, realSource);
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
   }
@@ -745,7 +758,7 @@ async function nestedAgentPluginSources(
     if (!(await hasAgentPluginManifest(absolutePath))) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    const path = relative(realRoot, realSource).replaceAll("\\", "/");
+    const path = relative(realRoot, realSource);
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
   }
@@ -996,7 +1009,7 @@ async function marketplacePluginSources(rootPath: string): Promise<readonly stri
     if (!(await stat(absolutePath)).isDirectory()) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    const path = relative(realRoot, realSource).replaceAll("\\", "/");
+    const path = relative(realRoot, realSource);
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
   }

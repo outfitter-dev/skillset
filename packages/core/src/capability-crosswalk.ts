@@ -583,7 +583,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:40902d14227987650bbb9fb594f3629e837bd5aa051c9cb582ab569d05f93364",
+      // Reviewed import staging paths. Direct Claude name and description qualification is unchanged.
+      "sha256:28cd8788edf71db0bc599636cf051929914aa86226f7be679f0ec418f7a1dd81",
     path: "apps/skillset/src/import.ts",
   },
   {

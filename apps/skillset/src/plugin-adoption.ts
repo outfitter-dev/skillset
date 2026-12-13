@@ -3,6 +3,7 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 
 import { targetNames } from "@skillset/core/internal/config";
+import { parsePortableImportPath } from "./import-paths";
 import { assertRealPathInside, compareStrings, isPathInside } from "@skillset/core/internal/path";
 import type { JsonRecord, TargetName } from "@skillset/core/internal/types";
 
@@ -30,6 +31,7 @@ export interface PluginAdoptionDiagnostic {
     | "agent-plugin-import-blocked"
     | "competing-plugin-sources"
     | "invalid-plugin-manifest"
+    | "non-portable-plugin-path"
     | "plugin-identity-conflict"
     | "plugin-listing-conflict"
     | "plugin-metadata-conflict"
@@ -45,6 +47,16 @@ export interface PluginAdoptionDiagnostic {
   readonly recommendation: string;
   readonly severity: "error" | "warning";
 }
+
+export const nonPortablePluginPathDiagnostic = (path: string): PluginAdoptionDiagnostic => ({
+  code: "non-portable-plugin-path",
+  evidence: [path],
+  message: "A literal backslash in a plugin path cannot be represented as a portable import path.",
+  paths: [path],
+  providers: [],
+  recommendation: "Rename the file or directory to remove the backslash before adopting.",
+  severity: "error",
+});
 
 export interface PluginAdoptionClassification {
   readonly diagnostics: readonly PluginAdoptionDiagnostic[];
@@ -167,12 +179,12 @@ async function inspectDistinctSources(
     );
     if (seen.has(realSource)) continue;
     seen.add(realSource);
-    distinct.push({ path, realSource });
+    distinct.push({ path: relative(normalizedRoot, realSource) || ".", realSource });
   }
   const inspections = await Promise.all(
-    distinct.map(({ realSource }) =>
+    distinct.map(({ path, realSource }) =>
       inspectSource(
-        normalizedRoot,
+        path,
         realSource,
         new Set(
           distinct
@@ -184,17 +196,17 @@ async function inspectDistinctSources(
   );
   return {
     diagnostics: inspections.flatMap((inspection) => inspection.diagnostics).sort(compareDiagnostic),
-    sources: inspections.map((inspection) => inspection.source).sort(compareSource),
+    sources: inspections.flatMap(({ source }) => source ?? []).sort(compareSource),
   };
 }
 
 async function inspectSource(
-  rootPath: string,
+  nativePath: string,
   sourcePath: string,
   excludedSourceRoots: ReadonlySet<string>
 ): Promise<{
   readonly diagnostics: readonly PluginAdoptionDiagnostic[];
-  readonly source: InspectedPluginSource;
+  readonly source?: InspectedPluginSource;
 }> {
   const manifestHashes = new Map<TargetName, string>();
   const manifests = new Map<TargetName, JsonRecord>();
@@ -202,7 +214,10 @@ async function inspectSource(
   const manifestNames: string[] = [];
   const providers: TargetName[] = [];
   const diagnostics: PluginAdoptionDiagnostic[] = [];
-  const path = normalizedRelative(rootPath, sourcePath);
+  const path = parsePortableImportPath(nativePath);
+  if (path === undefined) {
+    return { diagnostics: [nonPortablePluginPathDiagnostic(nativePath)] };
+  }
 
   for (const provider of targetNames()) {
     const manifestPath = join(sourcePath, `.${provider}-plugin`, "plugin.json");
@@ -296,7 +311,13 @@ async function inspectSource(
     );
   }
 
-  const materialEntries = await collectMaterialEntries(sourcePath, excludedSourceRoots);
+  const materialEntries: string[] = [];
+  const blocked = await walkMaterial(sourcePath, sourcePath, materialEntries, excludedSourceRoots);
+  if (blocked !== undefined) {
+    diagnostics.push(nonPortablePluginPathDiagnostic(path === "." ? blocked : `${path}/${blocked}`));
+    return { diagnostics };
+  }
+  materialEntries.sort(compareStrings);
   return {
     diagnostics,
     source: {
@@ -416,35 +437,41 @@ function invalidManifestDiagnostic(
   };
 }
 
-async function collectMaterialEntries(
-  sourcePath: string,
-  excludedSourceRoots: ReadonlySet<string>
-): Promise<readonly string[]> {
-  const entries: string[] = [];
-  await walkMaterial(sourcePath, sourcePath, entries, excludedSourceRoots);
-  return entries.sort(compareStrings);
-}
-
+/** Stop at the first non-portable path. A partial inventory cannot prove equivalence. */
 async function walkMaterial(
   rootPath: string,
   currentPath: string,
-  entries: string[],
+  entries: string[] | undefined,
   excludedSourceRoots: ReadonlySet<string>
-): Promise<void> {
+): Promise<string | undefined> {
   for (const entry of (await readdir(currentPath, { withFileTypes: true })).sort((left, right) =>
     compareStrings(left.name, right.name)
   )) {
     if (entry.name === ".DS_Store" || entry.name === ".git") continue;
-    if (currentPath === rootPath && isNativeManifestDirectory(entry.name)) continue;
+    // Import copies manifest companions too. Check their names, but exclude
+    // provider metadata from the shared material hash.
+    const material = currentPath === rootPath && isNativeManifestDirectory(entry.name)
+      ? undefined
+      : entries;
     const path = join(currentPath, entry.name);
+    if (entry.isDirectory() && excludedSourceRoots.has(await realpath(path))) {
+      continue;
+    }
+    const nativePath = relative(rootPath, path);
+    const relativePath = parsePortableImportPath(nativePath);
+    if (relativePath === undefined) {
+      return nativePath;
+    }
     if (entry.isDirectory()) {
-      if (excludedSourceRoots.has(await realpath(path))) continue;
-      await walkMaterial(rootPath, path, entries, excludedSourceRoots);
-    } else if (entry.isFile()) {
-      const relativePath = normalizedRelative(rootPath, path);
-      entries.push(`${relativePath}\0${hash(await readFile(path))}`);
+      const blocked = await walkMaterial(rootPath, path, material, excludedSourceRoots);
+      if (blocked !== undefined) {
+        return blocked;
+      }
+    } else if (material && entry.isFile()) {
+      material.push(`${relativePath}\0${hash(await readFile(path))}`);
     }
   }
+  return undefined;
 }
 
 function isNativeManifestDirectory(name: string): boolean {
@@ -564,11 +591,6 @@ function compareGroup(left: PluginAdoptionGroup, right: PluginAdoptionGroup): nu
 
 function compareDiagnostic(left: PluginAdoptionDiagnostic, right: PluginAdoptionDiagnostic): number {
   return compareStrings(left.code, right.code) || compareStrings(left.paths[0] ?? "", right.paths[0] ?? "");
-}
-
-function normalizedRelative(rootPath: string, path: string): string {
-  const value = relative(rootPath, path).replaceAll("\\", "/");
-  return value.length === 0 ? "." : value;
 }
 
 function formatPaths(paths: readonly string[]): string {
