@@ -712,7 +712,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Claude preserves fractional seconds and handler-level status. Codex requires whole seconds.
-      "sha256:8e215ee58f6a227cd1d0fd53d239979432ff804d23aec1265508c93a8b1a9901",
+      "sha256:92bc5173aaeeb7bd4d0fdd15427d44adadec63c23b0115061a0f0e2285a70761",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

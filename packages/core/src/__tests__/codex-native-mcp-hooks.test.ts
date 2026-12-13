@@ -115,6 +115,72 @@ test("Codex command handlers require command even beside a valid MCP handler", (
   ).toThrow(/command.*requires.*command/iu);
 });
 
+test.each([
+  ["unknownOption", true],
+  ["onFailure", "abort"],
+  ["additionalContextLimit", -1],
+  ["additionalContextLimit", 1.5],
+  ["commandWindows", 42],
+  ["command_windows", "  "],
+] as const)(
+  "Codex checks command option %s in single and mixed groups",
+  (field, value) => {
+    const command = { ...commandHandler, [field]: value };
+    for (const hooks of [[command], [handler, command]]) {
+      expect(() => validate({ hooks: { PreToolUse: [{ hooks }] } })).toThrow(
+        field
+      );
+    }
+  }
+);
+
+test("Codex commands and MCP tools have different context spilling rules", () => {
+  for (const additionalContextLimit of [0, 10_001]) {
+    expect(() =>
+      validate(
+        group("PreToolUse", { ...commandHandler, additionalContextLimit })
+      )
+    ).not.toThrow();
+    expect(() =>
+      validate(group("PreToolUse", { ...handler, additionalContextLimit }))
+    ).toThrow(/additionalContextLimit/u);
+  }
+  expect(() =>
+    validate(group("Stop", { ...commandHandler, additionalContextLimit: 32 }))
+  ).toThrow(/additionalContextLimit/u);
+});
+
+test("Codex command hooks retain Windows aliases and honor event constraints", () => {
+  for (const key of ["commandWindows", "command_windows"]) {
+    expect(() =>
+      validate(
+        group("SessionEnd", {
+          ...commandHandler,
+          [key]: "echo end",
+          timeout: 3,
+        })
+      )
+    ).not.toThrow();
+  }
+  expect(() =>
+    validate(
+      group("SessionStart", {
+        ...commandHandler,
+        commandWindows: "echo a",
+        command_windows: "echo b",
+      })
+    )
+  ).toThrow(/commandWindows/u);
+  expect(() =>
+    validate(group("SessionEnd", { ...commandHandler, timeout: 4 }))
+  ).toThrow(/timeout/u);
+  for (const event of ["SessionEnd", "PreModelRequest", "PostModelRequest"]) {
+    expect(() =>
+      validate(group(event, { ...commandHandler, onFailure: "block" }))
+    ).toThrow(/onFailure/u);
+  }
+});
+
 test("Codex MCP status belongs on the handler and follows Skillset's non-empty string contract", () => {
   for (const statusMessage of [false, "", "  "]) {
     expect(() =>
@@ -123,7 +189,7 @@ test("Codex MCP status belongs on the handler and follows Skillset's non-empty s
   }
   const wrongLevel = { hooks: [handler], statusMessage: "Checking" };
   expect(() => validate({ hooks: { PreToolUse: [wrongLevel] } })).toThrow(
-    /group.*statusMessage/u
+    "group statusMessage must be set on each handler"
   );
 });
 

@@ -47,13 +47,13 @@ const validateTimeout = (
     timeout < 1
   ) {
     fail("requires a positive integer timeout in seconds");
-  } else if (event === "Interrupt" && timeout > 3) {
+  } else if ((event === "Interrupt" || event === "SessionEnd") && timeout > 3) {
     fail("limits timeout to three seconds");
   }
 };
 
 const validateOptions = (
-  { timeout, onFailure, additionalContextLimit }: JsonRecord,
+  { type, timeout, onFailure, additionalContextLimit }: JsonRecord,
   event: string,
   fail: (reason: string) => never
 ): void => {
@@ -67,7 +67,9 @@ const validateOptions = (
   }
   if (
     onFailure === "block" &&
-    (event === "PreModelRequest" || event === "PostModelRequest")
+    (event === "SessionEnd" ||
+      event === "PreModelRequest" ||
+      event === "PostModelRequest")
   ) {
     fail("cannot use onFailure block");
   }
@@ -78,8 +80,12 @@ const validateOptions = (
     if (
       typeof additionalContextLimit !== "number" ||
       !Number.isSafeInteger(additionalContextLimit) ||
-      additionalContextLimit < 1 ||
-      additionalContextLimit > 10_000
+      additionalContextLimit < 0
+    ) {
+      fail("requires a non-negative integer additionalContextLimit");
+    } else if (
+      type === "mcp_tool" &&
+      (additionalContextLimit < 1 || additionalContextLimit > 10_000)
     ) {
       fail("requires an integer additionalContextLimit from 1 to 10000");
     }
@@ -104,31 +110,41 @@ const validateGroup = (
   }
   const { configFields } = hookProviderCapabilities.codex;
   for (const key of Object.keys(group)) {
-    if (!configFields.groupFields.includes(key)) {
+    // The shared schema reports the exact field and where to move it.
+    if (key !== "statusMessage" && !configFields.groupFields.includes(key)) {
       fail(`uses unsupported group field ${key}`);
     }
   }
 };
 
-const validateCodexMcpHandler = (
+const validateCommand = (
   handler: JsonRecord,
-  group: JsonRecord,
-  event: string,
-  sourcePath: string
+  fail: (reason: string) => never
 ): void => {
-  const fail = (reason: string): never => {
-    throw new Error(
-      `skillset: Codex hook file ${sourcePath} mcp_tool handler for ${event} ${reason}.`
-    );
-  };
-  validateGroup(group, fail);
-  const { handlerFieldsByType } = hookProviderCapabilities.codex;
-  const fields = handlerFieldsByType.mcp_tool;
-  for (const key of Object.keys(handler)) {
-    if (!fields?.includes(key)) {
-      fail(`uses unsupported field ${key}`);
+  if (typeof handler.command !== "string" || !handler.command.trim()) {
+    fail("requires a non-empty command string");
+  }
+  if (
+    handler.commandWindows !== undefined &&
+    handler.command_windows !== undefined
+  ) {
+    fail("cannot set both commandWindows and command_windows");
+  }
+  for (const key of ["commandWindows", "command_windows"]) {
+    const override = handler[key];
+    if (
+      override !== undefined &&
+      (typeof override !== "string" || !override.trim())
+    ) {
+      fail(`requires a non-empty ${key} string`);
     }
   }
+};
+
+const validateMcpTool = (
+  handler: JsonRecord,
+  fail: (reason: string) => never
+): void => {
   for (const key of ["server", "tool"]) {
     const name = handler[key];
     if (typeof name !== "string" || !name.trim()) {
@@ -139,7 +155,6 @@ const validateCodexMcpHandler = (
   if (input !== undefined && (!isJsonRecord(input) || !representable(input))) {
     fail("requires input to be an object without nulls or unsafe integers");
   }
-  validateOptions(handler, event, fail);
 };
 
 export const validateCodexHookHandler = (
@@ -148,18 +163,23 @@ export const validateCodexHookHandler = (
   event: string,
   sourcePath: string
 ): void => {
-  if (handler.type === "mcp_tool") {
-    validateCodexMcpHandler(handler, group, event, sourcePath);
-    return;
-  }
+  const kind = handler.type === "mcp_tool" ? "mcp_tool" : "command";
   const fail = (reason: string): never => {
     throw new Error(
-      `skillset: Codex hook file ${sourcePath} command handler for ${event} ${reason}.`
+      `skillset: Codex hook file ${sourcePath} ${kind} handler for ${event} ${reason}.`
     );
   };
   validateGroup(group, fail);
-  if (typeof handler.command !== "string" || !handler.command.trim()) {
-    fail("requires a non-empty command string");
+  const fields = hookProviderCapabilities.codex.handlerFieldsByType[kind];
+  for (const key of Object.keys(handler)) {
+    if (!fields?.includes(key)) {
+      fail(`uses unsupported field ${key}`);
+    }
   }
-  validateTimeout(handler.timeout, event, fail);
+  if (kind === "mcp_tool") {
+    validateMcpTool(handler, fail);
+  } else {
+    validateCommand(handler, fail);
+  }
+  validateOptions(handler, event, fail);
 };
