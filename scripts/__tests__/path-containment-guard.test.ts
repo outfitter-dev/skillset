@@ -172,6 +172,52 @@ describe("path containment guard", () => {
     expect(violations.map((item) => item.line)).toEqual([3, 5, 7, 9, 10, 12]);
   });
 
+  test("a conditional overwrite keeps the incoming origin on the skipped path", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let offset = relative(root, source);",
+      "if (useLabel) { offset = label; }",
+      "if (offset.startsWith('../')) return false;",
+      "let alias = offset;",
+      "if (useLabel) alias = label; else alias = resolve(file);",
+      "if (alias.startsWith('../')) return false;",
+      "if (alias.startsWith(root + '/')) return true;",
+      "alias = label;",
+      "if (alias.startsWith(root + '/')) return true;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([3, 7]);
+  });
+
+  test("visits alternative branches independently and preserves both possible origins", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let value = label;",
+      "if (pick) { value = relative(root, source); } else {",
+      "  if (value.startsWith('../')) return false;",
+      "  value = realpathSync(source);",
+      "}",
+      "let prefix = '..' + sep;",
+      "if (pick) prefix = root + '/';",
+      "if (value.includes(prefix)) return false;",
+      "if (value.startsWith(root + '/')) return false;",
+      "if (pick) { const value = label; value.startsWith('../'); }",
+      "if (isAbsolute(value)) return false;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([8, 9, 11]);
+  });
+
+  test("conditional expressions and short circuits do not erase path alternatives", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let item = pick ? relative(root, input) : label;",
+      "ready && (item = label);",
+      "if (item === '..') return false;",
+      "pick ? item = label : item = resolve(file);",
+      "if (item.startsWith('../')) return true;",
+      "if (item.startsWith(root + '/')) return true;",
+      "ready || (item = relative(root, input));",
+      "if (isAbsolute(item)) return true;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([3, 6, 8]);
+  });
+
   test("keeps outer bindings independent of assignments in nested functions", () => {
     const violations = scanPathContainmentContent("scripts/example.ts", [
       "let offset;",

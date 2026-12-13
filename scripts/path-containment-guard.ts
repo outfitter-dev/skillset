@@ -54,19 +54,33 @@ export function scanPathContainmentContent(
 
   const visit = (node: ts.Node, outer: Bindings): void => {
     const names = scopeFor(node, outer);
+    const branches = conditionalBranches(node);
+    if (branches) {
+      const [condition, first, second] = branches;
+      visit(condition, names);
+      const taken = copyBindings(names);
+      const other = second ? copyBindings(names) : names;
+      visit(first, taken);
+      if (second) visit(second, other);
+      // Without an else, the incoming binding survives the skipped branch.
+      for (const [name, binding] of names) {
+        binding.origins = union(taken.get(name)?.origins, other.get(name)?.origins);
+      }
+      return;
+    }
     if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) {
-      names.set(node.name.text, { origin: node.initializer && originOf(node.initializer, names) });
+      names.set(node.name.text, { origins: node.initializer ? originsOf(node.initializer, names) : [] });
     }
     if (ts.isBinaryExpression(node)) {
       const { left, operatorToken, right } = node;
       if (operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(left)) {
         const binding = names.get(left.text);
-        if (binding) binding.origin = originOf(right, names);
+        if (binding) binding.origins = originsOf(right, names);
       }
       if (isEqualityOperator(operatorToken.kind)) {
         if (
-          (originOf(right, names) === "parent" && originOf(left, names) === "relative") ||
-          (originOf(left, names) === "parent" && originOf(right, names) === "relative")
+          (originsOf(right, names).includes("parent") && originsOf(left, names).includes("relative")) ||
+          (originsOf(left, names).includes("parent") && originsOf(right, names).includes("relative"))
         ) {
           report(node, "relative(...) === '..' belongs in path.ts");
         }
@@ -107,28 +121,55 @@ function unwrapExpression(node: ts.Expression): ts.Expression {
 
 type Origin = "realpath" | "relative" | "resolve"
   | "parent" | "parent-prefix" | "dotted" | "native-prefix" | "slash-prefix";
+type Origins = readonly Origin[];
 // A block can assign to an outer binding, but a new declaration shadows it.
-type Bindings = Map<string, { origin: Origin | undefined }>;
+type Bindings = Map<string, { origins: Origins }>;
+
+function union(a: Origins = [], b: Origins = []): Origins {
+  if (a === b || b.length === 0) return a;
+  if (a.length === 0) return b;
+  return [...new Set([...a, ...b])];
+}
+
+function conditionalBranches(
+  node: ts.Node
+): [condition: ts.Node, first: ts.Node, second?: ts.Node | undefined] | undefined {
+  if (ts.isIfStatement(node)) {
+    return [node.expression, node.thenStatement, node.elseStatement];
+  }
+  if (ts.isConditionalExpression(node)) return [node.condition, node.whenTrue, node.whenFalse];
+  if (ts.isBinaryExpression(node)) {
+    const op = node.operatorToken.kind;
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken) return [node.left, node.right];
+  }
+  return undefined;
+}
+
+function copyBindings(outer: Bindings): Bindings {
+  const local: Bindings = new Map();
+  for (const [name, binding] of outer) local.set(name, { ...binding });
+  return local;
+}
 
 function scopeFor(node: ts.Node, outer: Bindings): Bindings {
   // A nested function can inspect captures. Its body need not execute here.
-  if (ts.isFunctionLike(node)) {
-    const local: Bindings = new Map();
-    for (const [name, binding] of outer) local.set(name, { ...binding });
-    return local;
-  }
+  if (ts.isFunctionLike(node)) return copyBindings(outer);
   return ts.isBlock(node) ? new Map(outer) : outer;
 }
 
-function originOf(node: ts.Expression, names: Bindings): Origin | undefined {
+function originsOf(node: ts.Expression, names: Bindings): Origins {
   const value = firstSegmentOrSelf(node);
-  if (ts.isIdentifier(value)) return names.get(value.text)?.origin;
-  if (!ts.isCallExpression(value)) return prefixOf(value, names);
-  if (isNamedCall(value, "relative")) return "relative";
-  if (isNamedCall(value, "resolve")) return "resolve";
-  if (isNamedCall(value, "realpath") || isNamedCall(value, "realpathSync")) return "realpath";
+  if (ts.isIdentifier(value)) return names.get(value.text)?.origins ?? [];
+  if (ts.isConditionalExpression(value)) {
+    return union(originsOf(value.whenTrue, names), originsOf(value.whenFalse, names));
+  }
+  if (!ts.isCallExpression(value)) return prefixesOf(value, names);
+  if (isNamedCall(value, "relative")) return ["relative"];
+  if (isNamedCall(value, "resolve")) return ["resolve"];
+  if (isNamedCall(value, "realpath") || isNamedCall(value, "realpathSync")) return ["realpath"];
   // Normalizers can take a string in any position alongside options.
-  return value.arguments.some((arg) => originOf(arg, names) === "relative") ? "relative" : undefined;
+  return value.arguments.some((arg) => originsOf(arg, names).includes("relative")) ? ["relative"] : [];
 }
 
 function firstSegmentOrSelf(node: ts.Expression): ts.Expression {
@@ -145,23 +186,24 @@ function checkPathCall(call: ts.CallExpression, names: Bindings): string | undef
   const [argument] = call.arguments;
   if (argument === undefined) return undefined;
   if (isNamedCall(call, "isAbsolute") &&
-    (originOf(argument, names) === "relative" || (ts.isIdentifier(argument) && argument.text.startsWith("relative")))) {
+    (originsOf(argument, names).includes("relative") || (ts.isIdentifier(argument) && argument.text.startsWith("relative")))) {
     return "isAbsolute(relative) belongs in path.ts";
   }
   if (!ts.isPropertyAccessExpression(call.expression)) return undefined;
   const method = call.expression.name.text;
   if (method !== "startsWith" && method !== "includes") return undefined;
-  const origin = originOf(call.expression.expression, names);
-  const prefix = originOf(argument, names);
-  if (origin === "relative" &&
-    (prefix === "parent" || prefix === "parent-prefix" || (method === "startsWith" && prefix === "dotted"))) {
+  const origins = originsOf(call.expression.expression, names);
+  const prefixes = originsOf(argument, names);
+  if (origins.includes("relative") &&
+    (prefixes.includes("parent") || prefixes.includes("parent-prefix") || (method === "startsWith" && prefixes.includes("dotted")))) {
     return `relative(...).${method}('..') belongs in path.ts`;
   }
   if (method !== "startsWith") return undefined;
-  if ((origin === "realpath" || origin === "resolve") && (prefix === "native-prefix" || prefix === "slash-prefix")) {
+  const origin = origins.find(value => value === "realpath" || value === "resolve");
+  if (origin && (prefixes.includes("native-prefix") || prefixes.includes("slash-prefix"))) {
     return `${origin} slash-prefix comparison belongs in path.ts`;
   }
-  if (prefix === "native-prefix") {
+  if (prefixes.includes("native-prefix")) {
     return "native separator-prefix comparison belongs in path.ts";
   }
   return undefined;
@@ -187,30 +229,34 @@ function isSeparator(node: ts.Expression | undefined): boolean {
 
 // Record the prefix when it is constructed, so changing a later alias
 // cannot change the meaning of earlier comparisons.
-function prefixOf(node: ts.Expression, names: Bindings): Origin | undefined {
+function prefixesOf(node: ts.Expression, names: Bindings): Origins {
   if (ts.isStringLiteralLike(node)) {
-    if (node.text === "..") return "parent";
-    if (/^\.\.[\\/]/u.test(node.text)) return "parent-prefix";
-    if (node.text.startsWith("..")) return "dotted";
+    if (node.text === "..") return ["parent"];
+    if (/^\.\.[\\/]/u.test(node.text)) return ["parent-prefix"];
+    if (node.text.startsWith("..")) return ["dotted"];
   }
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const left = originOf(node.left, names);
-    if (left === "parent") return isSeparator(node.right) ? "parent-prefix" : "dotted";
-    if (left === "parent-prefix" || left === "native-prefix" || left === "slash-prefix") return left;
-    if (!isSeparator(node.right)) return undefined;
+    const origins = originsOf(node.left, names);
+    const prefixes = origins.filter((value) =>
+      value === "parent-prefix" || value === "native-prefix" || value === "slash-prefix"
+    );
+    if (origins.includes("parent")) {
+      return union(prefixes, [isSeparator(node.right) ? "parent-prefix" : "dotted"]);
+    }
+    if (prefixes.length > 0 || !isSeparator(node.right)) return prefixes;
     // Literal separators also appear in logical resource names. Require
     // a resolved receiver unless both the root and separator are dynamic.
-    return ts.isStringLiteralLike(node.left) || ts.isStringLiteralLike(node.right)
-      ? "slash-prefix" : "native-prefix";
+    return [ts.isStringLiteralLike(node.left) || ts.isStringLiteralLike(node.right)
+      ? "slash-prefix" : "native-prefix"];
   }
   if (ts.isTemplateExpression(node)) {
-    if (node.head.text === "..") return "parent-prefix";
+    if (node.head.text === "..") return ["parent-prefix"];
     for (const [index, { expression, literal }] of node.templateSpans.entries()) {
-      if (index > 0 && !ts.isStringLiteralLike(expression) && isSeparator(expression)) return "native-prefix";
-      if (literal.text.startsWith("/") || isSeparator(expression)) return "slash-prefix";
+      if (index > 0 && !ts.isStringLiteralLike(expression) && isSeparator(expression)) return ["native-prefix"];
+      if (literal.text.startsWith("/") || isSeparator(expression)) return ["slash-prefix"];
     }
   }
-  return undefined;
+  return [];
 }
 
 const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
