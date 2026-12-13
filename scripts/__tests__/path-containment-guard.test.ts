@@ -151,6 +151,27 @@ describe("path containment guard", () => {
     expect(violations.map((item) => item.line)).toEqual([2, 6]);
   });
 
+  test("keeps separator prefixes through aliases, late assignment and concatenation", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "const offset = relative(root, file);",
+      "const parent = '..' + sep;",
+      "if (offset.includes(parent)) return true;",
+      "let prefix = root + sep;",
+      "if (candidate.startsWith(prefix)) return true;",
+      "prefix = parent;",
+      "if (offset.includes(prefix)) return true;",
+      "prefix = root + path.sep;",
+      "if (candidate.startsWith(prefix)) return true;",
+      "if (candidate.startsWith(root + sep + 'child')) return true;",
+      "const slash = root + '/';",
+      "if (resolve(input).startsWith(slash)) return true;",
+      "prefix = 'logical/';",
+      "if (candidate.startsWith(prefix)) return true;",
+      "if (candidate.startsWith(slash)) return true;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([3, 5, 7, 9, 10, 12]);
+  });
+
   test("keeps outer bindings independent of assignments in nested functions", () => {
     const violations = scanPathContainmentContent("scripts/example.ts", [
       "let offset;",

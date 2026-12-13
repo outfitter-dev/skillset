@@ -65,8 +65,8 @@ export function scanPathContainmentContent(
       }
       if (isEqualityOperator(operatorToken.kind)) {
         if (
-          (isParentLiteral(right) && originOf(left, names) === "relative") ||
-          (isParentLiteral(left) && originOf(right, names) === "relative")
+          (originOf(right, names) === "parent" && originOf(left, names) === "relative") ||
+          (originOf(left, names) === "parent" && originOf(right, names) === "relative")
         ) {
           report(node, "relative(...) === '..' belongs in path.ts");
         }
@@ -105,7 +105,8 @@ function unwrapExpression(node: ts.Expression): ts.Expression {
   }
 }
 
-type Origin = "realpath" | "relative" | "resolve";
+type Origin = "realpath" | "relative" | "resolve"
+  | "parent" | "parent-prefix" | "dotted" | "native-prefix" | "slash-prefix";
 // A block can assign to an outer binding, but a new declaration shadows it.
 type Bindings = Map<string, { origin: Origin | undefined }>;
 
@@ -122,7 +123,7 @@ function scopeFor(node: ts.Node, outer: Bindings): Bindings {
 function originOf(node: ts.Expression, names: Bindings): Origin | undefined {
   const value = firstSegmentOrSelf(node);
   if (ts.isIdentifier(value)) return names.get(value.text)?.origin;
-  if (!ts.isCallExpression(value)) return undefined;
+  if (!ts.isCallExpression(value)) return prefixOf(value, names);
   if (isNamedCall(value, "relative")) return "relative";
   if (isNamedCall(value, "resolve")) return "resolve";
   if (isNamedCall(value, "realpath") || isNamedCall(value, "realpathSync")) return "realpath";
@@ -151,13 +152,16 @@ function checkPathCall(call: ts.CallExpression, names: Bindings): string | undef
   const method = call.expression.name.text;
   if (method !== "startsWith" && method !== "includes") return undefined;
   const origin = originOf(call.expression.expression, names);
-  if (origin === "relative" && isParentPrefixLiteral(argument, method)) {
+  const prefix = originOf(argument, names);
+  if (origin === "relative" &&
+    (prefix === "parent" || prefix === "parent-prefix" || (method === "startsWith" && prefix === "dotted"))) {
     return `relative(...).${method}('..') belongs in path.ts`;
   }
-  if (method === "startsWith" && (origin === "realpath" || origin === "resolve") && isSlashPrefix(argument)) {
+  if (method !== "startsWith") return undefined;
+  if ((origin === "realpath" || origin === "resolve") && (prefix === "native-prefix" || prefix === "slash-prefix")) {
     return `${origin} slash-prefix comparison belongs in path.ts`;
   }
-  if (method === "startsWith" && isNativeRootPrefix(argument)) {
+  if (prefix === "native-prefix") {
     return "native separator-prefix comparison belongs in path.ts";
   }
   return undefined;
@@ -165,10 +169,6 @@ function checkPathCall(call: ts.CallExpression, names: Bindings): string | undef
 
 function isEqualityOperator(kind: ts.SyntaxKind): boolean {
   return kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.ExclamationEqualsEqualsToken;
-}
-
-function isParentLiteral(node: ts.Expression): boolean {
-  return (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === "..";
 }
 
 function isNamedCall(node: ts.Expression, name: string): boolean {
@@ -185,35 +185,32 @@ function isSeparator(node: ts.Expression | undefined): boolean {
     (ts.isPropertyAccessExpression(node) && node.name.text === "sep");
 }
 
-function isSeparatorSuffix(node: ts.Expression): node is ts.BinaryExpression {
-  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken && isSeparator(node.right);
-}
-
-function isNativeRootPrefix(node: ts.Expression): boolean {
-  // A literal slash can describe a logical resource name. Require a native
-  // separator and a dynamic root when the receiver's origin is unknown.
-  if (isSeparatorSuffix(node)) {
-    return !ts.isStringLiteralLike(node.left) && !ts.isStringLiteralLike(node.right);
-  }
-  if (!ts.isTemplateExpression(node)) return false;
-  return node.templateSpans.some(({ expression }, index) =>
-    index > 0 && !ts.isStringLiteralLike(expression) && isSeparator(expression)
-  );
-}
-
-function isParentPrefixLiteral(node: ts.Expression, method: "includes" | "startsWith"): boolean {
+// Record the prefix when it is constructed, so changing a later alias
+// cannot change the meaning of earlier comparisons.
+function prefixOf(node: ts.Expression, names: Bindings): Origin | undefined {
   if (ts.isStringLiteralLike(node)) {
-    return method === "startsWith" ? node.text.startsWith("..") : /^\.{2}(?:[\\/]|$)/u.test(node.text);
+    if (node.text === "..") return "parent";
+    if (/^\.\.[\\/]/u.test(node.text)) return "parent-prefix";
+    if (node.text.startsWith("..")) return "dotted";
   }
-  if (isSeparatorSuffix(node)) return isParentLiteral(node.left);
-  return ts.isTemplateExpression(node) && node.head.text === "..";
-}
-
-function isSlashPrefix(node: ts.Expression): boolean {
-  if (isSeparatorSuffix(node)) return true;
-  return ts.isTemplateExpression(node) && node.templateSpans.some(
-    (span) => span.literal.text.startsWith("/") || isSeparator(span.expression)
-  );
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const left = originOf(node.left, names);
+    if (left === "parent") return isSeparator(node.right) ? "parent-prefix" : "dotted";
+    if (left === "parent-prefix" || left === "native-prefix" || left === "slash-prefix") return left;
+    if (!isSeparator(node.right)) return undefined;
+    // Literal separators also appear in logical resource names. Require
+    // a resolved receiver unless both the root and separator are dynamic.
+    return ts.isStringLiteralLike(node.left) || ts.isStringLiteralLike(node.right)
+      ? "slash-prefix" : "native-prefix";
+  }
+  if (ts.isTemplateExpression(node)) {
+    if (node.head.text === "..") return "parent-prefix";
+    for (const [index, { expression, literal }] of node.templateSpans.entries()) {
+      if (index > 0 && !ts.isStringLiteralLike(expression) && isSeparator(expression)) return "native-prefix";
+      if (literal.text.startsWith("/") || isSeparator(expression)) return "slash-prefix";
+    }
+  }
+  return undefined;
 }
 
 const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
