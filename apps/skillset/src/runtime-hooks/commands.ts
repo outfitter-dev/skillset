@@ -256,7 +256,8 @@ function shellSpawn(
  */
 function windowsComSpecSpawn(env: Record<string, string>, line: string): SkillsetHookSpawn {
   return {
-    cmd: [windowsCmdQuote(windowsComSpec(env)), "/d", "/s", "/c", `"${line}"`],
+    // Bun resolves the executable before passing the verbatim /c payload.
+    cmd: [windowsComSpec(env), "/d", "/s", "/c", `"${line}"`],
     windowsVerbatimArguments: true,
   };
 }
@@ -297,7 +298,8 @@ function windowsCommandLine(argv: readonly string[]): string {
 
 function windowsCmdQuote(value: string): string {
   if (value.length === 0) return '""';
-  if (!/[\s"&|<>^%()]/.test(value)) return value;
+  // Batch parameter parsing also treats comma, semicolon and equals as separators.
+  if (!/[\s"&|<>^%(),;=]/.test(value)) return value;
   return `"${value.replaceAll('"', '""')}"`;
 }
 
