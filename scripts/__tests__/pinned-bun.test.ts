@@ -21,6 +21,7 @@ import {
   pinnedBunxExecutableName,
   pinnedBunRoot,
   pinnedBunRootState,
+  publishPinnedBunCache,
   replaceWindowsBunx,
   resolvePinnedBun,
 } from "../pinned-bun";
@@ -72,7 +73,7 @@ async function fakeInterpreter(version: string): Promise<string> {
 // module scope so a skip is reported as a skip; returning early from the test
 // would record a pass on the machine where the guard never ran.
 const cacheIsWarm =
-  (await pinnedBunRootState(pinnedBunRoot(Bun.version), Bun.version, "bun")) ===
+  (await pinnedBunRootState(pinnedBunRoot(Bun.version), Bun.version, pinnedBunExecutableName())) ===
   "valid";
 
 const posix = process.platform !== "win32";
@@ -146,6 +147,29 @@ test("ensurePinnedBunx repairs a stale Windows-style copy", async () => {
 
   expect(await readFile(bunx, "utf8")).toBe("pinned runtime");
 });
+
+for (const code of ["EBUSY", "EMFILE", "EACCES"] as const) {
+  test(`a Windows shim hash failure (${code}) leaves the cache unclassified and untouched`, async () => {
+    const root = await temporaryDir("bunx-unreadable");
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    const interpreter = join(bin, "bun.exe");
+    const shim = join(bin, "bunx.exe");
+    await writeFile(interpreter, "pinned runtime");
+    await chmod(interpreter, 0o755);
+    await writeFile(shim, "existing shim");
+    const before = await stat(shim);
+    const unavailable = Object.assign(new Error(code), { code });
+    const hash = (file: string) =>
+      file === shim ? Promise.reject(unavailable) : Promise.resolve("hash");
+
+    expect(await pinnedBunRootState(root, "1.4.0", "bun.exe", "win32", hash)).toBe("unknown");
+    await expect(ensurePinnedBunx(bin, "bun.exe", "bunx.exe", "win32", hash)).rejects.toThrow(code);
+    expect(await readFile(shim, "utf-8")).toBe("existing shim");
+    const after = await stat(shim);
+    expect(after.ino).toBe(before.ino);
+  });
+}
 
 describe("replaceWindowsBunx", () => {
   // Windows refuses to rename over a file another handle holds open (a
@@ -467,6 +491,39 @@ describe.skipIf(!posix)("pinnedBunRootState", () => {
     expect(await pinnedBunRootState(targetRoot, "9.9.9", "bun")).toBe("invalid");
   });
 });
+
+test.skipIf(!posix || process.getuid?.() === 0)(
+  "publication leaves a cache it cannot inspect untouched",
+  async () => {
+    const parent = await temporaryDir("bun-unreadable");
+    const version = "9.9.9";
+    const source = await fakeInterpreter(version);
+    const staging = join(parent, "staging");
+    const target = join(parent, "target");
+    await adoptPinnedBun(version, staging, source);
+    await adoptPinnedBun(version, target, source);
+    const bin = join(target, "bin");
+    const before = await stat(target);
+    const delays: number[] = [];
+    await chmod(bin, 0o000);
+    try {
+      expect(await pinnedBunRootState(target, version, "bun")).toBe("unknown");
+      await expect(
+        publishPinnedBunCache(version, staging, target, "bun", (wait) => {
+          delays.push(wait);
+          return Promise.resolve();
+        })
+      ).rejects.toThrow("existing cache was left untouched");
+    } finally {
+      await chmod(bin, 0o755);
+    }
+    const after = await stat(target);
+    expect(after.ino).toBe(before.ino);
+    expect(delays).toEqual([50, 100, 150, 200, 250]);
+    expect(await pinnedBunRootState(target, version, "bun")).toBe("valid");
+    expect(await pinnedBunRootState(staging, version, "bun")).toBe("valid");
+  }
+);
 
 describe("resolvePinnedBun", () => {
   test.skipIf(!cacheIsWarm)(
