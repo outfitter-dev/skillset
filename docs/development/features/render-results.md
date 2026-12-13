@@ -39,6 +39,8 @@ The schema fields are:
 
 Normalization produces deterministic field order and sorts outputs, diagnostics, and evidence. External-doc evidence requires a verification date.
 
+For a result without files, an explicit `outputRoot` takes precedence. Otherwise the workspace lock remains the fallback. Other locks retain the result only when the resolved provider skill root, standard root or plugin membership identifies them. A project copy records omissions for the copied skill. The package lock records omitted plugin features, even when a project copy of one of its skills is present. A directory name alone cannot establish ownership. An isolated build applies the same rules inside its mirror.
+
 ## Render-Result Statuses
 
 | Status | Maintainer meaning |

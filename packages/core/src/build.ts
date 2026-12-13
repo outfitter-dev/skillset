@@ -7,12 +7,14 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
-import { codexAgentsMdFormat, isCodexAgentsMdPath } from "@skillset/provider-evidence";
+import { codexAgentsMdFormat, isCodexAgentsMdPath, providerSkillsDirectory } from "@skillset/provider-evidence";
 
 import { compareStrings, isPathInside } from "./path";
 import { resolveWorkspaceMutationRoot } from "./repository-mutation";
+import { isPluginOwnedSelector, selectorForPluginFeature, selectorForPluginSkill } from "./source-unit-selector";
 import { targetNames } from "./targets";
-import { mapPlannedOutputPaths, stalePlannedOutputPaths, type PlannedRenderedFile } from "./output-plan";
+import type { PlannedRenderedFile } from "./output-plan";
+import { ISOLATED_OUT_ROOT, mapPlannedOutputPaths, stalePlannedOutputPaths } from "./output-plan";
 import {
   hasLockProvenanceFields,
   hasValidLockProvenance,
@@ -29,6 +31,7 @@ import { parseGeneratedLock } from "./generated-lock";
 import { readCurrentGeneratedLockFromDisk, WORKSPACE_LOCK_LOGICAL_PATH } from "./generated-lock-read";
 import { isInsideOutputRoot, scopeForPath } from "./output-scope";
 import {
+  DEFAULT_PLUGIN_OUTPUT_ROOT,
   isLegacyCodexPluginManifestPath,
   isPluginManifestOutputPath,
   isTargetPluginManifestPath,
@@ -66,6 +69,7 @@ import {
   type StandardProfileStatus,
 } from "./standard-profile-status";
 import {
+  AGENT_SKILLS_OUTPUT_ROOT,
   standardProjectionKnownManagedOutputRoots,
   standardProjectionManagedRootScope,
 } from "./standard-projections";
@@ -86,13 +90,12 @@ import {
   scopeOutputRepairWrite,
 } from "./output-repair-plan";
 import { SkillsetRenderResultError, defineRenderResult, parseRenderResult, type SkillsetRenderResult, type SkillsetRenderResultPolicy } from "./render-result";
-import type { BuildGraph, BuildScope, CheckResult, JsonRecord, JsonValue, RenderedFile, SkillsetOptions, SkillsetRepairOptions, UnsupportedDestinationPolicy } from "./types";
+import type { BuildGraph, BuildScope, CheckResult, JsonRecord, JsonValue, OutputConfig, RenderedFile, SkillsetOptions, SkillsetRepairOptions, UnsupportedDestinationPolicy } from "./types";
 import { isJsonRecord, parseMarkdown } from "./yaml";
 import { applyWorkspaceTransaction } from "./workspace-transaction";
 import type { WorkspaceTransactionOptions } from "./workspace-transaction";
 
-/** Mirror root for isolated builds; the full projection lands under it. */
-export const ISOLATED_OUT_ROOT = ".skillset/cache/latest";
+export { ISOLATED_OUT_ROOT } from "./output-plan";
 
 /** Maps a repo-relative generated path to its on-disk location. */
 type OutPath = (path: string) => string;
@@ -392,6 +395,7 @@ export async function renderBuildGraphWithOutcomeMetadata(
   );
   const instructionDiagnostics = [...diagnoseLargeInstructionFiles(rendered), ...diagnoseRuleScopes(graph, rendered), ...await diagnosePreprocessSizes(graph, rendered)];
   return withPersistedRenderResults(
+    graph.root.outputs.skills,
     rendered,
     attachDiagnosticsToRenderResults(
       policyAdjustedRenderResults,
@@ -550,6 +554,7 @@ async function runBuildProjection(
   diagnostics.push(...instructionDiagnostics);
   const renderResultsWithDiagnostics = attachDiagnosticsToRenderResults(policyAdjustedRenderResults, instructionDiagnostics);
   const rendered = withPersistedRenderResults(
+    graph.root.outputs.skills,
     renderedWithoutOutcomeMetadata,
     renderResultsWithDiagnostics
   );
@@ -1581,6 +1586,7 @@ export async function diffSkillsetResult(
   diagnostics.push(...instructionDiagnostics);
   const renderResultsWithDiagnostics = attachDiagnosticsToRenderResults(policyAdjustedRenderResults, instructionDiagnostics);
   const rendered = withPersistedRenderResults(
+    graph.root.outputs.skills,
     renderedWithoutOutcomeMetadata,
     renderResultsWithDiagnostics
   );
@@ -1683,6 +1689,7 @@ export async function verifySkillsetResult(
   diagnostics.push(...instructionDiagnostics);
   const renderResultsWithDiagnostics = attachDiagnosticsToRenderResults(policyAdjustedRenderResults, instructionDiagnostics);
   const rendered = withPersistedRenderResults(
+    graph.root.outputs.skills,
     renderedWithoutOutcomeMetadata,
     renderResultsWithDiagnostics
   );
@@ -1981,13 +1988,14 @@ function diagnosticRefForOutput(diagnostic: SkillsetDiagnostic): {
 }
 
 function withPersistedRenderResults(
+  skillRoots: OutputConfig["skills"],
   rendered: readonly RenderedFile[],
   renderResults: readonly SkillsetRenderResult[]
 ): readonly RenderedFile[] {
   return rendered.map((file) => {
     if (!isLockFilePath(file.path)) return file;
     const lock = parseLockFile(file);
-    const lockOutcomes = renderResultsForLock(file.path, lock, renderResults);
+    const lockOutcomes = renderResultsForLock(file.path, lock, renderResults, skillRoots);
     const withoutHash: JsonRecord = {
       ...lock,
       ...(lockOutcomes.length === 0 ? {} : { renderResults: lockOutcomes as unknown as JsonValue }),
@@ -2012,7 +2020,8 @@ function parseLockFile(file: RenderedFile): JsonRecord {
 export function renderResultsForLock(
   lockPath: string,
   lock: JsonRecord,
-  renderResults: readonly SkillsetRenderResult[]
+  renderResults: readonly SkillsetRenderResult[],
+  skillRoots?: OutputConfig["skills"]
 ): readonly SkillsetRenderResult[] {
   const target = typeof lock.target === "string" ? lock.target : undefined;
   const outputRoot = outputRootForLockPath(lockPath);
@@ -2028,7 +2037,7 @@ export function renderResultsForLock(
       if (outputPaths.length === 0) {
         if (outcome.outputRoot !== undefined) return outcome.outputRoot === logicalOutputRoot;
         if (logicalOutputRoot === ".") return true;
-        return noOutputOutcomeBelongsToLock(outcome, logicalOutputRoot, lock);
+        return noOutputOutcomeBelongsToLock(outcome, logicalOutputRoot, lock, skillRoots);
       }
       return outputPaths.some((path) => lockOutputs.has(path));
     })
@@ -2043,10 +2052,11 @@ export function renderResultsForLock(
 function noOutputOutcomeBelongsToLock(
   outcome: SkillsetRenderResult,
   outputRoot: string,
-  lock: JsonRecord
+  lock: JsonRecord,
+  skillRoots: OutputConfig["skills"] | undefined
 ): boolean {
   if (
-    outputRoot === "plugins" &&
+    outputRoot === DEFAULT_PLUGIN_OUTPUT_ROOT &&
     outcome.standardProfile === "agent-plugins-1.0" &&
     Array.isArray(lock.selectedStandards) &&
     lock.selectedStandards.includes("agent-plugins-1.0")
@@ -2054,33 +2064,33 @@ function noOutputOutcomeBelongsToLock(
     return true;
   }
   if (outcome.sourceUnit.startsWith("plugin.")) {
-    const pluginId = outcome.sourceUnit.slice("plugin.".length).split(".")[0];
-    if (outputRoot.startsWith(`plugins/${pluginId}/`)) return true;
     // Scope exclusion describes this invocation, not the output root: an
     // unscoped build never emits it, so persisting it here would make scoped
     // and unscoped locks disagree.
     if (outcome.policy === "scope:excluded") return false;
-    // Shared roots (the default `plugins` root, which is also the Agent
-    // Plugins standard root) and plugin-owned bundle roots carry no
-    // `plugins/<id>` shape; a lock item this plugin owns identifies membership
-    // instead, so output-less provenance is not dropped when no workspace lock
-    // exists to carry it.
-    return (
-      Array.isArray(lock.items) &&
-      lock.items.some(
-        (item) =>
-          isJsonRecord(item) &&
-          (item.plugin === pluginId ||
-            (item.kind === "plugin" && item.name === pluginId))
-      )
-    );
+    // A project copy owns just its selected skill. Only a package item can
+    // claim omissions across the whole plugin, including unrendered features.
+    return Array.isArray(lock.items) && lock.items.some((item) => {
+      if (!isJsonRecord(item)) return false;
+      if (item.kind === "plugin" && typeof item.name === "string") {
+        return isPluginOwnedSelector(outcome.sourceUnit, item.name);
+      }
+      if (typeof item.plugin !== "string") return false;
+      if (item.kind === "plugin-skill" && typeof item.name === "string") {
+        return outcome.sourceUnit === selectorForPluginSkill(item.plugin, item.name);
+      }
+      return item.kind === "plugin-feature" && typeof item.feature === "string" &&
+        outcome.sourceUnit === selectorForPluginFeature(item.plugin, item.feature);
+    });
   }
   if (outcome.sourceUnit.startsWith("skill:")) {
-    return outputRoot.endsWith("/skills") || outputRoot.endsWith(".agents/skills");
+    if (outcome.standardProfile === "agent-skills") {
+      return outputRoot === AGENT_SKILLS_OUTPUT_ROOT;
+    }
+    return outcome.target !== undefined &&
+      outputRoot === (skillRoots?.[outcome.target] ?? providerSkillsDirectory(outcome.target));
   }
-  if (outcome.sourceUnit.startsWith("agent:")) {
-    return outputRoot.endsWith("/agents");
-  }
+  // Project agents use the workspace lock, already handled by the caller.
   return false;
 }
 

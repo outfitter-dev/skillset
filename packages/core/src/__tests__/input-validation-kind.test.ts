@@ -209,10 +209,11 @@ test("registry and schema implementation failures are not input validation", () 
     const registry = await import("@skillset/provider-evidence");
     const schema = await import("@skillset/schema");
     const original = new TypeError("schema implementation fault");
-    mock.module("@skillset/provider-evidence", () => ({...registry, listProviderDestinationFormatSnapshots: () => []}));
+    const registryFault = new Error("missing skill directory in pinned snapshot");
+    mock.module("@skillset/provider-evidence", () => ({...registry, providerSkillsDirectory: () => { throw registryFault; }}));
     mock.module("@skillset/schema", () => ({...schema, validateSingleFileRootConfig: () => { throw original; }}));
     const {readOutputConfig, validateConfigDocument} = await import("./packages/core/src/config.ts");
-    assert.throws(() => readOutputConfig({}, {}), error => error.name === "Error" && error.message.includes("skill destination format has no fixed project root"));
+    assert.throws(() => readOutputConfig({}, {}), error => error === registryFault);
     assert.throws(() => validateConfigDocument({}, "skillset.yaml", { allowCompile: true }), error => error === original);`);
 });
 

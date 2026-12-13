@@ -601,7 +601,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:c4eb8ee1e641c73c2ad0312f71da3fa10cf6275c469caf6d58c00749346d7c2f",
+      "sha256:6d59b93797bdf73784606fa5a5d10d81c5583d5f27ce3f892fc8e1a202680b85",
     path: "packages/core/src/build.ts",
   },
   {

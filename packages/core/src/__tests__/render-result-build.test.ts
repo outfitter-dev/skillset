@@ -2913,6 +2913,9 @@ skillset:
   name: plugins-only
 compile:
   unsupportedDestination: warn
+plugins:
+  internal_use:
+    plugins: [alpha]
 claude: false
 codex: true
 cursor: false
@@ -2947,6 +2950,13 @@ Use one.
         status: "intentionally_skipped",
         target: "codex",
       })
+    );
+    const skills = await readJson(join(root, ".agents/skills/skillset.lock"));
+    expect(skills.items).toContainEqual(
+      expect.objectContaining({ kind: "plugin-skill", name: "one", plugin: "alpha" })
+    );
+    expect(skills.renderResults).not.toContainEqual(
+      expect.objectContaining({ sourceUnit: "plugin.alpha.feature:bin" })
     );
 
     const verify = await verifySkillsetResult(root);
