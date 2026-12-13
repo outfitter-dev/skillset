@@ -3,7 +3,7 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 
 import { targetNames } from "@skillset/core/internal/config";
-import { tryPortableImportPath } from "./import-paths";
+import { parsePortableImportPath } from "./import-paths";
 import { assertRealPathInside, compareStrings, isPathInside } from "@skillset/core/internal/path";
 import type { JsonRecord, TargetName } from "@skillset/core/internal/types";
 
@@ -214,7 +214,7 @@ async function inspectSource(
   const manifestNames: string[] = [];
   const providers: TargetName[] = [];
   const diagnostics: PluginAdoptionDiagnostic[] = [];
-  const path = tryPortableImportPath(nativePath);
+  const path = parsePortableImportPath(nativePath);
   if (path === undefined) {
     return { diagnostics: [nonPortablePluginPathDiagnostic(nativePath)] };
   }
@@ -458,7 +458,7 @@ async function walkMaterial(
       continue;
     }
     const nativePath = relative(rootPath, path);
-    const relativePath = tryPortableImportPath(nativePath);
+    const relativePath = parsePortableImportPath(nativePath);
     if (relativePath === undefined) {
       return nativePath;
     }

@@ -4,7 +4,7 @@ import { isPathInside } from "@skillset/core/internal/path";
 
 // Check native names before converting separators. A literal POSIX backslash
 // must not make two different files compare equal or redirect a staged copy.
-export const tryPortableImportPath = (
+export const parsePortableImportPath = (
   nativePath: string
 ): string | undefined =>
   path.sep === "/" && nativePath.includes("\\")
@@ -12,7 +12,7 @@ export const tryPortableImportPath = (
     : nativePath.replaceAll("\\", "/");
 
 export const portableImportPath = (nativePath: string): string => {
-  const portable = tryPortableImportPath(nativePath);
+  const portable = parsePortableImportPath(nativePath);
   if (portable === undefined) {
     throw new Error(
       `skillset: import source contains non-portable backslash path: ${nativePath}`

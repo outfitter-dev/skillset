@@ -18,7 +18,7 @@ import { isEmptySourceGraphError } from "@skillset/core/internal/empty-source-gr
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import { gitSafeEnv } from "./git-env";
 import { isPathInside, validateSlug } from "@skillset/core/internal/path";
-import { tryPortableImportPath } from "./import-paths";
+import { parsePortableImportPath } from "./import-paths";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import { withLockProvenance } from "@skillset/core/internal/lock-provenance";
 import { selectorForTargetNativeIsland } from "@skillset/core/internal/source-unit-selector";
@@ -497,7 +497,7 @@ async function detectImportCandidates(
   }
   const blockedPaths = new Set<string>();
   const addSource = (paths: string[], nativePath: string): void => {
-    const path = tryPortableImportPath(nativePath);
+    const path = parsePortableImportPath(nativePath);
     if (path === undefined) {
       blockedPaths.add(nativePath);
     } else if (!paths.includes(path)) {
