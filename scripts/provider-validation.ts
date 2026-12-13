@@ -45,6 +45,7 @@ export interface ValidationCommand {
   readonly cwd: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly expect: "failure" | "success";
+  readonly expectedError?: string;
   readonly lane: ProviderValidationLaneId;
   readonly subject: string;
 }
@@ -109,6 +110,7 @@ export function buildValidationCommands(
     readonly claudeCanary: string;
     readonly cursorCanary: string;
     readonly cursorRoots: readonly string[];
+    readonly cursorVersionCanary: string;
     readonly codexCanary: string;
     readonly environment?: Readonly<Record<string, string>>;
   }
@@ -193,6 +195,18 @@ export function buildValidationCommands(
       "failure",
       staged.cursorCanary
     ),
+    {
+      argv: [
+        "node",
+        join(staged.cursorVersionCanary, "scripts/validate-plugins.mjs"),
+      ],
+      cwd: staged.cursorVersionCanary,
+      env: offlineEnv,
+      expect: "failure",
+      expectedError: 'Plugin "canary": manifest versions differ:',
+      lane: "cursor-authoring",
+      subject: "manifest version canary",
+    },
     ...inventory.skills.map((path) =>
       command(
         "agent-skills-reference",
@@ -266,14 +280,21 @@ export async function executeValidationCommands(
       continue;
     }
     const passed =
-      item.expect === "success" ? result.exitCode === 0 : result.exitCode !== 0;
+      item.expect === "success"
+        ? result.exitCode === 0
+        : result.exitCode !== 0 &&
+          (item.expectedError === undefined ||
+            result.stderr.includes(item.expectedError));
     if (!passed) {
       status.set(item.lane, false);
       const output =
         result.stderr.trim() || result.stdout.trim() || "no output";
+      const expected = item.expectedError
+        ? `failure containing ${item.expectedError}`
+        : item.expect;
       failures.push(
         boundedDiagnostic(
-          `${item.lane} ${item.subject}: expected ${item.expect}, exit ${result.exitCode}; ${output}`
+          `${item.lane} ${item.subject}: expected ${expected}, exit ${result.exitCode}; ${output}`
         )
       );
     }

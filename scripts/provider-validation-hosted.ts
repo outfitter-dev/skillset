@@ -232,6 +232,7 @@ export async function stageValidationInputs(
   readonly codexMarketplaceRoots: readonly string[];
   readonly cursorCanary: string;
   readonly cursorRoots: readonly string[];
+  readonly cursorVersionCanary: string;
   readonly environment: Readonly<Record<string, string>>;
   readonly inventory: ProviderArtifactInventory;
 }> {
@@ -488,7 +489,23 @@ export async function stageValidationInputs(
     join(cursorCanary, "plugin", ".cursor-plugin", "plugin.json"),
     "{}\n"
   );
-  await stageCursorTool(tools.cursor, cursorCanary);
+  // Copy only the fixture before staging the validator and its dependencies.
+  const cursorVersionCanary = join(stage, "cursor-version-canary");
+  await cp(cursorCanary, cursorVersionCanary, { recursive: true });
+  const versionPlugin = join(cursorVersionCanary, "plugin");
+  await writeFile(
+    join(versionPlugin, ".cursor-plugin", "plugin.json"),
+    '{"name":"canary","version":"1.0.0"}\n'
+  );
+  await writeFile(
+    join(versionPlugin, "plugin.json"),
+    '{"name":"canary","version":"1.0.1"}\n'
+  );
+  await Promise.all(
+    [cursorCanary, cursorVersionCanary].map((canaryRoot) =>
+      stageCursorTool(tools.cursor, canaryRoot)
+    )
+  );
   return {
     agentCanary,
     claudeCanary,
@@ -496,6 +513,7 @@ export async function stageValidationInputs(
     codexMarketplaceRoots,
     cursorCanary,
     cursorRoots,
+    cursorVersionCanary,
     environment,
     inventory: {
       claudeMarketplaces: stagedClaudeMarketplaces,
