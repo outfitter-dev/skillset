@@ -205,6 +205,7 @@ test("a provider-only lock cannot grant this sharing to older formats or other o
       items: [
         {
           ...item,
+          ...(schemaVersion === 6 ? { minSchemaVersion: 6 } : {}),
           ...changes,
           ...(schemaVersion === 3 ? { role: undefined } : {}),
         },
@@ -222,6 +223,35 @@ test("a provider-only lock cannot grant this sharing to older formats or other o
     );
   }
   expect(parseCurrentGeneratedLock(lock(6)).schemaVersion).toBe(6);
+  // A fresh v5 header may be combined with an independently checksummed v6
+  // entry. Neither the label alone nor a damaged checksum grants ownership.
+  const merged = lock(5, { minSchemaVersion: 6 });
+  expect(parseCurrentGeneratedLock(merged).schemaVersion).toBe(6);
+  for (const changes of [
+    { headerHash: "damaged" },
+    { items: [{ ...item, minSchemaVersion: 6 }] },
+  ]) {
+    expect(() =>
+      parseGeneratedLock({ ...merged, ...changes }, "merge", {
+        provenance: "inspect",
+      })
+    ).toThrow();
+  }
+  for (const changes of [
+    { consumers: [cursor, claude] },
+    { owner: { target: "cursor" } },
+    { kind: "standalone-skill" },
+  ]) {
+    expect(() =>
+      parseCurrentGeneratedLock(lock(5, { ...changes, minSchemaVersion: 6 }))
+    ).toThrow();
+  }
+  expect(() =>
+    parseCurrentGeneratedLock(lock(4, { minSchemaVersion: 6 }))
+  ).toThrow();
+  expect(() =>
+    parseCurrentGeneratedLock(lock(6, { minSchemaVersion: 5 }))
+  ).toThrow();
   expect(() =>
     parseCurrentGeneratedLock(
       withLockProvenance({ ...lock(6), selectedTargets: ["claude"] })

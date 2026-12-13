@@ -40,6 +40,7 @@ import {
   type RenderedSkillCopy,
 } from "./project-use";
 import { withLockProvenance } from "./lock-provenance";
+import { lockVersionForItems } from "./generated-lock";
 import { assertCasePortableRenderedPaths, planRenderedFiles, sharedProviderTargets } from "./output-plan";
 import { normalizeGeneratedFileMode } from "./generated-file-mode";
 import {
@@ -2390,15 +2391,15 @@ async function renderLockFiles(
   const existingMarketplaceState = await marketplaceStateFor(graph);
 
   for (const [outputRoot, lock] of [...lockRoots.entries()].sort(([left], [right]) => compareStrings(left, right))) {
+    const items = lock.items.map(stripUndefinedLockItem)
+      .sort((left, right) => compareStrings(String(left.outputPath), String(right.outputPath)));
     const value: JsonRecord = {
       buildMode: graph.configuredBuildMode,
       features: {
         promptArguments: graph.root.compile.features.promptArguments,
       },
       generatedBy: GENERATED_BY,
-      items: lock.items
-        .map((item) => stripUndefinedLockItem(item))
-        .sort((left, right) => compareStrings(String(left.outputPath), String(right.outputPath))),
+      items,
       ...(outputRoot === WORKSPACE_LOCK_ROOT
         ? marketplaceLockProvenance(graph, lockRoots, existingMarketplaceState)
         : {}),
@@ -2418,9 +2419,7 @@ async function renderLockFiles(
       selectedStandards: [...graph.standardProjections.adopted],
       skillsetMetadata: graph.root.compile.skillset.metadata,
       outputRoot,
-      schemaVersion: lock.items.some(
-        (item) => item.kind === "plugin-skill" && item.role === "bundle" && sharedProviderTargets(item.consumers)
-      ) ? 6 : 5,
+      schemaVersion: lockVersionForItems(items),
       sourceRoot: graph.sourceRoot,
       target: lock.target,
     };
@@ -2873,6 +2872,8 @@ function stripUndefinedLockItem(item: LockItem): JsonRecord {
     effectiveName: item.effectiveName,
     includedSkills: item.includedSkills === undefined ? undefined : [...item.includedSkills],
     kind: item.kind,
+    minSchemaVersion: item.kind === "plugin-skill" && item.role === "bundle" && sharedProviderTargets(item.consumers)
+      ? 6 : undefined,
     name: item.name,
     origin: item.origin,
     outputHash: item.outputHash,

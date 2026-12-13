@@ -77,6 +77,10 @@ When no Agent Plugins baseline can own a skill and policy allows provider output
 
 Only a plugin lock containing this multi-provider relationship uses schema v6. It retains the header and item hashes from [ADR-0045](0045-generated-state-merges-as-plain-text.md#lock-schema-v5-per-entry-provenance). A standard baseline or a sole provider needs no new representation. When the last such relationship disappears, the compiler writes v5 again. Older compilers may reject v6, so every builder and reader of this package must understand v6 before enabling the second consumer.
 
+Each such skill entry includes `minSchemaVersion: 6` in its own checksum. A clean text merge can remove the last shared entry while retaining a v6 header, or introduce a shared entry alongside a v5 header. The reader honors a higher entry requirement only when the original header and all entries verify. It still enforces every plugin, path, owner, order and target constraint. An unmarked v5 entry cannot claim shared provider ownership. The next build writes the header required by the final entries.
+
+Named repairs choose the version after combining fresh entries with retained entries. If a retained shared consumer is no longer selected, the repair stops before writing. Preview a full build to reconcile the changed target selection.
+
 ### Placement is fixed until configured placement lands
 
 `plugins/[name]` is the only accepted package placement. Root

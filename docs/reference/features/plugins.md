@@ -130,6 +130,8 @@ If a package cannot meet the Agent Plugins contract, `compile.unsupportedDestina
 
 That shared bundle requires `plugins/skillset.lock` schema v6. Upgrade all consumers of the lock before enabling this combination. A package with an Agent Plugins baseline or a single provider still uses v5 unless another skill in the same lock needs v6. Removing the last shared provider bundle returns the lock to v5 on the next build. See [one writer per path](../../adrs/0037-one-shared-plugin-package-per-plugin.md#one-writer-per-path).
 
+After merging branches, preview `skillset build` to see whether the lock header needs updating. A named repair keeps the ownership of skills outside its scope. If a retained skill still names a provider you disabled, preview a full build to update all affected entries together.
+
 ## Import Identity Evidence
 
 When import synthesizes a plugin's `skillset.yaml`, its `normalizations` report records manifest name and description assignments. `manifest.name` identifies the selected unchanged manifest name input; agreeing secondary manifests and explicit matching `--name` choices do not claim that assignment. `manifest.name-remap` identifies a name changed to the selected plugin ID, including explicit `--name` mappings or normalization during name selection. `manifest.description` identifies only the selected native description field, including Codex's `interface.shortDescription` or `interface.longDescription` fallback. Agent Plugins imports retain pointers into the original `plugin.json` even though the copied manifest is removed during conversion.

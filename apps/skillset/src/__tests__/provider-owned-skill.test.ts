@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { unlink } from "node:fs/promises";
 import path from "node:path";
 
 import { contractFixture, runSkillsetCli } from "./contract-test-helpers";
@@ -77,6 +78,70 @@ const expectSharedSkillCliContract = async (
     )
   ).toEqual([sharedSkill]);
 };
+
+const repairTarget = "plugins/notes/skills/index/SKILL.md";
+const isRetainedPlugin = (entry: { plugin?: string }) =>
+  entry.plugin === "demo--x";
+
+const repairFixture = async (shared: boolean) => {
+  const root = await pluginFixture("demo--x");
+  const source = path.join(
+    root,
+    ".skillset/plugins/demo--x/skills/review/SKILL.md"
+  );
+  const selectCursor = (enabled: boolean) =>
+    Bun.write(
+      source,
+      `---\nname: review\ndescription: Review changes.\ncursor: ${enabled}\n---\nReview.\n`
+    );
+  await selectCursor(shared);
+  await Bun.write(
+    path.join(root, ".skillset/plugins/notes/skillset.yaml"),
+    "skillset:\n  name: notes\n  license: none\n"
+  );
+  await Bun.write(
+    path.join(root, ".skillset", repairTarget),
+    "---\nname: index\ndescription: Read the index.\n---\nIndex.\n"
+  );
+  const build = (...flags: string[]) =>
+    runSkillsetCli("build", ...flags, "--yes", "--root", root);
+  expect(await build()).toMatchObject({ exitCode: 0 });
+  const lock = () => Bun.file(path.join(root, "plugins/skillset.lock")).json();
+  const before = await lock();
+  await unlink(path.join(root, repairTarget));
+  return { before, build, lock, root, selectCursor };
+};
+
+for (const shared of [true, false]) {
+  test(`named repair keeps the out-of-scope ${shared ? "shared" : "single"} skill readable`, async () => {
+    const { before, build, lock, root, selectCursor } =
+      await repairFixture(shared);
+    await selectCursor(!shared);
+    expect(await build("--repair", repairTarget)).toMatchObject({
+      exitCode: 0,
+    });
+    expect(await Bun.file(path.join(root, repairTarget)).exists()).toBe(true);
+    const repaired = await lock();
+    expect(repaired.schemaVersion).toBe(shared ? 6 : 5);
+    const retained = before.items.filter(isRetainedPlugin);
+    expect(retained.length).toBeGreaterThan(0);
+    expect(repaired.items.filter(isRetainedPlugin)).toEqual(retained);
+    expect(await build()).toMatchObject({ exitCode: 0 });
+    expect(await lock()).toMatchObject({ schemaVersion: shared ? 5 : 6 });
+  });
+}
+
+test("named repair refuses an out-of-scope shared consumer that is no longer selected", async () => {
+  const { before, build, lock, root } = await repairFixture(true);
+  const config = path.join(root, "skillset.yaml");
+  const text = await Bun.file(config).text();
+  await Bun.write(config, text.replace("[claude, cursor]", "[claude]"));
+  const attempt = await build("--repair", repairTarget);
+  expect(attempt.exitCode).not.toBe(0);
+  expect(attempt.stderr).toContain("selected targets");
+  expect(await lock()).toEqual(before);
+  expect(await Bun.file(path.join(root, repairTarget)).exists()).toBe(false);
+});
 
 test("a supported baseline exposes shared ownership through every CLI reader", async () => {
   const root = await pluginFixture("demo");

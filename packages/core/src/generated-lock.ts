@@ -17,6 +17,7 @@ import { isTargetName } from "./targets";
 import type {
   CompileBuildMode,
   JsonRecord,
+  JsonValue,
   ProjectionConsumer,
   ProjectionOwner,
   ProjectionRole,
@@ -28,6 +29,13 @@ import type {
 import { isJsonRecord } from "./yaml";
 
 export type GeneratedLockSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** The writer chooses the header from the entries it actually retains. */
+export function lockVersionForItems(items: readonly JsonValue[]): 5 | 6 {
+  return items.some((item) => isJsonRecord(item) && item.minSchemaVersion === 6)
+    ? 6
+    : 5;
+}
 export type GeneratedLockHashSchema =
   | "skillset-output-v1"
   | "skillset-output-v2";
@@ -135,10 +143,17 @@ export function parseGeneratedLock(
 ): ParsedGeneratedLock {
   if (!isJsonRecord(value)) throw invalidLock(label, "must be an object");
 
-  const schemaVersion = parseSchemaVersion(value.schemaVersion, label);
+  const headerVersion = parseSchemaVersion(value.schemaVersion, label);
   if (options.provenance !== "inspect") {
-    validateProvenance(value, schemaVersion, label);
+    validateProvenance(value, headerVersion, label);
   }
+  if (!Array.isArray(value.items)) {
+    throw invalidLock(label, "items must be an array");
+  }
+  // A clean Git merge can combine a downgrade on one branch with a new
+  // shared skill on the other. Its version travels with the hashed item.
+  const schemaVersion = headerVersion === 5 && lockVersionForItems(value.items) === 6 &&
+    (options.provenance !== "inspect" || hasValidLockProvenance(value)) ? 6 : headerVersion;
   const generatedBy = requiredString(value.generatedBy, label, "generatedBy");
   if (!generatedBy.startsWith("skillset@")) {
     throw invalidLock(label, "generatedBy must identify skillset");
@@ -163,9 +178,6 @@ export function parseGeneratedLock(
   const buildMode = parseBuildMode(value.buildMode, label);
   const sourceInventory = parseSourceInventory(value.sourceInventory, label);
 
-  if (!Array.isArray(value.items)) {
-    throw invalidLock(label, "items must be an array");
-  }
   const items = value.items.map((item, index) =>
     parseGeneratedLockItem(item, schemaVersion, `${label}.items[${index}]`)
   );
@@ -350,6 +362,10 @@ function parseGeneratedLockItem(
   }
   const role = schemaVersion >= 4 ? parseRole(value.role, label) : undefined;
   validateOwnerConsumerRelationship(consumers, owner, schemaVersion, label);
+  const minimum = schemaVersion === 6 && sharedProviderTargets(consumers) ? 6 : undefined;
+  if (value.minSchemaVersion !== minimum) {
+    throw invalidLock(label, "only shared provider bundles require minSchemaVersion 6");
+  }
   if (role !== undefined) validateRoleOwnership(role, owner, label);
   if (kind === "settings-entry" && (ownedEntries === undefined || ownedEntries.length === 0)) {
     throw invalidLock(label, "settings-entry items require ownedEntries");
@@ -557,11 +573,9 @@ function validateProviderBundles(
   selectedTargets: readonly TargetName[],
   label: string
 ): void {
-  let found = false;
   for (const [index, item] of items.entries()) {
     const targets = sharedProviderTargets(item.consumers);
     if (!targets) continue;
-    found = true;
     const entry = `${label}.items[${index}]`;
     const directory = `${item.plugin}/skills/${item.name}/`;
     if (
@@ -581,9 +595,6 @@ function validateProviderBundles(
     ) {
       throw invalidLock(entry, "provider bundles require registry order and the first provider as owner");
     }
-  }
-  if (!found) {
-    throw invalidLock(label, "schema v6 requires a shared provider plugin skill");
   }
 }
 

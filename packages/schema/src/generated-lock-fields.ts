@@ -36,6 +36,7 @@ export const GENERATED_LOCK_ITEM_KEYS = [
   "files",
   "includedSkills",
   "kind",
+  "minSchemaVersion",
   "name",
   "origin",
   "outputHash",
