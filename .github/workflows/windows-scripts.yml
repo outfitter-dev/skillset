@@ -76,3 +76,11 @@ jobs:
             bash scripts/bootstrap.sh doctor 2>&1 | tee "$RUNNER_TEMP/doctor.log"
           grep -q "bun: ok" "$RUNNER_TEMP/doctor.log"
           grep -q "core.bare: ok" "$RUNNER_TEMP/doctor.log"
+      - name: Bootstrap exec exposes the resolved pin on the Git Bash PATH
+        shell: bash
+        run: |
+          resolved="$(bun scripts/bootstrap/resolve-runtime.ts)"
+          expected="$(dirname "$(cygpath -u "$resolved")")"
+          actual="$(BUN_INSTALL="$RUNNER_TEMP/no-global-bun" PATH="/cmd:/mingw64/bin:/usr/bin:/bin" \
+            bash scripts/bootstrap.sh exec -- bash --noprofile --norc -c 'dirname "$(command -v bun)"')"
+          test "$actual" = "$expected"
