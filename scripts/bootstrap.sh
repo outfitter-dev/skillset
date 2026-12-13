@@ -169,7 +169,7 @@ case "$SUBCOMMAND" in
     # These paths never provision Bun, but their child checks still resolve
     # `bun` by PATH. A previously cached pin must remain usable without a
     # global install.
-    export PATH="$(dirname "$bootstrap_bun"):$PATH"
+    PATH="$(dirname "$bootstrap_bun"):$PATH"
     exec "$bootstrap_bun" "$SCRIPT_DIR/bootstrap/main.ts" "$@"
     ;;
 esac
@@ -202,11 +202,21 @@ if [[ "$bootstrap_version" != "$pinned_version" ]]; then
 fi
 
 pinned_bun="$("$bootstrap_bun" "$SCRIPT_DIR/bootstrap/resolve-runtime.ts")"
+# Native Bun returns a Windows path even when invoked from Git Bash. Convert
+# it before testing the executable or adding a drive colon to the shell PATH.
+case "$pinned_bun" in
+  [a-zA-Z]:[/\\]*|\\\\*)
+    if ! pinned_bun="$(cygpath -u "$pinned_bun" 2>/dev/null)" || [[ "$pinned_bun" != /* ]]; then
+      echo "Error: cygpath could not convert the pinned Bun path for this shell" >&2
+      exit 1
+    fi
+    ;;
+esac
 if [[ ! -x "$pinned_bun" ]] || [[ "$("$pinned_bun" --version)" != "$pinned_version" ]]; then
   echo "Error: Skillset could not resolve pinned Bun $pinned_version" >&2
   exit 1
 fi
-export PATH="$(dirname "$pinned_bun"):$PATH"
+PATH="$(dirname "$pinned_bun"):$PATH"
 hash -r 2>/dev/null || true
 
 # The temporary seed exists only for cold starts. The resolver has copied or
