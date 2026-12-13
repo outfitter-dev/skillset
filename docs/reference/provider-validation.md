@@ -73,7 +73,7 @@ Negative canary: missing name in .codex-plugin/plugin.json.
 
 ### cursor-authoring
 
-Negative canary: missing name in .cursor-plugin/plugin.json.
+Negative canary: missing name in .cursor-plugin/plugin.json and a separate plugin with conflicting manifest versions.
 
 - The provider-owned source validator covers marketplace and manifest authoring, but does not inspect hook files. The hosted hook probes are Skillset-owned internal authoring conformance, not Cursor product or runtime proof.
 - The public schema and shipped Cursor Agent 2026.07.23-e383d2b disagree on category and tags placement; Skillset preserves the conflict and does not synthesize either field from keywords.
