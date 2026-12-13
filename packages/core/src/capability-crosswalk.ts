@@ -681,12 +681,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:8659ebcef8468a700f3240075b2f6128fd21cccd2364379734e7057239d75d70",
+      "sha256:ff1c9fecdda8d865e2403cf4d9ce2e53e34816698780b0ec971dcf10c5a373ac",
     path: "packages/core/src/hooks.ts",
   },
   {
     contentHash:
-      "sha256:28943a9126dec07578775043d92341355cad825d93918e780f2a5f653e78314d",
+      "sha256:df6929b06fe99f92ff88a322d0085a58d56074bac8f401f9a5a63d89d6a1f7ac",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -711,8 +711,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Re-reviewed native destination and adaptive matcher wording; the provider-only pass-through scope is unchanged.
-      "sha256:058e88682465724e1753d27f091cf6fd33bbda1aebb4bcb610f958b355829341",
+      // Component placement restrictions preserve Claude's native plugin hook pass-through.
+      "sha256:999b5f433a77d361ea9528aa8f322a43d8ea4d3c714b8e07e559e4c910d594cd",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

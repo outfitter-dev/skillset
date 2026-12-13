@@ -373,18 +373,20 @@
           "nativeFields": [
             "tool_name"
           ],
-          "scope": "PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
+          "scope": "PreToolUse, PostToolUse, PostToolUseFailure, PreSkillShellCommand, PermissionRequest and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
           "events": {
             "only": [
               "PreToolUse",
               "PostToolUse",
               "PostToolUseFailure",
+              "PreSkillShellCommand",
               "PermissionRequest",
               "PermissionDenied"
             ]
           },
           "evidenceIds": [
-            "claude:hooks-docs"
+            "claude:hooks-docs",
+            "claude:pre-skill-shell-command"
           ]
         },
         "codex": {
@@ -434,7 +436,7 @@
           "nativeFields": [
             "tool_use_id"
           ],
-          "scope": "PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level.",
+          "scope": "PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied input. PostToolBatch carries it on each tool_calls entry, not at the top level. PreSkillShellCommand uses tool_use_id for an injected command outside the transcript.",
           "events": {
             "only": [
               "PreToolUse",
@@ -444,7 +446,8 @@
             ]
           },
           "evidenceIds": [
-            "claude:hooks-docs"
+            "claude:hooks-docs",
+            "claude:pre-skill-shell-command"
           ]
         },
         "codex": {
@@ -920,6 +923,15 @@
         "https://code.claude.com/docs/en/hooks"
       ],
       "retrieved": "2026-12-06"
+    },
+    "claude:pre-skill-shell-command": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Shell tool name and command identity for commands injected while a skill loads.",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
+      ],
+      "retrieved": "2026-12-12"
     },
     "codex:hooks-schema": {
       "basis": "provider-schema",

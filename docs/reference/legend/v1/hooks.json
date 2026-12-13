@@ -383,6 +383,35 @@
         }
       }
     },
+    "DirectoryAdded": {
+      "providers": {
+        "claude": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "nativeName": "DirectoryAdded",
+          "evidenceIds": [
+            "claude:DirectoryAdded"
+          ]
+        },
+        "codex": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "codex:inventory"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "cursor:inventory"
+          ]
+        }
+      }
+    },
     "Elicitation": {
       "providers": {
         "claude": {
@@ -505,8 +534,9 @@
           "fidelity": "unknown",
           "scope": "event relationship",
           "reason": "No reviewed event relationship.",
+          "nativeName": "Interrupt",
           "evidenceIds": [
-            "claude:inventory"
+            "claude:Interrupt"
           ]
         },
         "codex": {
@@ -705,6 +735,35 @@
         }
       }
     },
+    "PostModelSwitch": {
+      "providers": {
+        "claude": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "nativeName": "PostModelSwitch",
+          "evidenceIds": [
+            "claude:PostModelSwitch"
+          ]
+        },
+        "codex": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "codex:inventory"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "cursor:inventory"
+          ]
+        }
+      }
+    },
     "PostToolBatch": {
       "providers": {
         "claude": {
@@ -843,6 +902,64 @@
           "nativeName": "PreModelRequest",
           "evidenceIds": [
             "codex:PreModelRequest"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "cursor:inventory"
+          ]
+        }
+      }
+    },
+    "PreModelSwitch": {
+      "providers": {
+        "claude": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "nativeName": "PreModelSwitch",
+          "evidenceIds": [
+            "claude:PreModelSwitch"
+          ]
+        },
+        "codex": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "codex:inventory"
+          ]
+        },
+        "cursor": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "cursor:inventory"
+          ]
+        }
+      }
+    },
+    "PreSkillShellCommand": {
+      "providers": {
+        "claude": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "nativeName": "PreSkillShellCommand",
+          "evidenceIds": [
+            "claude:PreSkillShellCommand"
+          ]
+        },
+        "codex": {
+          "fidelity": "unknown",
+          "scope": "event relationship",
+          "reason": "No reviewed event relationship.",
+          "evidenceIds": [
+            "codex:inventory"
           ]
         },
         "cursor": {
@@ -1598,6 +1715,85 @@
             "claude:CwdChanged"
           ]
         },
+        "DirectoryAdded": {
+          "sourceAliases": [
+            "DirectoryAdded"
+          ],
+          "skillsetEventIds": [
+            "DirectoryAdded"
+          ],
+          "canBlock": false,
+          "matcher": {
+            "subject": "directory-add-source",
+            "evaluation": "exact-values",
+            "values": [
+              "register_repo_root",
+              "slash_command"
+            ]
+          },
+          "handlerTypes": [
+            "command",
+            "http",
+            "mcp_tool"
+          ],
+          "input": {
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "cwd",
+                "required": true
+              },
+              {
+                "name": "directory",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "source",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              }
+            ]
+          },
+          "output": {
+            "contract": {
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "systemMessage",
+                  "required": null
+                }
+              ]
+            },
+            "recognizedFields": [
+              "systemMessage"
+            ],
+            "fieldsWithoutEstablishedEffect": [
+              "continue"
+            ]
+          },
+          "runtimeNotes": [
+            "register-repo-root-output-is-debug-only",
+            "runs-in-background-after-add"
+          ],
+          "evidenceIds": [
+            "claude:DirectoryAdded"
+          ]
+        },
         "Elicitation": {
           "sourceAliases": [
             "Elicitation"
@@ -1946,6 +2142,110 @@
           "runtimeNotes": [],
           "evidenceIds": [
             "claude:InstructionsLoaded"
+          ]
+        },
+        "Interrupt": {
+          "sourceAliases": [
+            "Interrupt"
+          ],
+          "skillsetEventIds": [
+            "Interrupt"
+          ],
+          "canBlock": false,
+          "matcher": {
+            "subject": "interrupt-source",
+            "evaluation": "exact-values",
+            "values": [
+              "session",
+              "system",
+              "user"
+            ]
+          },
+          "handlerTypes": [
+            "command",
+            "http",
+            "mcp_tool"
+          ],
+          "input": {
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "cwd",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "reason",
+                "required": true
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "source",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "via",
+                "required": false
+              }
+            ]
+          },
+          "output": {
+            "contract": {
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "hookSpecificOutput",
+                  "required": null
+                },
+                {
+                  "name": "stopReason",
+                  "required": null
+                },
+                {
+                  "name": "suppressOutput",
+                  "required": null
+                },
+                {
+                  "name": "systemMessage",
+                  "required": null
+                },
+                {
+                  "name": "terminalSequence",
+                  "required": null
+                }
+              ]
+            },
+            "recognizedFields": [
+              "terminalSequence"
+            ],
+            "fieldsWithoutEstablishedEffect": [
+              "continue",
+              "hookSpecificOutput",
+              "stopReason",
+              "suppressOutput",
+              "systemMessage"
+            ]
+          },
+          "runtimeNotes": [
+            "exit-code-and-output-except-terminal-sequence-ignored",
+            "requires-claude-code-2.1.335"
+          ],
+          "evidenceIds": [
+            "claude:Interrupt"
           ]
         },
         "MessageDisplay": {
@@ -2410,6 +2710,131 @@
             "claude:PostCompact"
           ]
         },
+        "PostModelSwitch": {
+          "sourceAliases": [
+            "PostModelSwitch"
+          ],
+          "skillsetEventIds": [
+            "PostModelSwitch"
+          ],
+          "canBlock": false,
+          "matcher": {
+            "subject": "model-name",
+            "evaluation": "exact-list-or-regex",
+            "values": []
+          },
+          "handlerTypes": [
+            "command",
+            "http",
+            "mcp_tool"
+          ],
+          "input": {
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "cache_ttl",
+                "required": true
+              },
+              {
+                "name": "context_tokens",
+                "required": true
+              },
+              {
+                "name": "cwd",
+                "required": true
+              },
+              {
+                "name": "estimated_cache_write_usd",
+                "required": true
+              },
+              {
+                "name": "from_model",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "pricing",
+                "required": true
+              },
+              {
+                "name": "prompt_cache_warm",
+                "required": true
+              },
+              {
+                "name": "requested_model",
+                "required": true
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "source",
+                "required": true
+              },
+              {
+                "name": "to_model",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              }
+            ]
+          },
+          "output": {
+            "contract": {
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "additionalContext",
+                  "required": null
+                },
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "hookSpecificOutput",
+                  "required": null
+                },
+                {
+                  "name": "stopReason",
+                  "required": null
+                },
+                {
+                  "name": "suppressOutput",
+                  "required": null
+                },
+                {
+                  "name": "systemMessage",
+                  "required": null
+                }
+              ]
+            },
+            "recognizedFields": [
+              "additionalContext",
+              "continue",
+              "hookSpecificOutput",
+              "stopReason",
+              "suppressOutput",
+              "systemMessage"
+            ],
+            "fieldsWithoutEstablishedEffect": []
+          },
+          "runtimeNotes": [
+            "includes-automatic-switches-and-resume",
+            "matches-canonical-target-model",
+            "plain-text-stdout-adds-context",
+            "requires-claude-code-2.1.251"
+          ],
+          "evidenceIds": [
+            "claude:PostModelSwitch"
+          ]
+        },
         "PostToolBatch": {
           "sourceAliases": [
             "PostToolBatch"
@@ -2805,6 +3230,282 @@
           "runtimeNotes": [],
           "evidenceIds": [
             "claude:PreCompact"
+          ]
+        },
+        "PreModelSwitch": {
+          "sourceAliases": [
+            "PreModelSwitch"
+          ],
+          "skillsetEventIds": [
+            "PreModelSwitch"
+          ],
+          "canBlock": true,
+          "matcher": {
+            "subject": "model-name",
+            "evaluation": "exact-list-or-regex",
+            "values": []
+          },
+          "handlerTypes": [
+            "command",
+            "http",
+            "mcp_tool"
+          ],
+          "input": {
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "cache_ttl",
+                "required": true
+              },
+              {
+                "name": "context_tokens",
+                "required": true
+              },
+              {
+                "name": "cwd",
+                "required": true
+              },
+              {
+                "name": "estimated_cache_write_usd",
+                "required": true
+              },
+              {
+                "name": "from_model",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "pricing",
+                "required": true
+              },
+              {
+                "name": "prompt_cache_warm",
+                "required": true
+              },
+              {
+                "name": "requested_model",
+                "required": true
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "source",
+                "required": true
+              },
+              {
+                "name": "to_model",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              }
+            ]
+          },
+          "output": {
+            "contract": {
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "decision",
+                  "required": null
+                },
+                {
+                  "name": "hookSpecificOutput",
+                  "required": null
+                },
+                {
+                  "name": "permissionDecision",
+                  "required": null
+                },
+                {
+                  "name": "permissionDecisionReason",
+                  "required": null
+                },
+                {
+                  "name": "reason",
+                  "required": null
+                },
+                {
+                  "name": "stopReason",
+                  "required": null
+                },
+                {
+                  "name": "suppressOutput",
+                  "required": null
+                },
+                {
+                  "name": "systemMessage",
+                  "required": null
+                }
+              ]
+            },
+            "recognizedFields": [
+              "continue",
+              "decision",
+              "hookSpecificOutput",
+              "permissionDecision",
+              "permissionDecisionReason",
+              "reason",
+              "stopReason",
+              "suppressOutput",
+              "systemMessage"
+            ],
+            "fieldsWithoutEstablishedEffect": []
+          },
+          "runtimeNotes": [
+            "matches-canonical-target-model",
+            "requested-switches-only",
+            "requires-claude-code-2.1.251",
+            "timeout-blocks-switch"
+          ],
+          "evidenceIds": [
+            "claude:PreModelSwitch"
+          ]
+        },
+        "PreSkillShellCommand": {
+          "sourceAliases": [
+            "PreSkillShellCommand"
+          ],
+          "skillsetEventIds": [
+            "PreSkillShellCommand"
+          ],
+          "canBlock": true,
+          "matcher": {
+            "subject": "tool",
+            "evaluation": "exact-values",
+            "values": [
+              "Bash",
+              "PowerShell"
+            ]
+          },
+          "handlerTypes": [
+            "command",
+            "http",
+            "mcp_tool"
+          ],
+          "input": {
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "command_name",
+                "required": true
+              },
+              {
+                "name": "command_source",
+                "required": false
+              },
+              {
+                "name": "cwd",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "invoked_by",
+                "required": true
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "tool_input",
+                "required": true
+              },
+              {
+                "name": "tool_name",
+                "required": true
+              },
+              {
+                "name": "tool_use_id",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              }
+            ]
+          },
+          "output": {
+            "contract": {
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "decision",
+                  "required": null
+                },
+                {
+                  "name": "hookSpecificOutput",
+                  "required": null
+                },
+                {
+                  "name": "permissionDecision",
+                  "required": null
+                },
+                {
+                  "name": "permissionDecisionReason",
+                  "required": null
+                },
+                {
+                  "name": "reason",
+                  "required": null
+                },
+                {
+                  "name": "stopReason",
+                  "required": null
+                },
+                {
+                  "name": "suppressOutput",
+                  "required": null
+                },
+                {
+                  "name": "systemMessage",
+                  "required": null
+                },
+                {
+                  "name": "updatedInput",
+                  "required": null
+                }
+              ]
+            },
+            "recognizedFields": [
+              "continue",
+              "decision",
+              "hookSpecificOutput",
+              "permissionDecision",
+              "permissionDecisionReason",
+              "reason",
+              "stopReason",
+              "suppressOutput",
+              "systemMessage",
+              "updatedInput"
+            ],
+            "fieldsWithoutEstablishedEffect": []
+          },
+          "runtimeNotes": [
+            "can-block-but-cannot-approve-or-rewrite",
+            "requires-claude-code-2.1.332",
+            "skill-local-hooks-may-miss-injected-commands",
+            "updated-input-treated-as-deny"
+          ],
+          "evidenceIds": [
+            "claude:PreSkillShellCommand"
           ]
         },
         "PreToolUse": {
@@ -4153,6 +4854,9 @@
         "CwdChanged": [
           "CwdChanged"
         ],
+        "DirectoryAdded": [
+          "DirectoryAdded"
+        ],
         "Elicitation": [
           "Elicitation"
         ],
@@ -4164,6 +4868,9 @@
         ],
         "InstructionsLoaded": [
           "InstructionsLoaded"
+        ],
+        "Interrupt": [
+          "Interrupt"
         ],
         "MessageDisplay": [
           "MessageDisplay"
@@ -4180,6 +4887,9 @@
         "PostCompact": [
           "PostCompact"
         ],
+        "PostModelSwitch": [
+          "PostModelSwitch"
+        ],
         "PostToolBatch": [
           "PostToolBatch"
         ],
@@ -4191,6 +4901,12 @@
         ],
         "PreCompact": [
           "PreCompact"
+        ],
+        "PreModelSwitch": [
+          "PreModelSwitch"
+        ],
+        "PreSkillShellCommand": [
+          "PreSkillShellCommand"
         ],
         "PreToolUse": [
           "PreToolUse"
@@ -6884,6 +7600,15 @@
       ],
       "contentHash": "sha256:920679322c4808fb7d64c1e3038b2134cbfcc31ac13dadf6eec965b1b93c6e48"
     },
+    "claude:DirectoryAdded": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "contentHash": "sha256:1e28bbb9c564d5bc60b74ae19b89519576879f42b3de81f2524f6e63ead2f037"
+    },
     "claude:Elicitation": {
       "basis": "provider-docs",
       "target": "claude",
@@ -6919,6 +7644,15 @@
         "https://code.claude.com/docs/en/hooks"
       ],
       "contentHash": "sha256:9c1f7e4ba08163fb3a34bd7d6d3fdc4626f8a7a2965523156e8f6e2b121a384a"
+    },
+    "claude:Interrupt": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "contentHash": "sha256:e5de5af5a89b76cc38b0d38c9732c784839ff60c6f0c55b0d7f07a6c7b0fe44f"
     },
     "claude:MessageDisplay": {
       "basis": "provider-docs",
@@ -6965,6 +7699,15 @@
       ],
       "contentHash": "sha256:e78f6e0e66bec6b5b30a77f1f7807dd59671fa6e99829857d4822162d6b5aaa3"
     },
+    "claude:PostModelSwitch": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "contentHash": "sha256:92ebfb5c4e6fe686b5323766423647c0c2e1817a12dcbf8ab03bbeefe67aa1f2"
+    },
     "claude:PostToolBatch": {
       "basis": "provider-docs",
       "target": "claude",
@@ -7000,6 +7743,24 @@
         "https://code.claude.com/docs/en/hooks"
       ],
       "contentHash": "sha256:5d009a2664c6236a9f51923d3a76e4e79df0913cac1925fad55b9c206203be0d"
+    },
+    "claude:PreModelSwitch": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "contentHash": "sha256:ce14089c7bd99004f89798dd5272e23f75b7526f8678c7e603987cd33bbef812"
+    },
+    "claude:PreSkillShellCommand": {
+      "basis": "provider-docs",
+      "target": "claude",
+      "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
+      "urls": [
+        "https://code.claude.com/docs/en/hooks"
+      ],
+      "contentHash": "sha256:0bf7a43e0a9a8ab5f5921ba4573b6539eb1c8f4b0572f3627ce3620c14e5f5c4"
     },
     "claude:PreToolUse": {
       "basis": "provider-docs",
@@ -7143,7 +7904,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:1c0abccb07861e395e2bd5f352cab96d4f9560e41fc87288fd068716c041bbe3"
+      "contentHash": "sha256:2af8f88966027d522e3b331016baa8763f70885d373c8ac7f4de7a7fd0bf3843"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",

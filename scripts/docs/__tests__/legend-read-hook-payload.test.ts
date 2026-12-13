@@ -131,6 +131,24 @@ test("reads a Codex session end against its recorded event", () => {
   expect(reading.fields.turnId).toEqual({ present: true, status: "outOfScope" });
 });
 
+test("resolves newer Claude CLI names without mapping a model switch to a model request", () => {
+  for (const event of ["DirectoryAdded", "Interrupt", "PreModelSwitch", "PostModelSwitch", "PreSkillShellCommand"]) {
+    expect(read("claude", { hook_event_name: event }).events).toEqual([event]);
+  }
+  expect(read("claude", { hook_event_name: "PreModelRequest" }).events).toEqual([]);
+  expect(read("codex", { hook_event_name: "PreModelSwitch" }).events).toEqual([]);
+});
+
+test("a Claude injected shell command names its tool but has no transcript tool call", () => {
+  const { fields } = read("claude", {
+    hook_event_name: "PreSkillShellCommand",
+    tool_name: "Bash",
+    tool_use_id: "cmd-1",
+  });
+  expect(fields.toolName).toMatchObject({ status: "read", value: "Bash" });
+  expect(fields.toolUseId).toEqual({ present: true, status: "outOfScope" });
+});
+
 test("a Codex model request carries no permission mode", () => {
   for (const event of ["PreModelRequest", "PostModelRequest"]) {
     const reading = read("codex", { hook_event_name: event, session_id: "s1", turn_id: "t1" });

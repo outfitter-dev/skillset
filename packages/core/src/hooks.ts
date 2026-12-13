@@ -1,5 +1,6 @@
 import type { JsonRecord, JsonValue, TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
+import { adaptiveHookMatcherCanReachValue } from "./adaptive-hook-matcher";
 import {
   canonicalHookEventName,
   hookHandlerTypesForEvent,
@@ -13,6 +14,26 @@ export {
   CODEX_HOOK_HANDLER_TYPES,
 } from "./hook-capabilities";
 
+interface HookValidationContext {
+  readonly acceptCompatibilityEnvelope?: boolean;
+  readonly sharedWith?: readonly TargetName[];
+  readonly sourcePath: string;
+  readonly target: TargetName;
+}
+
+// A native filter can stay shared when it is provably unconditional on the
+// peer. An unknown pattern cannot establish that for a runtime that ignores it.
+function filtersOnPeer(target: TargetName, event: string, matcher: JsonValue | undefined): boolean {
+  const capabilities = hookProviderCapabilities[target];
+  const name = canonicalHookEventName(target, event);
+  const kind = capabilities.matcherByEvent[name];
+  if (kind === undefined || kind === "ignored") return false;
+  const values = capabilities.matcherValuesByEvent[name] ?? [];
+  return values.length === 0 || values.some(
+    (value) => adaptiveHookMatcherCanReachValue(matcher, target, name, [value]) !== true
+  );
+}
+
 /**
  * Validate a parsed hook definition for a target.
  *
@@ -21,11 +42,7 @@ export {
  */
 export function validateHookDefinition(
   parsed: JsonValue,
-  context: {
-    readonly acceptCompatibilityEnvelope?: boolean;
-    readonly sourcePath: string;
-    readonly target: TargetName;
-  }
+  context: HookValidationContext
 ): void {
   const targetLabel = labelForTarget(context.target);
   if (!isJsonRecord(parsed)) {
@@ -38,11 +55,7 @@ export function validateHookDefinition(
 
 function validateProviderHooks(
   parsed: JsonRecord,
-  context: {
-    readonly acceptCompatibilityEnvelope?: boolean;
-    readonly sourcePath: string;
-    readonly target: TargetName;
-  }
+  context: HookValidationContext
 ): void {
   const capabilities = hookProviderCapabilities[context.target];
   const targetLabel = labelForTarget(context.target);
@@ -96,6 +109,15 @@ function validateProviderHooks(
         continue;
       }
       const compatibilityGroup = Array.isArray(group.hooks);
+      if (compatibilityGroup && group.matcher !== undefined && capabilities.matcherByEvent[capabilityEvent] === "ignored") {
+        const peer = context.sharedWith?.find((candidate) => filtersOnPeer(candidate, event, group.matcher));
+        if (peer !== undefined) {
+          throw new Error(
+            `skillset: ${targetLabel} ignores the ${event} matcher in ${context.sourcePath}, but ${labelForTarget(peer)} applies it. ` +
+              "Remove the filter only if this hook should run unconditionally, or select a single plugin target."
+          );
+        }
+      }
       if (
         capabilities.configFields.handlerEnvelope === "flat" &&
         compatibilityGroup &&

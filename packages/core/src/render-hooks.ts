@@ -14,6 +14,7 @@ import type {
 import {
   adaptiveHookUnsupportedRenderReason,
   adaptivePluginHookAttachments,
+  pluginHookPeers,
   type AdaptiveHookRenderSurface,
 } from "./adaptive-hook-render-support";
 import { readRecord, readString, readStringArray } from "./config";
@@ -553,6 +554,7 @@ export async function renderNormalizedPluginHookFile(
   }
   const outputPath = join(basePath, pluginPackageComponentFile(target, "hooks"));
   validateHookDefinition(providerNative, {
+    sharedWith: pluginHookPeers(graph, plugin, target),
     sourcePath: `${relative(graph.rootPath, canonicalSource)} -> ${outputPath}`,
     target,
   });
