@@ -10,7 +10,11 @@ import {
 import path from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
-import { buildSkillsetResult, diffSkillsetResult } from "../build";
+import {
+  buildSkillsetResult,
+  diffSkillsetResult,
+  ISOLATED_OUT_ROOT,
+} from "../build";
 import { supportsGeneratedFileModes } from "../generated-file-mode";
 import { resolveRepoOperationalCachePath } from "../operational-cache";
 import {
@@ -307,6 +311,89 @@ test("a distinct hard link keeps its own entry when the old hook is removed", as
   expect(await readFile(to, "utf-8")).toContain(SESSION_START_COMMAND);
   expect(await Bun.file(from).json()).toMatchObject({ foreign: "old" });
   expect(await Bun.file(to).json()).toMatchObject({ foreign: "old" });
+});
+
+for (const build of ["changed", "all"] as const) {
+  test(`isolated ${build} preserves a hard-linked mirror and live settings`, async () => {
+    const { alias, from, old, options, root, to } = await fixture(
+      "claude",
+      "on",
+      { isolated: true }
+    );
+    if (build === "all") {
+      const config = path.join(root, "skillset.yaml");
+      const text = await readFile(config, "utf-8");
+      await writeFile(
+        config,
+        text.replace("compile:", "compile:\n  build: all")
+      );
+    }
+    // A mirror entry may share an inode with the live tree or a second
+    // mirror path. Only the requested directory entries may change.
+    const live = path.join(root, old);
+    await mkdir(path.dirname(live), { recursive: true });
+    await link(from, live);
+    if (!alias) {
+      await mkdir(path.dirname(to), { recursive: true });
+      await link(from, to);
+    }
+    const prior = await readFile(live);
+    const moved = await buildSkillsetResult(root, options);
+    expect(moved.ok).toBe(true);
+    expect(moved.writes.writtenPaths).toContain(
+      path.join(ISOLATED_OUT_ROOT, "skillset.lock")
+    );
+    expect(await readFile(live)).toEqual(prior);
+    expect(await readFile(to, "utf-8")).toContain(SESSION_START_COMMAND);
+    if (!alias) {
+      expect(await readFile(from, "utf-8")).not.toContain(
+        SESSION_START_COMMAND
+      );
+    }
+    const diff = await diffSkillsetResult(root, options);
+    expect(diff.data).toEqual({
+      added: [],
+      changed: [],
+      missing: [],
+      removed: [],
+    });
+    expect(await buildSkillsetResult(root, options)).toMatchObject({
+      ok: true,
+    });
+  });
+}
+
+test("an isolated lock failure restores settings and leaves the live tree alone", async () => {
+  const { from, lock, old, options, root } = await fixture("claude", "off", {
+    isolated: true,
+  });
+  const live = path.join(root, old);
+  await mkdir(path.dirname(live), { recursive: true });
+  await link(from, live);
+  const before = await readFile(from);
+  const prior = await readFile(lock);
+  await expect(
+    buildSkillsetResult(root, options, {
+      transactionOptions: {
+        testHooks: {
+          beforeApply(operation) {
+            if (
+              operation.kind === "write" &&
+              operation.path === "skillset.lock"
+            ) {
+              throw new Error("mirror rollback probe");
+            }
+          },
+        },
+      },
+    })
+  ).rejects.toThrow("mirror rollback probe");
+  expect(await readFile(from)).toEqual(before);
+  expect(await readFile(live)).toEqual(before);
+  expect(await readFile(lock)).toEqual(prior);
+  expect(await buildSkillsetResult(root, options)).toMatchObject({ ok: true });
+  expect(await readFile(live)).toEqual(before);
+  expect(await readFile(from, "utf-8")).not.toContain(SESSION_START_COMMAND);
 });
 
 test("ordinary case-conflicting writes remain invalid even with settings filenames", async () => {

@@ -74,7 +74,7 @@ jobs:
           bun scripts/test-sandbox.ts bun test
           packages/core/src/__tests__/project-hooks-build.test.ts
           packages/core/src/__tests__/project-hook-case-move.test.ts
-          --test-name-pattern "settings island handback|moves only the owned hook|turning the hook off while moving|moving .Claude to the default root"
+          --test-name-pattern "settings island handback|moves only the owned hook|turning the hook off while moving|moving .Claude to the default root|isolated .*hard-linked mirror|isolated lock failure"
       - name: Hermes bootstrap cleans mixed-case Path and virtualenv entries on Windows
         env:
           TEMP: ${{ runner.temp }}
