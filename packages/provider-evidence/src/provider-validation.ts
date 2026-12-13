@@ -80,9 +80,9 @@ export interface ProviderValidationLane {
 }
 
 const RETRIEVED_AT = "2026-09-11T23:20:27.000Z";
-const LAST_SUCCESSFUL_VALIDATION_AT = "2026-11-18T16:36:19.000Z";
+const LAST_SUCCESSFUL_VALIDATION_AT = "2026-12-13T13:36:35.000Z";
 const LAST_SUCCESSFUL_VALIDATION_URL =
-  "https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028";
+  "https://github.com/outfitter-dev/skillset/actions/runs/49116233484/job/151087024239";
 
 const validationLanes = [
   {
@@ -291,7 +291,7 @@ const validationLanes = [
     },
     id: "cursor-authoring",
     lastSuccessfulValidation: validationReceipt(
-      "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d"
+      "67f6abcbeaa4b549c30f7fd7074424b3f747dcab"
     ),
     limitations: [
       "The provider-owned source validator covers marketplace and manifest authoring, but does not inspect hook files. The hosted hook probes are Skillset-owned internal authoring conformance, not Cursor product or runtime proof.",
@@ -337,7 +337,7 @@ const validationLanes = [
     },
     id: "agent-skills-reference",
     lastSuccessfulValidation: validationReceipt(
-      "69ef37e9424c0a7ea9dd2293b559e43ec8176379"
+      "83021e2be457a9b6679148719c1f6074f0ad975e"
     ),
     limitations: [
       "Agent Skills is a portable standards-floor reference check, not proof of any provider runtime contract.",

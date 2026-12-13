@@ -15,6 +15,7 @@ These pages explain how to change and verify the compiler itself.
 - [Claude marketplace evidence](claude-marketplace-evidence.md) defines ownership, qualification, and drift checks for offline Claude marketplace conformance evidence.
 - [Feature-system internals](features/README.md) cover registries, render reports, adapters, test machinery, and maintainer guardrails.
 - Evidence retains dated implementation receipts under `evidence/`, newest first:
+  - [Skillset 0.34.0 provider validation](evidence/2026-12-13-skillset-0-34-provider-validation.md) (2026-12-13)
   - [SET-926 Antigravity intake](evidence/2026-12-02-set-926-antigravity-intake.md) (2026-12-02; documentation and offline fixture baseline)
   - [SET-673 container fences](evidence/2026-11-01-set-673-container-fences.md) (2026-11-01; nested-fence correctness and parser cost)
   - [SET-673 HTML block boundaries](evidence/2026-10-31-set-673-html-boundaries.md) (2026-10-31; correctness and measured allocation tradeoff)

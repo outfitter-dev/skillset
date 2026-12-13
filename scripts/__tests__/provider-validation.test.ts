@@ -171,7 +171,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
       async () => {
         throw new Error("no validator command expected");
       },
-      "2026-11-18T16:36:42.000Z",
+      "2026-12-13T13:36:58.000Z",
       [],
       receipts
     );
@@ -352,7 +352,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
           stderr: "",
           stdout: "",
         };
-      }, "2026-11-18T16:36:42.000Z");
+      }, "2026-12-13T13:36:58.000Z");
       throw new Error("expected validation failure");
     } catch (error) {
       expect(error).toBeInstanceOf(ProviderValidationFailure);
@@ -443,7 +443,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
       async () => {
         throw new Error("no external command expected");
       },
-      "2026-11-18T16:36:42.000Z",
+      "2026-12-13T13:36:58.000Z",
       checks
     );
     const markdown = renderProviderValidationReport(report);
@@ -467,7 +467,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         async () => {
           throw new Error("no external command expected");
         },
-        "2026-11-18T16:36:42.000Z",
+        "2026-12-13T13:36:58.000Z",
         failedChecks
       )
     ).rejects.toMatchObject({
@@ -901,7 +901,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
   test("normalizes the deepest temporary path before RUNNER_TEMP", () => {
     const report = normalizeProviderValidationReport(
       {
-        checkedAt: "2026-11-18T16:36:42.000Z",
+        checkedAt: "2026-12-13T13:36:58.000Z",
         codexMarketplaceConsumers: [],
         failures: [
           {
@@ -944,7 +944,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-11-18T16:36:42.000Z"
+          "2026-12-13T13:36:58.000Z"
         )
       ).rejects.toThrow();
       const report = await readFile(reportPath, "utf8");
@@ -970,7 +970,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-12-19T16:36:19.001Z"
+          "2027-01-13T13:36:35.001Z"
         )
       ).rejects.toThrow("provider validation evidence is stale");
       const report = await readFile(reportPath, "utf8");
@@ -996,7 +996,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-12-19T16:36:19.001Z",
+          "2027-01-13T13:36:35.001Z",
           { refresh: true }
         )
       ).rejects.toThrow();
@@ -1029,7 +1029,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-11-18T16:36:42.000Z"
+          "2026-12-13T13:36:58.000Z"
         )
       ).rejects.toThrow("rejects symlink report target");
       expect(await readFile(outside, "utf8")).toBe("unchanged");

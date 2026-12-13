@@ -6,7 +6,7 @@ import {
 } from "../provider-validation-maintenance";
 import type { ProviderValidationUpstreamFetch } from "../provider-validation-maintenance";
 
-const CHECKED_AT = "2026-11-18T16:36:42.000Z";
+const CHECKED_AT = "2026-12-13T13:36:58.000Z";
 
 describe("SET-500 provider validation upstream maintenance", () => {
   test("resolves all four authoritative upstream identities", async () => {
@@ -24,10 +24,10 @@ describe("SET-500 provider validation upstream maintenance", () => {
       { lane: "cursor-authoring", status: "current" },
     ]);
     expect(report.results.map(({ freshness }) => freshness)).toEqual([
-      "validation-pending",
       "validation-current",
       "validation-current",
-      "validation-pending",
+      "validation-current",
+      "validation-current",
     ]);
     expect(report.ok).toBe(true);
   });
