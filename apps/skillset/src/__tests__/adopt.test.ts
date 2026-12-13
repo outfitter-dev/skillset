@@ -271,9 +271,11 @@ test("SET-277: adoption preserves an explicit destination", async () => {
   expect(await walkFiles(source)).toEqual(before);
 });
 
-test("SET-277: adoption can copy into a destination nested below its source", async () => {
+test.each(["missing", "empty"])("adoption excludes the nested destination from its snapshot when %s", async (state) => {
   const source = await gitFixture(MARKETPLACE_FIXTURE);
   const destination = join(source, "migrated");
+  if (state === "empty") await mkdir(destination);
+  await Bun.write(join(source, "migrated-notes", "keep.txt"), "keep");
 
   const result = await adoptSkillset(source, {
     destination,
@@ -283,6 +285,7 @@ test("SET-277: adoption can copy into a destination nested below its source", as
   expect(result.ok).toBe(true);
   expect(await exists(join(destination, ".skillset", "plugins", "demo", "skillset.yaml"))).toBe(true);
   expect(await exists(join(destination, "migrated"))).toBe(false);
+  expect(await readFile(join(destination, "migrated-notes", "keep.txt"), "utf8")).toBe("keep");
 });
 
 test.skipIf(process.platform === "win32")("adoption stages a nested POSIX directory with a literal backslash", async () => {

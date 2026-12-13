@@ -265,13 +265,13 @@ async function copyAdoptAcquisition(
     if (destinationIsNested) {
       stagedRoot = await mkdtemp(join(tmpdir(), "skillset-adopt-copy-"));
       await cp(acquisition.rootPath, stagedRoot, {
-        filter: excludesGitMetadata,
+        // An existing empty destination would otherwise be copied into itself.
+        filter: (source) => excludesGitMetadata(source) && !isPathInside(rootPath, source, { allowEqual: true }),
         recursive: true,
       });
       copyRoot = stagedRoot;
     }
-    // Prepare the destination as a checked parent after staging so a nested
-    // destination cannot become part of its own source snapshot.
+    // Create missing destination directories only after the source snapshot.
     await prepareRepositoryMutationPath(mutationRoot, join(rootPath, ".git"));
     if ((await readdir(rootPath)).length > 0) {
       throw new Error(`skillset: init acquisition destination must be empty: ${rootPath}`);
