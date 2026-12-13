@@ -96,42 +96,54 @@ test.skipIf(process.platform === "win32")(
   }
 );
 
-test.skipIf(process.platform === "win32")(
-  "a non-portable plugin directory blocks confirmed adoption but plain init reports its writes",
-  async () => {
-    const root = await createTestFixtureRoot("adopt-candidate-path-");
-    const invalid = "plugins/one\\two";
-    await plugin(root, invalid, "claude");
-    const diagnostic = {
-      code: "non-portable-plugin-path",
-      paths: [invalid],
-      severity: "error",
-    };
-    const direct = await classifyPluginAdoptionCandidates(root, [invalid]);
-    expect(direct).toMatchObject({ diagnostics: [diagnostic], groups: [] });
-    const args = ["init", "--root", root, "--yes", "--json"];
-    const adopt = await runSkillsetCli(...args, "--adopt", "all");
-    expect(adopt.exitCode).toBe(1);
-    expect(JSON.parse(adopt.stdout).data).toMatchObject({
-      report: { candidates: [], surveyDiagnostics: [diagnostic], write: false },
-      state: "blocked",
-      writes: [],
-    });
-    expect(await readdir(root)).toEqual(["plugins"]);
+for (const [kind, source, companion] of [
+  ["directory", "plugins/one\\two", ""],
+  ["manifest companion", "plugins/one", ".claude-plugin/docs\\usage.md"],
+] as const) {
+  test.skipIf(process.platform === "win32")(
+    `a non-portable plugin ${kind} blocks confirmed adoption but plain init reports its writes`,
+    async () => {
+      const root = await createTestFixtureRoot("adopt-candidate-path-");
+      await plugin(root, source, "claude");
+      const invalid = companion ? `${source}/${companion}` : source;
+      if (companion) {
+        await writeFile(path.join(root, invalid), "provider companion");
+      }
+      const diagnostic = {
+        code: "non-portable-plugin-path",
+        paths: [invalid],
+        severity: "error",
+      };
+      const direct = await classifyPluginAdoptionCandidates(root, [source]);
+      expect(direct).toMatchObject({ diagnostics: [diagnostic], groups: [] });
+      const args = ["init", "--root", root, "--yes", "--json"];
+      const adopt = await runSkillsetCli(...args, "--adopt", "all");
+      expect(adopt.exitCode).toBe(1);
+      expect(JSON.parse(adopt.stdout).data).toMatchObject({
+        report: {
+          candidates: [],
+          surveyDiagnostics: [diagnostic],
+          write: false,
+        },
+        state: "blocked",
+        writes: [],
+      });
+      expect(await readdir(root)).toEqual(["plugins"]);
 
-    const init = await runSkillsetCli(...args);
-    expect(init.exitCode).toBe(0);
-    const { data } = JSON.parse(init.stdout);
-    expect(data).toMatchObject({
-      report: { importCandidates: [], surveyDiagnostics: [diagnostic] },
-      state: "written",
-    });
-    expect(data.writes).toContain("skillset.yaml");
-    expect(await Bun.file(path.join(root, "skillset.yaml")).exists()).toBe(
-      true
-    );
-  }
-);
+      const init = await runSkillsetCli(...args);
+      expect(init.exitCode).toBe(0);
+      const { data } = JSON.parse(init.stdout);
+      expect(data).toMatchObject({
+        report: { importCandidates: [], surveyDiagnostics: [diagnostic] },
+        state: "written",
+      });
+      expect(data.writes).toContain("skillset.yaml");
+      expect(await Bun.file(path.join(root, "skillset.yaml")).exists()).toBe(
+        true
+      );
+    }
+  );
+}
 
 test.skipIf(process.platform === "win32")(
   "marketplace and Agent Plugins paths are diagnosed once alongside usable candidates",

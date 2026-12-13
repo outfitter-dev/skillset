@@ -441,14 +441,18 @@ function invalidManifestDiagnostic(
 async function walkMaterial(
   rootPath: string,
   currentPath: string,
-  entries: string[],
+  entries: string[] | undefined,
   excludedSourceRoots: ReadonlySet<string>
 ): Promise<string | undefined> {
   for (const entry of (await readdir(currentPath, { withFileTypes: true })).sort((left, right) =>
     compareStrings(left.name, right.name)
   )) {
     if (entry.name === ".DS_Store" || entry.name === ".git") continue;
-    if (currentPath === rootPath && isNativeManifestDirectory(entry.name)) continue;
+    // Import copies manifest companions too. Check their names, but exclude
+    // provider metadata from the shared material hash.
+    const material = currentPath === rootPath && isNativeManifestDirectory(entry.name)
+      ? undefined
+      : entries;
     const path = join(currentPath, entry.name);
     if (entry.isDirectory() && excludedSourceRoots.has(await realpath(path))) {
       continue;
@@ -459,12 +463,12 @@ async function walkMaterial(
       return nativePath;
     }
     if (entry.isDirectory()) {
-      const blocked = await walkMaterial(rootPath, path, entries, excludedSourceRoots);
+      const blocked = await walkMaterial(rootPath, path, material, excludedSourceRoots);
       if (blocked !== undefined) {
         return blocked;
       }
-    } else if (entry.isFile()) {
-      entries.push(`${relativePath}\0${hash(await readFile(path))}`);
+    } else if (material && entry.isFile()) {
+      material.push(`${relativePath}\0${hash(await readFile(path))}`);
     }
   }
   return undefined;
