@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { buildSkillsetResult, diffSkillsetResult } from "../build";
+import { buildSkillsetResult, diffSkillsetResult, verifySkillsetResult } from "../build";
 import { supportsGeneratedFileModes } from "../generated-file-mode";
 import { resolveRepoOperationalCachePath } from "../operational-cache";
 import { renderProjectSessionStartHooks, SESSION_START_COMMAND } from "../render-project-hooks";
@@ -108,14 +108,14 @@ describe("project SessionStart hooks the graph no longer renders", () => {
 });
 
 describe("settings island handback", () => {
-  it.skipIf(!supportsGeneratedFileModes())("records the live file mode it hashed when the live settings file is private", async () => {
+  it("preserves foreign settings and verifies the handed-back file and its mode", async () => {
     const root = await createTestFixtureRoot("skillset-project-hooks-handback-mode-");
     await Bun.write(join(root, "skillset.yaml"), CONFIG);
     await Bun.write(join(root, ".skillset/skills/demo/SKILL.md"), SKILL);
     await Bun.write(join(root, ".skillset/_claude/settings.json"), '{"foreign":"keep"}\n');
     expect((await buildSkillsetResult(root)).ok).toBe(true);
     const settingsPath = join(root, ".claude/settings.json");
-    await chmod(settingsPath, 0o600);
+    if (supportsGeneratedFileModes()) await chmod(settingsPath, 0o600);
 
     await writeFile(join(root, "skillset.yaml"), CONFIG.replace("session_start_hook: on", "session_start_hook: off"));
     expect((await buildSkillsetResult(root)).ok).toBe(true);
@@ -123,10 +123,16 @@ describe("settings island handback", () => {
       readonly items: ReadonlyArray<{ readonly fileModes?: Record<string, string>; readonly kind: string; readonly outputPath: string }>;
     };
     const island = lock.items.find((item) => item.kind === "island" && item.outputPath === ".claude/settings.json");
-    expect(island?.fileModes).toEqual({ ".claude/settings.json": "0600" });
-    expect((await diffSkillsetResult(root)).data.changed).toEqual([]);
-    expect((await buildSkillsetResult(root)).ok).toBe(true);
-    expect((await stat(settingsPath)).mode & 0o777).toBe(0o600);
+    expect(island).toBeDefined();
+    expect(await Bun.file(settingsPath).json()).toMatchObject({ foreign: "keep" });
+    expect(await readFile(settingsPath, "utf8")).not.toContain(SESSION_START_COMMAND);
+    expect((await diffSkillsetResult(root)).data).toEqual({ added: [], changed: [], missing: [], removed: [] });
+    expect((await verifySkillsetResult(root)).ok).toBe(true);
+    expect(await buildSkillsetResult(root)).toMatchObject({ ok: true, writes: { writtenPaths: [] } });
+    if (supportsGeneratedFileModes()) {
+      expect(island?.fileModes).toEqual({ ".claude/settings.json": "0600" });
+      expect((await stat(settingsPath)).mode & 0o777).toBe(0o600);
+    }
   });
 });
 

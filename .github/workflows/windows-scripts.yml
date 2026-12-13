@@ -66,6 +66,15 @@ jobs:
           bun scripts/test-sandbox.ts bun test
           packages/core/src/__tests__/workspace-transaction.test.ts
           --test-name-pattern "fresh-write rollback"
+      - name: Preserve project settings across case-only moves and hook removal
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: >-
+          bun scripts/test-sandbox.ts bun test
+          packages/core/src/__tests__/project-hooks-build.test.ts
+          packages/core/src/__tests__/project-hook-case-move.test.ts
+          --test-name-pattern "settings island handback|moves only the owned hook|turning the hook off while moving|moving .Claude to the default root"
       - name: Hermes bootstrap cleans mixed-case Path and virtualenv entries on Windows
         env:
           TEMP: ${{ runner.temp }}
