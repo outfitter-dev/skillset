@@ -108,6 +108,15 @@ export function classifyRename(
   fromPath: string,
   isDirectory: boolean
 ): RenameClassification {
+  const draft = (graph.discoveredSkills ?? []).find(
+    (skill) =>
+      dirname(skill.sourcePath) === fromPath && skill.status === "draft"
+  );
+  if (draft !== undefined) {
+    throw new SourceRenamePlanError(
+      `draft skill ${display(graph.rootPath, fromPath)} must be promoted or discarded before it can be renamed`
+    );
+  }
   const standalone = graph.standaloneSkills.find(
     (skill) => dirname(skill.sourcePath) === fromPath
   );

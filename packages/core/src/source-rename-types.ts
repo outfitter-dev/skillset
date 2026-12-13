@@ -1,6 +1,6 @@
 import type { SourceLifecycleLedgerEvent } from "./source-lifecycle-ledger";
-import type { WorkspaceTransactionOptions } from "./workspace-transaction";
 import type { GeneratedFileMode } from "./types";
+import type { WorkspaceTransactionOptions } from "./workspace-transaction";
 
 export interface SourceRenameRequest {
   readonly from: string;
@@ -71,6 +71,7 @@ export interface SourceRenamePlan {
   readonly from: string;
   readonly generatedOperations: readonly SourceRenameGeneratedOperation[];
   readonly kind: SourceRenameKind;
+  readonly notices: readonly string[];
   readonly operations: readonly SourceRenameOperation[];
   readonly planHash: string;
   readonly to: string;
@@ -78,6 +79,8 @@ export interface SourceRenamePlan {
 }
 
 export interface SourceRenameApplyRequest extends SourceRenameRequest {
+  /** Optional caller-owned ledger lease, rechecked before event creation. */
+  readonly assertLedgerOwned?: () => Promise<void>;
   readonly expectedPlanHash: string;
   /** Deterministic fault injection for transaction tests. @internal */
   readonly transactionOptions?: WorkspaceTransactionOptions;
@@ -89,8 +92,8 @@ export interface SourceRenameReport extends SourceRenamePlan {
 }
 
 export class SourceRenamePlanError extends Error {
-  public constructor(message: string) {
-    super(`skillset: source rename ${message}`);
+  public constructor(message: string, options?: ErrorOptions) {
+    super(`skillset: source rename ${message}`, options);
     this.name = "SourceRenamePlanError";
   }
 }

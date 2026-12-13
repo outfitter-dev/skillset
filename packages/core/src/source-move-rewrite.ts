@@ -1,4 +1,4 @@
-/* eslint-disable func-style, no-loop-func, no-use-before-define -- Small structural rewrite helpers mirror the authored config grammar. */
+/* eslint-disable func-style, no-loop-func, no-use-before-define, prefer-named-capture-group -- Small structural rewrite helpers mirror the authored config grammar. */
 /* eslint-disable typescript/no-dynamic-delete -- Config keys are authored plugin ids and selector groups. */
 
 import type { SkillsetSourceReferenceDescriptorId } from "@skillset/schema";
@@ -19,6 +19,10 @@ import { isJsonRecord, parseMarkdown } from "./yaml";
 export interface SourceMoveConfigRewrite {
   readonly fromSelector: string;
   readonly internalUsePluginId?: string;
+  /** Internal-use collections whose leaf follows this source mutation. */
+  readonly internalUseSelectionKinds?: readonly ("drafts" | "skills")[];
+  /** Preserves an internal-use selection while its skill leaf is renamed. */
+  readonly internalUseToLeaf?: string;
   readonly leaf: string;
   readonly movePluginDraftToWorkspace?: boolean;
   /** The root config or manifest contract, when this document is one of them. */
@@ -45,7 +49,7 @@ export function rewriteSourceMoveConfig(
     let updated = current;
     if (rewrite.rootContract !== undefined) {
       updated = rewriteRootSelectors(updated, rewrite, rewrite.rootContract);
-      const internalUse = removeInternalUseSelection(updated, rewrite);
+      const internalUse = rewriteInternalUseSelection(updated, rewrite);
       updated = internalUse.config;
       removedInternalUse = internalUse.removed;
     }
@@ -66,7 +70,12 @@ function rewriteRootSelectors(
   if (Array.isArray(config.drafts)) {
     const drafts = config.drafts.map((item) =>
       item === rewrite.fromSelector
-        ? acceptedSelector("configured-draft-selector", contract, "drafts", rewrite)
+        ? acceptedSelector(
+            "configured-draft-selector",
+            contract,
+            "drafts",
+            rewrite
+          )
         : item
     );
     if (
@@ -165,7 +174,10 @@ export function hasScopeDirective(source: string): boolean {
 }
 
 /** Classifies like the pending-change reader: only non-empty frontmatter makes a frontmatter entry. */
-export function isFrontmatterChangeEntry(source: string, path: string): boolean {
+export function isFrontmatterChangeEntry(
+  source: string,
+  path: string
+): boolean {
   return Object.keys(parseMarkdown(source, path).frontmatter).length > 0;
 }
 
@@ -237,7 +249,7 @@ function removePluginDraftDeclaration(
   return updated;
 }
 
-function removeInternalUseSelection(
+function rewriteInternalUseSelection(
   config: JsonRecord,
   rewrite: SourceMoveConfigRewrite
 ): { readonly config: JsonRecord; readonly removed: boolean } {
@@ -252,7 +264,7 @@ function removeInternalUseSelection(
 
   let removed = false;
   const internalUse = writableRecord(config.plugins.internal_use);
-  for (const key of ["skills", "drafts"] as const) {
+  for (const key of rewrite.internalUseSelectionKinds ?? ["skills", "drafts"]) {
     const byPlugin = internalUse[key];
     if (!isJsonRecord(byPlugin)) {
       continue;
@@ -261,20 +273,30 @@ function removeInternalUseSelection(
     if (!Array.isArray(selection)) {
       continue;
     }
-    const retained = selection.filter((item) => {
+    const retained = selection.flatMap((item) => {
       const matches =
         typeof item === "string" && item.replace(/^!/u, "") === rewrite.leaf;
       removed ||= matches;
-      return !matches;
+      if (!matches) {
+        return [item];
+      }
+      if (rewrite.internalUseToLeaf === undefined) {
+        return [];
+      }
+      return [`${item.startsWith("!") ? "!" : ""}${rewrite.internalUseToLeaf}`];
     });
-    if (retained.length === selection.length) {
+    const deduplicated = [...new Set(retained)];
+    if (
+      retained.length === selection.length &&
+      retained.every((item, index) => item === selection[index])
+    ) {
       continue;
     }
     const nextByPlugin = writableRecord(byPlugin);
     if (retained.length === 0) {
       delete nextByPlugin[pluginId];
     } else {
-      nextByPlugin[pluginId] = retained;
+      nextByPlugin[pluginId] = deduplicated;
     }
     if (Object.keys(nextByPlugin).length === 0) {
       delete internalUse[key];

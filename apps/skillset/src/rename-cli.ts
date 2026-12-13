@@ -2,6 +2,8 @@ import * as core from "@skillset/core";
 import type { SkillsetCliChange } from "@skillset/schema";
 
 import { printCliJsonData } from "./cli-output";
+import { defaultLifecycleLedgerLock } from "./lifecycle-ledger-lock";
+import type { LifecycleLedgerLock } from "./lifecycle-ledger-lock";
 
 export interface RenameCommandRequest {
   readonly from: string;
@@ -13,7 +15,7 @@ export interface RenameCommandRequest {
 
 interface RenamePlanOperation {
   readonly from?: string;
-  readonly kind: "move" | "update";
+  readonly kind: "append" | "move" | "update";
   readonly path?: string;
   readonly to?: string;
 }
@@ -27,6 +29,7 @@ interface SourceRenamePlan {
   readonly from: string;
   readonly generatedOperations?: readonly RenameGeneratedOperation[];
   readonly kind: string;
+  readonly notices: readonly string[];
   readonly operations: readonly RenamePlanOperation[];
   readonly planHash: string;
   readonly to: string;
@@ -45,6 +48,7 @@ export interface RenameCommandCore {
     readonly to: string;
   }) => Promise<SourceRenamePlan>;
   readonly renameSource: (request: {
+    readonly assertLedgerOwned?: () => Promise<void>;
     readonly expectedPlanHash: string;
     readonly from: string;
     readonly rootPath: string;
@@ -54,6 +58,8 @@ export interface RenameCommandCore {
 
 export interface RenameCommandContext {
   readonly core?: RenameCommandCore;
+  /** Serializes the applying plan and transaction with other ledger writers. */
+  readonly ledgerLock?: LifecycleLedgerLock;
   readonly write?: (value: string) => void;
 }
 
@@ -73,7 +79,7 @@ const renderOperation = (
   if (operation.kind === "move") {
     return `  ${state} move: ${operation.from ?? "?"} -> ${operation.to ?? "?"}`;
   }
-  return `  ${state} update: ${operation.path ?? "?"}`;
+  return `  ${state} ${operation.kind}: ${operation.path ?? "?"}`;
 };
 
 const renderGeneratedOperation = (
@@ -87,7 +93,7 @@ const renderChanges = (
   state: SkillsetCliChange["state"]
 ): readonly SkillsetCliChange[] => [
   ...report.operations.map((operation) => ({
-    action: operation.kind,
+    action: operation.kind === "append" ? ("update" as const) : operation.kind,
     path:
       operation.kind === "move" ? (operation.to ?? "") : (operation.path ?? ""),
     ...(operation.kind === "move" && operation.from !== undefined
@@ -110,6 +116,7 @@ const renderPublicPlan = (report: SourceRenamePlan) => ({
     path: operation.path,
   })),
   kind: report.kind,
+  notices: report.notices,
   operations: report.operations.map((operation) =>
     operation.kind === "move"
       ? {
@@ -137,6 +144,7 @@ const renderRenameReport = (
     ...(report.generatedOperations ?? []).map((operation) =>
       renderGeneratedOperation(operation, applied)
     ),
+    ...report.notices.map((notice) => `  notice: ${notice}`),
     ...report.warnings.map((warning) => `  warning: ${warning}`),
     `  plan: ${report.planHash}`,
   ];
@@ -166,13 +174,19 @@ export const runRenameCommand = async (
     rootPath: request.rootPath,
     to: request.to,
   };
-  const preview = await renameCore.planSourceRename(planRequest);
   const report = request.yes
-    ? await renameCore.renameSource({
-        ...planRequest,
-        expectedPlanHash: preview.planHash,
-      })
-    : preview;
+    ? await (context.ledgerLock ?? defaultLifecycleLedgerLock)(
+        request.rootPath,
+        async (assertLedgerOwned) => {
+          const applyingPlan = await renameCore.planSourceRename(planRequest);
+          return renameCore.renameSource({
+            ...planRequest,
+            assertLedgerOwned,
+            expectedPlanHash: applyingPlan.planHash,
+          });
+        }
+      )
+    : await renameCore.planSourceRename(planRequest);
   const writtenPaths = request.yes ? readWrittenPaths(report) : [];
   const changes = renderChanges(report, request.yes ? "written" : "planned");
 
@@ -180,6 +194,7 @@ export const runRenameCommand = async (
     printCliJsonData(
       "rename",
       {
+        notices: report.notices,
         plan: renderPublicPlan(report),
         planHash: report.planHash,
         state: request.yes ? "written" : "planned",

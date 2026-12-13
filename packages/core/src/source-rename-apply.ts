@@ -1,5 +1,5 @@
-/* eslint-disable func-style, no-await-in-loop, no-use-before-define -- Transaction phases are intentionally ordered and helper-first. */
-/* eslint-disable unicorn/import-style -- Named path helpers keep the transaction paths explicit. */
+/* eslint-disable func-style, no-await-in-loop, no-use-before-define, require-await -- Transaction phases are intentionally ordered and helper-first. */
+/* eslint-disable unicorn/import-style, unicorn/no-await-expression-member -- Named path helpers keep the transaction paths explicit. */
 
 import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,9 +11,9 @@ import { compareStrings, resolveInside } from "./path";
 import { renderBuildGraph } from "./render";
 import { loadBuildGraph } from "./resolver";
 import { assertSourceHookBindingsPreserved } from "./source-hook-bindings";
+import { sourceLifecyclePendingAppend } from "./source-lifecycle-ledger";
 import { pathExists, toPosix, workspaceRoot } from "./source-rename-paths";
 import { SourceRenamePlanError } from "./source-rename-types";
-import { sourceLifecyclePendingAppend } from "./source-lifecycle-ledger";
 import type {
   SourceLedgerAppendOperation,
   SourceMutationCopyOperation,
@@ -35,15 +35,25 @@ export async function applySourceRename(
   request: SourceRenameApplyRequest,
   planRename: (request: SourceRenameApplyRequest) => Promise<SourceRenamePlan>
 ): Promise<SourceRenameReport> {
-  return applySourceMutation(request, planRename, (message) => new SourceRenamePlanError(message), "renaming");
+  return applySourceMutation(
+    request,
+    planRename,
+    (message) => new SourceRenamePlanError(message),
+    "renaming"
+  );
 }
 
-export async function applySourceMutation<Request extends SourceMutationApplyRequest, Plan extends SourceMutationPlan>(
+export async function applySourceMutation<
+  Request extends SourceMutationApplyRequest,
+  Plan extends SourceMutationPlan,
+>(
   request: Request,
   planMutation: (request: Request) => Promise<Plan>,
   planError: (message: string) => Error,
   action: string
-): Promise<Plan & { readonly applied: true; readonly writtenPaths: readonly string[] }> {
+): Promise<
+  Plan & { readonly applied: true; readonly writtenPaths: readonly string[] }
+> {
   const rootPath = await workspaceRoot(request.rootPath);
   // Bind the authored input before replanning; generated effects alone do not
   // fence a concurrent edit to native guidance during transaction installation.
@@ -62,14 +72,26 @@ export async function applySourceMutation<Request extends SourceMutationApplyReq
     );
   }
 
-  const sourceTransaction = sourceTransactionPlan(rootPath, plan, request.assertLedgerOwned);
+  const sourceTransaction = sourceTransactionPlan(
+    rootPath,
+    plan,
+    request.assertLedgerOwned
+  );
   const generatedTransaction = generatedTransactionPlan(plan);
   const fullPlan: WorkspaceTransactionPlan = {
-    ...(nativeSource === undefined ? {} : {
-      readOnlyInputs: [{ path: "AGENTS.md", content: nativeSource.sourceContent }],
-    }),
-    ...(sourceTransaction.appends === undefined ? {} : { appends: sourceTransaction.appends }),
-    ...(sourceTransaction.copies === undefined ? {} : { copies: sourceTransaction.copies }),
+    ...(nativeSource === undefined
+      ? {}
+      : {
+          readOnlyInputs: [
+            { content: nativeSource.sourceContent, path: "AGENTS.md" },
+          ],
+        }),
+    ...(sourceTransaction.appends === undefined
+      ? {}
+      : { appends: sourceTransaction.appends }),
+    ...(sourceTransaction.copies === undefined
+      ? {}
+      : { copies: sourceTransaction.copies }),
     deletes: [
       ...(sourceTransaction.deletes ?? []),
       ...(generatedTransaction.deletes ?? []),
@@ -105,7 +127,12 @@ export async function planSourceRenameGeneratedEffects(
   request: SourceRenameRequest,
   sourcePlan: SourceRenamePlan
 ): Promise<readonly SourceRenameGeneratedOperation[]> {
-  return planSourceMutationGeneratedEffects(request, sourcePlan, (message) => new SourceRenamePlanError(message), "renaming");
+  return planSourceMutationGeneratedEffects(
+    request,
+    sourcePlan,
+    (message) => new SourceRenamePlanError(message),
+    "renaming"
+  );
 }
 
 export async function planSourceMutationGeneratedEffects(
@@ -127,8 +154,18 @@ export async function planSourceMutationGeneratedEffects(
       shadowRoot,
       sourceTransactionPlan(shadowRoot, sourcePlan)
     );
+    await removeCarriedGeneratedOutputs(
+      shadowRoot,
+      currentRendered,
+      sourcePlan.operations
+    );
     if (sourcePlan.operations.some((operation) => operation.kind === "move")) {
-      assertSourceHookBindingsPreserved(currentGraph, await loadBuildGraph(shadowRoot), sourcePlan.operations, planError);
+      assertSourceHookBindingsPreserved(
+        currentGraph,
+        await loadBuildGraph(shadowRoot),
+        sourcePlan.operations,
+        planError
+      );
     }
     const shadowBuild = await buildSkillsetResult(shadowRoot);
     if (!shadowBuild.ok) {
@@ -155,6 +192,29 @@ export async function planSourceMutationGeneratedEffects(
   }
 }
 
+async function removeCarriedGeneratedOutputs(
+  shadowRoot: string,
+  current: readonly RenderedFile[],
+  operations: SourceMutationPlan["operations"]
+): Promise<void> {
+  const moves = operations.filter(
+    (operation): operation is SourceRenameMoveOperation =>
+      operation.kind === "move"
+  );
+  for (const file of current) {
+    const move = moves.find((operation) =>
+      isAtOrBelow(file.path, operation.from)
+    );
+    if (move === undefined) {
+      continue;
+    }
+    await rm(
+      join(shadowRoot, remapOperationPath(file.path, move.from, move.to)),
+      { force: true }
+    );
+  }
+}
+
 interface SourceMutationApplyRequest {
   readonly assertLedgerOwned?: () => Promise<void>;
   readonly expectedPlanHash: string;
@@ -176,7 +236,9 @@ interface SourceMutationPlan {
 function describeBlockers(
   blockers: readonly SkillsetOutputStateBlocker[]
 ): string {
-  if (blockers.length === 0) return "output derivation was blocked";
+  if (blockers.length === 0) {
+    return "output derivation was blocked";
+  }
   return blockers
     .map((blocker) =>
       blocker.path === undefined
@@ -193,13 +255,29 @@ function sourceTransactionPlan(
 ): WorkspaceTransactionPlan {
   return {
     appends: plan.operations
-      .filter((operation): operation is SourceLedgerAppendOperation => operation.kind === "append")
-      .map((operation) => sourceLifecyclePendingAppend(rootPath, operation.path, operation.event, assertLedgerOwned)),
+      .filter(
+        (operation): operation is SourceLedgerAppendOperation =>
+          operation.kind === "append"
+      )
+      .map((operation) =>
+        sourceLifecyclePendingAppend(
+          rootPath,
+          operation.path,
+          operation.event,
+          assertLedgerOwned
+        )
+      ),
     copies: plan.operations
-      .filter((operation): operation is SourceMutationCopyOperation => operation.kind === "copy")
+      .filter(
+        (operation): operation is SourceMutationCopyOperation =>
+          operation.kind === "copy"
+      )
       .map((operation) => ({ from: operation.from, to: operation.to })),
     deletes: plan.operations
-      .filter((operation): operation is SourceMutationDeleteOperation => operation.kind === "delete")
+      .filter(
+        (operation): operation is SourceMutationDeleteOperation =>
+          operation.kind === "delete"
+      )
       .map((operation) => operation.path),
     ...(plan.sourceTreeIdentities === undefined
       ? {}
@@ -264,12 +342,22 @@ function generatedEffects(
   for (const file of next) {
     const previous = currentByPath.get(file.path);
     if (previous === undefined) {
-      effects.push({ content: file.content, kind: "create", mode: file.mode, path: file.path });
+      effects.push({
+        content: file.content,
+        kind: "create",
+        mode: file.mode,
+        path: file.path,
+      });
     } else if (
       previous.mode !== file.mode ||
       !renderedContentEquals(previous.content, file.content)
     ) {
-      effects.push({ content: file.content, kind: "update", mode: file.mode, path: file.path });
+      effects.push({
+        content: file.content,
+        kind: "update",
+        mode: file.mode,
+        path: file.path,
+      });
     }
   }
   for (const file of current) {
@@ -293,7 +381,9 @@ function reconcileGeneratedEffectsWithSourceMoves(
     (operation): operation is SourceRenameMoveOperation =>
       operation.kind === "move"
   );
-  if (moves.length === 0) return effects;
+  if (moves.length === 0) {
+    return effects;
+  }
   const currentByPath = new Map(current.map((file) => [file.path, file]));
   const nextByPath = new Map(next.map((file) => [file.path, file]));
   const reconciled: SourceRenameGeneratedOperation[] = [];
@@ -308,14 +398,14 @@ function reconcileGeneratedEffectsWithSourceMoves(
         sourceMove.from,
         sourceMove.to
       );
-      if (nextByPath.has(carriedPath)) continue;
+      if (nextByPath.has(carriedPath)) {
+        continue;
+      }
       reconciled.push({ kind: "delete", path: carriedPath });
       continue;
     }
 
-    const targetMove = moves.find((move) =>
-      isAtOrBelow(effect.path, move.to)
-    );
+    const targetMove = moves.find((move) => isAtOrBelow(effect.path, move.to));
     if (effect.kind === "create" && targetMove !== undefined) {
       const carriedFrom = remapOperationPath(
         effect.path,
@@ -345,9 +435,7 @@ function reconcileGeneratedEffectsWithSourceMoves(
   }
   return reconciled.toSorted((left, right) => {
     const pathOrder = compareStrings(left.path, right.path);
-    return pathOrder === 0
-      ? compareStrings(left.kind, right.kind)
-      : pathOrder;
+    return pathOrder === 0 ? compareStrings(left.kind, right.kind) : pathOrder;
   });
 }
 
@@ -363,7 +451,10 @@ function renderedContentEquals(left: Uint8Array, right: Uint8Array): boolean {
   return Buffer.from(left).equals(Buffer.from(right));
 }
 
-/** @internal Exported for path-shape regression coverage. */
+/**
+ * Exported for path-shape regression coverage.
+ * @internal
+ */
 export async function createShadowWorkspace(
   rootPath: string,
   outputRoots: readonly string[]
@@ -377,7 +468,9 @@ export async function createShadowWorkspace(
     ),
   ];
   for (const entry of await readdir(rootPath)) {
-    if (shadowCopyExcluded(shadowRelativePath(rootPath, entry), excludedRoots)) {
+    if (
+      shadowCopyExcluded(shadowRelativePath(rootPath, entry), excludedRoots)
+    ) {
       continue;
     }
     await cp(join(rootPath, entry), join(shadowRoot, entry), {
@@ -408,7 +501,8 @@ function shadowCopyExcluded(
     first.startsWith(".skillset-workspace-transaction-") ||
     isChangeLedgerLock(segments) ||
     outputRoots.some(
-      (root) => root.length > 0 && (path === root || path.startsWith(`${root}/`))
+      (root) =>
+        root.length > 0 && (path === root || path.startsWith(`${root}/`))
     )
   );
 }
@@ -419,7 +513,8 @@ function shadowCopyExcluded(
  */
 function isChangeLedgerLock(segments: readonly string[]): boolean {
   return segments.some(
-    (segment, index) => segment === "ledger.jsonl.lock" && segments[index - 1] === "changes"
+    (segment, index) =>
+      segment === "ledger.jsonl.lock" && segments[index - 1] === "changes"
   );
 }
 
