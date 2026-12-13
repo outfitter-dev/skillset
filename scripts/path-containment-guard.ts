@@ -54,6 +54,10 @@ export function scanPathContainmentContent(
 
   const visit = (node: ts.Node, outer: Bindings): void => {
     const names = scopeFor(node, outer);
+    if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      visitFor(node, names, visit);
+      return;
+    }
     const branches = conditionalBranches(node);
     if (branches) {
       const [condition, first, second] = branches;
@@ -63,9 +67,7 @@ export function scanPathContainmentContent(
       visit(first, taken);
       if (second) visit(second, other);
       // Without an else, the incoming binding survives the skipped branch.
-      for (const [name, binding] of names) {
-        binding.origins = union(taken.get(name)?.origins, other.get(name)?.origins);
-      }
+      joinBindings(names, taken, other);
       return;
     }
     if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) {
@@ -131,12 +133,45 @@ function union(a: Origins = [], b: Origins = []): Origins {
   return [...new Set([...a, ...b])];
 }
 
+function joinBindings(names: Bindings, taken: Bindings, other = names): void {
+  for (const [name, binding] of names) {
+    binding.origins = union(taken.get(name)?.origins, other.get(name)?.origins);
+  }
+}
+
+function visitFor(
+  node: ts.ForStatement | ts.ForOfStatement | ts.ForInStatement,
+  names: Bindings,
+  visit: (node: ts.Node, names: Bindings) => void
+): void {
+  // Initializers and iterable expressions run even if there are no iterations.
+  const loop = new Map(names);
+  if (ts.isForStatement(node)) {
+    if (node.initializer) visit(node.initializer, loop);
+    if (node.condition) visit(node.condition, loop);
+  } else {
+    visit(node.expression, loop);
+  }
+  const taken = copyBindings(loop);
+  const local = new Map(taken);
+  if (!ts.isForStatement(node)) {
+    // A loop declaration shadows the outer name. An existing iterator is assigned.
+    const binding = ts.isIdentifier(node.initializer) && local.get(node.initializer.text);
+    if (binding) binding.origins = [];
+    else visit(node.initializer, local);
+  }
+  visit(node.statement, local);
+  if (ts.isForStatement(node) && node.incrementor) visit(node.incrementor, local);
+  joinBindings(loop, taken);
+}
+
 function conditionalBranches(
   node: ts.Node
 ): [condition: ts.Node, first: ts.Node, second?: ts.Node | undefined] | undefined {
   if (ts.isIfStatement(node)) {
     return [node.expression, node.thenStatement, node.elseStatement];
   }
+  if (ts.isWhileStatement(node)) return [node.expression, node.statement];
   if (ts.isConditionalExpression(node)) return [node.condition, node.whenTrue, node.whenFalse];
   if (ts.isBinaryExpression(node)) {
     const op = node.operatorToken.kind;

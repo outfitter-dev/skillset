@@ -218,6 +218,29 @@ describe("path containment guard", () => {
     expect(violations.map((item) => item.line)).toEqual([3, 6, 8]);
   });
 
+  test("a loop may skip its body but still evaluates its initializer", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let item = relative(root, input);",
+      "while (retry) item = label;",
+      "if (item.startsWith('../')) return false;",
+      "for (const label of labels) item = label;",
+      "if (item === '..') return false;",
+      "for (const key in labels) item = labels[key];",
+      "if (isAbsolute(item)) return false;",
+      "for (; retry; item = label) work();",
+      "if (isAbsolute(item)) return false;",
+      "for (item = label; retry;) work();",
+      "if (isAbsolute(item)) return false;",
+      "for (const file of files) item = relative(root, file);",
+      "if (isAbsolute(item)) return false;",
+      "for (const item of labels) isAbsolute(item);",
+      "if (isAbsolute(item)) return false;",
+      "do { item = label; } while (retry);",
+      "if (isAbsolute(item)) return false;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([3, 5, 7, 9, 13, 15]);
+  });
+
   test("keeps outer bindings independent of assignments in nested functions", () => {
     const violations = scanPathContainmentContent("scripts/example.ts", [
       "let offset;",
