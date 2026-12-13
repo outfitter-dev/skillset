@@ -4,7 +4,7 @@ slug: one-shared-plugin-package-per-plugin
 title: One Shared Plugin Package per Plugin
 status: accepted
 created: 2026-09-25
-updated: 2026-09-25
+updated: 2026-12-12
 owners: ['[galligan](https://github.com/galligan)']
 depends_on: [2, 23, 28, 30, 32, 33, 36]
 amends: [2, 23, 28, 30, 32, 33]
@@ -71,9 +71,15 @@ or modes at one path fail with `plugin-package-path-conflict`. Two skill sources
 that flatten to the same effective name also fail. Skillset never forks a path
 into provider-specific copies to resolve a conflict.
 
-The shared lock keeps one entry per rendered projection, with the `standard`,
-`project-use`, or `bundle` role from
-[ADR-0036](0036-plugin-skills-belong-to-the-standard-package.md#decision).
+The shared `plugins/skillset.lock` records `standard` and `bundle` entries for the package. A `project-use` copy belongs to the lock in the provider's skill root, such as `.agents/skills/skillset.lock`. See [ADR-0036](0036-plugin-skills-belong-to-the-standard-package.md#decision).
+
+When no Agent Plugins baseline can own a skill and policy allows provider output, compatible provider projections still share one file. The first active provider in the target registry owns the `bundle`. Every participating provider remains a `delta` consumer in registry order. Configuration order cannot elect another writer. The missing standard stays visible in the render results. Removing the owner passes ownership to the first remaining consumer. Only the last consumer's removal makes the file stale.
+
+Only a plugin lock containing this multi-provider relationship uses schema v6. It retains the header and item hashes from [ADR-0045](0045-generated-state-merges-as-plain-text.md#lock-schema-v5-per-entry-provenance). A standard baseline or a sole provider needs no new representation. When the last such relationship disappears, the compiler writes v5 again. Older compilers may reject v6, so every builder and reader of this package must understand v6 before enabling the second consumer.
+
+Each such skill entry includes `minSchemaVersion: 6` in its own checksum. A clean text merge can remove the last shared entry while retaining a v6 header, or introduce a shared entry alongside a v5 header. The reader honors a higher entry requirement only when the original header and all entries verify. It still enforces every plugin, path, owner, order and target constraint. An unmarked v5 entry cannot claim shared provider ownership. The next build writes the header required by the final entries.
+
+Named repairs choose the version after combining fresh entries with retained entries. If a retained shared consumer is no longer selected, the repair stops before writing. Preview a full build to reconcile the changed target selection.
 
 ### Placement is fixed until configured placement lands
 
@@ -130,8 +136,7 @@ them as current instruction:
 
 ### Positive
 
-- Skill bytes, README, license, and assets render once per plugin, no matter how
-  many providers are enabled.
+- Each shared file has one physical copy. The Agent Plugins baseline owns the package companions when supported. Without that baseline, the feature registry determines which companions each provider can supply. Claude, Codex and Cursor can supply `README.md`, `scripts/` and `src/`. Only Codex can supply `assets/`.
 - One directory installs from every provider marketplace, and catalog sources
   converge on `plugins/<plugin>`.
 - Cross-provider disagreement shows up as a build-time conflict instead of as

@@ -1214,10 +1214,11 @@ function classifyLockProvenance(
     (currentLock.schemaVersion === 1 || currentLock.schemaVersion === 2) &&
     expectedLock.schemaVersion === 3 &&
     hasCoherentLegacyIntegrity(path, currentLock, editedOutputPaths);
-  // A v4 lock whose document hash verifies is as trustworthy as the v5 lock
-  // that replaces it (ADR-0045), so the next build rewrites it in place.
+  // Adding or dropping a shared bundle can switch between v5 and v6.
+  // Both carry per-entry provenance and replace a verified v4 lock in place.
   const perEntryProvenanceMigration =
-    currentLock.schemaVersion === 4 && expectedLock.schemaVersion === 5;
+    (currentLock.schemaVersion === 4 || usesPerEntryProvenance(currentLock)) &&
+    usesPerEntryProvenance(expectedLock);
   if (
     !legacySchemaMigration &&
     !perEntryProvenanceMigration &&
@@ -1225,7 +1226,7 @@ function classifyLockProvenance(
   ) {
     return "unsafe";
   }
-  // A v5 lock always carries per-entry provenance; one stripped of it is
+  // A v5 or newer lock always carries per-entry provenance; one stripped of it is
   // damaged, never an unhashed legacy lock awaiting migration.
   if (usesPerEntryProvenance(currentLock) && !hasLockProvenanceFields(currentLock)) {
     return "repairable";

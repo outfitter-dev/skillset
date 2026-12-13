@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { lockVersionForItems, parseCurrentGeneratedLock } from "./generated-lock";
 import { withLockProvenance } from "./lock-provenance";
 import { classifyRepairPath, planOutputRepair } from "./output-repair";
 import type { SkillsetRepairPlan } from "./output-repair";
@@ -152,7 +153,13 @@ const mergeScopedLock = (
       isJsonRecord(right) ? String(right.outputPath) : ""
     )
   );
-  const value = withLockProvenance({ ...fresh, items: merged });
+  const value = withLockProvenance({
+    ...fresh,
+    items: merged,
+    schemaVersion: lockVersionForItems(merged),
+  });
+  // Retained consumers must still be valid under the fresh target selection.
+  parseCurrentGeneratedLock(value, lock.path);
   return {
     ...lock,
     content: textEncoder.encode(renderValidatedJson(value, lock.path)),

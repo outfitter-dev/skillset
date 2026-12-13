@@ -1,10 +1,13 @@
 /* eslint-disable func-style, no-use-before-define -- Named planner phases and hoisted guards keep the ownership algorithm readable. */
 
-import { compareStrings } from "./path";
+import { compareStrings, isSlug } from "./path";
+import { selectorForPluginSkill } from "./source-unit-selector";
+import { targetNames } from "./targets";
 import type {
   ProjectionConsumer,
   ProjectionOwner,
   RenderedFile,
+  TargetName,
 } from "./types";
 
 export type OutputConsumer = ProjectionConsumer;
@@ -21,6 +24,20 @@ export const logicalOutputPath = (path: string): string => {
     ? normalized.slice(ISOLATED_OUT_ROOT.length + 1)
     : normalized;
 };
+
+/** A shared skill without a baseline has one writer in registry order. */
+export function sharedProviderTargets(
+  consumers: readonly OutputConsumer[] = []
+): readonly TargetName[] | undefined {
+  if (consumers.length < 2 || consumers.some(isStandardConsumer)) {
+    return undefined;
+  }
+  return targetNames().filter((target) =>
+    consumers.some(
+      (consumer) => consumer.phase === "delta" && consumer.target === target
+    )
+  );
+}
 
 export interface LogicalOutputProjection {
   readonly consumer: OutputConsumer;
@@ -133,12 +150,14 @@ function planDestination(
     );
   }
 
-  const ordered = annotated.toSorted((left, right) =>
-    compareStrings(
-      consumerKey(left.outputProjection.consumer),
-      consumerKey(right.outputProjection.consumer)
-    )
-  );
+  const ordered = annotated.toSorted((left, right) => {
+    const a = left.outputProjection.consumer;
+    const b = right.outputProjection.consumer;
+    if (a.phase === "delta" && b.phase === "delta") {
+      return targetNames().indexOf(a.target) - targetNames().indexOf(b.target);
+    }
+    return compareStrings(consumerKey(a), consumerKey(b));
+  });
   const [first] = ordered;
   if (first === undefined) {
     throw new Error(`skillset: missing output candidate at ${path}`);
@@ -187,21 +206,17 @@ function planDestination(
       `skillset: generated output collision at ${path} has multiple standard owners`
     );
   }
-  if (standardConsumers.length === 0 && consumers.length > 1) {
+  if (sharedProviderTargets(consumers) && !isPluginSkillBundle(first)) {
     throw new Error(
       `skillset: generated output collision at ${path} has multiple provider consumers without a standard owner`
     );
   }
 
-  const [standard] = standardConsumers;
-  const [soleConsumer] = consumers;
+  const firstConsumer = first.outputProjection.consumer;
   const owner: OutputOwner =
-    standard === undefined
-      ? {
-          target: (soleConsumer as Extract<OutputConsumer, { phase: "delta" }>)
-            .target,
-        }
-      : { standardProfile: standard.standardProfile };
+    firstConsumer.phase === "baseline"
+      ? { standardProfile: firstConsumer.standardProfile }
+      : { target: firstConsumer.target };
   const [ownership] = ownerships;
   const [sourceUnit] = sourceUnits;
   const { outputProjection: _projection, ...file } = first;
@@ -243,6 +258,21 @@ function isLogicalRenderedFile(
   file: RenderedFile
 ): file is LogicalRenderedFile {
   return "outputProjection" in file;
+}
+
+function isPluginSkillBundle(file: LogicalRenderedFile): boolean {
+  const [root, plugin, group, skill, member] = file.path.split("/");
+  return (
+    root === "plugins" &&
+    group === "skills" &&
+    plugin !== undefined &&
+    isSlug(plugin) &&
+    skill !== undefined &&
+    isSlug(skill) &&
+    !!member &&
+    file.outputProjection.ownership === "managed" &&
+    file.outputProjection.sourceUnit === selectorForPluginSkill(plugin, skill)
+  );
 }
 
 function isStandardConsumer(

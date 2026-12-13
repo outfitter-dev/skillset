@@ -81,6 +81,8 @@ Authored skill grouping directories organize source only. Generated package skil
 
 The Agent Plugins baseline owns the portable root manifest, shared skill tree, portable `mcp.json`, and recognized neutral support files. Claude and Cursor manifests remain in their documented metadata directories. Package presentation assets are copied once to root `assets/`; skill-local assets and declared `shared:` or `plugin:` resources remain inside their skill directory. The pinned Cursor evidence documents a relative logo but does not establish arbitrary package assets as a native component, so the generated support matrix keeps Cursor asset support planned.
 
+When the Agent Plugins baseline is unavailable, only enabled providers with registry support can supply package companions. Claude, Codex and Cursor can copy `README.md`, `scripts/` and `src/`. Only Codex can copy the package’s `assets/` directory in this case.
+
 The compiler derives component wiring from the final package inventory. Claude's `skills` field points to `./skills/` for the generated immediate-child skill tree; explicit path arrays remain available for genuinely nonstandard routing. Copied scripts preserve source executable intent and render with mode `0755` on Unix; other generated files render with mode `0644`. Any two package producers that require different bytes or modes at the same path fail with `plugin-package-path-conflict` before a write.
 
 `claude.bundle.path` cannot split the shared package. Skillset currently supports only the default `plugins/[name]` placement.
@@ -123,6 +125,12 @@ Import compares native candidates using manifest identity plus deterministic non
 ## Provenance
 
 Plugin lock entries record resolved version authority, included and skipped skills, target state, source and output hashes, file modes, and feature-key components. [`skillset explain`](../cli/explain.md) traces a plugin or generated file back to those decisions; [`skillset check --only outputs`](../cli/check.md) detects stale manifests and bundle files.
+
+If a package cannot meet the Agent Plugins contract, `compile.unsupportedDestination: warn` can still emit compatible provider output. For example, Claude and Cursor can share the same skill under `plugins/demo--x/skills/`. The warning remains visible. Both providers appear in `skillset explain`, with Claude as the writer because it comes first in the target registry. Conflicting skill bodies, incompatible frontmatter and different modes still block the build.
+
+That shared bundle requires `plugins/skillset.lock` schema v6. Upgrade all consumers of the lock before enabling this combination. A package with an Agent Plugins baseline or a single provider still uses v5 unless another skill in the same lock needs v6. Removing the last shared provider bundle returns the lock to v5 on the next build. See [one writer per path](../../adrs/0037-one-shared-plugin-package-per-plugin.md#one-writer-per-path).
+
+After merging branches, preview `skillset build` to see whether the lock header needs updating. A named repair keeps the ownership of skills outside its scope. If a retained skill still names a provider you disabled, preview a full build to update all affected entries together.
 
 ## Import Identity Evidence
 

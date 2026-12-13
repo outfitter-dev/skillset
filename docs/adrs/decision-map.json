@@ -1841,6 +1841,11 @@
           "context": "The [shared package](0037-one-shared-plugin-package-per-plugin.md#package-shape)",
           "from": "0046",
           "fromPath": "docs/adrs/0046-provider-only-plugin-components-remain-uncovered.md"
+        },
+        {
+          "context": "That shared bundle requires `plugins/skillset.lock` schema v6. Upgrade all consumers of the lock before enabling this combination. A package with an Agent Plugins baseline or a single provider still u",
+          "from": "plugins",
+          "fromPath": "docs/reference/features/plugins.md"
         }
       ],
       "number": "0037",
@@ -1850,7 +1855,7 @@
       "status": "accepted",
       "superseded_by": null,
       "title": "One Shared Plugin Package per Plugin",
-      "updated": "2026-09-25"
+      "updated": "2026-12-12"
     },
     {
       "amended_by": ["45"],
@@ -2028,6 +2033,11 @@
       "created": "2026-10-27",
       "depends_on": ["14", "15", "18", "38"],
       "inbound": [
+        {
+          "context": "Only a plugin lock containing this multi-provider relationship uses schema v6. It retains the header and item hashes from [ADR-0045](0045-generated-state-merges-as-plain-text.md#lock-schema-v5-per-ent",
+          "from": "0037",
+          "fromPath": "docs/adrs/0037-one-shared-plugin-package-per-plugin.md"
+        },
         {
           "context": "Generated output carries no merge attribute ([ADR-0045](../../adrs/0045-generated-state-merges-as-plain-text.md)). Until SET-769 it was marked `-merge`, which made git conflict every generated path wh",
           "from": "generated-output-merge-safety",
