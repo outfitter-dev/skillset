@@ -16,6 +16,7 @@ import { RETIRED_RULE_KIND, RULE_SOURCE_HASH_DOMAIN } from "@skillset/schema";
 import { preprocessProjectAgentText } from "@skillset/core/internal/project-agent-preprocess";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
 import { normalizeGeneratedFileMode } from "@skillset/core/internal/generated-file-mode";
+import { includesSourceHash, verifyStoredAgentHashes, type PendingEvidence } from "./agent-hash-compatibility";
 import { gitSafeEnv } from "./git-env";
 import { removeTemporaryRootBestEffort } from "./temporary-root";
 import {
@@ -132,6 +133,8 @@ export interface ChangeStatusReport {
 interface BaselineInventory {
   readonly baseline: ChangeBaseline;
   readonly inventory: SourceInventory;
+  /** Only persisted scopes may need historical hash comparison. Git snapshots use today's collector. */
+  readonly storedHashes?: ReadonlyMap<string, string>;
 }
 
 const LEGACY_ROOT_CONFIG_FILE = "config.yaml";
@@ -172,7 +175,8 @@ type RelativePathPredicate = (path: string) => boolean;
 
 export async function changeStatus(
   rootPath: string,
-  options: ChangeStatusOptions = {}
+  options: ChangeStatusOptions = {},
+  pending: readonly PendingEvidence[] = []
 ): Promise<ChangeStatusReport> {
   const stagedSnapshot = options.staged === true ? await snapshotGitIndex(rootPath) : undefined;
   try {
@@ -181,14 +185,15 @@ export async function changeStatus(
     const releaseOptions = withDetectedSourceDir(options, graph);
     const baselineOptions = options.sourceDir === undefined ? options : releaseOptions;
     const current = await sourceInventoryForGraph(graph);
-    const baseline = await resolveBaselineInventory(rootPath, baselineOptions, releaseOptions);
+    const baseline = await resolveBaselineInventory(rootPath, baselineOptions, releaseOptions, current);
+    await verifyStoredAgentHashes(graph, current.units, baseline.storedHashes, pending, projectAgentHash);
     const generatedDrift = await diffSkillset(currentRoot, releaseOptions);
 
     return {
       baseline: baseline.baseline,
       generatedDrift,
       hashSchema: SOURCE_HASH_SCHEMA,
-      sourceChanges: compareInventories(current, baseline.inventory),
+      sourceChanges: compareInventories(current, baseline),
       sourceUnits: current.units,
     };
   } finally {
@@ -370,8 +375,11 @@ async function ruleUnit(graph: BuildGraph, rule: SourceRule): Promise<SourceUnit
   };
 }
 
-async function projectAgentUnit(graph: BuildGraph, agent: SourceProjectAgent): Promise<SourceUnit> {
-  const preprocessDependencies = await projectAgentPreprocessDependencies(graph, agent);
+async function projectAgentHash(
+  graph: BuildGraph,
+  agent: SourceProjectAgent,
+  preprocessDependencies: readonly string[]
+): Promise<string> {
   const hash = createSourceHash("project-agent");
   hash.update("name\0");
   hash.update(agent.name);
@@ -383,9 +391,14 @@ async function projectAgentUnit(graph: BuildGraph, agent: SourceProjectAgent): P
   hash.update(agent.body);
   hash.update("\0");
   await hashPreprocessDependencies(hash, graph, preprocessDependencies);
+  return digest(hash);
+}
+
+async function projectAgentUnit(graph: BuildGraph, agent: SourceProjectAgent): Promise<SourceUnit> {
+  const preprocessDependencies = await projectAgentPreprocessDependencies(graph, agent);
   const sourcePath = relativePath(graph, agent.sourcePath);
   return {
-    hash: digest(hash),
+    hash: await projectAgentHash(graph, agent, preprocessDependencies),
     hashSchema: SOURCE_HASH_SCHEMA,
     id: selectorForProjectAgent(agent.outputName),
     kind: "project-agent",
@@ -792,7 +805,7 @@ function dedupeUnits(units: readonly SourceUnit[]): readonly SourceUnit[] {
 
 function compareInventories(
   current: SourceInventory,
-  baseline: SourceInventory
+  { inventory: baseline, storedHashes }: BaselineInventory
 ): readonly SourceUnitChange[] {
   const currentById = new Map(current.units.map((unit) => [unit.id, unit]));
   const baselineById = new Map(baseline.units.map((unit) => [unit.id, unit]));
@@ -812,6 +825,7 @@ function compareInventories(
       continue;
     }
     if (previous.hash === unit.hash) continue;
+    if (storedHashes?.get(unit.id) === previous.hash && includesSourceHash([previous.hash], unit.hash, unit)) continue;
     changes.push({
       baselineHash: previous.hash,
       baselineRegions: previous.regions,
@@ -842,7 +856,8 @@ function compareInventories(
 async function resolveBaselineInventory(
   rootPath: string,
   baselineOptions: ChangeStatusOptions,
-  releaseOptions: ChangeStatusOptions
+  releaseOptions: ChangeStatusOptions,
+  current: SourceInventory
 ): Promise<BaselineInventory> {
   if (baselineOptions.since !== undefined) {
     return inventoryFromGitRef(rootPath, baselineOptions.since, baselineOptions);
@@ -852,7 +867,7 @@ async function resolveBaselineInventory(
   }
 
   const fallback = await fallbackBaselineInventory(rootPath, baselineOptions);
-  const releaseInventory = await sourceInventoryFromReleaseState(rootPath, releaseOptions, fallback.inventory);
+  const releaseInventory = await sourceInventoryFromReleaseState(rootPath, releaseOptions, fallback, current);
   if (releaseInventory !== undefined) return releaseInventory;
   return fallback;
 }
@@ -1068,23 +1083,26 @@ export async function moveLegacyBaselinePath(from: string, to: string): Promise<
 async function sourceInventoryFromReleaseState(
   rootPath: string,
   options: SkillsetOptions,
-  fallback: SourceInventory
+  fallback: BaselineInventory,
+  current: SourceInventory
 ): Promise<BaselineInventory | undefined> {
   const state = await readReleaseState(rootPath, options);
   const releaseScopes = Object.entries(state.scopes).filter(([, scope]) => scope.sourceHash !== undefined || scope.removed === true);
   if (releaseScopes.length === 0) return undefined;
 
-  const current = await collectSourceInventory(rootPath, options);
-  const fallbackUnits = new Map(fallback.units.map((unit) => [unit.id, unit]));
+  const storedHashes = new Map(fallback.storedHashes);
+  const fallbackUnits = new Map(fallback.inventory.units.map((unit) => [unit.id, unit]));
   const currentUnits = new Map(current.units.map((unit) => [unit.id, unit]));
   const units = new Map(fallbackUnits);
   for (const [id, scope] of releaseScopes) {
     const selector = sourceUnitSelector(id);
     if (scope.removed === true) {
       units.delete(selector);
+      storedHashes.delete(selector);
       continue;
     }
     const template = currentUnits.get(selector) ?? fallbackUnits.get(selector) ?? inferredReleaseUnit(selector, scope.sourceHash ?? "");
+    if (scope.sourceHash !== undefined) storedHashes.set(selector, scope.sourceHash);
     units.set(selector, {
       ...template,
       hash: scope.sourceHash ?? template.hash,
@@ -1093,6 +1111,7 @@ async function sourceInventoryFromReleaseState(
   }
 
   return {
+    storedHashes,
     baseline: { hashSchema: SOURCE_HASH_SCHEMA, kind: "source-inventory", label: releaseStateRelativePath(options) },
     inventory: {
       hashSchema: SOURCE_HASH_SCHEMA,
@@ -1176,6 +1195,7 @@ export async function sourceInventoryFromLock(
       label: "skillset.lock",
     },
     inventory: { hashSchema: sourceInventory.hashSchema, units },
+    storedHashes: new Map(units.map(unit => [unit.id, unit.hash])),
   };
 }
 
