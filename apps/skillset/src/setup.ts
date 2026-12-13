@@ -18,6 +18,7 @@ import { isEmptySourceGraphError } from "@skillset/core/internal/empty-source-gr
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import { gitSafeEnv } from "./git-env";
 import { isPathInside, validateSlug } from "@skillset/core/internal/path";
+import { portableImportPath } from "./import-paths";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import { withLockProvenance } from "@skillset/core/internal/lock-provenance";
 import { selectorForTargetNativeIsland } from "@skillset/core/internal/source-unit-selector";
@@ -723,7 +724,7 @@ async function nestedPluginSources(rootPath: string): Promise<readonly string[]>
     if (!(await hasNativePluginManifest(absolutePath))) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    const path = relative(realRoot, realSource).replaceAll("\\", "/");
+    const path = portableImportPath(relative(realRoot, realSource));
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
   }
@@ -745,7 +746,7 @@ async function nestedAgentPluginSources(
     if (!(await hasAgentPluginManifest(absolutePath))) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    const path = relative(realRoot, realSource).replaceAll("\\", "/");
+    const path = portableImportPath(relative(realRoot, realSource));
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
   }
@@ -996,7 +997,7 @@ async function marketplacePluginSources(rootPath: string): Promise<readonly stri
     if (!(await stat(absolutePath)).isDirectory()) continue;
     const realSource = await realpath(absolutePath);
     if (!isPathInside(realRoot, realSource, { allowEqual: true })) continue;
-    const path = relative(realRoot, realSource).replaceAll("\\", "/");
+    const path = portableImportPath(relative(realRoot, realSource));
     if (path.length === 0 || sources.includes(path)) continue;
     sources.push(path);
   }

@@ -3,6 +3,7 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 
 import { targetNames } from "@skillset/core/internal/config";
+import { portableImportPath } from "./import-paths";
 import { assertRealPathInside, compareStrings, isPathInside } from "@skillset/core/internal/path";
 import type { JsonRecord, TargetName } from "@skillset/core/internal/types";
 
@@ -567,7 +568,7 @@ function compareDiagnostic(left: PluginAdoptionDiagnostic, right: PluginAdoption
 }
 
 function normalizedRelative(rootPath: string, path: string): string {
-  const value = relative(rootPath, path).replaceAll("\\", "/");
+  const value = portableImportPath(relative(rootPath, path));
   return value.length === 0 ? "." : value;
 }
 

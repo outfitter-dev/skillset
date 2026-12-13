@@ -9,7 +9,7 @@ import { manifestIdentityObservations, manifestNormalizationObservations } from 
 import { recordMcpNormalizations } from "@skillset/core/internal/import-normalization-evidence";
 import { chmod, cp, lstat, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import {
@@ -40,7 +40,8 @@ import {
   readString,
   targetNames,
 } from "@skillset/core/internal/config";
-import { compareStrings, isPathInside, isSlug, resolveInside, validateSlug } from "@skillset/core/internal/path";
+import { compareStrings, isSlug, resolveInside, validateSlug } from "@skillset/core/internal/path";
+import { portableImportPath, resolveImportDestination } from "./import-paths";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import {
   normalizeGeneratedFileMode,
@@ -1524,27 +1525,11 @@ function sourceOriginRecord(origin: SourceOrigin): JsonRecord {
 }
 
 function relativeImportPath(sourceRoot: string, file: string, kind: SingularImportKind): string {
-  const relativePath = file.slice(sourceRoot.length + 1);
-  if (sep === "/" && relativePath.includes("\\")) {
-    throw new Error(
-      `skillset: import source contains non-portable backslash path: ${relativePath}`
-    );
-  }
+  const relativePath = portableImportPath(file.slice(sourceRoot.length + 1));
   if (kind === "plugin" && (relativePath === "skillset.yaml" || relativePath === "config.yaml")) {
     return "skillset.yaml";
   }
-  return normalizeCopiedImportPath(relativePath);
-}
-
-function resolveImportDestination(targetPath: string, relativePath: string): string {
-  const resolvedTarget = resolve(targetPath);
-  const destination = resolve(resolvedTarget, relativePath);
-  if (!isPathInside(resolvedTarget, destination)) {
-    throw new Error(
-      `skillset: import source path resolves outside staging root: ${relativePath}`
-    );
-  }
-  return destination;
+  return relativePath;
 }
 
 export function normalizeCopiedImportPath(path: string): string {

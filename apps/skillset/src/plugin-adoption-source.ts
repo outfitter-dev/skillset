@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "n
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { portableImportPath, resolveImportDestination } from "./import-paths";
 import type { SetupImportCandidate } from "./setup";
 import {
   normalizeGeneratedFileMode,
@@ -60,9 +61,9 @@ async function mergePluginSources(
   otherPluginPaths: readonly string[]
 ): Promise<PreparedPluginAdoptionSource> {
   const temporaryRoot = await mkdtemp(join(tmpdir(), "skillset-adopt-plugin-"));
-  const sourcePath = join(temporaryRoot, candidate.plugin?.identity ?? "plugin");
   const originByFile = new Map<string, string>();
   try {
+    const sourcePath = resolveImportDestination(temporaryRoot, candidate.plugin?.identity ?? "plugin");
     for (const path of sourcePaths) {
       const excludedRoots = new Set(
         [...sourcePaths.filter((sourcePath) => sourcePath !== path), ...otherPluginPaths]
@@ -97,10 +98,10 @@ async function mergePluginTree(
   )) {
     if (entry.name === ".DS_Store" || entry.name === ".git") continue;
     const sourcePath = join(currentSource, entry.name);
-    const relativePath = relative(sourceRoot, sourcePath).replaceAll("\\", "/");
+    const relativePath = portableImportPath(relative(sourceRoot, sourcePath));
     if (isRootAdoptionScaffold(originRoot, relativePath)) continue;
     if (entry.isDirectory() && excludedRoots.has(resolve(sourcePath))) continue;
-    const targetPath = join(targetRoot, relativePath);
+    const targetPath = resolveImportDestination(targetRoot, relativePath);
     if (entry.isDirectory()) {
       await mkdir(targetPath, { recursive: true });
       await mergePluginTree(
