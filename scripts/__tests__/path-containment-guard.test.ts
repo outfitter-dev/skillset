@@ -6,14 +6,17 @@ import {
 } from "../path-containment-guard";
 
 describe("path containment guard", () => {
-  test("scans product source and skips the owned helper and tests", () => {
+  test("scans scripts and product code except the two owned helpers and tests", () => {
     expect(isScannablePathContainmentPath("packages/core/src/resolver.ts")).toBe(true);
     expect(isScannablePathContainmentPath("apps/skillset/src/setup.ts")).toBe(true);
     expect(isScannablePathContainmentPath("packages/core/src/path.ts")).toBe(false);
     expect(isScannablePathContainmentPath("packages/core/src/__tests__/path.test.ts")).toBe(
       false
     );
-    expect(isScannablePathContainmentPath("scripts/test-sandbox.ts")).toBe(false);
+    expect(isScannablePathContainmentPath("scripts/test-sandbox.ts")).toBe(true);
+    expect(isScannablePathContainmentPath("scripts/__tests__/sandbox.ts")).toBe(false);
+    expect(isScannablePathContainmentPath("packages/env/src/config/paths.ts")).toBe(false);
+    expect(isScannablePathContainmentPath("packages/env/src/config/paths-extra.ts")).toBe(true);
   });
 
   test("flags isAbsolute(relative) copies and relative parent-prefix checks", () => {
@@ -28,10 +31,10 @@ describe("path containment guard", () => {
       ].join("\n")
     );
 
-    expect(violations.map((violation) => violation.label)).toEqual([
-      "isAbsolute(relative) belongs in path.ts",
-      "relative(...).startsWith('..') belongs in path.ts",
-      "relative(...).startsWith('..') belongs in path.ts",
+    expect(violations.map((violation) => [violation.line, violation.label])).toEqual([
+      [3, "relative(...).startsWith('..') belongs in path.ts"],
+      [3, "isAbsolute(relative) belongs in path.ts"],
+      [4, "relative(...).startsWith('..') belongs in path.ts"],
     ]);
   });
 
@@ -70,7 +73,10 @@ describe("path containment guard", () => {
         "const normalized = normalizeReconcilePath(relative(resolve(rootPath), resolve(rootPath, path)));",
         'if (normalized === "" || normalized.startsWith("../") || isAbsolute(normalized)) throw new Error("x");',
       ])
-    ).toEqual(["relative(...).startsWith('..') belongs in path.ts"]);
+    ).toEqual([
+      "relative(...).startsWith('..') belongs in path.ts",
+      "isAbsolute(relative) belongs in path.ts",
+    ]);
   });
 
   test("flags an exact '..' comparison on a relative() result", () => {
@@ -103,6 +109,72 @@ describe("path containment guard", () => {
       [2, "resolve slash-prefix comparison belongs in path.ts"],
       [3, "resolve slash-prefix comparison belongs in path.ts"],
     ]);
+  });
+
+  test("tracks late assignments, aliases and multi-argument normalizers", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let offset: string;",
+      "offset = normalize(1, path.relative(root, source), options);",
+      "const name = offset.replaceAll(path.sep, '/');",
+      "if (offset.includes(`..${sep}`)) return false;",
+      "if (name.includes('../')) return false;",
+      "if (offset.split(path.sep)[0] === '..') return false;",
+      "if ('..' !== path.relative(root, file).split(sep)[0]) return true;",
+      "if (offset.startsWith('..' + sep)) return false;",
+      "const first = name.split('/')[0];",
+      "if (first === '..') return false;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([4, 5, 6, 7, 8, 10]);
+  });
+
+  test("recognizes separator prefixes for resolved paths across both realpath APIs", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let actual;",
+      "actual = await fs.realpath(candidate);",
+      "const alias = actual;",
+      "if (alias.startsWith(root + sep)) return true;",
+      "if (realpathSync(file).startsWith(root + path.sep)) return true;",
+      "if (path.resolve(file).startsWith(`${root}${path.sep}`)) return true;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([4, 5, 6]);
+  });
+
+  test("guards native separator boundaries even when callers pass absolute paths", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "function contains(parent: string, file: string) {",
+      "  return file.startsWith(parent + sep);",
+      "}",
+      "if (name.startsWith('hooks' + sep)) return true;",
+      "if (name.startsWith(logical + '/')) return true;",
+      "if (candidate.startsWith(`${root}${path.sep}`)) return true;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([2, 6]);
+  });
+
+  test("keeps outer bindings independent of assignments in nested functions", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let offset;",
+      "{ offset = relative(root, source); }",
+      "const clear = () => { offset = logical; };",
+      "if (offset.startsWith('..data')) return false;",
+      "if (isAbsolute(offset)) return false;",
+      "offset = logical;",
+      "if (offset.startsWith('..')) return false;",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([4, 5]);
+  });
+
+  test("keeps logical paths, other split segments and shadowed names out of the guard", () => {
+    const code = [
+      "const name = relative(root, source);",
+      "if (name.split(sep)[1] === '..') return false;",
+      "if (name.split(sep)[0] === 'scripts') return false;",
+      "if (name.includes('..cache')) return false;",
+      "function logical(name: string) { return name.startsWith('../'); }",
+      "const sample = 'isAbsolute(relativePath)';",
+      "// isAbsolute(relative(...))",
+    ].join("\n");
+    expect(scanPathContainmentContent("scripts/example.ts", code)).toEqual([]);
   });
 
   test("allows POSIX logical prefix checks that are not OS-path relative() results", () => {

@@ -1,11 +1,9 @@
 /**
  * Path-containment guard (SET-634).
  *
- * OS-path writes must go through `packages/core/src/path.ts`. This rejects
- * new `isAbsolute(relative…)` checks, `relative(…).startsWith("..")` tests,
- * `relative(…) === ".."` comparisons, and realpath/resolve slash-prefix
- * comparisons outside that helper. A `relative()` result stays tracked through
- * `replace`/`replaceAll` and any single-argument normalizer call.
+ * Keep filesystem containment in the reviewed path helpers. A syntax scan
+ * tracks local bindings, normalizers and common parent/absolute checks.
+ * It deliberately leaves comparisons of logical resource paths alone.
  */
 
 import { existsSync } from "node:fs";
@@ -23,15 +21,19 @@ export interface PathContainmentViolation {
   readonly text: string;
 }
 
-const OWNED_HELPER = "packages/core/src/path.ts";
-const ABSOLUTE_RELATIVE_PATTERN = /\bisAbsolute\(\s*relative/u;
+// @skillset/env must remain installable without Core. Only its own path
+// boundary gets the same exception as the shared compiler implementation.
+const OWNED_HELPERS = new Set([
+  "packages/core/src/path.ts",
+  "packages/env/src/config/paths.ts",
+]);
 
 export function isScannablePathContainmentPath(path: string): boolean {
-  if (path === OWNED_HELPER) return false;
+  if (OWNED_HELPERS.has(path)) return false;
   if (path.includes("/__tests__/")) return false;
   if (path.endsWith(".test.ts")) return false;
   if (!path.endsWith(".ts")) return false;
-  return path.startsWith("apps/") || path.startsWith("packages/");
+  return path.startsWith("apps/") || path.startsWith("packages/") || path.startsWith("scripts/");
 }
 
 export function scanPathContainmentContent(
@@ -40,17 +42,6 @@ export function scanPathContainmentContent(
 ): readonly PathContainmentViolation[] {
   const violations: PathContainmentViolation[] = [];
   const lines = content.split(/\r?\n/u);
-  for (const [index, text] of lines.entries()) {
-    if (ABSOLUTE_RELATIVE_PATTERN.test(text)) {
-      violations.push({
-        file,
-        label: "isAbsolute(relative) belongs in path.ts",
-        line: index + 1,
-        text: text.trim(),
-      });
-    }
-  }
-
   const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const report = (node: ts.Node, label: string): void => {
     const start = source.getLineAndCharacterOfPosition(node.getStart(source));
@@ -61,49 +52,33 @@ export function scanPathContainmentContent(
     violations.push({ file, label, line: start.line + 1, text });
   };
 
-  const relativeNames = new Set<string>();
-  const realPathNames = new Set<string>();
-  const resolveNames = new Set<string>();
-  const isRelativeDerived = (node: ts.Expression): boolean =>
-    isDerivedFrom(node, "relative", relativeNames, true);
-
-  const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isIdentifier(node.name)) {
-      if (isRelativeDerived(node.initializer)) relativeNames.add(node.name.text);
-      const initializer = unwrapExpression(node.initializer);
-      if (isNamedCall(initializer, "realpath")) realPathNames.add(node.name.text);
-      if (isNamedCall(initializer, "resolve")) resolveNames.add(node.name.text);
+  const visit = (node: ts.Node, outer: Bindings): void => {
+    const names = scopeFor(node, outer);
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) {
+      names.set(node.name.text, { origin: node.initializer && originOf(node.initializer, names) });
     }
-
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      if (node.expression.name.text === "startsWith" && node.arguments[0] !== undefined) {
-        const receiver = node.expression.expression;
-        const argument = node.arguments[0];
-        if (isRelativeDerived(receiver) && isParentPrefixLiteral(argument)) {
-          report(node, "relative(...).startsWith('..') belongs in path.ts");
-        }
-        if (isDerivedFrom(receiver, "realpath", realPathNames, false) && isSlashPrefixTemplate(argument)) {
-          report(node, "realpath slash-prefix comparison belongs in path.ts");
-        }
-        if (isDerivedFrom(receiver, "resolve", resolveNames, false) && isSlashPrefixTemplate(argument)) {
-          report(node, "resolve slash-prefix comparison belongs in path.ts");
+    if (ts.isBinaryExpression(node)) {
+      const { left, operatorToken, right } = node;
+      if (operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(left)) {
+        const binding = names.get(left.text);
+        if (binding) binding.origin = originOf(right, names);
+      }
+      if (isEqualityOperator(operatorToken.kind)) {
+        if (
+          (isParentLiteral(right) && originOf(left, names) === "relative") ||
+          (isParentLiteral(left) && originOf(right, names) === "relative")
+        ) {
+          report(node, "relative(...) === '..' belongs in path.ts");
         }
       }
     }
-
-    if (ts.isBinaryExpression(node) && isEqualityOperator(node.operatorToken.kind)) {
-      const { left, right } = node;
-      if (
-        (isParentLiteral(right) && isRelativeDerived(left)) ||
-        (isParentLiteral(left) && isRelativeDerived(right))
-      ) {
-        report(node, "relative(...) === '..' belongs in path.ts");
-      }
+    if (ts.isCallExpression(node)) {
+      const violation = checkPathCall(node, names);
+      if (violation) report(node, violation);
     }
-
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, names));
   };
-  visit(source);
+  visit(source, new Map());
   return violations;
 }
 
@@ -130,25 +105,62 @@ function unwrapExpression(node: ts.Expression): ts.Expression {
   }
 }
 
-/**
- * True when `node` is a `name(...)` call or a tracked name, seen through
- * `unwrapExpression`. With `throughWrappers`, a single-argument call such as
- * `normalizePath(relative(...))` keeps the argument's derivation.
- */
-function isDerivedFrom(
-  node: ts.Expression,
-  name: string,
-  names: ReadonlySet<string>,
-  throughWrappers: boolean
-): boolean {
-  const current = unwrapExpression(node);
-  if (isNamedCall(current, name)) return true;
-  if (ts.isIdentifier(current)) return names.has(current.text);
-  if (throughWrappers && ts.isCallExpression(current) && current.arguments.length === 1) {
-    const argument = current.arguments[0];
-    return argument !== undefined && isDerivedFrom(argument, name, names, true);
+type Origin = "realpath" | "relative" | "resolve";
+// A block can assign to an outer binding, but a new declaration shadows it.
+type Bindings = Map<string, { origin: Origin | undefined }>;
+
+function scopeFor(node: ts.Node, outer: Bindings): Bindings {
+  // A nested function can inspect captures. Its body need not execute here.
+  if (ts.isFunctionLike(node)) {
+    const local: Bindings = new Map();
+    for (const [name, binding] of outer) local.set(name, { ...binding });
+    return local;
   }
-  return false;
+  return ts.isBlock(node) ? new Map(outer) : outer;
+}
+
+function originOf(node: ts.Expression, names: Bindings): Origin | undefined {
+  const value = firstSegmentOrSelf(node);
+  if (ts.isIdentifier(value)) return names.get(value.text)?.origin;
+  if (!ts.isCallExpression(value)) return undefined;
+  if (isNamedCall(value, "relative")) return "relative";
+  if (isNamedCall(value, "resolve")) return "resolve";
+  if (isNamedCall(value, "realpath") || isNamedCall(value, "realpathSync")) return "realpath";
+  // Normalizers can take a string in any position alongside options.
+  return value.arguments.some((arg) => originOf(arg, names) === "relative") ? "relative" : undefined;
+}
+
+function firstSegmentOrSelf(node: ts.Expression): ts.Expression {
+  const current = unwrapExpression(node);
+  if (!ts.isElementAccessExpression(current) || !ts.isNumericLiteral(current.argumentExpression) ||
+    current.argumentExpression.text !== "0") return current;
+  const call = current.expression;
+  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression) ||
+    call.expression.name.text !== "split" || !isSeparator(call.arguments[0])) return current;
+  return call.expression.expression;
+}
+
+function checkPathCall(call: ts.CallExpression, names: Bindings): string | undefined {
+  const [argument] = call.arguments;
+  if (argument === undefined) return undefined;
+  if (isNamedCall(call, "isAbsolute") &&
+    (originOf(argument, names) === "relative" || (ts.isIdentifier(argument) && argument.text.startsWith("relative")))) {
+    return "isAbsolute(relative) belongs in path.ts";
+  }
+  if (!ts.isPropertyAccessExpression(call.expression)) return undefined;
+  const method = call.expression.name.text;
+  if (method !== "startsWith" && method !== "includes") return undefined;
+  const origin = originOf(call.expression.expression, names);
+  if (origin === "relative" && isParentPrefixLiteral(argument, method)) {
+    return `relative(...).${method}('..') belongs in path.ts`;
+  }
+  if (method === "startsWith" && (origin === "realpath" || origin === "resolve") && isSlashPrefix(argument)) {
+    return `${origin} slash-prefix comparison belongs in path.ts`;
+  }
+  if (method === "startsWith" && isNativeRootPrefix(argument)) {
+    return "native separator-prefix comparison belongs in path.ts";
+  }
+  return undefined;
 }
 
 function isEqualityOperator(kind: ts.SyntaxKind): boolean {
@@ -161,21 +173,47 @@ function isParentLiteral(node: ts.Expression): boolean {
 
 function isNamedCall(node: ts.Expression, name: string): boolean {
   if (!ts.isCallExpression(node)) return false;
-  const expression = node.expression;
+  const { expression } = node;
   if (ts.isIdentifier(expression)) return expression.text === name;
   return ts.isPropertyAccessExpression(expression) && expression.name.text === name;
 }
 
-function isParentPrefixLiteral(node: ts.Expression): boolean {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return node.text === ".." || node.text.startsWith("..");
-  }
-  if (ts.isTemplateExpression(node) && node.head.text === "..") return true;
-  return false;
+function isSeparator(node: ts.Expression | undefined): boolean {
+  if (!node) return false;
+  if (ts.isStringLiteralLike(node)) return node.text === "/" || node.text === "\\";
+  return (ts.isIdentifier(node) && node.text === "sep") ||
+    (ts.isPropertyAccessExpression(node) && node.name.text === "sep");
 }
 
-function isSlashPrefixTemplate(node: ts.Expression): boolean {
-  return ts.isTemplateExpression(node) && node.templateSpans.some((span) => span.literal.text.startsWith("/"));
+function isSeparatorSuffix(node: ts.Expression): node is ts.BinaryExpression {
+  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken && isSeparator(node.right);
+}
+
+function isNativeRootPrefix(node: ts.Expression): boolean {
+  // A literal slash can describe a logical resource name. Require a native
+  // separator and a dynamic root when the receiver's origin is unknown.
+  if (isSeparatorSuffix(node)) {
+    return !ts.isStringLiteralLike(node.left) && !ts.isStringLiteralLike(node.right);
+  }
+  if (!ts.isTemplateExpression(node)) return false;
+  return node.templateSpans.some(({ expression }, index) =>
+    index > 0 && !ts.isStringLiteralLike(expression) && isSeparator(expression)
+  );
+}
+
+function isParentPrefixLiteral(node: ts.Expression, method: "includes" | "startsWith"): boolean {
+  if (ts.isStringLiteralLike(node)) {
+    return method === "startsWith" ? node.text.startsWith("..") : /^\.{2}(?:[\\/]|$)/u.test(node.text);
+  }
+  if (isSeparatorSuffix(node)) return isParentLiteral(node.left);
+  return ts.isTemplateExpression(node) && node.head.text === "..";
+}
+
+function isSlashPrefix(node: ts.Expression): boolean {
+  if (isSeparatorSuffix(node)) return true;
+  return ts.isTemplateExpression(node) && node.templateSpans.some(
+    (span) => span.literal.text.startsWith("/") || isSeparator(span.expression)
+  );
 }
 
 const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
