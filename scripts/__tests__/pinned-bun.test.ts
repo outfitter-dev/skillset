@@ -164,7 +164,20 @@ for (const code of ["EBUSY", "EMFILE", "EACCES"] as const) {
       file === shim ? Promise.reject(unavailable) : Promise.resolve("hash");
 
     expect(await pinnedBunRootState(root, "1.4.0", "bun.exe", "win32", hash)).toBe("unknown");
-    await expect(ensurePinnedBunx(bin, "bun.exe", "bunx.exe", "win32", hash)).rejects.toThrow(code);
+    const failure = await rejectionOf(
+      ensurePinnedBunx(bin, "bun.exe", "bunx.exe", "win32", hash)
+    );
+    const fallback = new Error("installer failed");
+    const combined = pinnedBunFallbackFailure(fallback, failure);
+    if (code === "EMFILE") {
+      expect(failure).toBe(unavailable);
+      expect(combined).toBe(fallback);
+    } else {
+      expect(failure).toMatchObject({ cause: unavailable, code });
+      expect((combined as Error).message).toContain("could not inspect pinned bunx");
+      expect((combined as Error).message).toContain(shim);
+      expect((combined as Error).message).toContain("installer failed");
+    }
     expect(await readFile(shim, "utf-8")).toBe("existing shim");
     const after = await stat(shim);
     expect(after.ino).toBe(before.ino);
@@ -208,6 +221,103 @@ describe("replaceWindowsBunx", () => {
       throw contended("EPERM");
     });
     expect(calls).toBe(1);
+  });
+
+  test("rechecks a locked concurrent publication before touching the shim again", async () => {
+    let inspections = 0;
+    let renames = 0;
+    const delays: number[] = [];
+    await replaceWindowsBunx(
+      "staged",
+      "target",
+      () => {
+        inspections += 1;
+        if (inspections < 3) {
+          throw contended(inspections === 1 ? "EBUSY" : "EACCES");
+        }
+        return Promise.resolve(true);
+      },
+      () => {
+        renames += 1;
+        throw contended("EPERM");
+      },
+      (ms) => {
+        delays.push(ms);
+        return Promise.resolve();
+      }
+    );
+    expect({ delays, inspections, renames }).toEqual({
+      delays: [50, 100],
+      inspections: 3,
+      renames: 1,
+    });
+  });
+
+  test("preserves the original contention for fallback when every publication check is locked", async () => {
+    const renameError = contended("EPERM");
+    const delays: number[] = [];
+    let inspections = 0;
+    let renames = 0;
+    const failure = await rejectionOf(replaceWindowsBunx(
+      "staged",
+      "target",
+      () => {
+        inspections += 1;
+        throw contended("EBUSY");
+      },
+      () => {
+        renames += 1;
+        throw renameError;
+      },
+      (ms) => {
+        delays.push(ms);
+        return Promise.resolve();
+      }
+    ));
+    expect(inspections).toBe(10);
+    expect(renames).toBe(1);
+    expect(delays).toEqual([50, 100, 150, 200, 250, 300, 350, 400, 450]);
+    expect(failure).toMatchObject({ cause: renameError, code: "EPERM" });
+    const fallback = new Error("installer failed");
+    const combined = pinnedBunFallbackFailure(fallback, failure);
+    expect(combined).toBeInstanceOf(AggregateError);
+    expect((combined as AggregateError).errors).toEqual([failure, fallback]);
+  });
+
+  test("resumes replacement only after a locked shim can be classified as stale", async () => {
+    const order: string[] = [];
+    await replaceWindowsBunx(
+      "staged",
+      "target",
+      () => {
+        order.push("inspect");
+        if (order.length === 2) {
+          throw contended("EPERM");
+        }
+        return Promise.resolve(false);
+      },
+      () => {
+        order.push("rename");
+        if (order.length === 1) {
+          throw contended("EBUSY");
+        }
+        return Promise.resolve();
+      },
+      () => Promise.resolve()
+    );
+    expect(order).toEqual(["rename", "inspect", "inspect", "rename"]);
+  });
+
+  test("propagates inspection errors unrelated to Windows contention", async () => {
+    const unavailable = contended("EMFILE");
+    const failure = await rejectionOf(replaceWindowsBunx(
+      "staged",
+      "target",
+      () => Promise.reject(unavailable),
+      () => Promise.reject(contended("EPERM")),
+      () => Promise.resolve()
+    ));
+    expect(failure).toBe(unavailable);
   });
 
   test("explains exhausted contention without waiting in the test", async () => {

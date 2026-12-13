@@ -125,7 +125,16 @@ export async function ensurePinnedBunx(
   if (!(await isExecutable(bunPath))) {
     throw new Error(`pinned Bun interpreter is missing or unusable at ${bunPath}`);
   }
-  const isPublished = () => isPinnedBunx(binDir, executableName, bunxName, platform, digest);
+  const isPublished = async () => {
+    try {
+      return await isPinnedBunx(binDir, executableName, bunxName, platform, digest);
+    } catch (error) {
+      if (platform === "win32" && isWindowsReplaceContention(error)) {
+        throw new WindowsBunxContentionError(`could not inspect pinned bunx at ${bunxPath}`, error);
+      }
+      throw error;
+    }
+  };
   if (await isPublished()) {
     return;
   }
@@ -174,29 +183,53 @@ export async function replaceWindowsBunx(
   renameFile: (from: string, to: string) => Promise<void> = rename,
   delay: (milliseconds: number) => Promise<void> = Bun.sleep
 ): Promise<void> {
+  let contention: unknown;
   for (let attempt = 1; ; attempt += 1) {
-    try {
-      await renameFile(stagedPath, bunxPath);
-      return;
-    } catch (error) {
-      if (!isWindowsReplaceContention(error)) throw error;
-      if (await isPublished()) return;
-      if (attempt >= WINDOWS_REPLACE_ATTEMPTS) {
-        throw new WindowsBunxContentionError(bunxPath, attempt, error);
+    if (contention === undefined) {
+      try {
+        await renameFile(stagedPath, bunxPath);
+        return;
+      } catch (error) {
+        if (!isWindowsReplaceContention(error)) {
+          throw error;
+        }
+        contention = error;
       }
-      await chmod(bunxPath, 0o755).catch(() => {});
-      await delay(50 * attempt);
     }
+    // Another publisher may have finished. If the same lock also blocks
+    // inspection, spend the next attempt checking before mutating anything.
+    let published: boolean | undefined;
+    try {
+      published = await isPublished();
+    } catch (error) {
+      if (!isWindowsReplaceContention(error)) {
+        throw error;
+      }
+    }
+    if (published) {
+      return;
+    }
+    if (attempt >= WINDOWS_REPLACE_ATTEMPTS) {
+      throw new WindowsBunxContentionError(
+        `could not replace pinned bunx at ${bunxPath} after ${attempt} attempts`,
+        contention
+      );
+    }
+    if (published === false) {
+      await chmod(bunxPath, 0o755).catch(() => {});
+      contention = undefined;
+    }
+    await delay(50 * attempt);
   }
 }
 
 class WindowsBunxContentionError extends Error {
   readonly code: string;
 
-  constructor(path: string, attempts: number, cause: unknown) {
+  constructor(operation: string, cause: unknown) {
     const code = errorCode(cause) ?? "UNKNOWN";
     super(
-      `could not replace pinned bunx at ${path} after ${attempts} attempts because it remains in use or otherwise locked (${code})`,
+      `${operation} because it remains in use or otherwise locked (${code})`,
       { cause }
     );
     this.name = "WindowsBunxContentionError";
