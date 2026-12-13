@@ -266,6 +266,26 @@ describe("path containment guard", () => {
     expect(violations.map((item) => item.line)).toEqual([2, 4, 7, 9, 11]);
   });
 
+  test("isolates catch parameters and switch declarations without hiding outer assignments", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "let offset = relative(root, input);",
+      "try { work(); } catch (offset) { offset.startsWith('../'); }",
+      "offset.startsWith('../');",
+      "let path = relative(root, input);",
+      "switch (kind) { case 'label': const path = label; path.startsWith('../'); }",
+      "path.startsWith('../');",
+      "let alias = label;",
+      "try { work(); } catch (error) { alias = relative(root, input); }",
+      "isAbsolute(alias);",
+      "let entry = label;",
+      "switch (kind) { case 'file': const local = relative(root, input);",
+      "  entry = local; isAbsolute(local); }",
+      "isAbsolute(entry);",
+      "isAbsolute(local);",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([3, 6, 9, 12, 13]);
+  });
+
   test("keeps outer bindings independent of assignments in nested functions", () => {
     const violations = scanPathContainmentContent("scripts/example.ts", [
       "let offset;",

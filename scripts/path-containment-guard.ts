@@ -204,7 +204,12 @@ function startsVarScope(node: ts.Node): boolean {
 }
 
 function scopeFor(node: ts.Node, outer: Bindings): Bindings {
-  if (!startsVarScope(node)) return ts.isBlock(node) ? new Map(outer) : outer;
+  if (!startsVarScope(node)) {
+    // Catch parameters live outside the body block. Switch cases share one scope.
+    return ts.isBlock(node) || ts.isCatchClause(node) || ts.isCaseBlock(node)
+      ? new Map(outer)
+      : outer;
+  }
   // Hoist the binding, not its initializer. Blocks share it and conditional
   // branches can join its origins even when the declaration is inside a loop.
   const names = copyBindings(outer);
