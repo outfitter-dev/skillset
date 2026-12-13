@@ -71,7 +71,14 @@ export function scanPathContainmentContent(
       return;
     }
     if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) {
-      names.set(node.name.text, { origins: node.initializer ? originsOf(node.initializer, names) : [] });
+      const origins = node.initializer ? originsOf(node.initializer, names) : [];
+      const binding = isVarList(node.parent) && names.get(node.name.text);
+      if (!binding) {
+        names.set(node.name.text, { origins });
+      } else if (node.initializer || ts.isForOfStatement(node.parent.parent) || ts.isForInStatement(node.parent.parent)) {
+        // A bare `var x` redeclaration leaves x alone. An iterator assigns it.
+        binding.origins = origins;
+      }
     }
     if (ts.isBinaryExpression(node)) {
       const { left, operatorToken, right } = node;
@@ -187,10 +194,31 @@ function copyBindings(outer: Bindings): Bindings {
   return local;
 }
 
+function isVarList(node: ts.Node): node is ts.VariableDeclarationList {
+  return ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.BlockScoped) === 0;
+}
+
+function startsVarScope(node: ts.Node): boolean {
+  return ts.isSourceFile(node) || ts.isFunctionLike(node) ||
+    ts.isModuleBlock(node) || ts.isClassStaticBlockDeclaration(node);
+}
+
 function scopeFor(node: ts.Node, outer: Bindings): Bindings {
-  // A nested function can inspect captures. Its body need not execute here.
-  if (ts.isFunctionLike(node)) return copyBindings(outer);
-  return ts.isBlock(node) ? new Map(outer) : outer;
+  if (!startsVarScope(node)) return ts.isBlock(node) ? new Map(outer) : outer;
+  // Hoist the binding, not its initializer. Blocks share it and conditional
+  // branches can join its origins even when the declaration is inside a loop.
+  const names = copyBindings(outer);
+  const collect = (child: ts.Node): void => {
+    if (startsVarScope(child)) return;
+    if (isVarList(child)) {
+      for (const declaration of child.declarations) {
+        if (ts.isIdentifier(declaration.name)) names.set(declaration.name.text, { origins: [] });
+      }
+    }
+    ts.forEachChild(child, collect);
+  };
+  ts.forEachChild(node, collect);
+  return names;
 }
 
 function originsOf(node: ts.Expression, names: Bindings): Origins {

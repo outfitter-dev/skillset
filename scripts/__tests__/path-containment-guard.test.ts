@@ -241,6 +241,31 @@ describe("path containment guard", () => {
     expect(violations.map((item) => item.line)).toEqual([3, 5, 7, 9, 13, 15]);
   });
 
+  test("tracks function-scoped loop variables after a loop without leaking lexical names", () => {
+    const violations = scanPathContainmentContent("scripts/example.ts", [
+      "for (var offset = relative(root, input); retry;) work();",
+      "isAbsolute(offset);",
+      "for (var offset; retry;) work();",
+      "isAbsolute(offset);",
+      "function scan() {",
+      "  if (ready) { for (var inner = relative(root, input); retry;) work(); }",
+      "  isAbsolute(inner);",
+      "  for (var entry of entries) entry = relative(root, entry);",
+      "  isAbsolute(entry);",
+      "  for (var key in table) key = relative(root, key);",
+      "  isAbsolute(key);",
+      "  for (let local = relative(root, input); retry;) work();",
+      "  isAbsolute(local);",
+      "  for (const name of names) isAbsolute(name);",
+      "  isAbsolute(name);",
+      "}",
+      "isAbsolute(inner);",
+      "isAbsolute(entry);",
+      "isAbsolute(key);",
+    ].join("\n"));
+    expect(violations.map((item) => item.line)).toEqual([2, 4, 7, 9, 11]);
+  });
+
   test("keeps outer bindings independent of assignments in nested functions", () => {
     const violations = scanPathContainmentContent("scripts/example.ts", [
       "let offset;",
