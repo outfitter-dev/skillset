@@ -23,16 +23,18 @@ Generated output carries no merge attribute ([ADR-0045](../../adrs/0045-generate
 
 ## Locks carry per-entry provenance
 
-Locks stay one sorted JSON document per output root. Schema v5 (`packages/core/src/lock-provenance.ts`) splits provenance so that two branches changing different units change different lines:
+Locks stay one sorted JSON document per output root. Schemas v5 and v6 use the same per-entry provenance scheme in `packages/core/src/lock-provenance.ts`.
 
-- `headerHash` covers the top-level fields except `items` and `renderResults`. Those fields come from configuration and target topology, so it moves only when `skillset.yaml` or the selected targets change.
-- Each `items[]` entry carries its own `provenanceHash` over the rest of that entry.
+- `headerHash` covers the header fields, including `schemaVersion`, configuration and target selection. A change in skill ownership can change the version and header hash even when the selected targets stay the same.
+- Each `items[]` entry carries a `provenanceHash` over the rest of that entry. For a skill shared by multiple providers without an Agent Plugins baseline, the hash covers `minSchemaVersion: 6`.
 - `renderResults` are diagnostics, not authority, and stay unhashed.
-- A lock is trusted exactly when the header hash and every item hash verify. A hand edit to an entry, or a leftover v4 `provenanceHash`, fails verification.
+- The reader checks the header hash and every item hash before trusting the recorded provenance. A hand edit to an entry or a leftover top-level v4 `provenanceHash` fails verification.
 
-A v4 lock whose single document hash verifies is trusted for the move to v5, and the next `skillset build --yes` rewrites it.
+A clean merge can pair a v5 header with a new shared skill or leave a v6 header after removing the last shared skill. The reader honors a higher minimum only when the original header and all entries verify. It still checks each path, owner and consumer. An unmarked v5 entry cannot claim shared provider ownership. See [ADR-0037](../../adrs/0037-one-shared-plugin-package-per-plugin.md#one-writer-per-path).
 
-Why not a JSONL lock with `merge=union` (SET-598): `union` is line-based. Two branches that change adjacent item lines, such as alphabetically neighbouring skills, merge "cleanly" into duplicated records, which is silent corruption. The v5 lock relies on the ordinary three-way text merge instead. Neighbouring entries still conflict when both sides change the lines next to each other, which halts the merge where `skillset resolve` can fix it.
+The next full build chooses the header from the final entries. It writes v5 by default and v6 only for a plugin lock that still needs [shared provider ownership](../../reference/features/plugins.md#provenance). The same rule applies when upgrading a v4 lock whose single document hash verifies.
+
+Ordinary three-way text merges protect both versions (SET-598). A line-based JSONL lock with `merge=union` could silently duplicate adjacent records when two branches change neighbouring skills. Neighbouring entries still conflict when both sides change the lines next to each other, which halts the merge where `skillset resolve` can fix it.
 
 ## Build repair invariants
 
