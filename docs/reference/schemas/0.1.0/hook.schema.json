@@ -4,6 +4,12 @@
   "additionalProperties": {
     "items": {
       "additionalProperties": true,
+      "not": {
+        "required": [
+          "hooks",
+          "statusMessage"
+        ]
+      },
       "properties": {
         "hooks": {
           "items": {
@@ -30,7 +36,7 @@
               },
               "timeout": {
                 "minimum": 0,
-                "type": "integer"
+                "type": "number"
               },
               "type": {
                 "minLength": 1,
@@ -69,6 +75,12 @@
       "additionalProperties": {
         "items": {
           "additionalProperties": true,
+          "not": {
+            "required": [
+              "hooks",
+              "statusMessage"
+            ]
+          },
           "properties": {
             "hooks": {
               "items": {
@@ -95,7 +107,7 @@
                   },
                   "timeout": {
                     "minimum": 0,
-                    "type": "integer"
+                    "type": "number"
                   },
                   "type": {
                     "minLength": 1,

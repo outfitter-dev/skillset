@@ -34,7 +34,7 @@ The runner reports stale generated paths, suggests previewing with `npx skillset
 
 The canonical plugin hook source is `<source-root>/plugins/<plugin>/hooks/hooks.json`. The [source root](../../glossary.md#source-root) is `.skillset/`. Plugin-root `hooks.json` is rejected; put hook definitions under `hooks/hooks.json`.
 
-Hook source is JSON with an aggregate `hooks` event map. Event entries may include a `matcher`, `statusMessage`, and a `hooks` array whose handlers declare a non-empty `type` plus handler-specific fields such as `command`, `prompt`, `agent`, `timeout`, and `async`. The active source contract is generated from `@skillset/schema`; see [schema reference](../schemas/README.md) and [hook examples](../examples/hook.yaml) for the current field set.
+Hook source is JSON with an aggregate `hooks` event map. Grouped event entries may include a `matcher` and a `hooks` array. Handlers declare a non-empty `type` and fields such as `command`, `prompt`, `agent`, `timeout`, `async` or `statusMessage`. The active source contract is generated from `@skillset/schema`; see [schema reference](../schemas/README.md) and [hook examples](../examples/hook.yaml) for the current field set.
 
 Use native aggregate source when the hook file is already provider-shaped or intentionally provider-specific. Use adaptive hook units when the hook behavior should attach to a plugin, skill, or project agent and Skillset should render only [destinations](../../glossary.md#destination) that preserve that scope.
 
@@ -58,7 +58,7 @@ Adaptive hook units are Skillset-authored source. They let authors define a hook
 
 Adaptive hooks are separate from workflow hook guardrails. Guardrails such as `skillset hooks print` and `skillset hooks run stop` help local Git hooks or reviewed agent-runtime snippets call Skillset checks. Adaptive hooks compile source-authored runtime hook definitions into provider-native hook surfaces.
 
-Plugin hook `status` is presentation text. Claude and Codex output retain it as `statusMessage`; Cursor output omits it while retaining the command. Build, lock, and explain results record that weaker presentation as `degraded` with a `hook-status-omitted` diagnostic at the definition or overriding attachment. The diagnostic does not copy the authored text.
+Plugin hook `status` is presentation text. Claude and Codex retain it as `statusMessage` on each command handler. For existing native hook files, move any `statusMessage` alongside a group's `hooks` array into each handler in that array. The schema and compiler reject the group-level form because the runtimes ignore it. Cursor omits adaptive status text while retaining the command. Build, lock, and explain results record that weaker presentation as `degraded` with a `hook-status-omitted` diagnostic at the definition or overriding attachment. The diagnostic does not copy the authored text.
 
 ### Source Model
 
@@ -233,9 +233,17 @@ Use `skillset new hook <name> --event <event> --command <command> --attach <sour
 
 Bare interactive `skillset new` exposes the same operation: searchable attachment and event choices come from the live source graph and registry, event choices show compatible providers, unsupported attachment destinations show classifier-derived reasons, and explicit flags skip their matching prompts. The final preview and default-No confirmation still come from the shared scaffold report.
 
-Provider details are intentionally registry-backed instead of duplicated here. Claude has the broader hook surface; Codex and Cursor support are narrower and currently center on plugin-level command handlers. Cursor uses provider-native lower-camel event names. `skillset lookup hooks --events --compat claude,codex,cursor` is the preferred way to inspect the current matrix. Skillset keeps provider-specific validation explicit so incompatible hooks fail visibly instead of being silently widened or dropped.
+Use `skillset lookup hooks --events --compat claude,codex,cursor` to inspect the current matrix. Cursor uses provider-native lower-camel event names. Skillset validates provider-specific handler types for each event.
 
-The baseline documentation check was on 2026-06-25. Skillset rechecked Claude event matchers, handler types and decision controls against the [Claude hooks reference](https://code.claude.com/docs/en/hooks) on 2026-12-12.
+Native Codex plugin hooks can use `type: "mcp_tool"` inside a group's `hooks` array on every supported event except `SessionEnd`. Provide the configured `server` and `tool` names. Optional `input` must be an object without nulls or unsafe integers. Skillset passes the arguments through as data. Building the plugin does not configure a server, trust a hook or run a tool. Adaptive hooks and native hook import remain command-only.
+
+Every native Codex `command` handler needs its own non-empty `command`, including when the group also contains MCP tools. Use [Codex matcher syntax](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/matcher.rs#L12-L29). Skillset rejects regex look-ahead and look-behind because Codex skips groups with those matchers. Claude accepts positive fractional timeouts such as `0.5`. Use whole seconds in hooks shared with Codex.
+
+The [Codex 0.175.0 handler definition](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L141-L234) and [event constraints](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805) apply to both handler types. Put a non-empty `statusMessage` on each handler that displays progress. Use positive whole seconds for `timeout`, with a maximum of three for `Interrupt` and `SessionEnd`. Set `onFailure` to `continue` or `block`. Only `continue` is available for `SessionEnd`, `PreModelRequest` and `PostModelRequest`.
+
+Set [`additionalContextLimit`](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L986-L1019) only for `PreToolUse`, `PostToolUse`, `SessionStart`, `UserPromptSubmit` or `SubagentStart`. It controls when Codex moves long context to disk. MCP tool handlers accept 1 to 10,000 tokens. A command handler can use any non-negative safe integer. Use `0` on a command to keep all its context inline. If you need a different command on Windows, specify one of `commandWindows` or `command_windows` alongside `command`.
+
+The baseline documentation check was on 2026-06-25. On 2026-12-12, Skillset rechecked the Codex 0.175.0 hook protocol and Claude event matchers, [handler fields](https://code.claude.com/docs/en/hooks#common-fields) and decision controls.
 
 - [Claude hooks reference](https://code.claude.com/docs/en/hooks)
 - [Claude hooks guide](https://code.claude.com/docs/en/hooks-guide)
@@ -251,7 +259,7 @@ The baseline documentation check was on 2026-06-25. Skillset rechecked Claude ev
 - Validate hook file shape with the shared `@skillset/schema` contract used by Workbench and schema artifacts.
 - Validate provider-native hook events and handler types through `packages/core/src/hook-capabilities.ts`.
 - Reject unsupported events, missing handler types, and handler types that the selected provider does not run for that event.
-- Reject async command handlers for providers that parse but skip them.
+- Reject async command handlers where Skillset does not support them.
 
 ## Provenance
 

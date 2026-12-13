@@ -69,7 +69,7 @@ const reviewedEvents: Readonly<Record<string, ReviewedEvent>> = {
     meaning: "Runs as the user submits a prompt, before agent processing.",
     targets: {
       claude: { fidelity: "equivalent", scope: TRIGGER, reason: "Claude documents the prompt submission trigger before processing.", authorityHash: "sha256:6e9b3363ba282dc57efe7e189a6ceeab087caffb7a143e92b2fbd6b33d59038d" },
-      codex: { fidelity: "equivalent", scope: TRIGGER, reason: "Codex documents the prompt submission trigger before processing.", authorityHash: "sha256:c666570a8b8c1da50ae241aa00a7b8e30b07e591d5b836598d4bc55f450ff129" },
+      codex: { fidelity: "equivalent", scope: TRIGGER, reason: "Codex documents the prompt submission trigger before processing.", authorityHash: "sha256:78aa083f28888d2bb13614fb213f4661585c0cb62573077e2d7d4c11c03cbe26" },
       cursor: { fidelity: "equivalent", scope: TRIGGER, reason: "Cursor documents the pre-submission trigger and Core resolves the source alias.", authorityHash: "sha256:925bc86923a9d4f9efbd6d557023151f8097a78357fd522002fa93a17fa80c30" },
     },
   },
@@ -77,7 +77,7 @@ const reviewedEvents: Readonly<Record<string, ReviewedEvent>> = {
     meaning: "Runs before a tool call and can block it.",
     targets: {
       claude: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; Claude documents exact-list or regex matchers and multiple handler types.", authorityHash: "sha256:64919fd3e5fb65eaaf326169eb202ed3e9ae36cba6e858625ec12ca9dce4ff74" },
-      codex: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; pinned Codex evidence covers command handlers and leaves matcher values provider-native.", authorityHash: "sha256:c832edccf37b59a354d4269fc65d7c81ee25a4413cc9145000d2d177c5a55b98" },
+      codex: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established. Codex 0.175.0 accepts command and mcp_tool handlers here. Matcher values remain provider-native.", authorityHash: "sha256:b41caaec7a57a211991e0d64eb219f73b056af103548da518508723c5188fb98" },
       cursor: { fidelity: "partial", scope: "trigger and native matcher/handler constraints", reason: "The trigger is established; Cursor keeps matcher values provider-native and prompt handlers are not available in cloud.", authorityHash: "sha256:1cdb87dcddc29002b8f9ad40121b8d8eff80eb72819a07a775a76c7fab4b9374" },
     },
   },
@@ -85,7 +85,7 @@ const reviewedEvents: Readonly<Record<string, ReviewedEvent>> = {
     meaning: "Runs when a workspace opens in the IDE.",
     targets: {
       claude: { fidelity: "unavailable", scope: INVENTORY, reason: "There is no WorkspaceOpen source resolution in the pinned Claude inventory.", authorityHash: "sha256:c988ec2c0b030ddeecc0e5a573dfb417a06e4eebc5587a34ff326f956beb2f4d" },
-      codex: { fidelity: "unavailable", scope: INVENTORY, reason: "There is no WorkspaceOpen source resolution in the pinned Codex inventory.", authorityHash: "sha256:2149d6433353977ed0ff309b129d1e44d4f800085ccf0a6d90e5c26653e428ec" },
+      codex: { fidelity: "unavailable", scope: INVENTORY, reason: "There is no WorkspaceOpen source resolution in the pinned Codex inventory.", authorityHash: "sha256:703d921067a7918f478926f4a9a465436e41ea28bc041b7512c4c60be3bbca2e" },
       cursor: { fidelity: "provider-only", scope: INVENTORY, reason: "Cursor documents this as an IDE-only event; it is not a portable session-start alias.", authorityHash: "sha256:8ed15dcc89b2a4e473510be98a1fb18778acad09fbe4206d49819095f18850b2" },
     },
   },

@@ -4826,12 +4826,22 @@ function checkHookEventGroups(
         )
       );
     }
-    checkOptionalNonEmptyString(
-      group.statusMessage,
-      `${groupPath}.statusMessage`,
-      "schema/hook/status-message",
-      diagnostics
-    );
+    if (group.hooks !== undefined && group.statusMessage !== undefined) {
+      diagnostics.push(
+        diagnostic(
+          `${groupPath}.statusMessage`,
+          "schema/hook/status-message",
+          `hook event ${event} group statusMessage must be set on each handler`
+        )
+      );
+    } else {
+      checkOptionalNonEmptyString(
+        group.statusMessage,
+        `${groupPath}.statusMessage`,
+        "schema/hook/status-message",
+        diagnostics
+      );
+    }
     if (group.hooks !== undefined && !Array.isArray(group.hooks)) {
       diagnostics.push(
         diagnostic(
@@ -4911,7 +4921,7 @@ function checkHookHandlers(
       handler.timeout !== undefined &&
       !(
         typeof handler.timeout === "number" &&
-        Number.isInteger(handler.timeout) &&
+        Number.isFinite(handler.timeout) &&
         handler.timeout >= 0
       )
     ) {
@@ -4919,7 +4929,7 @@ function checkHookHandlers(
         diagnostic(
           `${handlerPath}.timeout`,
           "schema/hook/handler-timeout",
-          `hook event ${event} timeout must be a non-negative integer when present`
+          `hook event ${event} timeout must be a non-negative finite number when present`
         )
       );
     }

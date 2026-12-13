@@ -388,7 +388,7 @@ describe("adaptive hook intent classifier", () => {
           ],
           PreToolUse: [
             {
-              hooks: [{ command: "echo tool", type: "command" }],
+              hooks: [{ command: "echo tool", statusMessage: "Running", type: "command" }],
               matcher: "Bash",
             },
           ],

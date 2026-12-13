@@ -987,7 +987,7 @@
         "codex": {
           "fidelity": "partial",
           "scope": "trigger and native matcher/handler constraints",
-          "reason": "The trigger is established; pinned Codex evidence covers command handlers and leaves matcher values provider-native.",
+          "reason": "The trigger is established. Codex 0.175.0 accepts command and mcp_tool handlers here. Matcher values remain provider-native.",
           "nativeName": "PreToolUse",
           "evidenceIds": [
             "codex:PreToolUse"
@@ -1460,12 +1460,11 @@
         "handlerEnvelope": "grouped",
         "groupFields": [
           "hooks",
-          "matcher",
-          "statusMessage"
+          "matcher"
         ],
         "handlerCommonFields": [
-          "async",
           "if",
+          "statusMessage",
           "timeout",
           "type"
         ],
@@ -1481,6 +1480,7 @@
             "agent",
             "if",
             "prompt",
+            "statusMessage",
             "timeout",
             "type"
           ]
@@ -1492,6 +1492,7 @@
             "async",
             "command",
             "if",
+            "statusMessage",
             "timeout",
             "type"
           ]
@@ -1502,6 +1503,7 @@
             "async",
             "headers",
             "if",
+            "statusMessage",
             "timeout",
             "type",
             "url"
@@ -1510,11 +1512,12 @@
         {
           "type": "mcp_tool",
           "fields": [
-            "async",
             "if",
             "input",
-            "name",
+            "server",
+            "statusMessage",
             "timeout",
+            "tool",
             "type"
           ]
         },
@@ -1523,6 +1526,7 @@
           "fields": [
             "if",
             "prompt",
+            "statusMessage",
             "timeout",
             "type"
           ]
@@ -4963,12 +4967,12 @@
         "handlerEnvelope": "grouped",
         "groupFields": [
           "hooks",
-          "matcher",
-          "statusMessage"
+          "matcher"
         ],
         "handlerCommonFields": [
-          "async",
-          "command",
+          "additionalContextLimit",
+          "onFailure",
+          "statusMessage",
           "timeout",
           "type"
         ],
@@ -4980,13 +4984,28 @@
         {
           "type": "command",
           "fields": [
+            "additionalContextLimit",
             "async",
             "command",
+            "commandWindows",
+            "command_windows",
+            "onFailure",
+            "statusMessage",
             "timeout",
             "type"
-          ],
-          "skippedFields": [
-            "async"
+          ]
+        },
+        {
+          "type": "mcp_tool",
+          "fields": [
+            "additionalContextLimit",
+            "input",
+            "onFailure",
+            "server",
+            "statusMessage",
+            "timeout",
+            "tool",
+            "type"
           ]
         }
       ],
@@ -5032,7 +5051,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5109,7 +5129,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5229,7 +5250,8 @@
             ]
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5330,7 +5352,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5433,7 +5456,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5582,7 +5606,8 @@
             ]
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5683,7 +5708,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5770,7 +5796,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -5956,7 +5983,10 @@
             "recognizedFields": [],
             "fieldsWithoutEstablishedEffect": []
           },
-          "runtimeNotes": [],
+          "runtimeNotes": [
+            "async-command-runs-synchronously",
+            "mcp-tool-handlers-skipped"
+          ],
           "evidenceIds": [
             "codex:SessionEnd"
           ]
@@ -5981,7 +6011,8 @@
             ]
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -6079,7 +6110,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -6190,7 +6222,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -6298,7 +6331,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -6423,7 +6457,8 @@
             "values": []
           },
           "handlerTypes": [
-            "command"
+            "command",
+            "mcp_tool"
           ],
           "input": {
             "coverage": "field-inventory",
@@ -7904,7 +7939,7 @@
       "urls": [
         "https://code.claude.com/docs/en/hooks"
       ],
-      "contentHash": "sha256:2af8f88966027d522e3b331016baa8763f70885d373c8ac7f4de7a7fd0bf3843"
+      "contentHash": "sha256:e4453e344d1cae4eabe220c1fe0037b4d4abfcbc38dd8ad09e83a59fdda3c39f"
     },
     "codex:Interrupt": {
       "basis": "provider-schema",
@@ -7912,11 +7947,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/interrupt.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/interrupt.command.output.schema.json"
       ],
-      "contentHash": "sha256:9b9e43bde103d8c7dc0bf0f285c4e558b80b6c540dbb8052d4ba97004a9b6b0e"
+      "contentHash": "sha256:cfc1b85f1af2755257ec2f7f4ffef3ff286cc52def10afc967d8f620a8b9e19d"
     },
     "codex:PermissionRequest": {
       "basis": "provider-schema",
@@ -7924,11 +7962,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/permission-request.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/permission-request.command.output.schema.json"
       ],
-      "contentHash": "sha256:a245f41a69efb0e981bf2bc663d360ffc78b65d487d6f287ed0dbf7a050dc1e5"
+      "contentHash": "sha256:8554c9fb1565511ea86acb44b132ba6773f174a27d18a1c401caa818bc9f667b"
     },
     "codex:PostCompact": {
       "basis": "provider-schema",
@@ -7936,11 +7977,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/post-compact.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/post-compact.command.output.schema.json"
       ],
-      "contentHash": "sha256:7ce5e20d65f8a4a3711694249005743d8df6160ac1d609c9a075c16ab9a2cd8b"
+      "contentHash": "sha256:7c15e51ce8c96a7c2eb1644b5140db41564fd57941a03ec25a3828a820c70afb"
     },
     "codex:PostModelRequest": {
       "basis": "provider-schema",
@@ -7948,10 +7992,13 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/model-request.command.input.schema.json"
       ],
-      "contentHash": "sha256:41ed10862d3a4a9b6af2457d84c730c0d20902a14ccaaf8b2b35ee345392af7c"
+      "contentHash": "sha256:974413048a7d2d42341835b4ca99efee6d423ff8a65689e3a26fc3768c6fc3c4"
     },
     "codex:PostToolUse": {
       "basis": "provider-schema",
@@ -7959,11 +8006,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/post-tool-use.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/post-tool-use.command.output.schema.json"
       ],
-      "contentHash": "sha256:a760ccea75adffedac7aca781e8d17ff849568361171420b82ba4642a5578cae"
+      "contentHash": "sha256:295b840f3d076ef59905b823fa11db5afb9f922f7217bd7218f8213df6e23d4f"
     },
     "codex:PreCompact": {
       "basis": "provider-schema",
@@ -7971,11 +8021,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/pre-compact.command.output.schema.json"
       ],
-      "contentHash": "sha256:07bf5f81a2b18ee1fdc2c92a301790f8868bdd3be64849fd7e631fd1327b34e6"
+      "contentHash": "sha256:4af7399754cdca05b1ee5c72ade3d977cbd4d128286420734a589d2155266641"
     },
     "codex:PreModelRequest": {
       "basis": "provider-schema",
@@ -7983,10 +8036,13 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/model-request.command.input.schema.json"
       ],
-      "contentHash": "sha256:62349db2254d2d190d18fbe8a3029dc91f375a051f506e6784c2749aa320a9ff"
+      "contentHash": "sha256:7fb456afafd123e52c46815f89159b3238e01c4f5a72bbdbea0c8fd50affcf30"
     },
     "codex:PreToolUse": {
       "basis": "provider-schema",
@@ -7994,11 +8050,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/pre-tool-use.command.output.schema.json"
       ],
-      "contentHash": "sha256:b3d04d5d025b5dd100726114515c8c58e1394192b3342bbbeea255b8e3393c82"
+      "contentHash": "sha256:dafe8e908eed734ab8b6526bfb5f2f0f54fc3536e537fd7907d51206573a2263"
     },
     "codex:SessionEnd": {
       "basis": "provider-schema",
@@ -8006,10 +8065,13 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/session-end.command.input.schema.json"
       ],
-      "contentHash": "sha256:ad275b0edf5ef5bdd500f6b93df459d69d4d76ad9a93863380ce19d999745494"
+      "contentHash": "sha256:cd97730f67536d71f3319230f9cb295183f69b751bcd24b1f17bf79fada79aa0"
     },
     "codex:SessionStart": {
       "basis": "provider-schema",
@@ -8017,11 +8079,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/session-start.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/session-start.command.output.schema.json"
       ],
-      "contentHash": "sha256:efd39ed0f001a4278994b31250cbf9aae8283a97a7b7fd883cad42199f965ab5"
+      "contentHash": "sha256:b2e432253914a0d82a7ea5b88f5de858a6b4434fd2a463e51a5a8829e776fa03"
     },
     "codex:Stop": {
       "basis": "provider-schema",
@@ -8029,11 +8094,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/stop.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/stop.command.output.schema.json"
       ],
-      "contentHash": "sha256:8ed0e01fbb2e94afb2935aacd7def7aafb39be77fe718418e1132276fe27c587"
+      "contentHash": "sha256:bc9aaa2878257bde5173e22eb6039eb313cc943f2ab459b62fdb7416988961f5"
     },
     "codex:SubagentStart": {
       "basis": "provider-schema",
@@ -8041,11 +8109,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/subagent-start.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/subagent-start.command.output.schema.json"
       ],
-      "contentHash": "sha256:8fc6eab1649e66955959688131a1580d6f708a8900926b0314eda0719fadc6ef"
+      "contentHash": "sha256:a7d2e6caf2510d0ffb2cfc2e8ef930185fa0370677ce617fe992856c132dc21d"
     },
     "codex:SubagentStop": {
       "basis": "provider-schema",
@@ -8053,11 +8124,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/subagent-stop.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/subagent-stop.command.output.schema.json"
       ],
-      "contentHash": "sha256:5a4f0f989923dc7ead33692adf7ba8f7d72818cf7616469d29af21d7ac7ca55b"
+      "contentHash": "sha256:5964159972f07e1ba947f56ef98bf08927db53aa7ad46e31fdeed024114fab0a"
     },
     "codex:UserPromptSubmit": {
       "basis": "provider-schema",
@@ -8065,11 +8139,14 @@
       "scope": "Native event facts pinned in the Skillset checkout; links identify upstream sources",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json",
         "https://raw.githubusercontent.com/openai/codex/6056f5980426da1a38a57067a34f2115b4ac249a/codex-rs/hooks/schema/generated/user-prompt-submit.command.output.schema.json"
       ],
-      "contentHash": "sha256:feb17baf9e769b4631816cdd953f11cd6f4c0215743e69c0db83a5e75e0e7ada"
+      "contentHash": "sha256:7253c92315e5256f535999fefd5457e4f4de92035b7d68cb0aa552bbfd796464"
     },
     "codex:inventory": {
       "basis": "provider-docs",
@@ -8077,9 +8154,12 @@
       "scope": "Provider documentation and config sources for the inventory committed with this legend",
       "urls": [
         "https://developers.openai.com/codex/hooks",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
+        "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
         "https://json.schemastore.org/codex-hooks.json"
       ],
-      "contentHash": "sha256:d8392d0763625955588ecdfeb40097709cc555572f95fc84fd59b0e9697b3b49"
+      "contentHash": "sha256:11d67ba284ce88d63a56bb7e61ead6d00c6c3a08b075fc70bd50afacf4807882"
     },
     "cursor:AfterAgentResponse": {
       "basis": "provider-docs",

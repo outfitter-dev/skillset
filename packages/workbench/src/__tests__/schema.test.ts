@@ -69,7 +69,7 @@ describe("workbench source contract schema checks", () => {
     expect(checkWorkbenchSourceContract({
       content: JSON.stringify({
         hooks: {
-          SessionStart: [{ hooks: [{ command: "./run.sh", type: "command" }] }],
+          SessionStart: [{ hooks: [{ command: "./run.sh", timeout: 0.5, type: "command" }] }],
         },
       }),
       kind: "hook",
@@ -423,6 +423,7 @@ describe("workbench source contract schema checks", () => {
         hooks: {
           ConfigChange: [{ hooks: ["bad", { command: "echo hi" }] }],
           SessionStart: { hooks: [] },
+          SessionEnd: [{ hooks: [{ type: "command", command: "echo end" }], statusMessage: "Done" }],
           Stop: ["bad", { hooks: {} }],
         },
       }),
@@ -433,6 +434,7 @@ describe("workbench source contract schema checks", () => {
     expect(diagnostics.map(formatWorkbenchDiagnostic)).toEqual([
       ".skillset/plugins/demo/hooks/hooks.json:1: error: schema/hook: hook event ConfigChange hook handlers must be objects",
       ".skillset/plugins/demo/hooks/hooks.json:1: error: schema/hook: hook event ConfigChange hook handlers must include a non-empty string type",
+      ".skillset/plugins/demo/hooks/hooks.json:1: error: schema/hook: hook event SessionEnd group statusMessage must be set on each handler",
       ".skillset/plugins/demo/hooks/hooks.json:1: error: schema/hook: hook event SessionStart must be an array",
       ".skillset/plugins/demo/hooks/hooks.json:1: error: schema/hook: hook event Stop entries must be objects",
       ".skillset/plugins/demo/hooks/hooks.json:1: error: schema/hook: hook event Stop hooks must be an array",

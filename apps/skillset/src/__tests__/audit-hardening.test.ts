@@ -320,7 +320,7 @@ Alpha body.
   }));
 });
 
-test("Codex hooks reject non-command handler types", async () => {
+test("Codex hooks reject unsupported prompt handlers", async () => {
   const root = await fixture({
     "skillset.yaml": `
 skillset:
@@ -349,8 +349,8 @@ Alpha body.
 `,
   });
 
-  await expect(buildSkillset(root)).rejects.toThrow("only runs type: command hook handlers");
-  await expect(lintSkillset(root)).rejects.toThrow("only runs type: command hook handlers");
+  await expect(buildSkillset(root)).rejects.toThrow("only runs type: command, type: mcp_tool hook handlers");
+  await expect(lintSkillset(root)).rejects.toThrow("only runs type: command, type: mcp_tool hook handlers");
 });
 
 test("Codex hooks reject missing handler types", async () => {
@@ -447,7 +447,7 @@ Beta body.
   ).toEqual(["plugin.beta.config:root"]);
 });
 
-test("Codex hooks reject async command handlers because Codex skips them", async () => {
+test("Skillset rejects async command handlers for Codex", async () => {
   const root = await fixture({
     "skillset.yaml": `
 skillset:

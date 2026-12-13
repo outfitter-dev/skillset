@@ -154,8 +154,8 @@ const claudeHookEvidence = defineProviderHookEvidence({
   },
   config: {
     handlerEnvelope: "grouped",
-    groupFields: ["matcher", "hooks", "statusMessage"],
-    handlerCommonFields: ["type", "timeout", "async", "if"],
+    groupFields: ["matcher", "hooks"],
+    handlerCommonFields: ["type", "timeout", "statusMessage", "if"],
     rootFields: ["description", "hooks"],
   },
   events: [
@@ -227,11 +227,11 @@ const claudeHookEvidence = defineProviderHookEvidence({
   ],
   evidenceKind: "docs-backed-overlay",
   handlerTypes: [
-    { type: "agent", fields: ["type", "agent", "prompt", "timeout", "if"] },
-    { type: "command", fields: ["type", "command", "args", "timeout", "async", "if"] },
-    { type: "http", fields: ["type", "url", "headers", "timeout", "async", "if"] },
-    { type: "mcp_tool", fields: ["type", "name", "input", "timeout", "async", "if"] },
-    { type: "prompt", fields: ["type", "prompt", "timeout", "if"] },
+    { type: "agent", fields: ["type", "agent", "prompt", "timeout", "statusMessage", "if"] },
+    { type: "command", fields: ["type", "command", "args", "timeout", "statusMessage", "async", "if"] },
+    { type: "http", fields: ["type", "url", "headers", "timeout", "statusMessage", "async", "if"] },
+    { type: "mcp_tool", fields: ["type", "server", "tool", "input", "timeout", "statusMessage", "if"] },
+    { type: "prompt", fields: ["type", "prompt", "timeout", "statusMessage", "if"] },
   ],
   outputLimits: [
     {
@@ -314,6 +314,9 @@ const CURSOR_HOOK_EVENT_FACTS = [
   cursorFact("WorkspaceOpen", "ignored", false, { runtimeNotes: ["ide-only"] }),
 ] as const;
 
+// Codex 0.175.0 distinguishes handler options from event payload schemas.
+const CODEX_COMMON_HANDLER_FIELDS = ["type", "timeout", "statusMessage", "onFailure", "additionalContextLimit"] as const;
+
 const codexHookEvidence = defineProviderHookEvidence({
   pluginRuntime: {
     rootEnvironment: ["PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"],
@@ -322,14 +325,15 @@ const codexHookEvidence = defineProviderHookEvidence({
   },
   config: {
     handlerEnvelope: "grouped",
-    groupFields: ["matcher", "hooks", "statusMessage"],
-    handlerCommonFields: ["type", "command", "timeout", "async"],
+    groupFields: ["matcher", "hooks"],
+    handlerCommonFields: CODEX_COMMON_HANDLER_FIELDS,
     rootFields: ["hooks"],
   },
   events: CODEX_EVENT_FACTS.map(codexEvent),
   evidenceKind: "schema-backed",
   handlerTypes: [
-    { type: "command", fields: ["type", "command", "timeout", "async"], skippedFields: ["async"] },
+    { type: "command", fields: [...CODEX_COMMON_HANDLER_FIELDS, "command", "commandWindows", "command_windows", "async"] },
+    { type: "mcp_tool", fields: [...CODEX_COMMON_HANDLER_FIELDS, "server", "tool", "input"] },
   ],
   outputLimits: [
     {
@@ -355,6 +359,9 @@ const codexHookEvidence = defineProviderHookEvidence({
   sources: [
     "https://developers.openai.com/codex/hooks",
     "https://json.schemastore.org/codex-hooks.json",
+    "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/protocol/src/hooks.rs#L143-L234",
+    "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L621-L805",
+    "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/hooks/src/engine/discovery.rs#L949-L1005",
     "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/",
   ],
   target: "codex",
@@ -496,11 +503,12 @@ function codexEvent(fact: (typeof CODEX_EVENT_FACTS)[number]): ProviderHookEvent
     ...fact.runtimeNotes,
     ...(matcherEvaluation === "provider-native" ? ["matcher-values-provider-native"] : []),
     ...(fact.name === "PermissionRequest" ? ["command-event-schema-only"] : []),
+    ...(fact.name === "SessionEnd" ? ["mcp-tool-handlers-skipped", "async-command-runs-synchronously"] : []),
   ];
   return {
     canBlock: fact.canBlock,
     evidenceKind: "schema-backed",
-    handlerTypes: ["command"],
+    handlerTypes: fact.name === "SessionEnd" ? ["command"] : ["command", "mcp_tool"],
     inputFields: input === undefined
       ? []
       : fields([...input.properties, ...fact.variantInputFields], [...input.required, ...fact.variantInputFields]),

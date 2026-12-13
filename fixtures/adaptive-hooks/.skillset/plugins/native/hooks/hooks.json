@@ -5,10 +5,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo native session"
+            "command": "echo native session",
+            "statusMessage": "Checking native session"
           }
-        ],
-        "statusMessage": "Checking native session"
+        ]
       }
     ]
   }

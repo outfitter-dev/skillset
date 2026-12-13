@@ -593,8 +593,7 @@ hooks:
     expect(renderedJson(rendered, "plugins/demo/hooks/hooks.json")).toEqual({
       hooks: {
         PreToolUse: [{
-          hooks: [{ command: "echo ok", type: "command" }],
-          statusMessage: "Checking the definition",
+          hooks: [{ command: "echo ok", statusMessage: "Checking the definition", type: "command" }],
         }],
       },
     });
@@ -751,6 +750,27 @@ cursor: false
     }));
 
     expect(renderedJson(await renderBuildGraph(graph), "plugins/demo/hooks/hooks.json")).toEqual(source);
+  });
+
+  test("preserves fractional Claude native hook timeouts and keeps Codex integer-only", async () => {
+    const source = {
+      hooks: {
+        PreToolUse: [{
+          hooks: [{ command: "echo native", timeout: 0.5, type: "command" }],
+        }],
+      },
+    };
+    const render = async (target: "claude" | "codex") => {
+      const graph = await loadBuildGraph(await fixture({
+        ".skillset/plugins/demo/hooks/hooks.json": JSON.stringify(source),
+        ".skillset/plugins/demo/skillset.yaml": "skillset:\n  name: demo",
+        "skillset.yaml": `compile:\n  targets: [${target}]`,
+      }));
+      return renderBuildGraph(graph);
+    };
+
+    expect(renderedJson(await render("claude"), "plugins/demo/hooks/hooks.json")).toEqual(source);
+    await expect(render("codex")).rejects.toThrow(/positive integer timeout/iu);
   });
 
   test("rejects plugin adaptive hook run.env keys that cannot render as shell assignments", async () => {
@@ -939,15 +959,13 @@ Body.
 
     expect(skillFrontmatter.hooks).toEqual({
       PreToolUse: [{
-        hooks: [{ command: "echo skill", type: "command" }],
+        hooks: [{ command: "echo skill", statusMessage: "Checking skill shell", type: "command" }],
         matcher: "Bash",
-        statusMessage: "Checking skill shell",
       }],
     });
     expect(agentFrontmatter.hooks).toEqual({
       Stop: [{
-        hooks: [{ command: "echo agent", type: "command" }],
-        statusMessage: "Checking agent stop",
+        hooks: [{ command: "echo agent", statusMessage: "Checking agent stop", type: "command" }],
       }],
     });
   });

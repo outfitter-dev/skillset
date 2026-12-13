@@ -527,7 +527,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:0b3c4510aa8106f5732c4981dcb1f5227be2370d5174283cb446c1838b149698",
+      "sha256:3bbb513e38d4733ecf4c61aa1c18e04cdb3d40f93f14a1afb2678f316ffa21c0",
     capabilityId: "native-hooks",
     featureId: "plugin-hooks",
     fidelity: "provider-only",
@@ -681,12 +681,12 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:ff1c9fecdda8d865e2403cf4d9ce2e53e34816698780b0ec971dcf10c5a373ac",
+      "sha256:6d7ef2f51e4dc51c37723b529745ed8cf71e26d01ee46ae73d88a99eec7b4751",
     path: "packages/core/src/hooks.ts",
   },
   {
     contentHash:
-      "sha256:df6929b06fe99f92ff88a322d0085a58d56074bac8f401f9a5a63d89d6a1f7ac",
+      "sha256:e7a0fbd70f0d522c6754ddf152dadeed55cdbbaa87d0dd2ae148d2680dc49ba6",
     path: "packages/core/src/render-hooks.ts",
   },
   {
@@ -711,8 +711,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Component placement restrictions preserve Claude's native plugin hook pass-through.
-      "sha256:999b5f433a77d361ea9528aa8f322a43d8ea4d3c714b8e07e559e4c910d594cd",
+      // Claude preserves fractional seconds and handler-level status. Codex requires whole seconds.
+      "sha256:92bc5173aaeeb7bd4d0fdd15427d44adadec63c23b0115061a0f0e2285a70761",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;
