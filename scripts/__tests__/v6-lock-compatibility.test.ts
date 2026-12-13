@@ -80,16 +80,17 @@ test.skipIf(!baseline)(
     const shared = await snapshot();
     expect(shared.has("plugins/skillset.lock")).toBe(true);
     expect(shared.has("plugins/demo--x/skills/review/SKILL.md")).toBe(true);
-    const expectRefusal = async (command: "check" | "build") => {
-      expect(run(previous, command, 1)).toContain(
-        "shared consumers require a standards baseline"
-      );
+    const expectRefusal = async (reason: string) => {
+      expect(run(previous, "check", 1)).toContain(reason);
+      expect(await snapshot()).toEqual(shared);
+      expect(run(previous, "build", 1)).toContain(reason);
       expect(await snapshot()).toEqual(shared);
     };
-    await expectRefusal("check");
-    await expectRefusal("build");
+    await expectRefusal("shared consumers require a standards baseline");
 
+    // Once the old compiler can render the source, it must still reject the lock on disk.
     await configure("claude");
+    await expectRefusal("unsupported schemaVersion 6");
     run(candidate, "build");
     expect(await lock()).toMatchObject({ schemaVersion: 5 });
     run(candidate, "check");

@@ -180,7 +180,7 @@ Locks older than schema v4 cannot prove ownership or authorize cleanup, so Skill
 
 ## An older CLI rejects a shared plugin lock
 
-If `plugins/skillset.lock` reports `shared consumers require a standards baseline`, compare `skillset --version` locally and in CI. Skillset 0.33.0 rejects a skill shared by several compatible providers without an Agent Plugins baseline. Pin the same v6-capable release (0.34.0 or later) in developer tools, CI and automation before enabling [shared provider ownership](reference/features/plugins.md#provenance).
+Compare `skillset --version` locally and in CI. Skillset 0.33.0 reports `shared consumers require a standards baseline` when it tries to render a skill shared by several providers without an Agent Plugins baseline. Even after you remove sharing from source, it reports `unsupported schemaVersion 6` if `plugins/skillset.lock` still records that ownership. Pin the same v6-capable release (0.34.0 or later) in developer tools, CI and automation before enabling [shared provider ownership](reference/features/plugins.md#provenance).
 
 To roll back, use the newer CLI first. Restore an Agent Plugins baseline or select a single provider for each affected skill in source. Preview `skillset build`, review the changes, then run `skillset build --yes` and `skillset check`. Confirm that the resulting plugin lock says `"schemaVersion": 5` before switching back. Never edit the version or hashes by hand.
 
