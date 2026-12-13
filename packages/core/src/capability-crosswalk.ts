@@ -527,7 +527,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:2ac588217946fa4eeb8a958735453f69a6fe96352c404cb49e3f7016a939d6e9",
+      "sha256:3bbb513e38d4733ecf4c61aa1c18e04cdb3d40f93f14a1afb2678f316ffa21c0",
     capabilityId: "native-hooks",
     featureId: "plugin-hooks",
     fidelity: "provider-only",
@@ -681,7 +681,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:735d88e70e350810a9c8b0e537ba0a8c1c1c8f458cb6c4dcfa859ac4fd2232d0",
+      "sha256:6d7ef2f51e4dc51c37723b529745ed8cf71e26d01ee46ae73d88a99eec7b4751",
     path: "packages/core/src/hooks.ts",
   },
   {
@@ -711,8 +711,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Native Claude hooks retain their validated bytes. Misplaced group status fails validation.
-      "sha256:a342dbba0d546517e51e81a21e53c03a4443cf463a1e0e7662ab6d67a98ec70d",
+      // Claude preserves fractional seconds and handler-level status. Codex requires whole seconds.
+      "sha256:8e215ee58f6a227cd1d0fd53d239979432ff804d23aec1265508c93a8b1a9901",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;
