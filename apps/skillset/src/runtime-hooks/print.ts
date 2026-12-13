@@ -204,7 +204,7 @@ function renderAgentRuntimeSnippet(target: TargetName | undefined): string {
 }
 
 function requireRuntimeHookDestination(target: TargetName): string {
-  const destination = getProviderRuntimeHookDestination(target);
+  const destination = getProviderRuntimeHookDestination(target, undefined, target === "claude" ? "local" : "project");
   if (destination.status === "unknown") {
     throw new Error(`skillset: hooks print --agent-runtime has no verified destination for --target ${target}: ${destination.reason}`);
   }
