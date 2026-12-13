@@ -4,11 +4,13 @@ import path from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { adoptSkillset } from "../adopt";
+import { classifyPluginAdoptionCandidates } from "../plugin-adoption";
 import {
   preparePluginAdoptionSource,
   removePreparedPluginAdoptionSource,
 } from "../plugin-adoption-source";
 import type { SetupImportCandidate } from "../setup";
+import { runSkillsetCli } from "./contract-test-helpers";
 
 const plugin = async (
   root: string,
@@ -78,22 +80,89 @@ test.skipIf(process.platform === "win32")(
     await mkdir(path.join(root, "plugins/two/docs"));
     await writeFile(path.join(root, "plugins/two/docs/usage.md"), "same");
 
-    await expect(adoptSkillset(root, { write: true })).rejects.toThrow(
-      "non-portable backslash path"
-    );
+    const report = await adoptSkillset(root, { write: true });
+    expect(report).toMatchObject({ ok: false, write: false, writtenPaths: [] });
+    expect(report.candidates).toEqual([
+      { kind: "plugin", path: "plugins/two" },
+    ]);
+    expect(report.surveyDiagnostics).toMatchObject([
+      {
+        code: "non-portable-plugin-path",
+        paths: ["plugins/one/docs\\usage.md"],
+        severity: "error",
+      },
+    ]);
     expect(await readdir(root)).toEqual(["plugins"]);
   }
 );
 
 test.skipIf(process.platform === "win32")(
-  "plugin discovery refuses a literal backslash in a candidate directory",
+  "a non-portable plugin directory blocks confirmed adoption but plain init reports its writes",
   async () => {
     const root = await createTestFixtureRoot("adopt-candidate-path-");
-    await plugin(root, "plugins/one\\two", "claude");
-    await expect(adoptSkillset(root)).rejects.toThrow(
-      "non-portable backslash path"
-    );
+    const invalid = "plugins/one\\two";
+    await plugin(root, invalid, "claude");
+    const diagnostic = {
+      code: "non-portable-plugin-path",
+      paths: [invalid],
+      severity: "error",
+    };
+    const direct = await classifyPluginAdoptionCandidates(root, [invalid]);
+    expect(direct).toMatchObject({ diagnostics: [diagnostic], groups: [] });
+    const args = ["init", "--root", root, "--yes", "--json"];
+    const adopt = await runSkillsetCli(...args, "--adopt", "all");
+    expect(adopt.exitCode).toBe(1);
+    expect(JSON.parse(adopt.stdout).data).toMatchObject({
+      report: { candidates: [], surveyDiagnostics: [diagnostic], write: false },
+      state: "blocked",
+      writes: [],
+    });
     expect(await readdir(root)).toEqual(["plugins"]);
+
+    const init = await runSkillsetCli(...args);
+    expect(init.exitCode).toBe(0);
+    const { data } = JSON.parse(init.stdout);
+    expect(data).toMatchObject({
+      report: { importCandidates: [], surveyDiagnostics: [diagnostic] },
+      state: "written",
+    });
+    expect(data.writes).toContain("skillset.yaml");
+    expect(await Bun.file(path.join(root, "skillset.yaml")).exists()).toBe(
+      true
+    );
+  }
+);
+
+test.skipIf(process.platform === "win32")(
+  "marketplace and Agent Plugins paths are diagnosed once alongside usable candidates",
+  async () => {
+    const root = await createTestFixtureRoot("non-portable-plugin-sources-");
+    const listed = "catalog/one\\two";
+    const shared = "plugins/three\\four";
+    await plugin(root, ".", "claude");
+    await plugin(root, listed, "claude");
+    await plugin(root, shared, "codex");
+    await plugin(root, "plugins/valid", "claude");
+    await Bun.write(
+      path.join(root, ".claude-plugin/marketplace.json"),
+      JSON.stringify({ plugins: [{ source: listed }, { source: shared }] })
+    );
+    await Bun.write(
+      path.join(root, shared, "plugin.json"),
+      JSON.stringify({
+        $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+      })
+    );
+    const report = await adoptSkillset(root, { write: true });
+    expect(report.write).toBe(false);
+    expect(report.candidates).toEqual([
+      { kind: "plugin", path: "plugins/valid" },
+    ]);
+    expect(report.surveyDiagnostics.map(({ paths }) => paths)).toEqual([
+      [listed],
+      [shared],
+    ]);
+    expect(report.writtenPaths).toEqual([]);
   }
 );
 
