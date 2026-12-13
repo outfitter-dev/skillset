@@ -80,9 +80,9 @@ export interface ProviderValidationLane {
 }
 
 const RETRIEVED_AT = "2026-09-11T23:20:27.000Z";
-const LAST_SUCCESSFUL_VALIDATION_AT = "2026-11-18T16:36:19.000Z";
+const LAST_SUCCESSFUL_VALIDATION_AT = "2026-12-13T13:36:35.000Z";
 const LAST_SUCCESSFUL_VALIDATION_URL =
-  "https://github.com/outfitter-dev/skillset/actions/runs/44349022830/job/134959221028";
+  "https://github.com/outfitter-dev/skillset/actions/runs/49116233484/job/151087024239";
 
 const validationLanes = [
   {
@@ -203,29 +203,33 @@ const validationLanes = [
     acquisitions: [
       {
         integrity:
-          "sha256:1b38ddfecf37f292acfa80a3c575f13bfca07d9e06f0ddfc9b72df3ed4dbb929",
+          "sha256:9525c6798458e3d35da294d6202fa90d68034a9e0c70b562d3edb3cd9a4dda70",
         kind: "source",
-        blob: "6a7870854d7c82a900a936fd0e34610c86702723",
-        revision: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d",
-        url: "https://raw.githubusercontent.com/cursor/plugins/f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d/scripts/validate-plugins.mjs",
+        blob: "fda6c136114d3ce0a5b81bb8cf3f750629415d16",
+        revision: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
+        url: "https://raw.githubusercontent.com/cursor/plugins/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/scripts/validate-plugins.mjs",
       },
       {
         integrity:
           "sha256:31db124b1c7e43c22abb13ebf7e7c74556482e480fd492b80638d815c85b96b1",
         kind: "source",
-        revision: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d",
-        url: "https://raw.githubusercontent.com/cursor/plugins/f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d/schemas/plugin.schema.json",
+        revision: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
+        url: "https://raw.githubusercontent.com/cursor/plugins/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/schemas/plugin.schema.json",
       },
       {
         integrity:
           "sha256:50c85058bf329588401fd2fc93180a574fa64abbb6c2606400febfb6f4d094e8",
         kind: "source",
-        revision: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d",
-        url: "https://raw.githubusercontent.com/cursor/plugins/f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d/schemas/marketplace.schema.json",
+        revision: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
+        url: "https://raw.githubusercontent.com/cursor/plugins/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/schemas/marketplace.schema.json",
       },
     ],
     authority: "provider-source",
-    coveredSurfaces: ["cursor marketplace", "cursor plugin manifest"],
+    coveredSurfaces: [
+      "cursor marketplace",
+      "cursor plugin manifest",
+      "version agreement across staged plugin manifests",
+    ],
     dependencies: [
       {
         integrity:
@@ -287,17 +291,17 @@ const validationLanes = [
     },
     id: "cursor-authoring",
     lastSuccessfulValidation: validationReceipt(
-      "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d"
+      "67f6abcbeaa4b549c30f7fd7074424b3f747dcab"
     ),
     limitations: [
       "The provider-owned source validator covers marketplace and manifest authoring, but does not inspect hook files. The hosted hook probes are Skillset-owned internal authoring conformance, not Cursor product or runtime proof.",
       "The public schema and shipped Cursor Agent 2026.07.23-e383d2b disagree on category and tags placement; Skillset preserves the conflict and does not synthesize either field from keywords.",
       "The shipped Cursor Agent bundle is recorded as runtime-consumer evidence only (sha256:b3b9931f3817c1b269b49148be70965830811d52b2aee98b9513247675838040).",
     ],
-    negativeCanary: "missing name in .cursor-plugin/plugin.json",
-    pin: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d",
-    retrievedAt: RETRIEVED_AT,
-    sourcePublishedAt: "2026-09-11T01:17:03.000Z",
+    negativeCanary: "missing name in .cursor-plugin/plugin.json and a separate plugin with conflicting manifest versions",
+    pin: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
+    retrievedAt: "2026-12-13T13:16:01.605Z",
+    sourcePublishedAt: "2026-12-13T01:00:39.000Z",
     targets: ["cursor"],
     tool: "validate-plugins.mjs",
     version: "cursor/plugins source",
@@ -306,10 +310,10 @@ const validationLanes = [
     acquisitions: [
       {
         integrity:
-          "sha256:0c9eabbe602095c4f4d771ee55bf74f6bc7e1c770f25d4fe29ce9802981daa20",
+          "sha256:b1c1829fc7ae2223d1a14f62d6e079522883ce0cbb2e372d02d18b756ad34149",
         kind: "archive",
-        revision: "69ef37e9424c0a7ea9dd2293b559e43ec8176379",
-        url: "https://codeload.github.com/agentskills/agentskills/tar.gz/69ef37e9424c0a7ea9dd2293b559e43ec8176379",
+        revision: "83021e2be457a9b6679148719c1f6074f0ad975e",
+        url: "https://codeload.github.com/agentskills/agentskills/tar.gz/83021e2be457a9b6679148719c1f6074f0ad975e",
       },
     ],
     authority: "standards-reference",
@@ -333,15 +337,15 @@ const validationLanes = [
     },
     id: "agent-skills-reference",
     lastSuccessfulValidation: validationReceipt(
-      "69ef37e9424c0a7ea9dd2293b559e43ec8176379"
+      "83021e2be457a9b6679148719c1f6074f0ad975e"
     ),
     limitations: [
       "Agent Skills is a portable standards-floor reference check, not proof of any provider runtime contract.",
     ],
     negativeCanary: "SKILL.md without required description frontmatter",
-    pin: "69ef37e9424c0a7ea9dd2293b559e43ec8176379",
-    retrievedAt: RETRIEVED_AT,
-    sourcePublishedAt: "2026-08-09T20:36:04.000Z",
+    pin: "83021e2be457a9b6679148719c1f6074f0ad975e",
+    retrievedAt: "2026-12-13T13:16:01.090Z",
+    sourcePublishedAt: "2026-11-04T19:47:24.000Z",
     targets: PROVIDER_SCHEMA_TARGETS,
     tool: "skills-ref validate",
     version: "0.1.0",

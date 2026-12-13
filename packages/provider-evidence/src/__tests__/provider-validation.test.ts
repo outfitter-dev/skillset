@@ -19,7 +19,7 @@ describe("SET-463 hosted provider validation registry", () => {
     ).toEqual([
       {
         id: "agent-skills-reference",
-        pin: "69ef37e9424c0a7ea9dd2293b559e43ec8176379",
+        pin: "83021e2be457a9b6679148719c1f6074f0ad975e",
         version: "0.1.0",
       },
       {
@@ -34,7 +34,7 @@ describe("SET-463 hosted provider validation registry", () => {
       },
       {
         id: "cursor-authoring",
-        pin: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d",
+        pin: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
         version: "cursor/plugins source",
       },
     ]);
@@ -65,7 +65,7 @@ describe("SET-463 hosted provider validation registry", () => {
       assessProviderValidationFreshness(lane, "2026-09-16T21:37:40.001Z")
     ).toMatchObject({ ageDays: 31, status: "stale-verification" });
     expect(() =>
-      assertProviderValidationFreshness("2026-12-19T16:36:19.001Z")
+      assertProviderValidationFreshness("2027-01-13T13:36:35.001Z")
     ).toThrow("provider validation evidence is stale");
   });
 
@@ -78,16 +78,16 @@ describe("SET-463 hosted provider validation registry", () => {
 
     expect(lane.pin).not.toBe(lane.lastSuccessfulValidation.pin);
     expect(
-      assessProviderValidationFreshness(lane, "2026-11-18T16:36:42.000Z")
+      assessProviderValidationFreshness(lane, "2026-12-13T13:36:58.000Z")
     ).toMatchObject({
-      lastSuccessfulValidationAt: "2026-11-18T16:36:19.000Z",
+      lastSuccessfulValidationAt: "2026-12-13T13:36:35.000Z",
       status: "validation-pending",
     });
   });
 
   test("SET-500: keeps upstream change and failed refresh distinct from age", () => {
     const lane = getProviderValidationLane("claude-product");
-    const checkedAt = "2026-11-18T16:36:42.000Z";
+    const checkedAt = "2026-12-13T13:36:58.000Z";
 
     expect(
       assessProviderValidationFreshness(lane, checkedAt, {

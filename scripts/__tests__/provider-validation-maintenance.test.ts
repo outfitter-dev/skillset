@@ -6,7 +6,7 @@ import {
 } from "../provider-validation-maintenance";
 import type { ProviderValidationUpstreamFetch } from "../provider-validation-maintenance";
 
-const CHECKED_AT = "2026-11-18T16:36:42.000Z";
+const CHECKED_AT = "2026-12-13T13:36:58.000Z";
 
 describe("SET-500 provider validation upstream maintenance", () => {
   test("resolves all four authoritative upstream identities", async () => {
@@ -74,9 +74,9 @@ function upstreamFetch(
     if (url.includes("openai/codex/commits/"))
       return response({ sha: "6b9826e3aa83b1a5947db50f4332cb9c65f1b340" });
     if (url.includes("cursor/plugins"))
-      return response({ sha: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d" });
+      return response({ sha: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab" });
     if (url.includes("agentskills/agentskills"))
-      return response({ sha: "69ef37e9424c0a7ea9dd2293b559e43ec8176379" });
+      return response({ sha: "83021e2be457a9b6679148719c1f6074f0ad975e" });
     throw new Error(`unexpected URL ${url}`);
   };
 }

@@ -171,7 +171,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
       async () => {
         throw new Error("no validator command expected");
       },
-      "2026-11-18T16:36:42.000Z",
+      "2026-12-13T13:36:58.000Z",
       [],
       receipts
     );
@@ -219,7 +219,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
     );
   });
 
-  test("constructs fixed offline argv and one negative canary for every lane", () => {
+  test("constructs offline commands and checks the reason for Cursor version rejection", async () => {
     const inventory = sampleInventory();
     const commands = buildValidationCommands(
       inventory,
@@ -237,6 +237,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         codexCanary: "/tmp/stage/canary/codex",
         cursorCanary: "/tmp/stage/canary/cursor",
         cursorRoots: ["/tmp/stage/cursor-real", "/tmp/stage/cursor-synthetic"],
+        cursorVersionCanary: "/tmp/stage/canary/versions",
       }
     );
 
@@ -250,7 +251,22 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
       "claude-product",
       "codex-authoring",
       "cursor-authoring",
+      "cursor-authoring",
     ]);
+    const versions = commands.filter(
+      ({ cwd }) => cwd === "/tmp/stage/canary/versions"
+    );
+    expect(versions).toHaveLength(1);
+    const verifyRejection = (stderr: string) =>
+      executeValidationCommands(versions, () =>
+        Promise.resolve({ exitCode: 1, stderr, stdout: "" })
+      );
+    await expect(verifyRejection("missing dependency")).rejects.toThrow(
+      "manifest versions differ"
+    );
+    await expect(
+      verifyRejection('ERROR: Plugin "canary": manifest versions differ:')
+    ).resolves.toMatchObject({ ok: true });
     expect(
       commands.every(({ argv }) => !["bash", "sh", "zsh"].includes(argv[0]))
     ).toBe(true);
@@ -304,6 +320,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         codexCanary: "/stage/canary/codex",
         cursorCanary: "/stage/canary/cursor",
         cursorRoots: ["/stage/cursor"],
+        cursorVersionCanary: "/stage/canary/versions",
       }
     );
     let calls = 0;
@@ -335,7 +352,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
           stderr: "",
           stdout: "",
         };
-      }, "2026-11-18T16:36:42.000Z");
+      }, "2026-12-13T13:36:58.000Z");
       throw new Error("expected validation failure");
     } catch (error) {
       expect(error).toBeInstanceOf(ProviderValidationFailure);
@@ -426,7 +443,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
       async () => {
         throw new Error("no external command expected");
       },
-      "2026-11-18T16:36:42.000Z",
+      "2026-12-13T13:36:58.000Z",
       checks
     );
     const markdown = renderProviderValidationReport(report);
@@ -450,7 +467,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         async () => {
           throw new Error("no external command expected");
         },
-        "2026-11-18T16:36:42.000Z",
+        "2026-12-13T13:36:58.000Z",
         failedChecks
       )
     ).rejects.toMatchObject({
@@ -670,10 +687,19 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
       basename(staged.agentCanary)
     );
     expect(agentCanary).not.toMatch(/^description:/mu);
-    for (const root of [...staged.cursorRoots, staged.cursorCanary]) {
-    expect(
-      await readFile(join(root, "scripts/validate-plugins.mjs"), "utf8")
-    ).toBe("verified-validator\n");
+    const versionFixture = join(staged.cursorVersionCanary, "plugin");
+    expect(await Bun.file(join(versionFixture, ".cursor-plugin/plugin.json")).json()).toEqual({
+      name: "canary",
+      version: "1.0.0",
+    });
+    expect(await Bun.file(join(versionFixture, "plugin.json")).json()).toEqual({
+      name: "canary",
+      version: "1.0.1",
+    });
+    for (const root of [...staged.cursorRoots, staged.cursorCanary, staged.cursorVersionCanary]) {
+      expect(
+        await readFile(join(root, "scripts/validate-plugins.mjs"), "utf8")
+      ).toBe("verified-validator\n");
     }
   });
 
@@ -875,7 +901,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
   test("normalizes the deepest temporary path before RUNNER_TEMP", () => {
     const report = normalizeProviderValidationReport(
       {
-        checkedAt: "2026-11-18T16:36:42.000Z",
+        checkedAt: "2026-12-13T13:36:58.000Z",
         codexMarketplaceConsumers: [],
         failures: [
           {
@@ -918,7 +944,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-11-18T16:36:42.000Z"
+          "2026-12-13T13:36:58.000Z"
         )
       ).rejects.toThrow();
       const report = await readFile(reportPath, "utf8");
@@ -944,7 +970,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-12-19T16:36:19.001Z"
+          "2027-01-13T13:36:35.001Z"
         )
       ).rejects.toThrow("provider validation evidence is stale");
       const report = await readFile(reportPath, "utf8");
@@ -970,7 +996,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-12-19T16:36:19.001Z",
+          "2027-01-13T13:36:35.001Z",
           { refresh: true }
         )
       ).rejects.toThrow();
@@ -1003,7 +1029,7 @@ console.log(JSON.stringify({ available: [{ pluginId: plugin.name + "@" + catalog
         runHostedProviderValidation(
           root,
           reportPath,
-          "2026-11-18T16:36:42.000Z"
+          "2026-12-13T13:36:58.000Z"
         )
       ).rejects.toThrow("rejects symlink report target");
       expect(await readFile(outside, "utf8")).toBe("unchanged");
