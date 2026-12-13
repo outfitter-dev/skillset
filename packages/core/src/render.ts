@@ -4,7 +4,7 @@ import { type AuthoredMarkdownSources, planSkillContent, withSkillContent } from
 import type { BuildScope } from "./types";
 import { assertRenderedMarkdownLinks } from "./rendered-markdown-links";
 import { assertResolvedSourceFrontmatter } from "./unresolved-frontmatter";
-import { isOpaquePluginIsland } from "./native-island-preprocess";
+import { isOpaquePluginIsland, isTextIslandFile } from "./native-island-preprocess";
 import { readdir, readFile, readFileSync, stat, statSync } from "./workspace-fs";
 import { createHash } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -61,11 +61,12 @@ import {
 } from "./skill-policy";
 import {
   formatPreprocessDependency,
+  isMarkdownSource,
   preprocessText,
   readPreprocessDependencySync,
   renderPromptArgumentsNotice,
-  resolveMarkedPathReferences,
 } from "./preprocess";
+import { preprocessProjectAgentText } from "./project-agent-preprocess";
 import {
   resolveProjectAgentSkills,
   type ResolvedProjectAgentSkill,
@@ -1203,30 +1204,37 @@ async function renderProjectAgents(
   return rendered;
 }
 
+async function renderProjectAgentText(
+  graph: BuildGraph,
+  agent: SourceProjectAgent,
+  target: TargetName
+) {
+  const targetPath = join(
+    targetProjectRoot(graph, target),
+    "agents",
+    `${agent.outputName}.${targetDescriptor(target).projectAgentExtension}`
+  );
+  const dependencies = new Set<string>();
+  const text = await preprocessProjectAgentText(agent, target, {
+    preprocessDependencies: dependencies,
+    rootPath: graph.rootPath,
+    sourceRoot: graph.sourceRoot,
+    renderPathReference: ({ resolvedPath }) =>
+      relative(dirname(resolve(graph.rootPath, targetPath)), resolvedPath).replaceAll("\\", "/"),
+  });
+  return {
+    ...text,
+    preprocessDependencies: formattedPreprocessDependencies(graph, dependencies),
+    targetPath,
+  };
+}
+
 async function renderCursorProjectAgent(
   graph: BuildGraph,
   agent: SourceProjectAgent
 ): Promise<RenderedProjectAgentFile> {
   const targetOptions = agent.targets.cursor.options;
-  const targetPath = join(targetProjectRoot(graph, "cursor"), "agents", `${agent.outputName}.md`);
-  const preprocessDependencies = new Set<string>();
-  const rawInitialPrompt =
-    readString(targetOptions, "initialPrompt") ??
-    readString(agent.frontmatter, "initialPrompt");
-  const initialPrompt =
-    rawInitialPrompt === undefined
-      ? undefined
-      : await resolveMarkedPathReferences(rawInitialPrompt, {
-          frontmatter: agent.frontmatter,
-          preprocessDependencies,
-          rootPath: graph.rootPath,
-          sourcePath: agent.sourcePath,
-          sourceRoot: graph.sourceRoot,
-          renderPathReference: projectAgentPathReferenceRenderer(
-            graph,
-            targetPath
-          ),
-        });
+  const { body, initialPrompt, preprocessDependencies, targetPath } = await renderProjectAgentText(graph, agent, "cursor");
   const skillReferences = resolveProjectAgentSkills(graph, agent, "cursor");
   const skills = skillReferences?.map((skill) => skill.rendered);
   const frontmatter = mergeRecords(
@@ -1241,24 +1249,13 @@ async function renderCursorProjectAgent(
       ...(initialPrompt === undefined ? {} : { initialPrompt }),
     }
   );
-  const body = await preprocessText(agent.body, {
-    frontmatter: agent.frontmatter,
-    preprocessDependencies,
-    rootPath: graph.rootPath,
-    sourcePath: agent.sourcePath,
-    sourceRoot: graph.sourceRoot,
-    renderPathReference: projectAgentPathReferenceRenderer(
-      graph,
-      targetPath
-    ),
-  });
   return {
     file: textFile(
       targetPath,
       renderValidatedMarkdown(frontmatter, body, `${relative(graph.rootPath, agent.sourcePath)} -> ${targetPath}`),
       relative(graph.rootPath, agent.sourcePath)
     ),
-    preprocessDependencies: projectAgentPreprocessDependencies(graph, preprocessDependencies),
+    preprocessDependencies,
     skillReferences: skillReferences ?? [],
     target: "cursor",
   };
@@ -1269,25 +1266,7 @@ async function renderClaudeProjectAgent(
   agent: SourceProjectAgent
 ): Promise<RenderedProjectAgentFile> {
   const targetOptions = agent.targets.claude.options;
-  const targetPath = join(targetProjectRoot(graph, "claude"), "agents", `${agent.outputName}.md`);
-  const preprocessDependencies = new Set<string>();
-  const rawInitialPrompt =
-    readString(targetOptions, "initialPrompt") ??
-    readString(agent.frontmatter, "initialPrompt");
-  const initialPrompt =
-    rawInitialPrompt === undefined
-      ? undefined
-      : await resolveMarkedPathReferences(rawInitialPrompt, {
-          frontmatter: agent.frontmatter,
-          preprocessDependencies,
-          rootPath: graph.rootPath,
-          sourcePath: agent.sourcePath,
-          sourceRoot: graph.sourceRoot,
-          renderPathReference: projectAgentPathReferenceRenderer(
-            graph,
-            targetPath
-          ),
-        });
+  const { body, initialPrompt, preprocessDependencies, targetPath } = await renderProjectAgentText(graph, agent, "claude");
   const skillReferences = resolveProjectAgentSkills(graph, agent, "claude");
   const skills = skillReferences?.map((skill) => skill.rendered);
   const adaptiveHooks = renderAdaptiveFrontmatterHooks(
@@ -1311,24 +1290,13 @@ async function renderClaudeProjectAgent(
     }),
     stripAgentTargetOptions(targetOptions)
   );
-  const body = await preprocessText(agent.body, {
-    frontmatter: agent.frontmatter,
-    preprocessDependencies,
-    rootPath: graph.rootPath,
-    sourcePath: agent.sourcePath,
-    sourceRoot: graph.sourceRoot,
-    renderPathReference: projectAgentPathReferenceRenderer(
-      graph,
-      targetPath
-    ),
-  });
   return {
     file: textFile(
       targetPath,
       renderValidatedMarkdown(frontmatter, body, `${relative(graph.rootPath, agent.sourcePath)} -> ${targetPath}`),
       relative(graph.rootPath, agent.sourcePath)
     ),
-    preprocessDependencies: projectAgentPreprocessDependencies(graph, preprocessDependencies),
+    preprocessDependencies,
     skillReferences: skillReferences ?? [],
     target: "claude",
   };
@@ -1339,23 +1307,10 @@ async function renderCodexProjectAgent(
   agent: SourceProjectAgent
 ): Promise<RenderedProjectAgentFile> {
   const targetOptions = agent.targets.codex.options;
-  const initialPrompt = readString(targetOptions, "initialPrompt") ?? readString(agent.frontmatter, "initialPrompt");
-  if (initialPrompt?.includes("</initial_prompt>")) {
-    throw new Error(`skillset: ${relative(graph.rootPath, agent.sourcePath)} initialPrompt must not contain </initial_prompt>`);
-  }
+  const { body, initialPrompt, preprocessDependencies, targetPath } = await renderProjectAgentText(graph, agent, "codex");
   const skillReferences = resolveProjectAgentSkills(graph, agent, "codex");
   const skills = skillReferences?.map((skill) => skill.rendered);
-  const targetPath = join(targetProjectRoot(graph, "codex"), "agents", `${agent.outputName}.toml`);
-  const preprocessDependencies = new Set<string>();
-  const instructions = await renderCodexProjectAgentInstructions(
-    graph,
-    agent,
-    targetOptions,
-    skills,
-    initialPrompt,
-    targetPath,
-    preprocessDependencies
-  );
+  const instructions = renderCodexProjectAgentInstructions(targetOptions, skills, body, initialPrompt);
   const value = mergeRecords(stripAgentTargetOptions(targetOptions), {
     name: readString(targetOptions, "name") ?? agent.name,
     description: readString(targetOptions, "description") ?? readString(agent.frontmatter, "description") ?? agent.name,
@@ -1367,74 +1322,27 @@ async function renderCodexProjectAgent(
       renderValidatedToml(value, `${relative(graph.rootPath, agent.sourcePath)} -> ${targetPath}`),
       relative(graph.rootPath, agent.sourcePath)
     ),
-    preprocessDependencies: projectAgentPreprocessDependencies(graph, preprocessDependencies),
+    preprocessDependencies,
     skillReferences: skillReferences ?? [],
     target: "codex",
   };
 }
 
-async function renderCodexProjectAgentInstructions(
-  graph: BuildGraph,
-  agent: SourceProjectAgent,
+function renderCodexProjectAgentInstructions(
   targetOptions: JsonRecord,
   skills: readonly string[] | undefined,
-  initialPrompt: string | undefined,
-  outputPath: string,
-  preprocessDependencies: Set<string>
-): Promise<string> {
-  const explicitInstructions = readString(targetOptions, "developer_instructions");
-  const body = await preprocessText(explicitInstructions ?? agent.body, {
-    frontmatter: agent.frontmatter,
-    preprocessDependencies,
-    rootPath: graph.rootPath,
-    sourcePath: agent.sourcePath,
-    sourceRoot: graph.sourceRoot,
-    renderPathReference: projectAgentPathReferenceRenderer(
-      graph,
-      outputPath
-    ),
-  });
+  body: string,
+  initialPrompt: string | undefined
+): string {
   const sections: string[] = [];
   if (skills !== undefined && skills.length > 0) {
     sections.push(renderCodexSkillsPreface(targetOptions, skills));
   }
   sections.push(body.trimEnd());
   if (initialPrompt !== undefined) {
-    const renderedPrompt = await preprocessText(initialPrompt, {
-      frontmatter: agent.frontmatter,
-      preprocessDependencies,
-      rootPath: graph.rootPath,
-      sourcePath: agent.sourcePath,
-      sourceRoot: graph.sourceRoot,
-      renderPathReference: projectAgentPathReferenceRenderer(
-        graph,
-        outputPath
-      ),
-    });
-    if (renderedPrompt.includes("</initial_prompt>")) {
-      throw new Error(`skillset: ${relative(graph.rootPath, agent.sourcePath)} initialPrompt must not contain </initial_prompt>`);
-    }
-    sections.push(`<initial_prompt>\n${renderedPrompt.trimEnd()}\n</initial_prompt>`);
+    sections.push(`<initial_prompt>\n${initialPrompt.trimEnd()}\n</initial_prompt>`);
   }
   return `${sections.filter((section) => section.trim().length > 0).join("\n\n")}\n`;
-}
-
-function projectAgentPathReferenceRenderer(
-  graph: BuildGraph,
-  outputPath: string
-): (reference: { readonly resolvedPath: string }) => string {
-  return (reference) =>
-    relative(
-      dirname(resolve(graph.rootPath, outputPath)),
-      reference.resolvedPath
-    ).replaceAll("\\", "/");
-}
-
-function projectAgentPreprocessDependencies(
-  graph: BuildGraph,
-  dependencies: ReadonlySet<string>
-): readonly string[] {
-  return formattedPreprocessDependencies(graph, dependencies);
 }
 
 function renderCodexSkillsPreface(targetOptions: JsonRecord, skills: readonly string[]): string {
@@ -1532,7 +1440,7 @@ async function renderTextIslandFile(
   preprocessDependencies: Set<string>
 ): Promise<string> {
   const source = await readFile(island.sourcePath, "utf8");
-  if (isMarkdownIslandFile(island.relativePath)) {
+  if (isMarkdownSource(island.relativePath)) {
     const parsed = parseMarkdown(source, island.sourcePath);
     rejectIslandTargetEscape(parsed.frontmatter, island);
     const body = await preprocessText(parsed.body, {
@@ -1564,14 +1472,6 @@ function rejectIslandTargetEscape(frontmatter: JsonRecord, island: SourceIslandF
       `skillset: ${island.sourcePath} is already target-native for ${island.target}; remove target override frontmatter`
     );
   }
-}
-
-function isTextIslandFile(path: string): boolean {
-  return /\.(json|mdc?|rules|toml|txt|ya?ml)$/.test(path);
-}
-
-function isMarkdownIslandFile(path: string): boolean {
-  return /\.mdc?$/.test(path);
 }
 
 function targetProjectRoot(graph: BuildGraph, target: TargetName): string {

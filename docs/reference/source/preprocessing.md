@@ -10,6 +10,28 @@ Preprocessing applies to supported Markdown source, including every emitted skil
 
 A canonical plugin `.skillset/plugins/<plugin>/README.md` also supports document variables, partials, and marked links. A README with no active preprocessing token remains a byte-for-byte companion, including its BOM and line endings; unrelated JSX expressions, fenced partial examples, and unmatched braces do not opt it into normalization. Once the README uses active preprocessing syntax, Skillset renders it and its linked Markdown resource graph through the normal pipeline, records dependencies in the shared package lock, and requires every selected provider to produce identical paths, bytes, and provenance for the one shared package. Target-dependent output anywhere in that README graph fails as a shared-package path conflict. The [per-file opt-out](#disable-preprocessing) keeps the complete README byte-for-byte, including frontmatter, BOM, and line endings.
 
+## Where expressions run
+
+| Authored source | What Skillset reads |
+| --- | --- |
+| Skill bodies, nested and linked Markdown, [rules](rules.md) and active plugin READMEs | Expand document variables and [exact partials](#exact-partials). Resolve [marked links](#marked-links). Grouping, draft selection and import leave the grammar unchanged. Skill [prompt arguments](#prompt-arguments) depend on the destination. |
+| Project [agent](../features/agents.md) body | Process the effective instructions as Markdown. A Codex `developer_instructions` override replaces the body. |
+| Project agent `initialPrompt` | Use the target override when present. Claude and Cursor resolve marked links only. Codex expands variables, partials and links before wrapping the prompt. The inventory tracks only the inputs each enabled target reads. |
+| Plugin subagent | Process the Markdown body. Prompt fields in frontmatter keep their authored expressions. |
+| Native `.md` and `.mdc` files | Apply Markdown rules to the body with the file's own frontmatter. |
+| Active native `.yaml`, `.yml`, `.json`, `.toml`, `.rules` and `.txt` files | Process the text with no document fields. Unknown double-brace variables fail. Explicitly opaque directories bypass processing. |
+| Authored skill `agents/openai.yaml` | Process the sidecar with the skill's frontmatter and strict variables. Ordinary non-Markdown skill companions are copied as bytes. |
+
+In Markdown, inline code and fenced blocks protect partials and marked links. Variables and prompt arguments still expand in code. Use [triple braces](#document-values) for one literal variable or the [per-file opt-out](#disable-preprocessing) for a complete template.
+
+### Which language owns a token
+
+Spaces inside the braces do not affect lookup. `{{this.description}}` always reads the document's own fields. An explicitly supplied variable wins next, followed by `skillset.*`, `parent.*` and `$ARGUMENTS`. A neighboring file cannot shadow those names. Missing fields and invalid reserved expressions fail even inside a foreign template.
+
+In Markdown, `{{user.name}}` and `{{ user.name }}` stay literal unless the dotted name identifies a file beside the source. For example, `{{fragment.md}}` without that file stays literal. With the file present, it reports a retired relative include. To inline it, put the file under `shared/partials/` and write `{{> fragment}}`, or use `{{> plugin:fragment}}` for the current plugin.
+
+Unrelated JSX objects, Liquid or Jinja expressions and GitHub Actions expressions such as `${{ github.ref }}` pass through Markdown. A matched pair such as `{{#if user}}Hi {{user.name}}{{/if}}` keeps its delimiters. Pair tags in the same file outside code, with the same name and nesting. An odd number of preceding backslashes marks an escaped tag, which pairs only with another escaped tag. Skillset still reads its own tokens between the tags. A lone `{{/if}}` looks like a retired path and fails.
+
 ## Document values
 
 Use `{{this.<field>}}` to read shared frontmatter from the current document:

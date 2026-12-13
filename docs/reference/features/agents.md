@@ -64,7 +64,7 @@ Managed Claude references must also be eligible for [skill preloading](https://c
 
 Claude and Cursor receive native project-agent fields. Codex receives TOML with `name`, `description`, and `developer_instructions`; shared skills become a deterministic instruction preface. That preface is a compatibility shim, not target-enforced skill metadata. `codex.defaults.agents.skillsPrefaceTemplate` configures it.
 
-`initialPrompt` is appended to Codex instructions inside an `<initial_prompt>` block. A source value containing the closing tag is rejected. Resolve-only references can point from project-agent prose back to committed [workspace](../../glossary.md#workspace) files, but project agents do not copy resource bundles.
+For each enabled project target, a target-specific `initialPrompt` takes precedence over the shared value. Claude and Cursor output preserves the prompt's variables and partials while resolving marked links. Codex [preprocesses the prompt](../source/preprocessing.md#where-expressions-run) and appends it inside an `<initial_prompt>` block. The closing tag is rejected both before and after expansion. Project-agent links point back to committed [workspace](../../glossary.md#workspace) files. No resource bundle is copied.
 
 ## Errors and Caveats
 
@@ -77,5 +77,7 @@ Plugin agents remain [uncovered](plugins.md#uncovered-components) in Codex and A
 The root `skillset.lock` records source path, resolved name, target path, hashes, validation, and ordered skill-reference ownership. [`skillset explain`](../cli/explain.md) distinguishes managed references from provider-native ones and exposes the Codex shim caveat.
 
 ## Shared references in plugin subagents
+
+Plugin agent frontmatter, including any provider-specific prompt, stays as authored. Preprocessing applies to the Markdown body.
 
 Emitted plugin subagent Markdown may inline shared partials and use `@{{shared:references/common.md}}`. The linked file is copied into `plugins/<plugin>/shared/references/common.md`; a subagent under `agents/` receives `@../shared/references/common.md`. Outgoing Markdown references use the same cycle and four-hop checks as skill resources, and the plugin lock records their dependencies. A plugin-local `shared/` file at the same destination causes `shared-reference-collision` with a promotion command. This applies only to emitted subagents and does not add a subagent destination for a provider that lacks one.

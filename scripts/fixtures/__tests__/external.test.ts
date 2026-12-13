@@ -30,6 +30,7 @@ import {
   initializeTestGitRepository,
   runTestGit,
 } from "../../test-helpers/git-remote";
+import { FOREIGN_TEMPLATE_MARKDOWN } from "../../test-helpers/foreign-template-fixture";
 
 const SHA = "4719dc509fdc45656a830e3ed6060f674e206076";
 
@@ -119,7 +120,7 @@ test("compareTrees buckets identical, different, and one-sided files", async () 
 });
 
 test("runExternalRepo adopts a marketplace-shaped repo in place and reports round-trips", async () => {
-  const clone = await gitFixture(marketplaceFiles());
+  const clone = await gitFixture(foreignTemplateMarketplaceFiles());
 
   const report = await runExternalRepo("demo-marketplace", clone, ["claude", "cursor"]);
 
@@ -165,6 +166,18 @@ test("runExternalRepo adopts a marketplace-shaped repo in place and reports roun
     ".skillset/cache/latest/plugins/demo"
   );
   expect(roundTrip?.comparison.identical).toContain("commands/hello.md");
+  expect(roundTrip?.comparison.identical).toContain(
+    "skills/demo-skill/examples/foreign.md"
+  );
+  expect(
+    await readFile(
+      join(
+        clone,
+        ".skillset/plugins/demo/skills/demo-skill/examples/foreign.md"
+      ),
+      "utf8"
+    )
+  ).toBe(FOREIGN_TEMPLATE_MARKDOWN);
   // Generated skill frontmatter gains metadata.version/generated, so the
   // round-trip reports it as different rather than identical.
   expect(roundTrip?.comparison.different).toContain(
@@ -768,6 +781,14 @@ function marketplaceFiles(): Record<string, string> {
       "---\ndescription: Say hello.\n---\n\nSay hello.\n",
     "plugins/demo/skills/demo-skill/SKILL.md":
       "---\nname: demo-skill\ndescription: Demo skill.\n---\n\nBody.\n",
+  };
+}
+
+function foreignTemplateMarketplaceFiles(): Record<string, string> {
+  return {
+    ...marketplaceFiles(),
+    "plugins/demo/skills/demo-skill/examples/foreign.md":
+      FOREIGN_TEMPLATE_MARKDOWN,
   };
 }
 

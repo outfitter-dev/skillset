@@ -14,6 +14,7 @@ import {
   type SourceUnit,
   type SourceUnitChange,
 } from "./change-status";
+import { includesSourceHash } from "./agent-hash-compatibility";
 import { CliUsageError } from "./cli-output";
 import { readString } from "@skillset/core/internal/config";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
@@ -116,10 +117,10 @@ export async function changeCheck(
 ): Promise<ChangeCheckReport> {
   const stagedSnapshot = options.staged === true ? await snapshotGitIndex(rootPath) : undefined;
   try {
-    const status = await changeStatus(rootPath, options);
     const currentRoot = stagedSnapshot ?? rootPath;
     const storageOptions = await detectWorkspaceOptions(currentRoot, options);
     const entries = await readPendingChangeEntries(currentRoot, storageOptions);
+    const status = await changeStatus(rootPath, options, entries);
     return await validateChangeCheck(currentRoot, status, entries, storageOptions);
   } finally {
     if (stagedSnapshot !== undefined) await rm(stagedSnapshot, { force: true, recursive: true });
@@ -561,7 +562,7 @@ function validatePendingEntry(
       issues.push(entryError(entry, "change-evidence-missing", `scope ${sourceUnitDisplay(scope)} requires source hash evidence`));
       continue;
     }
-    if (!hashes.includes(expectedHash)) {
+    if (!includesSourceHash(hashes, expectedHash, context.currentById.get(scope))) {
       issues.push(entryError(entry, "change-evidence-stale", `scope ${sourceUnitDisplay(scope)} source hash evidence is stale`));
     }
   }
@@ -637,7 +638,7 @@ function stackedEvidenceGroups(
   for (const entry of entries) {
     for (const scope of entry.scopes) {
       const sourceHash = expectedHashForScope(scope, context);
-      if (sourceHash === undefined || !(entry.sourceHashes.get(scope) ?? []).includes(sourceHash)) continue;
+      if (sourceHash === undefined || !includesSourceHash(entry.sourceHashes.get(scope) ?? [], sourceHash, context.currentById.get(scope))) continue;
       const key = `${scope}\0${sourceHash}`;
       const existing = groups.get(key);
       if (existing === undefined) {

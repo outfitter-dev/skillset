@@ -7,6 +7,7 @@ import {
 import type { JsonRecord } from "@skillset/core/internal/types";
 import { pendingLedgerEventsDir } from "@skillset/core/internal/pending-ledger-events";
 
+import { includesSourceHash } from "./agent-hash-compatibility";
 import { changeCheck, resolvePendingChangeRef, uncoveredSourceChanges } from "./change-entries";
 import type { ChangeLedgerLockOptions } from "./change-ledger-lock";
 import { withChangeLedgerMutation } from "./change-ledger-mutation";
@@ -114,7 +115,7 @@ async function planChangeEvidenceRefresh(
     throw new Error(`skillset: cannot refresh non-validating pending change evidence\n${details.join("\n")}`);
   }
 
-  const currentById = new Map(report.status.sourceUnits.map((unit) => [unit.id, unit.hash]));
+  const currentById = new Map(report.status.sourceUnits.map((unit) => [unit.id, unit]));
   const changedById = new Map(report.status.sourceChanges.map((change) => [change.id, change]));
   const entries: ChangeRefreshEntry[] = [];
   for (const entry of selected.toSorted((left, right) => compareStrings(left.path, right.path))) {
@@ -122,8 +123,9 @@ async function planChangeEvidenceRefresh(
     const scopes: ChangeRefreshScope[] = [];
     for (const scope of entry.scopes.map(sourceUnitSelector).toSorted(compareStrings)) {
       const change = changedById.get(scope);
-      const currentHash = change?.currentHash ?? change?.baselineHash ?? currentById.get(scope);
-      if (currentHash === undefined || (entry.sourceHashes.get(scope) ?? []).includes(currentHash)) continue;
+      const unit = currentById.get(scope);
+      const currentHash = change?.currentHash ?? change?.baselineHash ?? unit?.hash;
+      if (currentHash === undefined || includesSourceHash(entry.sourceHashes.get(scope) ?? [], currentHash, unit)) continue;
       scopes.push({ currentHash, priorHashes: [...(entry.sourceHashes.get(scope) ?? [])].toSorted(compareStrings), scope });
     }
     if (scopes.length === 0) continue;
