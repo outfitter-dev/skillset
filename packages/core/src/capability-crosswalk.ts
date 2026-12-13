@@ -385,7 +385,8 @@ export const assessPinnedCapabilityJudgment = (
 const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
-      "sha256:d601976da94628fd44811ece556c042b8b9978053d527c3d5a9063687668c2d3",
+      // Reviewed plugin-config defaults vocabulary. Direct identity and override exclusions are unchanged.
+      "sha256:d9a23e9d71c78e5535ac699fc6d8c23eae1c66ccbdda857f29b92607ab0b4ae5",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
     fidelity: "exact",
@@ -507,7 +508,8 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:34353dcacac3fe5528d4581dfedd95eabbff76adc9f0b571b6ff3785ec42da93",
+      // Reviewed plugin-config defaults. They add no agent component to the pinned Codex plugin format.
+      "sha256:f6860f99354cd7083def66a68835e9d19241c56c57c44f7c6579d675dc43e9cc",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",

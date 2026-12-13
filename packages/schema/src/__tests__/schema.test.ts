@@ -452,7 +452,19 @@ describe("@skillset/schema contracts", () => {
         {
           additionalProperties: true,
           not: { anyOf: [{ required: ["bundle"] }, { required: ["opaque"] }] },
-          properties: { skills: fixedSkillOutputSelection },
+          properties: {
+            defaults: {
+              additionalProperties: false,
+              properties: {
+                agents: {},
+                plugins: {},
+                rules: {},
+                skills: {},
+              },
+              type: "object",
+            },
+            skills: fixedSkillOutputSelection,
+          },
           type: "object",
         },
       ],

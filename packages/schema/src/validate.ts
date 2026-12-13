@@ -1,4 +1,5 @@
 import { isActivationCapability } from "./activation-readiness";
+import { validateConfigDefaults } from "./validate-defaults";
 import {
   WORKSPACE_KEYS,
   AGENT_FRONTMATTER_KEYS,
@@ -574,6 +575,7 @@ function validateConfigContext(
     `schema/${context.code}/target`,
     diagnostics
   );
+  diagnostics.push(...validateConfigDefaults(value, path));
   checkTargetBundleDestinations(value, path, context, diagnostics);
   checkFixedSkillOutputSelections(
     value,

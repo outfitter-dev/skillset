@@ -40,6 +40,14 @@ export const RENDERED_SKILL_METADATA_RESERVED_KEYS = [
   RENDERED_METADATA_SCHEMA_KEY,
 ] as const;
 
+export const DEFAULT_SURFACES = [
+  "agents",
+  "plugins",
+  "rules",
+  "skills",
+] as const;
+export type DefaultSurface = (typeof DEFAULT_SURFACES)[number];
+
 export const TARGET_NAMES = ["claude", "codex", "cursor"] as const;
 export const ALLOWED_TOOLS_TARGET_KEYS = [...TARGET_NAMES, "agents"] as const;
 export const REPORT_EXTERNAL_FIXTURE_PHASES = [
@@ -331,7 +339,7 @@ export const workspaceConfigContract = contract(
         }),
         unsupportedDestination: enumSchema(UNSUPPORTED_DESTINATION_POLICIES),
       }),
-      defaults: { type: "object" },
+      defaults: targetDefaultsSchema(),
       dependencies: dependenciesSchema(),
       drafts: draftSelectorsSchema(ROOT_DRAFT_SELECTOR_PATTERN),
       distributions: { type: "object" },
@@ -365,7 +373,7 @@ export const pluginConfigContract = contract(
       ...Object.fromEntries(
         TARGET_NAMES.map((target) => [target, pluginTargetOverrideSchema(target)])
       ),
-      defaults: { type: "object" },
+      defaults: targetDefaultsSchema(),
       dependencies: dependenciesSchema(),
       drafts: draftSelectorsSchema(PLUGIN_DRAFT_SELECTOR_PATTERN),
       hooks: hookAttachmentSchema(),
@@ -1775,6 +1783,21 @@ function targetOverrideSchema(): SchemaJsonRecord {
   };
 }
 
+function defaultSurfacesSchema(): SchemaJsonRecord {
+  // Surface values retain their existing feature-specific interpretation.
+  return strictObjectSchema(
+    Object.fromEntries(DEFAULT_SURFACES.map((surface) => [surface, {}]))
+  );
+}
+
+function targetDefaultsSchema(): SchemaJsonRecord {
+  return strictObjectSchema(
+    Object.fromEntries(
+      TARGET_NAMES.map((target) => [target, defaultSurfacesSchema()])
+    )
+  );
+}
+
 function workspaceTargetOverrideSchema(): SchemaJsonRecord {
   return {
     anyOf: [
@@ -1783,6 +1806,7 @@ function workspaceTargetOverrideSchema(): SchemaJsonRecord {
         additionalProperties: true,
         not: { anyOf: [{ required: ["bundle"] }, { required: ["opaque"] }] },
         properties: {
+          defaults: defaultSurfacesSchema(),
           skills: fixedSkillOutputSelectionSchema(),
         },
         type: "object",
@@ -1796,6 +1820,7 @@ function pluginTargetOverrideSchema(target: (typeof TARGET_NAMES)[number]): Sche
     ? {
         additionalProperties: true,
         properties: {
+          defaults: defaultSurfacesSchema(),
           bundle: {
             ...strictObjectSchema({
               path: {
@@ -1817,6 +1842,7 @@ function pluginTargetOverrideSchema(target: (typeof TARGET_NAMES)[number]): Sche
         additionalProperties: true,
         not: { required: ["bundle"] },
         properties: {
+          defaults: defaultSurfacesSchema(),
           opaque: opaqueIslandDirectoriesSchema(),
           skills: fixedSkillOutputSelectionSchema(),
         },
