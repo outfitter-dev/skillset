@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   chmod,
   copyFile,
+  lstat,
   mkdir,
   readFile,
   readlink,
@@ -19,11 +20,9 @@ import {
   pinnedBunExecutableName,
   pinnedBunFallbackFailure,
   pinnedBunxExecutableName,
-  pinnedBunRoot,
   pinnedBunRootState,
   publishPinnedBunCache,
   replaceWindowsBunx,
-  resolvePinnedBun,
 } from "../pinned-bun";
 import { createTestFixtureRoot } from "../test-helpers/fixture-root";
 
@@ -67,14 +66,6 @@ async function fakeInterpreter(version: string): Promise<string> {
   await chmod(path, 0o755);
   return path;
 }
-
-// Skipped on a cold cache: resolving would adopt, writing about 61 MB into the
-// contributor's real home, outside the sandbox's XDG containment. Decided at
-// module scope so a skip is reported as a skip; returning early from the test
-// would record a pass on the machine where the guard never ran.
-const cacheIsWarm =
-  (await pinnedBunRootState(pinnedBunRoot(Bun.version), Bun.version, pinnedBunExecutableName())) ===
-  "valid";
 
 const posix = process.platform !== "win32";
 
@@ -635,23 +626,62 @@ test.skipIf(!posix || process.getuid?.() === 0)(
   }
 );
 
-describe("resolvePinnedBun", () => {
-  test.skipIf(!cacheIsWarm)(
-    "resolves inside the version-scoped cache, never an ambient directory",
-    async () => {
-    const cacheRoot = pinnedBunRoot(Bun.version);
-    const repoRoot = await temporaryDir("repo");
-    await writeFile(join(repoRoot, ".bun-version"), `${Bun.version}\n`);
-
-    const resolved = await resolvePinnedBun(repoRoot);
-
-    // Structural guard against reintroducing a branch that hands back
-    // whichever directory the ambient interpreter happened to occupy.
-    expect(resolved.version).toBe(Bun.version);
-    expect(resolved.binDir).toBe(join(cacheRoot, "bin"));
-    expect(dirname(resolved.binPath)).toBe(resolved.binDir);
-    }
+test("resolvePinnedBun repairs a legacy cache in place and reuses it on the next run", async () => {
+  const home = await temporaryDir("home");
+  const { version } = Bun;
+  const cacheRoot = join(
+    home,
+    ".cache",
+    "skillset",
+    "bun",
+    `${process.platform}-${process.arch}`,
+    version
   );
+  const binDir = join(cacheRoot, "bin");
+  const binPath = join(binDir, pinnedBunExecutableName());
+  await writeFile(join(home, ".bun-version"), version);
+  await mkdir(binDir, { recursive: true });
+  await copyFile(process.execPath, binPath);
+  const before = await lstat(binPath, { bigint: true });
+
+  // Bun caches the home directory on startup. Refuse to touch a real cache
+  // if the child ignored the fixture profile.
+  const expectCachedRuntime = (): void => {
+    const probe = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `import { pinnedBunRoot, resolvePinnedBun } from "./pinned-bun.ts";
+         if (pinnedBunRoot(Bun.version) !== process.env.EXPECTED_CACHE) throw new Error("unexpected home");
+         console.log(JSON.stringify(await resolvePinnedBun(process.env.HOME)));`,
+      ],
+      cwd: join(import.meta.dir, ".."),
+      env: {
+        ...process.env,
+        EXPECTED_CACHE: cacheRoot,
+        HOME: home,
+        PATH: binDir,
+        USERPROFILE: home,
+      },
+    });
+    expect(probe.exitCode, probe.stderr.toString()).toBe(0);
+    expect(JSON.parse(probe.stdout.toString())).toEqual({
+      binDir,
+      binPath,
+      source: "cached",
+      version,
+    });
+  };
+
+  expectCachedRuntime();
+  const shim = join(binDir, pinnedBunxExecutableName());
+  const repaired = await lstat(shim, { bigint: true });
+
+  expectCachedRuntime();
+  const reused = await lstat(shim, { bigint: true });
+  const after = await lstat(binPath, { bigint: true });
+  expect(reused.ino).toBe(repaired.ino);
+  expect(after.ino).toBe(before.ino);
 });
 
 describe("isTransientSpawnFailure", () => {
