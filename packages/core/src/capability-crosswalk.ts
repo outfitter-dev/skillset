@@ -423,7 +423,7 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed plugin-config defaults vocabulary. Direct identity and override exclusions are unchanged.
-      "sha256:d9a23e9d71c78e5535ac699fc6d8c23eae1c66ccbdda857f29b92607ab0b4ae5",
+      "sha256:7f69592ab60c6f9b9e443e2da098903fb0f3df84754c8b9318a81b110d1262d4",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
     fidelity: "exact",
@@ -527,7 +527,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:3bbb513e38d4733ecf4c61aa1c18e04cdb3d40f93f14a1afb2678f316ffa21c0",
+      "sha256:55285e8ca5692bdf3d9e6deb60fc9ef85a54267760413aa27723953605577ce0",
     capabilityId: "native-hooks",
     featureId: "plugin-hooks",
     fidelity: "provider-only",
@@ -547,7 +547,7 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed plugin-config defaults. They add no agent component to the pinned Codex plugin format.
-      "sha256:f6860f99354cd7083def66a68835e9d19241c56c57c44f7c6579d675dc43e9cc",
+      "sha256:a4c274947f58c11537ab4aabcbd309a49c27eff47a0908cc5f2d6b3a84e0ce72",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",
