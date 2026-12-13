@@ -29,6 +29,26 @@ async function fixture() {
   return { root, originals };
 }
 
+test("a distinct discovery list needs a keyword destination in the pinned Cursor format", () => {
+  // Isolate the simulated format change from every other adoption test.
+  const run = Bun.spawnSync([process.execPath, "--eval", `
+    import { mock } from "bun:test";
+    const evidence = await import("@skillset/provider-evidence");
+    const fields = evidence.listProviderPluginManifestFields;
+    mock.module("@skillset/provider-evidence", () => ({
+      ...evidence,
+      listProviderPluginManifestFields: target => fields(target).filter(
+        field => target !== "cursor" || field !== "keywords"
+      ),
+    }));
+    const { portablePluginMetadataConflicts } = await import("./plugin-manifest-authority.ts");
+    const conflicts = portablePluginMetadataConflicts(${JSON.stringify(entries())});
+    console.log(JSON.stringify(conflicts.map(conflict => conflict.field)));
+  `], { cwd: join(import.meta.dir, ".."), stderr: "pipe", stdout: "pipe" });
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
+  expect(JSON.parse(run.stdout.toString())).toEqual(["keywords"]);
+});
+
 test("Compound-shaped nested plugins retain Cursor discovery without widening shared keywords", async () => {
   const { root, originals } = await fixture();
   const survey = await classifyPluginAdoptionCandidates(root, ["plugins/coding-tutor", "plugins/compound-engineering"]);
