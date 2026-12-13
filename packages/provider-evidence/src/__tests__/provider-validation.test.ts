@@ -19,7 +19,7 @@ describe("SET-463 hosted provider validation registry", () => {
     ).toEqual([
       {
         id: "agent-skills-reference",
-        pin: "69ef37e9424c0a7ea9dd2293b559e43ec8176379",
+        pin: "83021e2be457a9b6679148719c1f6074f0ad975e",
         version: "0.1.0",
       },
       {
@@ -34,7 +34,7 @@ describe("SET-463 hosted provider validation registry", () => {
       },
       {
         id: "cursor-authoring",
-        pin: "f5bdd6826fd0a0d9cbc4347134c3a74a200b9d9d",
+        pin: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
         version: "cursor/plugins source",
       },
     ]);
