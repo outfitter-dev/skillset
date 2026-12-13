@@ -166,6 +166,10 @@ describe("package metadata checks", () => {
     expect(await bunRuntimeDiagnostics(root)).toEqual([]);
     for (const [malformed, problem] of [
       [
+        ">=1.4.0\r\n<1.5.0",
+        "must use only ASCII spaces around and between version bounds",
+      ],
+      [
         ">=0.0.0",
         '">=0.0.0" must set a lower bound: it admits 0.0.0',
       ],

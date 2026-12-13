@@ -716,6 +716,25 @@ describe("bootstrap repo policy", () => {
     }
   });
 
+  test("supported Bun ranges use only ordinary spaces around and between bounds", () => {
+    for (const gap of ["\t", "\r\n", "\n", "\u00A0", "\u2003", "\u2028", "\uFEFF"]) {
+      for (const range of [
+        `${gap}>=1.4.0 <1.5.0`,
+        `>=1.4.0${gap}<1.5.0`,
+        `>=1.4.0 <1.5.0${gap}`,
+      ]) {
+        expect(supportedBunRangeProblem(range)).toBe(
+          "must use only ASCII spaces around and between version bounds"
+        );
+        expect(satisfiesSupportedBunRange("1.4.0", range)).toBe(false);
+      }
+    }
+    const spaced = "  >=1.4.0   <1.5.0  ";
+    expect(supportedBunRangeProblem(spaced)).toBeUndefined();
+    expect(satisfiesSupportedBunRange("1.4.0", spaced)).toBe(true);
+    expect(satisfiesSupportedBunRange("1.5.0", spaced)).toBe(false);
+  });
+
   test("supported Bun ranges accept only >=X.Y.Z [<X.Y.Z]", () => {
     // Bun's parser skips what it cannot read and widens what it half-reads,
     // so anything beyond this one shape could admit versions below the floor.

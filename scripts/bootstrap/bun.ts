@@ -74,7 +74,12 @@ const parseSupportedBunRange = (range: unknown): ParsedRange => {
   if (typeof range !== "string" || range.trim().length === 0) {
     return { problem: "must declare a supported Bun range" };
   }
-  const [first = "", second, ...rest] = range.trim().split(/\s+/u);
+  // Bun can ignore the lower bound after a leading tab or the upper bound
+  // after a CRLF. Check the original string before trimming either edge.
+  if (/[^\S ]/u.test(range)) {
+    return { problem: "must use only ASCII spaces around and between version bounds" };
+  }
+  const [first = "", second, ...rest] = range.trim().split(/ +/u);
   const lower = first.match(lowerBoundPattern);
   const upper = second === undefined ? null : second.match(upperBoundPattern);
   const offender =
