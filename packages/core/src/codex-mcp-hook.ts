@@ -1,3 +1,4 @@
+import { hasUnsupportedLookaround } from "./codex-hook-matcher";
 import { hookProviderCapabilities } from "./hook-capabilities";
 import type { JsonRecord, JsonValue } from "./types";
 import { isJsonRecord } from "./yaml";
@@ -31,107 +32,6 @@ const contextEvents = new Set([
   "UserPromptSubmit",
   "SubagentStart",
 ]);
-
-const inlineRegexFlags = new Set(["i", "m", "s", "u", "U", "x"]);
-
-const inlineExtendedMode = (
-  pattern: string,
-  start: number,
-  current: boolean
-):
-  | { readonly end: number; readonly scoped: boolean; readonly value: boolean }
-  | undefined => {
-  let disabling = false;
-  let sawFlag = false;
-  let value = current;
-  for (let index = start; index < pattern.length; index += 1) {
-    const character = pattern[index];
-    if (character === "-") {
-      disabling = true;
-      continue;
-    }
-    if (character !== undefined && inlineRegexFlags.has(character)) {
-      sawFlag = true;
-      if (character === "x") {
-        value = !disabling;
-      }
-      continue;
-    }
-    if (sawFlag && (character === ":" || character === ")")) {
-      return { end: index, scoped: character === ":", value };
-    }
-    return undefined;
-  }
-  return undefined;
-};
-
-const isUnsupportedLookaroundPrefix = (prefix: string): boolean =>
-  prefix.startsWith("(?=") ||
-  prefix.startsWith("(?!") ||
-  prefix === "(?<=" ||
-  prefix === "(?<!";
-
-// Codex compiles non-list matchers with Rust's regex crate. Detect only the
-// look-around forms that crate cannot compile, while leaving other unfamiliar
-// constructs to Codex instead of approximating them with JavaScript RegExp.
-const hasUnsupportedLookaround = (pattern: string): boolean => {
-  let escaped = false;
-  let inClass = false;
-  let extended = false;
-  const extendedScopes: boolean[] = [];
-  for (let index = 0; index < pattern.length; index += 1) {
-    const character = pattern[index];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (character === "\\") {
-      escaped = true;
-      continue;
-    }
-    if (inClass) {
-      if (character === "]") {
-        inClass = false;
-      }
-      continue;
-    }
-    if (character === "[") {
-      inClass = true;
-      continue;
-    }
-    if (extended && character === "#") {
-      while (index + 1 < pattern.length && pattern[index + 1] !== "\n") {
-        index += 1;
-      }
-      continue;
-    }
-    if (character === ")") {
-      extended = extendedScopes.pop() ?? extended;
-      continue;
-    }
-    if (character !== "(") {
-      continue;
-    }
-    const prefix = pattern.slice(index, index + 4);
-    if (isUnsupportedLookaroundPrefix(prefix)) {
-      return true;
-    }
-    const flags = pattern.startsWith("(?", index)
-      ? inlineExtendedMode(pattern, index + 2, extended)
-      : undefined;
-    if (flags?.scoped) {
-      extendedScopes.push(extended);
-      extended = flags.value;
-      index = flags.end;
-    } else if (flags) {
-      extended = flags.value;
-      index = flags.end;
-    } else {
-      extendedScopes.push(extended);
-    }
-  }
-  return false;
-};
 
 const validateTimeout = (
   timeout: JsonValue | undefined,
@@ -210,7 +110,7 @@ const validateGroup = (
   }
 };
 
-export const validateCodexMcpHandler = (
+const validateCodexMcpHandler = (
   handler: JsonRecord,
   group: JsonRecord,
   event: string,

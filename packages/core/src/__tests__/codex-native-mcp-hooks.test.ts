@@ -70,7 +70,15 @@ test("Codex MCP handlers require string group matchers", () => {
 });
 
 test("Codex rejects unsupported matcher syntax without guessing escaped, class or commented text", () => {
-  for (const matcher of ["(?=Bash)Bash", "(?!Write)Bash", "(?<=run)Bash", "(?<!run)Bash"]) {
+  for (const matcher of [
+    "(?=Bash)Bash",
+    "(?!Write)Bash",
+    "(?<=run)Bash",
+    "(?<!run)Bash",
+    "[]x](?=Bash)",
+    "(?x:ignored)#(?=Write)",
+    "(?x)(?-x:#(?=Write))",
+  ]) {
     expect(() => validate(forMatcher(matcher))).toThrow(/invalid.*matcher/iu);
     expect(() =>
       validate({
@@ -81,6 +89,11 @@ test("Codex rejects unsupported matcher syntax without guessing escaped, class o
   for (const matcher of [
     String.raw`\(\?=Bash\)`,
     "[(?=)]",
+    "[a[b](?=)]",
+    "[](?=)]",
+    "[^](?=)]",
+    "(?Rx)# (?= ignored)\nBash",
+    "(?x)[a#](?= ignored)\nb]",
     "(?x)# (?= ignored)\nBash",
     "(?x:# (?= ignored)\nBash)",
     "(?P<tool>Bash)",
@@ -90,9 +103,9 @@ test("Codex rejects unsupported matcher syntax without guessing escaped, class o
 });
 
 test("Codex command handlers require command even beside a valid MCP handler", () => {
-  expect(() =>
-    validate(group("PreToolUse", { type: "command" }))
-  ).toThrow(/command.*requires.*command/iu);
+  expect(() => validate(group("PreToolUse", { type: "command" }))).toThrow(
+    /command.*requires.*command/iu
+  );
   expect(() =>
     validate({
       hooks: {
