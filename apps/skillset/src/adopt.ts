@@ -8,13 +8,14 @@ import { qualifyMcpDependencySources, type McpDependencySource } from "@skillset
 import { manifestIdentityComparison, qualifyManifestIdentityRoundTrips, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
 import { buildSkillsetResultWithAuthority } from "@skillset/core/internal/build";
 import { isPathInside } from "@skillset/core/internal/path";
+import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import type { BuildGraph } from "@skillset/core/internal/types";
 import { renderImportCapabilityAssessments } from "@skillset/core/internal/import-capability-report";
 import type { ImportNormalization, ImportCapabilityAssessment } from "@skillset/schema";
 import { renderImportNormalizations } from "@skillset/core/internal/import-normalization-report";
-import { cp, mkdtemp, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { cp, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, parse, relative, resolve } from "node:path";
 
 import {
   lowerTransform,
@@ -236,7 +237,7 @@ export async function adoptAcquiredSkillset(
   }
   const copied = destination === undefined || write !== true
     ? { acquisition: acquired, writtenPaths: [] }
-    : await copyAdoptAcquisition(acquired, resolve(basePath, destination));
+    : await copyAdoptAcquisition(acquired, basePath, destination);
   return adoptResolvedRoot(copied.acquisition, {
     ...buildOptions,
     ...(targets === undefined ? {} : { targets }),
@@ -246,14 +247,15 @@ export async function adoptAcquiredSkillset(
 
 async function copyAdoptAcquisition(
   acquisition: AdoptAcquisition,
+  cwd: string,
   destination: string
 ): Promise<{ readonly acquisition: AdoptAcquisition; readonly writtenPaths: readonly string[] }> {
-  const rootPath = resolve(destination);
-  try {
-    if ((await readdir(rootPath)).length > 0) throw new Error(`skillset: init acquisition destination must be empty: ${rootPath}`);
-  } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-  }
+  const rootPath = resolve(cwd, destination);
+  // The explicitly supplied caller root can itself be aliased. An external
+  // destination has no workspace yet, so inspect it from its filesystem root.
+  const mutationRoot = isPathInside(cwd, rootPath, { allowEqual: true })
+    ? resolve(cwd)
+    : parse(rootPath).root;
   const destinationIsNested = isPathInside(acquisition.rootPath, rootPath);
   const excludesGitMetadata = (source: string) =>
     relative(acquisition.rootPath, source).split(/[\\/]/u)[0] !== ".git";
@@ -268,7 +270,12 @@ async function copyAdoptAcquisition(
       });
       copyRoot = stagedRoot;
     }
-    await mkdir(rootPath, { recursive: true });
+    // Prepare the destination as a checked parent after staging so a nested
+    // destination cannot become part of its own source snapshot.
+    await prepareRepositoryMutationPath(mutationRoot, join(rootPath, ".git"));
+    if ((await readdir(rootPath)).length > 0) {
+      throw new Error(`skillset: init acquisition destination must be empty: ${rootPath}`);
+    }
     await cp(copyRoot, rootPath, {
       ...(!destinationIsNested
         ? { filter: excludesGitMetadata }
