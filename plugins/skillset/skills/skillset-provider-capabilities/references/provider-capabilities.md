@@ -383,7 +383,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **provider-only**. Scope: Claude-native plugin hook declarations without explicit marked resource arguments retain Claude event and handler semantics through validated pass-through.
-- Authority: `sha256:2ac588217946fa4eeb8a958735453f69a6fe96352c404cb49e3f7016a939d6e9`. Standards: none recorded.
+- Authority: `sha256:3bbb513e38d4733ecf4c61aa1c18e04cdb3d40f93f14a1afb2678f316ffa21c0`. Standards: none recorded.
 - Limitation: The declaration is provider-native; identically spelled events on other providers do not establish equivalence. Use adaptive hooks for explicitly supported adaptation. Explicit marked command arguments use the separately validated resource-lifting path and are outside this pass-through judgment.
 
 ### codex: plugin-hooks
@@ -393,7 +393,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Provider default: `./hooks/hooks.json`. Compiler output: `./hooks/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:738d3f350857c7e2fbef710f15089065fb337064478742ed0f4ce51b50f9efd0`. Standards: none recorded.
+- Authority: `sha256:cb3ad39d5037066660674cd929a05876a196ddb9b157b7b99980fb9f86345501`. Standards: none recorded.
 - Limitation: The provider default describes the legacy Codex plugin format. Skillset writes the shared Agent Plugins package.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
@@ -405,7 +405,7 @@ Provider-native hook declarations. Family: hooks. Exact aliases: `hooks/hooks.js
 - Provider default: `./hooks/hooks.json`. Compiler output: `./.cursor-plugin/hooks.json`.
 - Realization: Copies plugin hook declarations with registry-backed provider event and handler validation.
 - Fidelity: **unknown**. Scope: No current reviewed semantic scope.
-- Authority: `sha256:b92e582dc94564147814c5f668e9d27be5004f77e0e5eb633d96870428a461d4`. Standards: none recorded.
+- Authority: `sha256:c8152a5892a14eac7f4287f94c5430397c2fcc567dd131b591f04be921a8996e`. Standards: none recorded.
 - Limitation: No semantic evidence is recorded.
 - Limitation: No semantic fidelity judgment is recorded.
 

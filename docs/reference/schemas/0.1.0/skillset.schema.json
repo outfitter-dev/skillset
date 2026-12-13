@@ -1556,7 +1556,7 @@
                   },
                   "timeout": {
                     "minimum": 0,
-                    "type": "integer"
+                    "type": "number"
                   },
                   "type": {
                     "minLength": 1,
@@ -1627,7 +1627,7 @@
                       },
                       "timeout": {
                         "minimum": 0,
-                        "type": "integer"
+                        "type": "number"
                       },
                       "type": {
                         "minLength": 1,
