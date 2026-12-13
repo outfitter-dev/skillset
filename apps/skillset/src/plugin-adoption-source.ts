@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { portableImportPath, resolveImportDestination } from "./import-paths";
 import type { SetupImportCandidate } from "./setup";
+import { isPathInside } from "@skillset/core/internal/path";
 import {
   normalizeGeneratedFileMode,
   supportsGeneratedFileModes,
@@ -33,7 +34,7 @@ export async function preparePluginAdoptionSource(
   });
   const needsPreparedSource =
     candidate.plugin?.relation === "equivalent" ||
-    sourcePaths.some((sourcePath) => hasNestedCandidatePath(sourcePath, otherPluginPaths));
+    sourcePaths.some((sourcePath) => otherPluginPaths.some((other) => isPathInside(sourcePath, other)));
   if (!needsPreparedSource) return undefined;
 
   return mergePluginSources(rootPath, candidate, sourcePaths, otherPluginPaths);
@@ -67,7 +68,7 @@ async function mergePluginSources(
     for (const path of sourcePaths) {
       const excludedRoots = new Set(
         [...sourcePaths.filter((sourcePath) => sourcePath !== path), ...otherPluginPaths]
-          .filter((otherPath) => isNestedCandidatePath(path, otherPath))
+          .filter((otherPath) => isPathInside(path, otherPath))
           .map((otherPath) => resolve(rootPath, otherPath))
       );
       await mergePluginTree(
@@ -133,17 +134,6 @@ async function mergePluginTree(
     if (supportsGeneratedFileModes()) await chmod(targetPath, mode);
     originByFile.set(relativePath, `${originRoot}/${relativePath}`.replace(/^\.\//, ""));
   }
-}
-
-function hasNestedCandidatePath(sourcePath: string, candidates: readonly string[]): boolean {
-  return candidates.some((candidate) => isNestedCandidatePath(sourcePath, candidate));
-}
-
-function isNestedCandidatePath(parentPath: string, candidatePath: string): boolean {
-  const parent = resolve("/", parentPath);
-  const candidate = resolve("/", candidatePath);
-  const prefix = parent === "/" ? "/" : `${parent}/`;
-  return candidate !== parent && candidate.startsWith(prefix);
 }
 
 function isRootAdoptionScaffold(originRoot: string, relativePath: string): boolean {

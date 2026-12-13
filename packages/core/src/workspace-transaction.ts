@@ -26,7 +26,7 @@ import {
 } from "./change-ledger-write";
 import { renameDirectoryNoReplace } from "./directory-rename-no-replace";
 import { supportsGeneratedFileModes } from "./generated-file-mode";
-import { compareStrings, isPathInside } from "./path";
+import { compareStrings, isAncestorPath, isPathInside } from "./path";
 import {
   prepareRepositoryMutationPath,
   RepositoryMutationError,
@@ -1551,10 +1551,7 @@ async function removeEmptyOperationAncestors(
   const visited = new Set<string>();
   for (const candidate of candidates) {
     let current = candidate;
-    while (
-      current !== state.workspaceRoot &&
-      current.startsWith(`${state.workspaceRoot}${nodePath.sep}`)
-    ) {
+    while (isPathInside(state.workspaceRoot, current)) {
       if (visited.has(current)) break;
       visited.add(current);
       try {
@@ -1802,10 +1799,7 @@ function preserveCreatedDirectoryAncestors(
     index -= 1
   ) {
     const directory = state.createdDirectories[index];
-    if (
-      directory !== undefined &&
-      targetPath.startsWith(`${directory.path}${nodePath.sep}`)
-    ) {
+    if (directory !== undefined && isPathInside(directory.path, targetPath)) {
       state.createdDirectories.splice(index, 1);
     }
   }
@@ -1937,10 +1931,6 @@ function sameCaseInsensitivePath(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
-function isAncestorPath(parent: string, child: string): boolean {
-  return child.startsWith(`${parent}${nodePath.sep}`);
-}
-
 function isWriteUnderMoveTarget(
   left: { readonly path: string; readonly role: string },
   right: { readonly path: string; readonly role: string }
@@ -2033,10 +2023,7 @@ async function removeCreatedDirectoriesWithin(
 ): Promise<void> {
   for (const directory of [...state.createdDirectories].toReversed()) {
     if (!state.createdDirectories.includes(directory)) continue;
-    if (
-      directory.path === targetPath ||
-      directory.path.startsWith(`${targetPath}${nodePath.sep}`)
-    ) {
+    if (isPathInside(targetPath, directory.path, { allowEqual: true })) {
       await removeOwnedCreatedDirectory(state, directory);
       const index = state.createdDirectories.indexOf(directory);
       if (index !== -1) state.createdDirectories.splice(index, 1);

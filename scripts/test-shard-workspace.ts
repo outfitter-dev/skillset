@@ -8,8 +8,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
+import { isPathInside } from "../packages/core/src/path";
 import { type PinnedBun, prependExecutablePath } from "./pinned-bun";
 import { safeGitEnv, sha256 } from "./test-shard-contract";
 
@@ -196,8 +197,7 @@ export async function writeFailedShardReceipt(
 function pathsOverlap(left: string, right: string): boolean {
   if (!isAbsolute(left) || !isAbsolute(right)) return true;
   return (
-    left === right ||
-    left.startsWith(`${right}${sep}`) ||
-    right.startsWith(`${left}${sep}`)
+    isPathInside(left, right, { allowEqual: true }) ||
+    isPathInside(right, left)
   );
 }

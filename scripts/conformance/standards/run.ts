@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import {
   buildSkillsetResult,
@@ -22,6 +22,7 @@ import {
   readCurrentGeneratedLockFromDisk,
 } from "@skillset/core";
 import { renderCandidateStandardProfile } from "@skillset/core/internal/candidate-standard-render";
+import { isPathInside } from "@skillset/core/internal/path";
 import { getStandardProfile, listStandardProfiles } from "@skillset/provider-evidence";
 import type {
   StandardProfile,
@@ -766,12 +767,7 @@ async function git(
 }
 
 function assertContained(root: string, candidate: string): void {
-  const relativePath = relative(resolve(root), resolve(candidate));
-  if (
-    relativePath === ".." ||
-    relativePath.startsWith(`..${sep}`) ||
-    resolve(candidate) === resolve(root)
-  ) {
+  if (!isPathInside(root, candidate)) {
     throw new Error(
       `skillset: refusing standards evidence path outside disposable root: ${candidate}`
     );

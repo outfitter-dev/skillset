@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { isPathInside } from "@skillset/core/internal/path";
 import { listStandardProfileSchemaSnapshots } from "@skillset/provider-evidence";
 import addFormats from "ajv-formats";
 import ajvFormatsPackage from "ajv-formats/package.json";
@@ -81,7 +82,7 @@ export async function acquirePinnedAgentPluginsCodex(
   }
   const binaryPath = path.join(tempRoot, "package/vendor/aarch64-apple-darwin/bin/codex");
   const canonicalBinary = await realpath(binaryPath);
-  if (!canonicalBinary.startsWith(`${await realpath(tempRoot)}${path.sep}`)) {
+  if (!isPathInside(await realpath(tempRoot), canonicalBinary)) {
     throw new Error("skillset: pinned Codex binary escaped probe temp root");
   }
   return { binaryPath: canonicalBinary, sha256: AGENT_PLUGINS_CODEX_PIN.sha256, version: AGENT_PLUGINS_CODEX_PIN.version };

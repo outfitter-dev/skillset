@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
+import { isPathInside } from "@skillset/core/internal/path";
 import { createProviderProbeEnvironment } from "../../provider-probe-environment";
 
 const AGENTSKILLS_REVISION = "69ef37e9424c0a7ea9dd2293b559e43ec8176379";
@@ -133,7 +134,7 @@ export async function runAgentSkillsProbe(
       )
     : context.acquireReference(tempRoot, environment, runner));
   const referenceRoot = await realpath(acquiredReference);
-  if (!contains(tempRoot, referenceRoot)) {
+  if (!isPathInside(tempRoot, referenceRoot, { allowEqual: true })) {
     throw new Error(
       "skillset: Agent Skills reference must stay beneath the probe temp root"
     );
@@ -265,8 +266,8 @@ function assertProbeRoots(
     );
   }
   if (
-    contains(repositoryRoot, tempRoot) ||
-    contains(tempRoot, repositoryRoot)
+    isPathInside(repositoryRoot, tempRoot, { allowEqual: true }) ||
+    isPathInside(tempRoot, repositoryRoot, { allowEqual: true })
   ) {
     throw new Error(
       "skillset: Agent Skills probe temp root must be disjoint from the source repository"
@@ -445,11 +446,6 @@ async function inventoryTree(root: string): Promise<readonly TreeFile[]> {
   }
   await visit(canonicalRoot);
   return files.toSorted((left, right) => left.path.localeCompare(right.path));
-}
-
-function contains(parent: string, candidate: string): boolean {
-  const offset = relative(parent, candidate);
-  return offset === "" || (!offset.startsWith(`..${sep}`) && offset !== "..");
 }
 
 async function assertFileIntegrity(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import { createTestFixtureRoot } from "../test-helpers/fixture-root";
 import {
@@ -16,6 +16,9 @@ test("SET-608: report output cannot overlap source or follow a direct symlink", 
   const repo = join(root, "repo");
   await mkdir(repo);
   await expect(prepareShardOutput(repo, join(repo, "reports"))).rejects.toThrow(
+    "overlaps the source checkout"
+  );
+  await expect(prepareShardOutput(repo + sep, join(repo, "reports"))).rejects.toThrow(
     "overlaps the source checkout"
   );
   const out = await prepareShardOutput(repo, join(root, "reports"));

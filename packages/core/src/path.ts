@@ -78,6 +78,15 @@ export function isRelativePathInside(
 }
 
 /**
+ * Strict ancestry of already normalized workspace-relative plan keys. A write
+ * under a case-only move target must remain distinct from its source even on
+ * Windows. Use isPathInside for filesystem containment.
+ */
+export function isAncestorPath(parent: string, child: string): boolean {
+  return child.startsWith(`${parent}${nodePath.sep}`);
+}
+
+/**
  * Lexical containment: `child` must stay under `parent` after `relative()`.
  * This is the OS-path write-safety check. It does not follow symlinks;
  * use {@link assertRealPathInside} when comparing realpaths.
