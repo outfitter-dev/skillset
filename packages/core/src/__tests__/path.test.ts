@@ -5,6 +5,7 @@ import nodePath from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import {
   assertRealPathInside,
+  isAncestorPath,
   isPathInside,
   isRelativePathInside,
   resolveInside,
@@ -12,6 +13,14 @@ import {
 
 const posix = nodePath.posix;
 const win32 = nodePath.win32;
+
+test("plan ancestry preserves case-only move identities on every filesystem", () => {
+  const child = nodePath.join("Demo", "skill.md");
+  expect(isAncestorPath("Demo", child)).toBe(true);
+  expect(isAncestorPath("demo", child)).toBe(false);
+  expect(isAncestorPath("Dem", child)).toBe(false);
+  expect(isAncestorPath("Demo", "Demo")).toBe(false);
+});
 
 describe("isPathInside", () => {
   test("accepts a descendant and a name that begins with ..", () => {

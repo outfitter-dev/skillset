@@ -1040,6 +1040,8 @@ describe("bootstrap repo policy", () => {
     expect(() => resolveCleanupTarget(repoRoot, "../outside")).toThrow(
       "outside repo"
     );
+    expect(() => resolveCleanupTarget(repoRoot, ".")).toThrow("outside repo");
+    expect(resolveCleanupTarget(repoRoot, "..cache")).toBe(join(repoRoot, "..cache"));
   });
 
   test("teardown cleanup includes current generated state paths", () => {

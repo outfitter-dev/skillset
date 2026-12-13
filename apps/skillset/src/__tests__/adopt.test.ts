@@ -224,6 +224,18 @@ test("SET-277: adoption can copy into a destination nested below its source", as
   expect(await exists(join(destination, "migrated"))).toBe(false);
 });
 
+test.skipIf(process.platform === "win32")("adoption stages a nested POSIX directory with a literal backslash", async () => {
+  const source = await gitFixture(MARKETPLACE_FIXTURE);
+  const directory = "..\\migrated";
+  const destination = join(source, directory);
+
+  const result = await adoptSkillset(source, { destination, write: true });
+
+  expect(result.ok).toBe(true);
+  expect(await exists(join(destination, ".skillset", "plugins", "demo", "skillset.yaml"))).toBe(true);
+  expect(await exists(join(destination, directory))).toBe(false);
+});
+
 test("SET-277: acquisition previews without creating its destination", async () => {
   const source = await fixture(MARKETPLACE_FIXTURE);
   const parent = await createTestFixtureRoot("skillset-init-preview-");

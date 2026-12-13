@@ -7,13 +7,14 @@ import type { PreparedImportBatch } from "./import-prepared-batch";
 import { qualifyMcpDependencySources, type McpDependencySource } from "@skillset/core/internal/adoption-mcp-dependencies";
 import { manifestIdentityComparison, qualifyManifestIdentityRoundTrips, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
 import { buildSkillsetResultWithAuthority } from "@skillset/core/internal/build";
+import { isPathInside } from "@skillset/core/internal/path";
 import type { BuildGraph } from "@skillset/core/internal/types";
 import { renderImportCapabilityAssessments } from "@skillset/core/internal/import-capability-report";
 import type { ImportNormalization, ImportCapabilityAssessment } from "@skillset/schema";
 import { renderImportNormalizations } from "@skillset/core/internal/import-normalization-report";
 import { cp, mkdtemp, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 import {
   lowerTransform,
@@ -253,10 +254,7 @@ async function copyAdoptAcquisition(
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
   }
-  const destinationFromSource = relative(acquisition.rootPath, rootPath);
-  const destinationIsNested = destinationFromSource !== "" &&
-    !isAbsolute(destinationFromSource) &&
-    !/^\.\.(?:[\\/]|$)/u.test(destinationFromSource);
+  const destinationIsNested = isPathInside(acquisition.rootPath, rootPath);
   const excludesGitMetadata = (source: string) =>
     relative(acquisition.rootPath, source).split(/[\\/]/u)[0] !== ".git";
   let copyRoot = acquisition.rootPath;

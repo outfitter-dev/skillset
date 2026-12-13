@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { relative, resolve } from "node:path";
 
+import { isPathInside } from "../../packages/core/src/path";
 import type { BootstrapConfig } from "./config";
 import { info, success } from "./shared";
 
@@ -9,12 +10,7 @@ export const resolveCleanupTarget = (
   configuredPath: string
 ): string => {
   const target = resolve(repoRoot, configuredPath);
-  const relativePath = relative(repoRoot, target);
-  if (
-    relativePath === "" ||
-    relativePath.startsWith("..") ||
-    relativePath.startsWith("/")
-  ) {
+  if (!isPathInside(repoRoot, target)) {
     throw new Error(`Refusing cleanup target outside repo: ${configuredPath}`);
   }
   return target;

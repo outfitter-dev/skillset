@@ -8,10 +8,11 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { extname, join, posix, relative, resolve } from "node:path";
+import { extname, join, posix, resolve } from "node:path";
 
 import { gitSafeEnv } from "../../apps/skillset/src/git-env";
 import { targetNames } from "../../packages/core/src";
+import { isPathInside } from "../../packages/core/src/path";
 import { parseWorkbenchDocument } from "../../packages/workbench/src";
 import {
   extractAuthoredMarkdown,
@@ -802,13 +803,7 @@ async function isFileInsideRoot(root: string, path: string): Promise<boolean> {
       realpath(path),
       stat(path),
     ]);
-    const fromRoot = relative(canonicalRoot, canonicalPath);
-    return (
-      entry.isFile() &&
-      fromRoot.length > 0 &&
-      !fromRoot.startsWith("..") &&
-      !posix.isAbsolute(fromRoot)
-    );
+    return entry.isFile() && isPathInside(canonicalRoot, canonicalPath);
   } catch (error) {
     if (isMissing(error)) return false;
     throw error;

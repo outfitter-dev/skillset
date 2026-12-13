@@ -551,13 +551,13 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:06af1ac4a6f93ff269d40c7c8a4cfb0785b1d475e8c43692166c74abe480e2ca",
+      "sha256:0666363e0f3b5818fe839f0a03887f72cace704ff494bff34776c46df0e27863",
     path: "packages/core/src/path.ts",
   },
   {
     contentHash:
       // Reviewed adoption preflight. Only accepted surveys proceed to the same isolated build and identity proof.
-      "sha256:5f2f9f62d52372b29ba08033dd4f67344b49f8a6d9dd9802398f31fd2deb002d",
+      "sha256:c4394536c60cee7c7257fbec92978828fa0f23f40968224079b8eac907ae6acb",
     path: "apps/skillset/src/adopt.ts",
   },
   {

@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { isPathInside } from "@skillset/core/internal/path";
 import { createProviderProbeEnvironment } from "./provider-probe-environment";
 
 const LOCK_PATHS = [
@@ -365,14 +366,7 @@ export async function assertContained(
   root: string,
   candidate: string
 ): Promise<void> {
-  const offset = relative(root, candidate);
-  if (
-    offset === "" ||
-    (!offset.startsWith(`..${sep}`) &&
-      offset !== ".." &&
-      !offset.startsWith(sep))
-  )
-    return;
+  if (isPathInside(root, candidate, { allowEqual: true })) return;
   throw new Error(
     `skillset: provider validation path escapes controlled root: ${candidate}`
   );
