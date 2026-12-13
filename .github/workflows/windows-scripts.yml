@@ -1,9 +1,7 @@
 # Pull-request coverage for scripts that branch on Windows. Non-required until
 # it has been reliably green; the monthly Native workflow stays the full canary.
-# Only test files known or reasoned to pass on Windows are listed. POSIX-only
-# suites (bootstrap.test.ts shell fixtures, runtime-hooks.test.ts extensionless
-# fake commands) stay out until they are made Windows-aware. Add a suite here
-# in the same change that makes it pass on Windows.
+# The runtime-hook tests use batch shims on Windows. Keep POSIX-only shell
+# fixtures such as bootstrap.test.ts out until they are Windows-aware.
 name: Windows scripts
 
 on:
@@ -50,6 +48,8 @@ jobs:
           packages/core/src/__tests__/path.test.ts
           packages/core/src/__tests__/diagnostic-path.test.ts
           apps/skillset/src/__tests__/cli-diagnostic-paths.test.ts
+          apps/skillset/src/__tests__/runtime-hooks.test.ts
+          apps/skillset/src/__tests__/runtime-hook-windows.test.ts
       - name: Preserve fresh-write rollback ownership on Windows
         env:
           TEMP: ${{ runner.temp }}

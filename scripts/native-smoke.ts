@@ -139,7 +139,7 @@ async function smokeNativeRuntimeHooks(executable: string, smokeRoot: string): P
   const gitBin = join(smokeRoot, "git-bin");
   const discoveredMarker = join(smokeRoot, "discovered-skillset-was-invoked");
   const overrideMarker = join(smokeRoot, "override-skillset-was-invoked");
-  const shellMarker = join(smokeRoot, "shell-override-was-invoked");
+  const shellMarker = join(smokeRoot, "shell override was invoked");
   await mkdir(repo, { recursive: true });
   await mkdir(tools, { recursive: true });
   const hookPath = await isolatedHookPath(gitBin, tools);
@@ -183,13 +183,13 @@ async function smokeNativeRuntimeHooks(executable: string, smokeRoot: string): P
   await assertHookArgs(overrideMarker, "argv override");
 
   const shellOverride = process.platform === "win32"
-    ? `echo invoked>${shellMarker}&rem`
-    : `:; printf invoked > '${shellMarker}'`;
+    ? 'echo invoked>"%SKILLSET_SMOKE_HOOK_MARKER%"&rem'
+    : ':; printf invoked > "$SKILLSET_SMOKE_HOOK_MARKER"';
   const shell = await run(
     executable,
     ["hooks", "run", "post-tool-use", "--root", repo],
     missingRunnerPath,
-    { SKILLSET_HOOK_COMMAND: shellOverride }
+    { SKILLSET_HOOK_COMMAND: shellOverride, SKILLSET_SMOKE_HOOK_MARKER: shellMarker }
   );
   assertSuccess(shell, "runtime-hook shell override");
   await readMarker(shellMarker);
