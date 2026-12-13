@@ -1843,6 +1843,11 @@
           "fromPath": "docs/adrs/0046-provider-only-plugin-components-remain-uncovered.md"
         },
         {
+          "context": "A clean merge can pair a v5 header with a new shared skill or leave a v6 header after removing the last shared skill. The reader honors a higher minimum only when the original header and all entries v",
+          "from": "generated-output-merge-safety",
+          "fromPath": "docs/development/features/generated-output-merge-safety.md"
+        },
+        {
           "context": "That shared bundle requires `plugins/skillset.lock` schema v6. Upgrade all consumers of the lock before enabling this combination. A package with an Agent Plugins baseline or a single provider still u",
           "from": "plugins",
           "fromPath": "docs/reference/features/plugins.md"
