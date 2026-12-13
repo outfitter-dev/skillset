@@ -36,6 +36,14 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - name: Keep nested plugin candidates separate on Windows
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: >-
+          bun scripts/test-sandbox.ts bun test
+          apps/skillset/src/__tests__/plugin-adoption.test.ts
+          --test-name-pattern "root and nested provider candidates|root plugin does not absorb"
       # The sandbox resolves the pinned Bun into the win32 cache before any
       # test runs, which is itself the proof for pinned-bun.ts on Windows.
       - name: Run Windows-branching script tests
