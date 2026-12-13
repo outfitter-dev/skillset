@@ -2327,6 +2327,7 @@ async function applyRenderedFileTransaction(
       moves: caseOnlyMoves,
       writes: [...configWrite, ...writes.map((file) => ({
         content: file.content,
+        ...settingsTransitionWrite(file, writePreimages.get(file.path)),
         ...(file === selectedWrite && reconciliation !== undefined
           ? { expectedContent: reconciliation.generated.content }
           : file.path === "skillset.lock" && nativeSource?.lockContent !== undefined
@@ -2366,6 +2367,18 @@ async function assertOutputWritePreimages(
   for (const targetPath of [...preimages.keys()].sort(compareStrings)) {
     await assertOutputWritePreimage(targetPath, preimages, resolveOutputPath);
   }
+}
+
+/** Each side of a case-only hook move retains its own foreign bytes. */
+function settingsTransitionWrite(file: RenderedFile, before: OutputWritePreimage | undefined) {
+  if (file.settingsCaseRole === undefined) return {};
+  if (file.partialOwnership !== "settings-entry" || before === undefined) {
+    throw new Error(`skillset: missing settings preimage for ${file.path}`);
+  }
+  return {
+    settingsCaseRole: file.settingsCaseRole,
+    ...(before.state === "present" ? { expectedContent: Buffer.from(before.content).toString("utf8") } : {}),
+  };
 }
 
 async function writeChangedRenderedFiles(

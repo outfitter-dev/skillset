@@ -601,7 +601,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:6a7d494d50ddcaa4aa8e5efbff606511bb0a45ed692975f6ead7871485a263cb",
+      "sha256:a785e835128ac0529db70880a8bed178d1050a3d46c38ea19cca625c863f38bb",
     path: "packages/core/src/build.ts",
   },
   {
@@ -631,7 +631,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:eeac17cb9df1d43212b75e84d5266036393a7ff506aec6e1e3c7b97b7ca6feff",
+      "sha256:72bf36bc91febe425c3e321831c2f8d7c9740aec608c83b8541930b48bf128b6",
     path: "packages/core/src/render.ts",
   },
   {

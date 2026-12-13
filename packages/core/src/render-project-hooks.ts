@@ -13,10 +13,11 @@ import { readString } from "./config";
 import type { ParsedGeneratedLockItem } from "./generated-lock";
 import { readCurrentGeneratedLockFromDisk } from "./generated-lock-read";
 import { hasValidLockProvenance } from "./lock-provenance";
+import { projectHookCaseTransitions } from "./project-hook-case-transition";
 import { WORKSPACE_LOCK_ROOT } from "./render-support";
 import { hashRenderedFiles } from "./rendered-files-hash";
 import { targetNames } from "./targets";
-import { hashCommand, hashForeignSettings } from "./settings-entry";
+import { hashCommand, hashForeignSettings, hashOwnedSettingsEntries } from "./settings-entry";
 import { composeSessionStartText, hasCommand } from "./settings-json-edit";
 import type { BuildGraph, JsonRecord, JsonValue, RenderedFile, SettingsEntryOwnership, TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
@@ -101,26 +102,51 @@ export async function renderProjectSessionStartHooks(
     const projectRoot = readString(graph.root.targets[target].options, "projectRoot") ?? `.${target}`;
     return { outputPath: projectSessionStartPath(target, projectRoot), projectRoot, target };
   });
+  const previousLock = await readPreviousLockItems(destination);
+  const { aliases, retired } = await projectHookCaseTransitions(placements, previousLock, destination);
   const context: ProjectHookContext = {
+    caseSources: new Set([...aliases.values(), ...retired.keys()]),
     destination,
-    previousLock: await readPreviousLockItems(destination),
+    previousLock,
     sourceIslands,
   };
-  const current = await renderCurrentHooks(graph, placements, context);
+  const moved = new Set(retired.values());
+  const current = await renderCurrentHooks(graph, placements.map((placement) => {
+    if (moved.has(placement.outputPath)) return { ...placement, moved: true };
+    const previousPath = aliases.get(placement.outputPath);
+    return previousPath === undefined ? placement : { ...placement, previousPath };
+  }), context);
   // A previously owned entry the graph no longer places (target disabled or
   // projectRoot moved) still has to leave its settings file.
-  const abandoned = await renderRemoveOnly(graph, abandonedPlacements(context.previousLock, placements), context);
-  return [...current, ...abandoned];
+  const reused = new Set(aliases.values());
+  const abandoned = await renderRemoveOnly(graph, abandonedPlacements(context.previousLock, placements)
+    .filter((placement) => !reused.has(placement.outputPath)), context);
+  const roles = new Map<string, "retired" | "current">();
+  for (const [from, to] of retired) {
+    if (abandoned.some((hook) => hook.file.path === from) && current.some((hook) => hook.file.path === to)) {
+      roles.set(from, "retired");
+      roles.set(to, "current");
+    }
+  }
+  return [...current, ...abandoned].map((hook) => {
+    const settingsCaseRole = roles.get(hook.file.path);
+    return settingsCaseRole === undefined ? hook : { ...hook, file: { ...hook.file, settingsCaseRole } };
+  });
 }
 
 interface HookPlacement {
+  /** The prior settings file is a distinct entry with a different spelling. */
+  readonly moved?: boolean;
   readonly outputPath: string;
+  /** The old spelling of the same directory entry, if it changed. */
+  readonly previousPath?: string;
   /** Present only for placements the current graph declares. */
   readonly projectRoot?: string;
   readonly target: ProjectSessionStartTarget;
 }
 
 interface ProjectHookContext {
+  readonly caseSources: ReadonlySet<string>;
   readonly destination: RenderDestination;
   readonly previousLock: PreviousLockItems;
   readonly sourceIslands: ReadonlyMap<string, ProjectSettingsIsland>;
@@ -174,7 +200,7 @@ async function renderProjectHook(
   removeOnly: boolean,
   context: ProjectHookContext
 ): Promise<RenderedProjectHook | undefined> {
-  const { outputPath, projectRoot, target } = placement;
+  const { outputPath, projectRoot, target, previousPath = outputPath } = placement;
   if (target === "claude" && projectRoot !== undefined) await assertNoLegacyClaudeSessionStart(graph.rootPath, projectRoot);
   const absolutePath = context.destination.resolvePath(context.destination.mapPath(outputPath));
   const island = context.sourceIslands.get(outputPath);
@@ -203,7 +229,7 @@ async function renderProjectHook(
     }
   }
 
-  const previousOwnership = previousSettingsOwnership(context.previousLock, outputPath);
+  const previousOwnership = previousSettingsOwnership(context.previousLock, previousPath);
   const previous = previousOwnership.settings;
   const previousIsland = previousOwnership.island;
   const islandText = island === undefined ? undefined : textDecoder.decode(island.file.content);
@@ -211,13 +237,13 @@ async function renderProjectHook(
     if (isNotFound(error)) return undefined;
     throw error;
   });
-  if (!removeOnly && island !== undefined && partialSourceHash !== "absent" && previous === undefined && previousOwnership.island === undefined) {
+  if ((!removeOnly || placement.moved) && island !== undefined && partialSourceHash !== "absent" && previous === undefined && previousOwnership.island === undefined) {
     throw new Error(`skillset: ${outputPath} authored settings island conflicts with an unmanaged live file; reconcile before build`);
   }
   if (previousIsland !== undefined && island !== undefined && liveBytes !== undefined && existingStat !== undefined) {
     if (previousIsland.sourceHash !== island.sourceHash) {
       const liveOutputHash = hashRenderedFiles(WORKSPACE_LOCK_ROOT, [
-        { ...island.file, content: liveBytes, mode: existingStat.mode & 0o777 },
+        { ...island.file, path: previousPath, content: liveBytes, mode: existingStat.mode & 0o777 },
       ]);
       const cleanHandback = liveOutputHash === previousIsland.outputHash &&
         (previousIsland.renderInputsHash === undefined ||
@@ -256,10 +282,21 @@ async function renderProjectHook(
   if (divergent.length > 0) {
     throw new Error(`skillset: ${outputPath} contains a divergent SessionStart command entry`);
   }
+  // Once the lock moves, an edit at its previous spelling can no longer be
+  // distinguished from a foreign hook. Validate the owned part before moving.
+  if (context.caseSources.has(previousPath) && (
+    liveBytes === undefined || previous?.ownedEntries === undefined || previous.outputHash === undefined ||
+    hashOwnedSettingsEntries(liveBytes, previous.ownedEntries) !== previous.outputHash
+  )) {
+    throw new Error(`skillset: ${previousPath} has an edited SessionStart entry; reconcile before moving the project root`);
+  }
   const continuingHandback = previousIsland?.renderInputsHash !== undefined;
-  if (removeOnly && matching.length === 0 && previous === undefined && !continuingHandback) return undefined;
-  const hadFile = existingStat !== undefined;
-  if (removeOnly && !hadFile) return undefined;
+  // Turning the hook off during a move still hands the new file back to its
+  // authored island. Pair that creation with the old entry's cleanup.
+  if (removeOnly && !(placement.moved && island !== undefined)) {
+    if (matching.length === 0 && previous === undefined && !continuingHandback) return undefined;
+    if (existingStat === undefined) return undefined;
+  }
   const content = composeSessionStartText(sourceText, session, expected, SESSION_START_COMMAND, removeOnly);
   let renderInputsHash: string | undefined;
   if (island !== undefined) {
@@ -364,7 +401,7 @@ function lockRecordsPlacements(placements: readonly HookPlacement[], previousLoc
       .filter((item) => item.kind === "settings-entry" && item.outputPath !== undefined)
       .map((item) => item.outputPath)
   );
-  return placements.every((placement) => recorded.has(placement.outputPath));
+  return placements.every((placement) => recorded.has(placement.previousPath ?? placement.outputPath));
 }
 
 async function outputRootIsIgnored(graph: BuildGraph, path: string): Promise<boolean> {
