@@ -32,6 +32,9 @@ test.each([
   "{{ #if user }}{{#each users}}{{name}}{{/each}}{{else}}none{{ /if }}",
   "{{#user.profile}}Hi{{/user.profile}}",
   "{{^empty}}Hi{{/empty}}",
+  "{{#.}}item{{/.}}",
+  "{{^.}}empty{{/.}}",
+  "{{#.}}{{.}}{{/.}}",
   "{{#if ok}}`{{/if}}`{{/if}}",
   "`{{` {{#if ok}}yes{{/if}}",
 ])(
@@ -45,6 +48,10 @@ test.each([
 
 test.each([
   "{{/if}}",
+  "{{/.}}",
+  "{{#..}}No{{/..}}",
+  "{{#.}}{{/../secret}}",
+  "{{#.}}{{/user}}",
   "{{#if user}}{{/each}}",
   "{{#if (eq a b)}}{{/each}}",
   "\\{{#if user}}{{/if}}",

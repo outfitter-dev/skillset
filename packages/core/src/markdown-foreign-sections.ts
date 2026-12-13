@@ -43,7 +43,8 @@ export const markdownSectionDelimiters = (
     }
     cursor = end + 2;
     const body = content.slice(start + 2, end).trim();
-    const name = opener.exec(body)?.groups?.name;
+    const name =
+      body === "#." || body === "^." ? "." : opener.exec(body)?.groups?.name;
     if (name) {
       sections.push({ escaped: escaped(content, start), name, start });
       continue;
