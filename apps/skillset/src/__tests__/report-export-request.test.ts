@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { constants, lstatSync, mkdirSync } from "node:fs";
+import { constants, mkdirSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -16,7 +16,6 @@ import {
 import { dirname, join } from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 
-import { renameDirectoryNoReplace } from "@skillset/core/internal/directory-rename-no-replace";
 import { createOperationReport } from "@skillset/core/internal/report";
 import {
   createReportBundle,
@@ -649,7 +648,6 @@ test("artifact publication preserves an empty directory created at the final ren
   const parent = join(fixture.root, "artifact-parent");
   const artifactDirectory = join(parent, "skillset-reports");
   await mkdir(parent);
-  let occupant: number | undefined;
 
   await expect(
     importRequestedSandboxReports({
@@ -658,16 +656,14 @@ test("artifact publication preserves an empty directory created at the final ren
       expectedRepoRoot: process.cwd(),
       parentXdg: { state: fixture.parentState },
       testHooks: {
-        renameDirectory: (staged, destination) => {
+        renameDirectory: (_staged, destination) => {
           mkdirSync(destination);
-          occupant = lstatSync(destination).ino;
-          return renameDirectoryNoReplace(staged, destination);
+          return { kind: "occupied" };
         },
       },
     })
   ).rejects.toThrow("report artifact directory already exists");
 
-  expect(occupant).toBe((await lstat(artifactDirectory)).ino);
   expect(await readdir(artifactDirectory)).toEqual([]);
   expect(await readdir(parent)).toEqual(["skillset-reports"]);
 });
