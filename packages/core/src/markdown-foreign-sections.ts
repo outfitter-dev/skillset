@@ -4,6 +4,15 @@
 const opener =
   /^[#^](?<name>[A-Za-z_][\w-]*(?:[./][A-Za-z_][\w-]*)*)(?:\s[^{}]*)?$/u;
 
+const sectionName = (body: string): string | undefined =>
+  body === "#." || body === "^." ? "." : opener.exec(body)?.groups?.name;
+
+interface Section {
+  alternate?: number;
+  readonly name: string;
+  readonly start: number;
+}
+
 // Escaped text cannot pair with an active tag. Backslashes are kept verbatim.
 const escaped = (content: string, start: number): boolean => {
   let count = 0;
@@ -18,7 +27,8 @@ export const markdownSectionDelimiters = (
   codeRanges: readonly (readonly [number, number])[]
 ): ReadonlySet<number> => {
   const delimiters = new Set<number>();
-  const sections: { escaped: boolean; name: string; start: number }[] = [];
+  const active: Section[] = [];
+  const literal: Section[] = [];
   let range = 0;
   let cursor = 0;
   // Advance past a whole expression at a time. An opener inside an unrelated
@@ -42,22 +52,28 @@ export const markdownSectionDelimiters = (
       break;
     }
     cursor = end + 2;
-    const body = content.slice(start + 2, end).trim();
-    const name =
-      body === "#." || body === "^." ? "." : opener.exec(body)?.groups?.name;
+    // Strip Handlebars whitespace control only for pairing. No source bytes
+    // are rewritten, and a literal example cannot hide an active closer.
+    const body = content
+      .slice(start + 2, end)
+      .replaceAll(/^~|~$/gu, "")
+      .trim();
+    const sections = escaped(content, start) ? literal : active;
+    const name = sectionName(body);
     if (name) {
-      sections.push({ escaped: escaped(content, start), name, start });
+      sections.push({ name, start });
       continue;
     }
     const section = sections.at(-1);
-    if (
-      section &&
-      body.startsWith("/") &&
-      body.slice(1) === section.name &&
-      section.escaped === escaped(content, start)
-    ) {
+    if (section && (body === "else" || body === "^")) {
+      section.alternate ??= start;
+    }
+    if (section && body.startsWith("/") && body.slice(1) === section.name) {
       sections.pop();
       delimiters.add(section.start);
+      if (section.alternate !== undefined) {
+        delimiters.add(section.alternate);
+      }
       delimiters.add(start);
     }
   }

@@ -240,7 +240,7 @@ async function transformPreprocessReferences(
     /@\{\{\s*([^}\s]+)\s*\}\}|\{\{\s*>\s*([^}\s]+)\s*\}\}|\{\{\s*([^}\s]+)\s*\}\}/g;
   const markdown = isMarkdownSource(context.sourcePath);
   const codeRanges = markdown ? markdownCodeRanges(content) : [];
-  const sectionDelimiters = markdown && /\{\{\s*[#^]/u.test(content)
+  const sectionDelimiters = markdown && /\{\{~?\s*[#^]/u.test(content)
     ? markdownSectionDelimiters(content, codeRanges)
     : undefined;
   let expanded = "";
@@ -255,7 +255,10 @@ async function transformPreprocessReferences(
     while (codeRange !== undefined && codeRange[1] <= match.index) {
       codeRange = codeRanges[++codeRangeIndex];
     }
-    if (codeRange !== undefined && match.index >= codeRange[0]) {
+    // The reference matcher includes a leading @. The section scanner
+    // records the braces, so a literal @ before a paired tag belongs to text.
+    const braceStart = linkSpecifier === undefined ? match.index : match.index + 1;
+    if ((codeRange !== undefined && match.index >= codeRange[0]) || sectionDelimiters?.has(braceStart)) {
       expanded += token;
     } else if (linkSpecifier !== undefined) {
       assertCurrentLinkSpecifier(token, linkSpecifier, context);
@@ -275,7 +278,6 @@ async function transformPreprocessReferences(
       });
     } else if (
       bareSpecifier !== undefined &&
-      !sectionDelimiters?.has(match.index) &&
       (await isRetiredBareReferenceSpecifier(bareSpecifier, context))
     ) {
       throw unsupportedReferenceSyntax(token, context);

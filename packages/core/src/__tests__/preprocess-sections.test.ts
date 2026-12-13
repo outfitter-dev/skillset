@@ -23,6 +23,18 @@ test("many active closers cannot pair with an escaped section", () => {
 
 test.each([
   "{{#if user}}{{user.name}}{{/if}}",
+  "{{~#if user~}}yes{{~/if~}}",
+  "{{~#if user}}yes{{/if~}}",
+  "{{#if user~}}yes{{~/if}}",
+  "{{~#user~}}{{~^missing~}}no{{~/missing~}}{{~/user~}}",
+  "{{#if user}}\\{{#each example}}Hello{{/if}}",
+  "{{#if user}}\\{{#if ignored}}Hello{{/if}}",
+  "\\{{#if example}}{{#each items}}Hello\\{{/if}}{{/each}}",
+  "{{#if mention}}@{{/if}}{{user.name}}",
+  "@{{#user}}name@{{/user}}",
+  "@{{~#user~}}name@{{~/user~}}",
+  "{{#if mention}}@{{else}}no mention{{/if}}",
+  "{{#if mention}}@{{^}}no mention{{/if}}",
   '{{#if (eq user.role "admin")}}{{user.name}}{{/if}}',
   "{{#each users as |user|}}{{user.name}}{{/each}}",
   '{{#helpers/show user size="small"}}Photo{{/helpers/show}}',
@@ -48,6 +60,14 @@ test.each([
 
 test.each([
   "{{/if}}",
+  "{{~/if~}}",
+  "@{{/if}}",
+  "@{{else}}",
+  "{{#if user}}@{{else}}",
+  "{{~#if user~}}@{{~/each~}}",
+  "{{~#if user}}@{{legacy}}not a link{{/if}}",
+  "\\{{~#if user~}}{{~/if~}}",
+  "{{#if user}}\\\\{{#each items}}{{/if}}",
   "{{/.}}",
   "{{#..}}No{{/..}}",
   "{{#.}}{{/../secret}}",
