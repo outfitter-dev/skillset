@@ -635,6 +635,11 @@ test("SET-310: new hook rejects invalid intent, incompatible scopes, and collisi
     join(root, ".skillset/plugins/guard/skills/writer/SKILL.md"),
     "---\nname: writer\ndescription: Writer.\n---\n\nBody.\n"
   );
+  await mkdir(join(root, ".skillset/subagents"), { recursive: true });
+  await Bun.write(
+    join(root, ".skillset/subagents/reviewer.md"),
+    "---\nname: reviewer\ndescription: Reviewer.\n---\n\nReview changes.\n"
+  );
 
   const incomplete = await runSkillsetCli(
     "new", "hook", "Missing Action", "--event", "PreToolUse",
@@ -679,8 +684,17 @@ test("SET-310: new hook rejects invalid intent, incompatible scopes, and collisi
     "--attach", "plugin.guard.skill:writer", "--root", root, "--yes"
   );
   expect(lateGuard.exitCode).toBe(1);
-  expect(lateGuard.stderr).toContain("too late to guard the skill's first injected commands");
+  expect(lateGuard.stderr).toContain("attach it at plugin scope or define it in Claude settings");
   expect(await fileExists(join(root, ".skillset/plugins/guard/skills/writer/hooks/late-guard.json"))).toBe(false);
+
+  const forkedGuard = await runSkillsetCli(
+    "new", "hook", "Forked Guard", "--event", "PreSkillShellCommand", "--command", "true",
+    "--attach", "agent:reviewer", "--root", root, "--yes"
+  );
+  expect(forkedGuard.exitCode).toBe(1);
+  expect(forkedGuard.stderr).toContain("project-agent scope");
+  expect(forkedGuard.stderr).toContain("attach it at plugin scope or define it in Claude settings");
+  expect(await fileExists(join(root, ".skillset/subagents/reviewer/hooks/forked-guard.json"))).toBe(false);
 
   const unsupportedFrontmatterScript = await runSkillsetCli(
     "new", "hook", "Scripted Skill Policy", "--event", "PreToolUse",

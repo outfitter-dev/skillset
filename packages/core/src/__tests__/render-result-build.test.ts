@@ -3007,7 +3007,7 @@ Body.
     }
   });
 
-  it("blocks skill-local hooks that miss the first injected shell command", async () => {
+  it("blocks component-local hooks that cannot guard every injected shell command", async () => {
     const root = await fixture({
       "skillset.yaml": "compile:\n  targets: [claude]\n",
       ".skillset/skills/writer/SKILL.md": `---
@@ -3028,8 +3028,33 @@ Body.
     await expectUnsupportedOutcome(root, {
       destination: "skill-frontmatter",
       featureId: "adaptive-hooks",
-      reason: "Claude loads skill-local PreSkillShellCommand hooks too late to guard the skill's first injected commands. Attach this hook at plugin scope.",
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at skill-local scope; attach it at plugin scope or define it in Claude settings.",
       sourceUnit: "skill:writer",
+      target: "claude",
+    });
+
+    const agentRoot = await fixture({
+      "skillset.yaml": "compile:\n  targets: [claude]\n",
+      ".skillset/subagents/reviewer.md": `---
+name: reviewer
+description: Demo reviewer.
+hooks:
+  PreSkillShellCommand:
+    - local-shell
+---
+
+Review changes.
+`,
+      ".skillset/subagents/reviewer/hooks/local-shell.json": JSON.stringify({
+        events: ["PreSkillShellCommand"],
+        run: { command: "echo agent" },
+      }),
+    });
+    await expectUnsupportedOutcome(agentRoot, {
+      destination: "agent-frontmatter",
+      featureId: "adaptive-hooks",
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at project-agent scope; attach it at plugin scope or define it in Claude settings.",
+      sourceUnit: "agent:reviewer",
       target: "claude",
     });
   });

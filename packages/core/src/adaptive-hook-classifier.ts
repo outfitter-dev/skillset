@@ -226,13 +226,18 @@ function adaptiveHookCapabilityIssue(
   if (!capabilities.documentedEvents.has(capabilityEvent)) {
     return { kind: "unsupported", reason: `${label} does not support adaptive hook event ${item.event}.` };
   }
+  const componentScope = item.attachment.scope.kind === "skill"
+    ? "skill-local"
+    : item.attachment.scope.kind === "agent"
+    ? "project-agent"
+    : undefined;
   if (
-    item.attachment.scope.kind === "skill" &&
+    componentScope !== undefined &&
     capabilities.runtimeNotesByEvent[capabilityEvent]?.includes("skill-local-hooks-may-miss-injected-commands")
   ) {
     return {
       kind: "unsupported",
-      reason: `${label} loads skill-local ${item.event} hooks too late to guard the skill's first injected commands. Attach this hook at plugin scope.`,
+      reason: `${label} cannot faithfully guard injected skill commands with ${item.event} attached at ${componentScope} scope; attach it at plugin scope or define it in ${label} settings.`,
     };
   }
   const effective = item.effectiveDefinition?.target === target

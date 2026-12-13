@@ -105,6 +105,48 @@ describe("adaptive hook intent classifier", () => {
     expect(adaptiveHookIntentIsRenderable(codexSkillHook)).toBe(false);
   });
 
+  test("requires settings or plugin placement for Claude injected-command guards", () => {
+    const skillHook = classifyAdaptiveHookIntent(
+      hookItem({
+        event: "PreSkillShellCommand",
+        scope: { kind: "skill", skillId: "writer" },
+      }),
+      "claude",
+      "frontmatter"
+    );
+    const agentHook = classifyAdaptiveHookIntent(
+      hookItem({
+        event: "PreSkillShellCommand",
+        scope: { agentId: "reviewer", kind: "agent" },
+      }),
+      "claude",
+      "frontmatter"
+    );
+    const pluginHook = classifyAdaptiveHookIntent(
+      hookItem({ event: "PreSkillShellCommand" }),
+      "claude",
+      "plugin"
+    );
+    const settingsHook = classifyAdaptiveHookIntent(
+      hookItem({ event: "PreSkillShellCommand", scope: { kind: "root" } }),
+      "claude",
+      "frontmatter"
+    );
+
+    expect(skillHook).toEqual(expect.objectContaining({
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at skill-local scope; attach it at plugin scope or define it in Claude settings.",
+      status: "unsupported",
+    }));
+    expect(agentHook).toEqual(expect.objectContaining({
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at project-agent scope; attach it at plugin scope or define it in Claude settings.",
+      status: "unsupported",
+    }));
+    expect(adaptiveHookIntentIsRenderable(skillHook)).toBe(false);
+    expect(adaptiveHookIntentIsRenderable(agentHook)).toBe(false);
+    expect(adaptiveHookIntentIsRenderable(pluginHook)).toBe(true);
+    expect(adaptiveHookIntentIsRenderable(settingsHook)).toBe(true);
+  });
+
   test("classifies effective provider fields without treating the override itself as unsupported", () => {
     const claudeArgs = classifyAdaptiveHookIntent(
       hookItem({

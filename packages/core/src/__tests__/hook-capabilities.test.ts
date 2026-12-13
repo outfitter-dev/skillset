@@ -61,6 +61,12 @@ describe("hook provider capabilities", () => {
     expect(planAdaptiveHookCompatibility({
       ...command, scope: { kind: "skill", skillId: "writer" },
     }).providers).toEqual([]);
+    expect(planAdaptiveHookCompatibility({
+      ...command, scope: { agentId: "reviewer", kind: "agent" },
+    }).providers).toEqual([]);
+    expect(planAdaptiveHookCompatibility({
+      ...command, scope: { kind: "root" },
+    }).providers).toEqual(["claude"]);
   });
 
   test("appends schema-valid auto attachments without replacing existing entries", () => {
