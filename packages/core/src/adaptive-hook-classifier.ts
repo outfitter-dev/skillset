@@ -237,7 +237,7 @@ function adaptiveHookCapabilityIssue(
   ) {
     return {
       kind: "unsupported",
-      reason: `${label} cannot faithfully guard injected skill commands with ${item.event} attached at ${componentScope} scope; attach it at plugin scope or define it in ${label} settings.`,
+      reason: `${label} cannot faithfully guard injected skill commands with ${item.event} attached at ${componentScope} scope. Attach it at plugin scope or define it in ${label} settings.`,
     };
   }
   const effective = item.effectiveDefinition?.target === target

@@ -3028,7 +3028,7 @@ Body.
     await expectUnsupportedOutcome(root, {
       destination: "skill-frontmatter",
       featureId: "adaptive-hooks",
-      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at skill-local scope; attach it at plugin scope or define it in Claude settings.",
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at skill-local scope. Attach it at plugin scope or define it in Claude settings.",
       sourceUnit: "skill:writer",
       target: "claude",
     });
@@ -3053,7 +3053,7 @@ Review changes.
     await expectUnsupportedOutcome(agentRoot, {
       destination: "agent-frontmatter",
       featureId: "adaptive-hooks",
-      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at project-agent scope; attach it at plugin scope or define it in Claude settings.",
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at project-agent scope. Attach it at plugin scope or define it in Claude settings.",
       sourceUnit: "agent:reviewer",
       target: "claude",
     });

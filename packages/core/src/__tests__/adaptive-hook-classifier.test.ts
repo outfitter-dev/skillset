@@ -134,11 +134,11 @@ describe("adaptive hook intent classifier", () => {
     );
 
     expect(skillHook).toEqual(expect.objectContaining({
-      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at skill-local scope; attach it at plugin scope or define it in Claude settings.",
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at skill-local scope. Attach it at plugin scope or define it in Claude settings.",
       status: "unsupported",
     }));
     expect(agentHook).toEqual(expect.objectContaining({
-      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at project-agent scope; attach it at plugin scope or define it in Claude settings.",
+      reason: "Claude cannot faithfully guard injected skill commands with PreSkillShellCommand attached at project-agent scope. Attach it at plugin scope or define it in Claude settings.",
       status: "unsupported",
     }));
     expect(adaptiveHookIntentIsRenderable(skillHook)).toBe(false);

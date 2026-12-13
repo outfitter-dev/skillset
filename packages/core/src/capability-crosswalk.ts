@@ -667,8 +667,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Shared matcher validation leaves the single-provider Claude pass-through unchanged.
-      "sha256:d5d41bae5856f9a54991955f45c793ab9ae1a0399b42e0d0144473d5d7d00108",
+      // Component placement restrictions preserve Claude's native plugin hook pass-through.
+      "sha256:999b5f433a77d361ea9528aa8f322a43d8ea4d3c714b8e07e559e4c910d594cd",
     path: "docs/reference/features/hooks.md",
   },
 ] as const;

@@ -684,7 +684,7 @@ test("SET-310: new hook rejects invalid intent, incompatible scopes, and collisi
     "--attach", "plugin.guard.skill:writer", "--root", root, "--yes"
   );
   expect(lateGuard.exitCode).toBe(1);
-  expect(lateGuard.stderr).toContain("attach it at plugin scope or define it in Claude settings");
+  expect(lateGuard.stderr).toContain("Attach it at plugin scope or define it in Claude settings");
   expect(await fileExists(join(root, ".skillset/plugins/guard/skills/writer/hooks/late-guard.json"))).toBe(false);
 
   const forkedGuard = await runSkillsetCli(
@@ -693,7 +693,7 @@ test("SET-310: new hook rejects invalid intent, incompatible scopes, and collisi
   );
   expect(forkedGuard.exitCode).toBe(1);
   expect(forkedGuard.stderr).toContain("project-agent scope");
-  expect(forkedGuard.stderr).toContain("attach it at plugin scope or define it in Claude settings");
+  expect(forkedGuard.stderr).toContain("Attach it at plugin scope or define it in Claude settings");
   expect(await fileExists(join(root, ".skillset/subagents/reviewer/hooks/forked-guard.json"))).toBe(false);
 
   const unsupportedFrontmatterScript = await runSkillsetCli(
