@@ -4,7 +4,91 @@ import { gitRepositoryTargetingKeys } from "../../packages/core/src/git-env";
 import { isolatedGitEnv } from "../../packages/env/src/git-env";
 import { isGitEnvSourcePath, scanGitEnvSource } from "../git-env-guard";
 
+const reportedLines = (lines: string[]) =>
+  scanGitEnvSource("scripts/example.ts", lines.join("\n")).map(({ line }) => line);
+
 describe("git env guard", () => {
+  test("distinguishes shell commands from executable names and ordinary arguments", () => {
+    expect(reportedLines([
+      'exec("git status", callback);',
+      'childProcess.execSync("  git -C repo status");',
+      'const command = `git log ${ref}`;',
+      'exec(command, { env: process.env });',
+      'execSync("git log", { env: gitSafeEnv() });',
+      'exec("git-lfs version", callback);',
+      'exec("echo git status");',
+      'execFile("git status", []);',
+      'execFileSync(`git`, ["status"]);',
+      'execSync("git.exe status");',
+    ])).toEqual([1, 2, 4, 9, 10]);
+  });
+
+  test("follows promisified child process methods and their local aliases", () => {
+    expect(reportedLines([
+      'import { exec as raw, execFile as rawFile } from "node:child_process";',
+      'import { promisify as wrap } from "node:util";',
+      'const shell = wrap(raw);',
+      'const run = util.promisify(rawFile);',
+      'const alias = run;',
+      'shell("git status");',
+      'alias("git", ["fetch"]);',
+      'promisify(child.execFile)("git", ["status"]);',
+      'run("git", ["log"], { env: gitReadOnlyEnv() });',
+      'function local(run: Function) { run("git"); }',
+      'const read = promisify(readFile);',
+      'read("git");',
+    ])).toEqual([6, 7, 8]);
+  });
+
+  test("checks the final environment on Bun shell pipelines", () => {
+    expect(reportedLines([
+      'import { $ as sh } from "bun";',
+      'const env = gitSafeEnv();',
+      'await Bun.$`git status`;',
+      'await sh`git rev-parse HEAD`.cwd(root).quiet();',
+      'await Bun.$`git cat-file blob ${blob}`.cwd(root).env(env).quiet();',
+      'await Bun.$`git status`.env(gitSafeEnv()).env(Bun.env);',
+      'await sh`git status`.env(testGitEnv());',
+      'await Bun.$`echo git status`;',
+      'await other`git status`;',
+      'await Bun.$`git status`.env({ ...env, ...Bun.env });',
+    ])).toEqual([3, 4, 6, 10]);
+  });
+
+  test("rejects inherited Bun variables even when copied before a sanitized spread", () => {
+    expect(reportedLines([
+      'const inherited = Bun.env;',
+      'const copy = { ...inherited };',
+      'Bun.spawn(["git"], { env: { ...gitSafeEnv(), ...Bun.env } });',
+      'execFileSync("git", [], { env: { ...copy, ...gitSafeEnv() } });',
+      'execFileSync("git", [], { env: { ...gitSafeEnv(), LANG: Bun.env.LANG } });',
+      'execSync("git log", { env: { ...gitSafeEnv(), ["GIT_DIR"]: "wrong" } });',
+      'Bun.$`git log`.env({ ...gitSafeEnv(), ["LANG"]: "C" });',
+    ])).toEqual([3, 4, 6]);
+  });
+
+  test("recognizes shell defaults and nested copies of the ambient environment", () => {
+    expect(reportedLines([
+      'const shell = Bun.$;',
+      'shell.env(Bun.env)`git status`;',
+      'Bun.$.env(gitReadOnlyEnv())`git log`;',
+      'Bun.$.env(gitSafeEnv())`git status`.env(process.env);',
+      'const inherited = useDefault ? Bun.env : {};',
+      'execSync("git status", { env: { ...gitSafeEnv(), ...inherited } });',
+      'execSync("git status", { env: { ...gitSafeEnv(), ...Bun["env"] } });',
+      'execSync("git status", { env: { ...gitSafeEnv(), ...(all && Bun.env) } });',
+      'execSync("git status", { env: { ...gitSafeEnv(), ...{ GIT_DIR: "wrong" } } });',
+      'const cycle = cycle;',
+      'cycle("git");',
+      'cycle`git status`;',
+      'Bun.$.env(gitSafeEnv()).env()`git status`;',
+      'Bun.$.env().env(gitSafeEnv())`git status`;',
+      'const localShell = Bun.$.env(gitSafeEnv());',
+      'localShell`git status`.env(process.env);',
+      'localShell`git status`;',
+    ])).toEqual([2, 4, 6, 7, 8, 9, 13, 16]);
+  });
+
   test("SET-632: flags a newly introduced bare git spawn", () => {
     const violations = scanGitEnvSource(
       "packages/core/src/example.ts",
