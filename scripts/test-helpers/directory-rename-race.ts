@@ -86,9 +86,10 @@ export async function runDirectoryRenameRace(
           workers.map((worker) => Bun.file(worker.ready).exists())
         );
         for (const [index, child] of children.entries()) {
+          const status = child.signalCode ?? child.exitCode;
           requireCondition(
-            child.exitCode === null || ready[index] === true,
-            `worker ${workers[index]?.name} exited before ready barrier (${child.exitCode})`
+            status === null || ready[index] === true,
+            `worker ${workers[index]?.name} exited before ready barrier (${status})`
           );
         }
         return ready.every(Boolean);

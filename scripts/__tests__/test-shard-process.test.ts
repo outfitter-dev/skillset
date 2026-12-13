@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createTestFixtureRoot } from "../test-helpers/fixture-root";
+import { expectProcessGone } from "../test-helpers/process";
+import { waitForPids } from "../test-helpers/wait";
 import { runAllOrAbort, runProcess } from "../test-shard-process";
 
 test("SET-608: a timed-out shard and its descendant cannot remain active", async () => {
@@ -18,14 +19,12 @@ test("SET-608: a timed-out shard and its descendant cannot remain active", async
     root,
     process.env,
     log,
-    300,
+    2_000,
     new AbortController().signal
   );
   expect(result.timedOut).toBeTrue();
   expect(result.exitCode).not.toBe(0);
-  const pid = Number((await readFile(log, "utf8")).trim());
-  expect(Number.isSafeInteger(pid)).toBeTrue();
-  await expectGone(pid);
+  await expectProcessGone(await waitForPid(log));
 });
 
 test("SET-608: cancellation terminates a running shard process group", async () => {
@@ -45,11 +44,8 @@ test("SET-608: cancellation terminates a running shard process group", async () 
     30_000,
     controller.signal
   );
-  const pid = await waitForPid(log);
-  controller.abort("SIGTERM");
-  const result = await running;
-  expect(result.signal).toBe("SIGTERM");
-  await expectGone(pid);
+  const { pid } = await cancelWhenReady(log, controller, running);
+  await expectProcessGone(pid);
 });
 
 test("SET-608: leader exit does not spare a descendant ignoring SIGTERM", async () => {
@@ -57,8 +53,8 @@ test("SET-608: leader exit does not spare a descendant ignoring SIGTERM", async 
   const root = await createTestFixtureRoot("skillset-shard-stubborn-");
   const log = join(root, "stubborn.log");
   const ready = join(root, "descendant-ready");
-  const started = performance.now();
-  const result = await runProcess(
+  const controller = new AbortController();
+  const running = runProcess(
     process.execPath,
     [
       "-e",
@@ -67,14 +63,12 @@ test("SET-608: leader exit does not spare a descendant ignoring SIGTERM", async 
     root,
     process.env,
     log,
-    300,
-    new AbortController().signal
+    30_000,
+    controller.signal
   );
-  expect(result.timedOut).toBeTrue();
-  expect(performance.now() - started).toBeGreaterThanOrEqual(2000);
-  const pid = Number((await readFile(log, "utf8")).trim());
-  expect(Number.isSafeInteger(pid)).toBeTrue();
-  await expectGone(pid);
+  const { pid, elapsed } = await cancelWhenReady(log, controller, running);
+  expect(elapsed).toBeGreaterThanOrEqual(2000);
+  await expectProcessGone(pid);
 });
 
 test("SET-667: a rejected shard launch terminates its running siblings first", async () => {
@@ -118,25 +112,32 @@ test("SET-667: a rejected shard launch terminates its running siblings first", a
 });
 
 async function waitForPid(path: string): Promise<number> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const pid = Number((await readFile(path, "utf8").catch(() => "")).trim());
-    if (Number.isSafeInteger(pid) && pid > 0) return pid;
-    await Bun.sleep(10);
-  }
-  throw new Error("child PID was not written before cancellation");
+  const [pid] = await waitForPids(path, 1, "shard PID", { timeoutMs: 5_000 });
+  if (pid === undefined) throw new Error("missing shard PID");
+  return pid;
 }
 
-async function expectGone(pid: number): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      process.kill(pid, 0);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ESRCH") return;
-      throw error;
+// The stubborn child prints its PID only after installing its signal handler.
+// Start the escalation clock at cancellation, independent of startup latency.
+async function cancelWhenReady(
+  log: string,
+  controller: AbortController,
+  running: ReturnType<typeof runProcess>
+) {
+  try {
+    const pid = await waitForPid(log);
+    const started = performance.now();
+    controller.abort("SIGTERM");
+    const result = await running;
+    expect(result.timedOut).toBeFalse();
+    expect(result.signal).toBe("SIGTERM");
+    return { pid, elapsed: performance.now() - started };
+  } finally {
+    if (!controller.signal.aborted) {
+      controller.abort("SIGTERM");
+      await running;
     }
-    await Bun.sleep(10);
   }
-  throw new Error(`descendant ${pid} survived shard termination`);
 }
 
 /** No grace period: the group must already be gone when the run settles. */

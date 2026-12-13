@@ -49,9 +49,12 @@ for (const [mode, message] of [
     const root = await createTestFixtureRoot("skillset-rename-race-fault-");
     const entry = nodePath.join(root, "fault-worker.ts");
     await writeFile(entry, faultWorker);
+    // Only stalled workers exercise a timeout. Other cases need time to start
+    // both processes and reach the protocol error on a busy runner.
+    const stalls = mode === "before-ready" || mode === "after-gate";
     await expect(
       runDirectoryRenameRace(root, [process.execPath, entry, mode], {
-        timeoutMs: 500,
+        timeoutMs: stalls ? 500 : 5000,
       })
     ).rejects.toThrow(message);
     for (const name of ["a", "b"]) {
@@ -62,6 +65,20 @@ for (const [mode, message] of [
     }
   });
 }
+
+test.skipIf(process.platform === "win32")(
+  "race reports the signal when a worker dies before reaching the barrier",
+  async () => {
+    const root = await createTestFixtureRoot("skillset-rename-race-signal-");
+    await expect(
+      runDirectoryRenameRace(
+        root,
+        [process.execPath, "-e", 'process.kill(process.pid, "SIGKILL")', "--"],
+        { timeoutMs: 5000 }
+      )
+    ).rejects.toThrow("exited before ready barrier (SIGKILL)");
+  }
+);
 
 test("worker rejects an incomplete protocol before creating ready state", async () => {
   await expect(

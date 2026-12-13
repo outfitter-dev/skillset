@@ -25,6 +25,7 @@ import {
   createTestGitRemote,
   runTestGit as git,
 } from "../../../../scripts/test-helpers/git-remote";
+import { reapOwnedProcess, waitForPath } from "../../../../scripts/test-helpers/wait";
 
 describe("remote repository cache", () => {
   test("normalizes supported references and derives deterministic XDG paths", () => {
@@ -541,14 +542,14 @@ describe("remote repository cache", () => {
     const script = [
       'import { acquireRemoteRepository } from "./packages/core/src/remote-repository-cache.ts";',
       "const marker = async (path) => { await Bun.write(path, \"ready\\n\"); };",
-      "const wait = async (path) => { while (!(await Bun.file(path).exists())) await Bun.sleep(1); };",
+      'import { waitForPath } from "./scripts/test-helpers/wait.ts";',
       "try {",
       "  await acquireRemoteRepository({",
       "    repository: process.env.REPOSITORY,",
       "    revision: { kind: \"sha\", sha: process.env.SHA },",
       "    xdg: { env: { GIT_ALLOW_PROTOCOL: \"file\", GIT_CONFIG_COUNT: \"1\", GIT_CONFIG_KEY_0: process.env.GIT_CONFIG_KEY_0, GIT_CONFIG_VALUE_0: process.env.GIT_CONFIG_VALUE_0, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }, homeDir: process.env.HOME_DIR },",
       "    lock: {",
-      "      afterLockAcquired: async () => { await marker(process.env.ACQUIRED); if (process.env.RELEASE) await wait(process.env.RELEASE); },",
+      "      afterLockAcquired: async () => { await marker(process.env.ACQUIRED); if (process.env.RELEASE) await waitForPath(process.env.RELEASE, \"cache worker release\", { timeoutMs: 20_000 }); },",
       "      heartbeatMs: 1000,",
       "      leaseMs: Number(process.env.LEASE_MS),",
       "      now: () => Number(process.env.NOW),",
@@ -581,45 +582,54 @@ describe("remote repository cache", () => {
       stdout: "pipe",
     });
 
-    const holder = spawnWorker({
-      ACQUIRED: holderAcquired,
-      HEARTBEAT: "off",
-      LEASE_MS: "10",
-      NOW: "0",
-      RELEASE: releaseHolder,
-      RESULT: holderResult,
-      TIMEOUT_MS: "2000",
-    });
-    await waitForFile(holderAcquired);
+    const workers: ReturnType<typeof spawnWorker>[] = [];
+    try {
+      const holder = spawnWorker({
+        ACQUIRED: holderAcquired,
+        HEARTBEAT: "off",
+        LEASE_MS: "10",
+        NOW: "0",
+        RELEASE: releaseHolder,
+        RESULT: holderResult,
+        TIMEOUT_MS: "2000",
+      });
+      workers.push(holder);
+      await waitForPath(holderAcquired, "first cache worker acquired the lock");
 
-    const successor = spawnWorker({
-      ACQUIRED: successorAcquired,
-      CONTENDED: successorContended,
-      LEASE_MS: "10",
-      NOW: "100",
-      RELEASE: releaseSuccessor,
-      RESULT: successorResult,
-      TIMEOUT_MS: "2000",
-    });
-    await waitForFile(successorContended);
-    await waitForFile(successorAcquired);
+      const successor = spawnWorker({
+        ACQUIRED: successorAcquired,
+        CONTENDED: successorContended,
+        LEASE_MS: "10",
+        NOW: "100",
+        RELEASE: releaseSuccessor,
+        RESULT: successorResult,
+        TIMEOUT_MS: "2000",
+      });
+      workers.push(successor);
+      await waitForPath(successorAcquired, "successor took over the stale cache lock");
+      // Contention is reported before the acquisition callback.
+      expect(await Bun.file(successorContended).exists()).toBeTrue();
 
-    await Bun.write(releaseHolder, "release\n");
-    const [holderStderr, holderExit] = await Promise.all([
-      new Response(holder.stderr).text(),
-      holder.exited,
-    ]);
-    expect(holderExit, holderStderr).toBe(0);
-    expect(await readFile(holderResult, "utf8")).toContain("lost ownership of remote cache lock");
+      await Bun.write(releaseHolder, "release\n");
+      const [holderStderr, holderExit] = await Promise.all([
+        new Response(holder.stderr).text(),
+        holder.exited,
+      ]);
+      expect(holderExit, holderStderr).toBe(0);
+      expect(await readFile(holderResult, "utf8")).toContain("lost ownership of remote cache lock");
 
-    await Bun.write(releaseSuccessor, "release\n");
-    const [successorStderr, successorExit] = await Promise.all([
-      new Response(successor.stderr).text(),
-      successor.exited,
-    ]);
-    expect(successorExit, successorStderr).toBe(0);
-    expect(await readFile(successorResult, "utf8")).toBe("ok\n");
-  });
+      await Bun.write(releaseSuccessor, "release\n");
+      const [successorStderr, successorExit] = await Promise.all([
+        new Response(successor.stderr).text(),
+        successor.exited,
+      ]);
+      expect(successorExit, successorStderr).toBe(0);
+      expect(await readFile(successorResult, "utf8")).toBe("ok\n");
+    } finally {
+      // An early marker or assertion failure must not strand a lease holder.
+      await Promise.all(workers.map((worker) => reapOwnedProcess(worker)));
+    }
+  }, 45_000);
 });
 
 interface GitRemoteFixture {
@@ -662,14 +672,6 @@ async function gitRemoteFixture(): Promise<GitRemoteFixture> {
     work,
     xdg: fixture.xdg,
   };
-}
-
-async function waitForFile(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 5_000; attempt += 1) {
-    if (await Bun.file(path).exists()) return;
-    await Bun.sleep(1);
-  }
-  throw new Error(`timed out waiting for test marker ${path}`);
 }
 
 function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
