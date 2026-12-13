@@ -1,4 +1,4 @@
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 
 import {
@@ -7,15 +7,20 @@ import {
   readCurrentGeneratedLockFromDisk,
   type ParsedGeneratedLock,
 } from "@skillset/core";
+import { buildSkillsetResultWithAuthority } from "@skillset/core/internal/build";
 import {
   explainPath,
   listGeneratedEntries,
   suggestSource,
   type SourceSuggestionReport,
+  type SourceSuggestionWriteReceipt,
 } from "@skillset/core/internal/authoring";
 import { isPathInside } from "@skillset/core/internal/path";
+import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 import type { GeneratedEntry } from "@skillset/core/internal/types";
+import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
+import { withWorkspaceReadBoundary } from "@skillset/core/internal/workspace-read-boundary";
 
 import {
   formatGeneratedEntryIdentity,
@@ -54,13 +59,31 @@ export class ReconcileScopeError extends Error {
   }
 }
 
+interface ReconcileManagedPathTestHooks {
+  /** Runs immediately before Core replans and writes the source. */
+  readonly beforeSourceWrite?: (sourcePath: string) => Promise<void> | void;
+  /** Runs after the source write and before generated output is rebuilt. */
+  readonly afterSourceWrite?: (sourcePath: string) => Promise<void> | void;
+}
+
 export async function reconcileManagedPath(
   rootPath: string,
   managedPath: string,
-  options: SkillsetOptions & { readonly choice?: ReconcileChoice; readonly write?: boolean } = {}
+  options: SkillsetOptions & {
+    readonly choice?: ReconcileChoice;
+    /** Internal deterministic fault and concurrency seams. */
+    readonly testHooks?: ReconcileManagedPathTestHooks;
+    readonly write?: boolean;
+  } = {}
 ): Promise<ReconcileReport> {
-  const { choice, write = false, ...skillsetOptions } = options;
-  const explanation = await explainPath(rootPath, managedPath, skillsetOptions);
+  const { choice, testHooks, write = false, ...skillsetOptions } = options;
+  // Discovery renders sources before we know which path to guard. Keep the
+  // drift check and rebuild outside this boundary so both see current Git ignores.
+  const explanation = await withWorkspaceReadBoundary(
+    rootPath,
+    () => explainPath(rootPath, managedPath, skillsetOptions),
+    { allowInternalAliases: true }
+  );
   if (explanation.kind.startsWith("source-")) {
     throw new Error(`skillset: reconcile requires a managed generated path; ${managedPath} is source`);
   }
@@ -76,7 +99,10 @@ export async function reconcileManagedPath(
     throw new Error(`skillset: reconcile requires a managed generated path; ${managedPath} has no generated owner`);
   }
 
-  const outputExists = await stat(resolve(rootPath, generatedPath)).then(() => true, () => false);
+  const generated = await prepareRepositoryMutationPath(rootPath, resolve(rootPath, generatedPath), {
+    createParents: false,
+  });
+  const outputExists = await stat(generated.path).then(() => true, () => false);
   const sourcePaths = [...new Set(ownershipEntries.map((entry) => entry.sourcePath))];
   const sourcePath = sourcePaths.length === 1 ? sourcePaths[0] : undefined;
   const auxiliarySkillOutput = ownershipEntries.some((entry) =>
@@ -154,8 +180,17 @@ export async function reconcileManagedPath(
   let backupManifestPath: string | undefined;
   let backupRunId: string | undefined;
   if (write && choice !== undefined) {
-    const applyBuild = async (): Promise<void> => {
-      const built = await buildSkillsetResult(rootPath, skillsetOptions);
+    const applyBuild = async (
+      sourceWrite?: SourceSuggestionWriteReceipt
+    ): Promise<void> => {
+      const built = sourceWrite === undefined
+        ? await buildSkillsetResult(rootPath, skillsetOptions)
+        : await buildSkillsetResultWithAuthority(rootPath, skillsetOptions, {
+            reconciliation: {
+              generated: sourceWrite.generated,
+              source: { content: sourceWrite.after, path: sourceWrite.path },
+            },
+          });
       if (!built.ok) {
         const reason = built.diagnostics.map((diagnostic) => diagnostic.message).join("; ");
         throw new Error(`skillset: reconcile build failed${reason.length === 0 ? "" : `: ${reason}`}`);
@@ -169,19 +204,39 @@ export async function reconcileManagedPath(
         throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
       }
       const sourceAbsolute = resolve(rootPath, sourcePath);
-      const originalSource = await readFile(sourceAbsolute, "utf8");
+      let sourceWrite: SourceSuggestionWriteReceipt | undefined;
       try {
+        await testHooks?.beforeSourceWrite?.(sourceAbsolute);
         outputResolution = await suggestSource(rootPath, managedPath, {
           ...skillsetOptions,
+          onSourceWrite: (write) => {
+            sourceWrite = write;
+          },
           ownershipEntries,
           write: true,
         });
         if (!outputResolution.wrote) {
           throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
         }
-        await applyBuild();
+        await testHooks?.afterSourceWrite?.(sourceAbsolute);
+        await applyBuild(sourceWrite);
       } catch (error) {
-        await writeFile(sourceAbsolute, originalSource, "utf8");
+        if (sourceWrite === undefined) throw error;
+        try {
+          await applyWorkspaceTransaction(rootPath, {
+            writes: [{
+              content: sourceWrite.before,
+              expectedContent: sourceWrite.after,
+              path: sourceWrite.path,
+            }],
+          });
+        } catch (rollbackError) {
+          throw new AggregateError(
+            [error, rollbackError],
+            `skillset: reconcile failed and source rollback failed: ${errorMessage(rollbackError)}; original error: ${errorMessage(error)}`,
+            { cause: error }
+          );
+        }
         throw error;
       }
     } else {
@@ -408,4 +463,8 @@ export function renderReconcileReport(report: ReconcileReport): string {
 
 function normalizeReconcilePath(path: string): string {
   return path.replaceAll("\\", "/");
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
