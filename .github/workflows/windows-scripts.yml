@@ -56,6 +56,7 @@ jobs:
           packages/core/src/__tests__/path.test.ts
           packages/core/src/__tests__/diagnostic-path.test.ts
           apps/skillset/src/__tests__/cli-diagnostic-paths.test.ts
+          apps/skillset/src/__tests__/plugin-path-provenance.test.ts
           apps/skillset/src/__tests__/runtime-hooks.test.ts
           apps/skillset/src/__tests__/runtime-hook-windows.test.ts
       - name: Preserve fresh-write rollback ownership on Windows

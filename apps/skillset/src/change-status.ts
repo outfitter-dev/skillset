@@ -2,7 +2,7 @@ import { isOpaquePluginIsland, isTextIslandFile } from "@skillset/core/internal/
 import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   diffSkillset,
@@ -14,7 +14,7 @@ import {
 } from "@skillset/core";
 import { RETIRED_RULE_KIND, RULE_SOURCE_HASH_DOMAIN } from "@skillset/schema";
 import { preprocessProjectAgentText } from "@skillset/core/internal/project-agent-preprocess";
-import { compareStrings, resolveInside } from "@skillset/core/internal/path";
+import { compareStrings, logicalDiagnosticPath, resolveInside, toLogicalDiagnosticPath } from "@skillset/core/internal/path";
 import { normalizeGeneratedFileMode } from "@skillset/core/internal/generated-file-mode";
 import { includesSourceHash, verifyStoredAgentHashes, type PendingEvidence } from "./agent-hash-compatibility";
 import { gitSafeEnv } from "./git-env";
@@ -572,7 +572,7 @@ async function sourcePathsForPath(
   const stats = await stat(sourcePath);
   if (stats.isFile()) return [relativePath(graph, sourcePath)];
   return (await collectFiles(sourcePath))
-    .filter((file) => !shouldSkip?.(relative(sourcePath, file)))
+    .filter((file) => !shouldSkip?.(logicalDiagnosticPath(sourcePath, file)))
     .map((file) => relativePath(graph, file))
     .sort(compareStrings);
 }
@@ -611,7 +611,7 @@ async function hashDirectory(
 ): Promise<void> {
   hash.update("dir\0");
   for (const file of await collectFiles(sourceDir)) {
-    const relativeFile = relative(sourceDir, file);
+    const relativeFile = logicalDiagnosticPath(sourceDir, file);
     if (shouldSkip?.(relativeFile)) continue;
     hash.update(relativeFile);
     hash.update("\0");
@@ -761,6 +761,7 @@ function formattedPreprocessDependencies(
 async function collectFiles(root: string): Promise<readonly string[]> {
   const entries = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: root, dot: true, onlyFiles: true }));
   return entries
+    .map((entry) => toLogicalDiagnosticPath(entry))
     .filter((entry) => !entry.split("/").some((part) => part === ".DS_Store"))
     .sort(compareStrings)
     .map((entry) => join(root, entry));
@@ -1336,7 +1337,7 @@ function isSourceUnitKind(value: string | undefined): value is SourceUnitKind {
 }
 
 function relativePath(graph: BuildGraph, path: string): string {
-  return relative(graph.rootPath, path).replaceAll("\\", "/");
+  return logicalDiagnosticPath(graph.rootPath, path);
 }
 
 function sortedUnique(values: readonly string[]): readonly string[] {

@@ -116,7 +116,7 @@ import {
   type LockItem,
   type LockRoot,
 } from "./render-support";
-import { hashRenderedFiles } from "./rendered-files-hash";
+import { compareRenderedPaths, hashRenderedFiles } from "./rendered-files-hash";
 import {
   renderCodexInterface,
   renderPluginManifest,
@@ -2897,7 +2897,7 @@ function stripUndefinedLockItem(item: LockItem): JsonRecord {
       : item.skillReferences.map((reference) => ({ ...reference })),
     sourceHash: item.sourceHash,
     sourceOrigin: item.sourceOrigin === undefined ? undefined : sourceOriginRecord(item.sourceOrigin),
-    sourcePath: item.sourcePath,
+    sourcePath: toLogicalDiagnosticPath(item.sourcePath),
     sourcePointer: item.sourcePointer,
     sourceUnit: item.sourceUnit,
     selectionRule: item.selectionRule,
@@ -3008,7 +3008,7 @@ function hashPluginSource(
     hash.update("\0dependencies\0");
     hash.update(dependencies.join("\n"));
   }
-  for (const file of [...sourceFiles].sort((left, right) => compareStrings(left.path, right.path))) {
+  for (const file of [...sourceFiles].sort(compareRenderedPaths)) {
     hash.update("\0companion\0");
     hash.update(normalizeManagedRelativePath(relative(outputRoot, file.path)));
     hash.update("\0");
@@ -3071,7 +3071,7 @@ async function hashPluginFeatureSource(feature: SourcePluginFeature): Promise<st
   } else {
     hash.update("dir\0");
     for (const file of await collectFiles(feature.sourcePath)) {
-      hash.update(relative(feature.sourcePath, file));
+      hash.update(logicalDiagnosticPath(feature.sourcePath, file));
       hash.update("\0");
       hash.update(normalizeGeneratedFileMode((await stat(file)).mode).toString(8));
       hash.update("\0");
@@ -3097,7 +3097,7 @@ async function hashSkillSource(
   hash.update("skillset-skill-source-v6\0");
 
   for (const file of await collectFiles(sourceDir)) {
-    const relativeFile = relative(sourceDir, file);
+    const relativeFile = logicalDiagnosticPath(sourceDir, file);
     if (relativeFile === "CHANGELOG.md") continue;
     hash.update("skill\0");
     hash.update(relativeFile);
@@ -3174,7 +3174,7 @@ async function hashResourceSource(
 
   hash.update("dir\0");
   for (const file of await collectFiles(resource.sourcePath)) {
-    hash.update(relative(resource.sourcePath, file));
+    hash.update(logicalDiagnosticPath(resource.sourcePath, file));
     hash.update("\0");
     hash.update(normalizeGeneratedFileMode((await stat(file)).mode).toString(8));
     hash.update("\0");
@@ -3192,7 +3192,7 @@ async function hashMarketplaceSource(
   const paths = [graph.rootConfigPath, ...graph.plugins.map((plugin) => plugin.configPath)]
     .sort(compareStrings);
   for (const path of paths) {
-    hash.update(relative(graph.rootPath, path).replaceAll("\\", "/"));
+    hash.update(logicalDiagnosticPath(graph.rootPath, path));
     hash.update("\0");
     hash.update(path === graph.rootConfigPath && graph.nativeRootRuleSource !== undefined
       ? graph.nativeRootRuleSource.effectiveConfigContent
