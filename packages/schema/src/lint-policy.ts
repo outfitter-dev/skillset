@@ -27,13 +27,19 @@ export interface LintPolicy<
   readonly rules: Readonly<Partial<Record<keyof R, { readonly max: number }>>>;
 }
 
+// Tagged YAML collections such as !!omap have entries invisible to Object.keys.
+const isPolicyRecord = (value: unknown): value is Record<string, unknown> =>
+  isSchemaRecord(value) &&
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
+
 /** Normalize both authoring formats before comparing or executing policy. */
 export const parseLintPolicy = <R extends Record<string, CountRule>>(
   input: unknown,
   registry: R
 ): LintPolicy<R> => {
   if (
-    !isSchemaRecord(input) ||
+    !isPolicyRecord(input) ||
     input.version !== 1 ||
     Object.keys(input).some(
       (key) => !["version", "preset", "rules"].includes(key)
@@ -45,7 +51,7 @@ export const parseLintPolicy = <R extends Record<string, CountRule>>(
   if (preset !== "standard" && preset !== "strict") {
     throw new Error("Unknown lint preset");
   }
-  if (!isSchemaRecord(rules)) {
+  if (!isPolicyRecord(rules)) {
     throw new Error("Expected a lint rules mapping");
   }
   const budgets = Object.keys(rules)
@@ -56,7 +62,7 @@ export const parseLintPolicy = <R extends Record<string, CountRule>>(
       }
       const options = rules[id];
       if (
-        !isSchemaRecord(options) ||
+        !isPolicyRecord(options) ||
         Object.keys(options).length !== 1 ||
         typeof options.max !== "number" ||
         !Number.isSafeInteger(options.max) ||

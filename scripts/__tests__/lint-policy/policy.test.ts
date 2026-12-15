@@ -135,6 +135,8 @@ test("native inspection agrees across sources without system runtimes or code ex
     process.execPath,
     "build",
     "--compile",
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
     path.join(import.meta.dir, "inspect.ts"),
     "--outfile",
     bin,
@@ -201,10 +203,29 @@ test("native inspection agrees across sources without system runtimes or code ex
     path.join(root, ".skillset/plugins/p-31"),
     path.join(root, "removed-plugin")
   );
+  await writeFile(
+    yaml,
+    "version: 1\npreset: strict\nrules: !!omap\n  - plugin/skill-count: { max: 30 }\n"
+  );
+  const ordered = run();
+  await rename(yaml, `${yaml}.ordered`);
+
   await writeFile(ts, source);
+  const preloadMarker = path.join(root, "preloaded");
+  const bunfig = path.join(root, "bunfig.toml");
+  await writeFile(
+    path.join(root, "preload.ts"),
+    'await Bun.write("preloaded", "yes");'
+  );
+  await writeFile(bunfig, 'preload = ["./preload.ts"]');
   expect(JSON.parse(run().stdout.toString()).diagnostics).toEqual([
     diagnostics[0],
   ]);
+
+  await rename(bunfig, `${bunfig}.disabled`);
+  expect(existsSync(preloadMarker)).toBe(false);
+  expect(ordered.exitCode).not.toBe(0);
+  expect(ordered.stderr.toString()).toContain("lint rules mapping");
 
   // Ordinary TypeScript formatting falls outside the static JSON subset.
   const formatted = source.replace('"preset":', "preset:");
