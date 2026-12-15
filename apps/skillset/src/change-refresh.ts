@@ -7,7 +7,7 @@ import {
 import type { JsonRecord } from "@skillset/core/internal/types";
 import { pendingLedgerEventsDir } from "@skillset/core/internal/pending-ledger-events";
 
-import { includesSourceHash } from "./agent-hash-compatibility";
+import { includesSourceHash } from "./source-hash";
 import { changeCheck, resolvePendingChangeRef, uncoveredSourceChanges } from "./change-entries";
 import type { ChangeLedgerLockOptions } from "./change-ledger-lock";
 import { withChangeLedgerMutation } from "./change-ledger-mutation";

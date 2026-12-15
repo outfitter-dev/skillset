@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { chmod, rm } from "node:fs/promises";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   buildSkillset,
@@ -8,9 +8,17 @@ import {
   parseCurrentGeneratedLock,
   verifySkillset,
 } from "@skillset/core";
+import { writeReleaseState } from "@skillset/core/internal/release-state";
 
-import { collectSourceInventory } from "../change-status";
-import { contractFixture, sourceInventoryUnit } from "./contract-test-helpers";
+import { changeCheck } from "../change-entries";
+import { changeStatus, collectSourceInventory } from "../change-status";
+import { planRelease } from "../release";
+import {
+  commitFixture,
+  contractFixture,
+  sourceInventoryUnit,
+  writePendingChange,
+} from "./contract-test-helpers";
 
 const folder = ".skillset/plugins/demo/skills/review";
 const skill = "plugins/demo/skills/review";
@@ -19,6 +27,11 @@ const output = `${skill}/references/guide/note.txt`;
 
 const fixture = () =>
   contractFixture({
+    ".skillset/plugins/demo/shared/assets/common.txt": "shared",
+    ".skillset/plugins/demo/skillset.yaml": `skillset:
+  name: demo
+  license: none
+`,
     "skillset.yaml": `skillset:
   name: portable
   license: none
@@ -30,10 +43,6 @@ marketplaces:
     title: Portable
     plugins:
       - plugin: demo
-`,
-    ".skillset/plugins/demo/skillset.yaml": `skillset:
-  name: demo
-  license: none
 `,
     [`${folder}/SKILL.md`]: `---
 name: review
@@ -47,16 +56,17 @@ Review the [guide](references/guide/note.txt).
 `,
     [source]: "guide",
     [`${folder}/references/guide0.txt`]: "neighbor",
-    ".skillset/plugins/demo/shared/assets/common.txt": "shared",
   });
 
 const selector = "plugin.demo.skill:review";
 const readSkill = async (root: string) => {
   const lock = parseCurrentGeneratedLock(
-    await Bun.file(join(root, "plugins/skillset.lock")).json()
+    await Bun.file(path.join(root, "plugins/skillset.lock")).json()
   );
   const record = lock.items.find((item) => item.kind === "plugin-skill");
-  if (record === undefined) throw new Error("missing plugin skill");
+  if (record === undefined) {
+    throw new Error("missing plugin skill");
+  }
   return record;
 };
 
@@ -103,12 +113,12 @@ test("nested plugin source and output identities survive write, check and repeat
     failures: [],
   });
   const contents = () =>
-    Promise.all(expected.map((file) => Bun.file(join(root, file)).text()));
+    Promise.all(expected.map((file) => Bun.file(path.join(root, file)).text()));
   const before = await contents();
   await buildSkillset(root);
   expect(await contents()).toEqual(before);
   expect(await diffSkillset(root)).toEqual(clean);
-  await Bun.write(join(root, source), "new guide\n");
+  await Bun.write(path.join(root, source), "new guide\n");
   const after = sourceInventoryUnit(
     await collectSourceInventory(root),
     selector
@@ -117,7 +127,7 @@ test("nested plugin source and output identities survive write, check and repeat
   const changed = await diffSkillset(root);
   expect(changed.changed).toContain(output);
   await buildSkillset(root);
-  await rm(join(root, output));
+  await rm(path.join(root, output));
   const missing = await diffSkillset(root);
   expect(missing.missing).toEqual([output]);
 });
@@ -126,7 +136,7 @@ test.skipIf(process.platform === "win32")(
   async () => {
     const root = await fixture();
     const literal = `${folder}/references/guide\\note.txt`;
-    await Bun.write(join(root, literal), "different\n");
+    await Bun.write(path.join(root, literal), "different\n");
     const unit = sourceInventoryUnit(
       await collectSourceInventory(root),
       selector
@@ -136,14 +146,14 @@ test.skipIf(process.platform === "win32")(
     await expect(buildSkillset(root)).rejects.toThrow(
       /would overwrite generated skill file/u
     );
-    expect(await Bun.file(join(root, output)).exists()).toBe(false);
+    expect(await Bun.file(path.join(root, output)).exists()).toBe(false);
   }
 );
 test.skipIf(process.platform === "win32")(
   "the executable bit still changes both provenance records",
   async () => {
     const root = await fixture();
-    const file = join(root, source);
+    const file = path.join(root, source);
     await chmod(file, 0o644);
     await buildSkillset(root);
     const initial = await readSkill(root);
@@ -161,3 +171,182 @@ test.skipIf(process.platform === "win32")(
     ).not.toBe(unit.hash);
   }
 );
+
+const aggregate = "plugin:demo";
+
+// Replay a0999f14 with native Windows paths for both the glob order and
+// the relative names. The parent digest embeds the former child digest.
+const windowsSkill =
+  "sha256:5f8718292d6bf74860319a542e0a95b98ee23eee1350867eefcfe56e6159e55a";
+const windowsPlugin =
+  "sha256:bd78a7b0088e92d4f7a3a28c02266888373f91da965089dd7d870ad6a1b160dc";
+
+// The old code sorted raw Bun.Glob names before hashing native paths.
+// Use the runner's real order on Windows, including prefix siblings.
+const previousHashes = async (root: string) => {
+  if (process.platform === "win32") {
+    const files = await Array.fromAsync(
+      new Bun.Glob("**/*").scan({
+        cwd: path.join(root, folder),
+        dot: true,
+        onlyFiles: true,
+      })
+    );
+    if (files.includes("references/guide/note.txt")) {
+      return {
+        pluginHash:
+          "sha256:9196d652ba89cc16b1220f998e87bb7f74c3b8861b7b43c143718e696dbdff99",
+        skillHash:
+          "sha256:a946c9ca8658d60d94a9bcbdc143a0934181b9e125089348e18b59fb367ee9f2",
+      };
+    }
+  }
+  return { pluginHash: windowsPlugin, skillHash: windowsSkill };
+};
+
+test("old Windows release records need the original nested files and never rewrite current hashes", async () => {
+  const root = await fixture();
+  await commitFixture(root);
+  const { skillHash, pluginHash } = await previousHashes(root);
+  await writeReleaseState(
+    root,
+    {
+      scopes: {
+        [selector]: { sourceHash: skillHash, version: "0.1.1" },
+        [aggregate]: { sourceHash: pluginHash, version: "0.1.1" },
+      },
+    },
+    { sourceDir: ".skillset" }
+  );
+  const status = await changeStatus(root);
+  expect(status.sourceChanges).toEqual([]);
+  expect(status.sourceUnits.find((u) => u.id === selector)?.hash).toBe(
+    "sha256:c35bced2b3e45317ef24e2a785657947a19fca9cb29477156c54293f2a744d85"
+  );
+  expect(status.sourceUnits.find((u) => u.id === aggregate)?.hash).toBe(
+    "sha256:0ee48f07bee8997c707b7f4982b66731fe68c51b8e0242f5ee04da488639b0ff"
+  );
+  await Bun.write(path.join(root, source), "edited\n");
+  const updated = await changeStatus(root);
+  expect(updated.sourceChanges.map((c) => c.id).toSorted()).toEqual(
+    [selector, aggregate].toSorted()
+  );
+});
+
+test("pending Windows evidence survives an upgrade but never covers a later edit", async () => {
+  const root = await fixture();
+  await commitFixture(root);
+  const reasonId = "6965ba3dd2a9";
+  const reason = "Keep the nested plugin review instructions in sync.";
+  const { skillHash } = await previousHashes(root);
+  const ledger = path.join(root, ".skillset/changes/ledger.jsonl");
+  await writePendingChange(root, `${reasonId}.md`, reason);
+  await Bun.write(
+    ledger,
+    `${JSON.stringify({
+      createdAt: "2026-10-12T00:00:00.000Z",
+      id: "evt-upgrade",
+      payload: {
+        bump: "patch",
+        reason,
+        reasonId,
+        sourceUnits: [
+          {
+            hashSchema: "skillset-source-unit-v3",
+            selector,
+            sourceHash: skillHash,
+          },
+        ],
+      },
+      schemaVersion: 1,
+      type: "reason.created",
+    })}\n`
+  );
+  const before = await Bun.file(ledger).text();
+  const check = await changeCheck(root);
+  expect(check.issues).toEqual([]);
+  const plan = await planRelease(root);
+  expect(plan.scopes.find((s) => s.scope === selector)?.sourceHash).toBe(
+    "sha256:c35bced2b3e45317ef24e2a785657947a19fca9cb29477156c54293f2a744d85"
+  );
+  expect(await Bun.file(ledger).text()).toEqual(before);
+  await Bun.write(path.join(root, source), "changed\n");
+  await expect(planRelease(root)).rejects.toThrow("change-evidence-stale");
+});
+
+test("marketplace hashes sort prefix siblings by logical config path", async () => {
+  const root = await fixture();
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo0/skillset.yaml"),
+    "skillset:\n  name: demo0\n  license: none\n"
+  );
+  await Bun.write(
+    path.join(root, ".skillset/plugins/demo0/skills/second/SKILL.md"),
+    "---\nname: second\ndescription: Confirm.\n---\n\nConfirm.\n"
+  );
+  const config = path.join(root, "skillset.yaml");
+  const contents = await Bun.file(config).text();
+  await Bun.write(config, `${contents.trimEnd()}\n      - plugin: demo0\n`);
+  await buildSkillset(root);
+  const lock = parseCurrentGeneratedLock(
+    await Bun.file(path.join(root, "skillset.lock")).json()
+  );
+  expect(
+    lock.items
+      .filter((item) => item.feature === "marketplaces")
+      .map((item) => [item.name, item.sourceHash])
+  ).toEqual([
+    [
+      "chatgpt-marketplace",
+      "sha256:710c0ccd90f041cc5eaaa3d2e73c4092e7496bce1b62c609d2f0734500a18ba3",
+    ],
+    [
+      "claude-marketplace",
+      "sha256:bee78f622bf582c66087ce58e822e597f5752a7220a488c20a11dd8744cea0f4",
+    ],
+  ]);
+});
+
+test("the Windows plugin baseline includes companion descendants and current config", async () => {
+  const root = await fixture();
+  const companion = "plugin.demo.companion:scripts";
+  const file = path.join(root, ".skillset/plugins/demo/scripts/bin/check.js");
+  await Bun.write(file, "console.log('demo')\n");
+  await commitFixture(root);
+  await writeReleaseState(
+    root,
+    {
+      scopes: {
+        [companion]: {
+          sourceHash:
+            "sha256:aad870edbf15840dda7668bb02288130af4d1cf9286a97179da7fc2328503e7e",
+          version: "0.1.1",
+        },
+        [aggregate]: {
+          sourceHash:
+            "sha256:67c7cef6feeb44c8fd5c633d39f9dd4190c2e35a2335cf236112f1bb6e425360",
+          version: "0.1.1",
+        },
+      },
+    },
+    { sourceDir: ".skillset" }
+  );
+  const changed = async () => {
+    const status = await changeStatus(root);
+    return status.sourceChanges.map((c) => c.id);
+  };
+  expect(await changed()).toEqual([]);
+  const added = path.join(root, ".skillset/plugins/demo/scripts/bin/extra.js");
+  await Bun.write(added, "extra\n");
+  expect(await changed()).toEqual(
+    expect.arrayContaining([companion, aggregate])
+  );
+  await rm(added);
+  expect(await changed()).toEqual([]);
+  const config = path.join(root, ".skillset/plugins/demo/skillset.yaml");
+  await Bun.write(config, `${await Bun.file(config).text()}# changed config\n`);
+  expect(await changed()).toEqual(
+    expect.arrayContaining(["plugin.demo.config:root", aggregate])
+  );
+  expect(await changed()).not.toContain(companion);
+});

@@ -3190,9 +3190,10 @@ async function hashMarketplaceSource(
   const hash = createHash("sha256");
   hash.update(`skillset-${target === "codex" ? LEGACY_CHATGPT_BUNDLE_SEGMENT : target}-marketplace-source-v1\0`);
   const paths = [graph.rootConfigPath, ...graph.plugins.map((plugin) => plugin.configPath)]
-    .sort(compareStrings);
-  for (const path of paths) {
-    hash.update(logicalDiagnosticPath(graph.rootPath, path));
+    .map((path) => ({ path, key: logicalDiagnosticPath(graph.rootPath, path) }))
+    .sort((left, right) => compareStrings(left.key, right.key));
+  for (const { path, key } of paths) {
+    hash.update(key);
     hash.update("\0");
     hash.update(path === graph.rootConfigPath && graph.nativeRootRuleSource !== undefined
       ? graph.nativeRootRuleSource.effectiveConfigContent

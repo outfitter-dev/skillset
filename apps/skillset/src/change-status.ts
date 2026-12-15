@@ -1,5 +1,4 @@
 import { isOpaquePluginIsland, isTextIslandFile } from "@skillset/core/internal/native-island-preprocess";
-import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,7 +15,8 @@ import { RETIRED_RULE_KIND, RULE_SOURCE_HASH_DOMAIN } from "@skillset/schema";
 import { preprocessProjectAgentText } from "@skillset/core/internal/project-agent-preprocess";
 import { compareStrings, logicalDiagnosticPath, resolveInside, toLogicalDiagnosticPath } from "@skillset/core/internal/path";
 import { normalizeGeneratedFileMode } from "@skillset/core/internal/generated-file-mode";
-import { includesSourceHash, verifyStoredAgentHashes, type PendingEvidence } from "./agent-hash-compatibility";
+import { verifyStoredAgentHashes, type PendingEvidence } from "./agent-hash-compatibility";
+import { includesSourceHash, SourceHash } from "./source-hash";
 import { gitSafeEnv } from "./git-env";
 import { removeTemporaryRootBestEffort } from "./temporary-root";
 import {
@@ -295,7 +295,7 @@ async function rootConfigUnit(graph: BuildGraph): Promise<SourceUnit> {
           ...(await regionsForYaml(manifestPath)),
         ]);
   return {
-    hash: digest(hash),
+    hash: hash.digest(),
     hashSchema: SOURCE_HASH_SCHEMA,
     id: selectorForRootConfig(),
     kind: "root-config",
@@ -314,15 +314,15 @@ async function fileUnit(
   hashId: string = id
 ): Promise<SourceUnit> {
   const sourcePaths = [relativePath(graph, sourcePath)];
-  return {
-    hash: await hashPath(kind, sourcePath, { id: hashId, sourcePaths }),
+  const hash = await hashPath(kind, sourcePath, { id: hashId, sourcePaths });
+  return hash.unit({
     hashSchema: SOURCE_HASH_SCHEMA,
     id,
     kind,
     regions,
     sourcePath: sourcePaths[0] ?? "",
     sourcePaths,
-  };
+  });
 }
 
 async function skillUnit(
@@ -342,15 +342,14 @@ async function skillUnit(
   await hashDirectory(hash, sourceDir, isGeneratedEntityChangelogPath, skill);
   await hashResources(hash, skill.resources);
   await hashPreprocessDependencies(hash, graph, preprocessDependencies);
-  return {
-    hash: digest(hash),
+  return hash.unit({
     hashSchema: SOURCE_HASH_SCHEMA,
     id,
     kind,
     regions: regionsForRecord(skill.frontmatter),
     sourcePath: relativePath(graph, skill.sourcePath),
     sourcePaths,
-  };
+  });
 }
 
 async function ruleUnit(graph: BuildGraph, rule: SourceRule): Promise<SourceUnit> {
@@ -366,7 +365,7 @@ async function ruleUnit(graph: BuildGraph, rule: SourceRule): Promise<SourceUnit
   await hashPreprocessDependencies(hash, graph, preprocessDependencies);
   const sourcePath = relativePath(graph, rule.sourcePath);
   return {
-    hash: digest(hash),
+    hash: hash.digest(),
     hashSchema: SOURCE_HASH_SCHEMA,
     id: selectorForRule(rule.id),
     kind: "rule",
@@ -392,7 +391,7 @@ async function projectAgentHash(
   hash.update(agent.body);
   hash.update("\0");
   await hashPreprocessDependencies(hash, graph, preprocessDependencies);
-  return digest(hash);
+  return hash.digest();
 }
 
 async function projectAgentUnit(graph: BuildGraph, agent: SourceProjectAgent): Promise<SourceUnit> {
@@ -433,7 +432,7 @@ async function islandUnit(
   await hashPreprocessDependencies(hash, graph, preprocessDependencies);
   const sourcePath = relativePath(graph, island.sourcePath);
   return {
-    hash: digest(hash),
+    hash: hash.digest(),
     hashSchema: SOURCE_HASH_SCHEMA,
     id,
     kind: "target-native-island",
@@ -463,15 +462,14 @@ async function pluginFeatureUnit(
   hash.update(feature.targetPath);
   hash.update("\0source\0");
   await hashPathInto(hash, feature.sourcePath);
-  return {
-    hash: digest(hash),
+  return hash.unit({
     hashSchema: SOURCE_HASH_SCHEMA,
     id,
     kind: "plugin-feature",
     regions: [{ name: feature.key, severityBearing: true }],
     sourcePath: sourcePaths[0] ?? relativePath(graph, feature.sourcePath),
     sourcePaths,
-  };
+  });
 }
 
 async function pluginCompanionUnits(
@@ -515,22 +513,21 @@ function pluginAggregateUnit(
   for (const child of childUnits) {
     hash.update(child.id);
     hash.update("\0");
-    hash.update(child.hash);
+    hash.child(child);
     hash.update("\0");
   }
   const sourcePaths = sortedUnique([
     relativePath(graph, plugin.configPath),
     ...childUnits.flatMap((unit) => unit.sourcePaths),
   ]);
-  return {
-    hash: digest(hash),
+  return hash.unit({
     hashSchema: SOURCE_HASH_SCHEMA,
     id: `plugin:${plugin.id}`,
     kind: "plugin",
     regions: regionsForRecord(plugin.metadata),
     sourcePath: relativePath(graph, plugin.configPath),
     sourcePaths,
-  };
+  });
 }
 
 const PRE_CURSOR_PLUGIN_HASH_TARGET_COUNT = 2;
@@ -581,16 +578,16 @@ async function hashPath(
   kind: SourceUnitKind,
   sourcePath: string,
   metadata: JsonRecord
-): Promise<string> {
+): Promise<SourceHash> {
   const hash = createSourceHash(kind);
   hash.update("metadata\0");
   hash.update(stringifyJson(metadata));
   hash.update("\0source\0");
   await hashPathInto(hash, sourcePath);
-  return digest(hash);
+  return hash;
 }
 
-async function hashPathInto(hash: ReturnType<typeof createHash>, sourcePath: string): Promise<void> {
+async function hashPathInto(hash: SourceHash, sourcePath: string): Promise<void> {
   const stats = await stat(sourcePath);
   if (stats.isFile()) {
     hash.update("file\0");
@@ -604,21 +601,19 @@ async function hashPathInto(hash: ReturnType<typeof createHash>, sourcePath: str
 }
 
 async function hashDirectory(
-  hash: ReturnType<typeof createHash>,
+  hash: SourceHash,
   sourceDir: string,
   shouldSkip?: RelativePathPredicate,
   skill?: SourceSkill
 ): Promise<void> {
-  hash.update("dir\0");
-  for (const file of await collectFiles(sourceDir)) {
-    const relativeFile = logicalDiagnosticPath(sourceDir, file);
-    if (shouldSkip?.(relativeFile)) continue;
-    hash.update(relativeFile);
-    hash.update("\0");
-    hashExecutableMode(hash, (await stat(file)).mode);
-    hash.update(file === skill?.sourcePath && skill.semanticSourceContent !== undefined ? skill.semanticSourceContent : await readFile(file));
-    hash.update("\0");
-  }
+  const files = (await collectFiles(sourceDir))
+    .map((path) => ({ path, key: logicalDiagnosticPath(sourceDir, path) }))
+    .filter(({ key }) => !shouldSkip?.(key));
+  await hash.directory(files, async (file) => ({
+    executable: normalizeGeneratedFileMode((await stat(file)).mode) === 0o755,
+    bytes: file === skill?.sourcePath && skill.semanticSourceContent !== undefined
+      ? skill.semanticSourceContent : await readFile(file),
+  }));
 }
 
 function isGeneratedEntityChangelogPath(path: string): boolean {
@@ -626,7 +621,7 @@ function isGeneratedEntityChangelogPath(path: string): boolean {
 }
 
 async function hashResources(
-  hash: ReturnType<typeof createHash>,
+  hash: SourceHash,
   resources: readonly SourceResource[]
 ): Promise<void> {
   for (const resource of [...resources].sort((left, right) => compareStrings(left.targetPath, right.targetPath))) {
@@ -641,7 +636,7 @@ async function hashResources(
 }
 
 async function hashPreprocessDependencies(
-  hash: ReturnType<typeof createHash>,
+  hash: SourceHash,
   graph: BuildGraph,
   dependencies: readonly string[]
 ): Promise<void> {
@@ -767,8 +762,8 @@ async function collectFiles(root: string): Promise<readonly string[]> {
     .map((entry) => join(root, entry));
 }
 
-function createSourceHash(kind: SourceUnitKind): ReturnType<typeof createHash> {
-  const hash = createHash("sha256");
+function createSourceHash(kind: SourceUnitKind): SourceHash {
+  const hash = new SourceHash();
   // v3 is byte-compatible with v2 for non-executable files so existing
   // baselines migrate without false source changes. Executable intent adds a
   // new domain marker below and therefore cannot remain invisible.
@@ -780,15 +775,8 @@ function createSourceHash(kind: SourceUnitKind): ReturnType<typeof createHash> {
   return hash;
 }
 
-function hashExecutableMode(hash: ReturnType<typeof createHash>, mode: number): void {
-  if (normalizeGeneratedFileMode(mode) !== 0o755) return;
-  hash.update("mode\0");
-  hash.update("0755");
-  hash.update("\0");
-}
-
-function digest(hash: ReturnType<typeof createHash>): string {
-  return `sha256:${hash.digest("hex")}`;
+function hashExecutableMode(hash: SourceHash, mode: number): void {
+  hash.executable(normalizeGeneratedFileMode(mode) === 0o755);
 }
 
 function dedupeUnits(units: readonly SourceUnit[]): readonly SourceUnit[] {

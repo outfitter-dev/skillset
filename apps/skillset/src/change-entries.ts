@@ -14,7 +14,7 @@ import {
   type SourceUnit,
   type SourceUnitChange,
 } from "./change-status";
-import { includesSourceHash } from "./agent-hash-compatibility";
+import { includesSourceHash } from "./source-hash";
 import { CliUsageError } from "./cli-output";
 import { readString } from "@skillset/core/internal/config";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
