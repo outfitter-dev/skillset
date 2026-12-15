@@ -218,7 +218,12 @@ test("an invisible Windows version leaves a prefix the protected release can res
   );
   const retryPlan = planCoordinatedRelease(states, version, tag);
   expect(retryPlan.mode).toBe("recover");
-  expect(retryPlan.missing).toEqual([windows, "@skillset/cli", "skillset"]);
+  expect(retryPlan.missing).toEqual([
+    windows,
+    "@skillset/env",
+    "@skillset/cli",
+    "skillset",
+  ]);
 
   // If Windows appears after planning, the publisher skips its occupied version.
   expect(
@@ -229,7 +234,12 @@ test("an invisible Windows version leaves a prefix the protected release can res
       probe.io
     )
   ).toBe(true);
-  expect(probe.calls).toEqual([windows, "@skillset/cli", "skillset"]);
+  expect(probe.calls).toEqual([
+    windows,
+    "@skillset/env",
+    "@skillset/cli",
+    "skillset",
+  ]);
 });
 
 function delayedProvenanceHarness(visibleAfter: ReadonlyMap<string, number>) {
