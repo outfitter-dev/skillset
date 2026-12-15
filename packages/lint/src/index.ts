@@ -27,3 +27,4 @@ export type {
   LintSeverity,
   LintSubject,
 } from "./types";
+export { runCountPolicy, type CountSubject } from "./count-policy";
