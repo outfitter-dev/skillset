@@ -6,13 +6,17 @@ import type { SourceUnit } from "./change-status";
 
 // Compatibility belongs only to this inventory read. Never serialize an old
 // digest into a new lock, change record, release or public status report.
-const historicalHashes = new WeakMap<SourceUnit, string>();
+const historicalHashes = new WeakMap<
+  SourceUnit,
+  { native: string; slash: string } | null
+>();
 
 export const rememberHistoricalHash = (
   unit: SourceUnit,
-  hash: string
+  native: string,
+  slash = native
 ): void => {
-  historicalHashes.set(unit, hash);
+  historicalHashes.set(unit, { native, slash });
 };
 
 export const includesSourceHash = (
@@ -27,38 +31,56 @@ export const includesSourceHash = (
     return false;
   }
   const historical = historicalHashes.get(unit);
-  return historical !== undefined && hashes.includes(historical);
+  return (
+    !!historical &&
+    (hashes.includes(historical.native) || hashes.includes(historical.slash))
+  );
 };
 
 type Chunk = string | Uint8Array;
-const executableMarker = "mode\u00000755\0";
+const executableMarker = ["mode", "0755", ""].join("\0");
 
-// Windows used native directory keys inside v3 hashes. Fork only where the
-// streams diverge, so both digests describe the same reads, modes and metadata.
+// Old Windows inventories hashed native names after sorting raw glob results.
+// Reconstruct both possible orders from the same bytes. Only fork a hash
+// when its input diverges, and keep each order consistent across children.
 export class SourceHash {
   readonly #current = createHash("sha256");
   #windows?: ReturnType<typeof createHash>;
+  #slashGlob?: ReturnType<typeof createHash>;
   #ambiguous = false;
 
-  update(current: Chunk, windows: Chunk = current): void {
+  update(
+    current: Chunk,
+    windows: Chunk = current,
+    slashGlob: Chunk = windows
+  ): void {
+    if (windows !== slashGlob) {
+      this.#slashGlob ??= (this.#windows ?? this.#current).copy();
+    }
     if (current !== windows) {
       this.#windows ??= this.#current.copy();
     }
     this.#current.update(current);
     this.#windows?.update(windows);
+    this.#slashGlob?.update(slashGlob);
   }
 
   executable(executable: boolean, windows = executable): void {
     if (executable || windows) {
       this.update(
         executable ? executableMarker : "",
-        windows ? executableMarker : ""
+        windows ? executableMarker : "",
+        executable ? executableMarker : ""
       );
     }
   }
 
   child(unit: SourceUnit): void {
-    this.update(unit.hash, historicalHashes.get(unit));
+    const historical = historicalHashes.get(unit);
+    if (historical === null) {
+      this.#ambiguous = true;
+    }
+    this.update(unit.hash, historical?.native, historical?.slash);
   }
 
   async directory(
@@ -95,10 +117,10 @@ export class SourceHash {
       const previous = old[index] ?? entry;
       const currentFile = await take(entry.path);
       const oldFile = await take(previous.path);
-      this.update(entry.key, previous.windows);
+      this.update(entry.key, previous.windows, entry.windows);
       this.update("\0");
       this.executable(currentFile.executable, oldFile.executable);
-      this.update(currentFile.bytes, oldFile.bytes);
+      this.update(currentFile.bytes, oldFile.bytes, currentFile.bytes);
       this.update("\0");
     });
   }
@@ -109,12 +131,16 @@ export class SourceHash {
 
   unit(fields: Omit<SourceUnit, "hash">): SourceUnit {
     const unit = { hash: this.digest(), ...fields };
-    if (
-      this.#windows &&
-      !this.#ambiguous &&
-      !unit.sourcePaths.some((p) => p.includes("\\"))
-    ) {
-      rememberHistoricalHash(unit, `sha256:${this.#windows.digest("hex")}`);
+    if (this.#ambiguous || unit.sourcePaths.some((p) => p.includes("\\"))) {
+      historicalHashes.set(unit, null);
+    } else if (this.#windows || this.#slashGlob) {
+      const native = this.#windows
+        ? `sha256:${this.#windows.digest("hex")}`
+        : unit.hash;
+      const slash = this.#slashGlob
+        ? `sha256:${this.#slashGlob.digest("hex")}`
+        : native;
+      rememberHistoricalHash(unit, native, slash);
     }
     return unit;
   }
