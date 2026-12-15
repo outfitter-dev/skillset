@@ -484,9 +484,10 @@ function scanJsonRetiredDefaults(file: string, content: string): readonly Termin
 
 const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
 
-async function runText(command: readonly string[]): Promise<string> {
-  const subprocess = Bun.spawn([...command], {
-    cwd: rootDir,
+export async function trackedTerminologyFiles(cwd: string): Promise<string[]> {
+  const command = ["git", "ls-files"];
+  const subprocess = Bun.spawn(command, {
+    cwd,
     env: gitSafeEnv(),
     stderr: "pipe",
     stdout: "pipe",
@@ -497,12 +498,11 @@ async function runText(command: readonly string[]): Promise<string> {
     new Response(subprocess.stderr).text(),
   ]);
   if (exitCode !== 0) throw new Error(`${command.join(" ")} failed: ${stderr.trim()}`);
-  return stdout;
+  return stdout.split("\n").map((line) => line.trim()).filter(Boolean).filter(isScannablePath);
 }
 
 async function main(): Promise<void> {
-  const tracked = (await runText(["git", "ls-files"])).split("\n").map((line) => line.trim()).filter(Boolean);
-  const scannable = tracked.filter(isScannablePath);
+  const scannable = await trackedTerminologyFiles(rootDir);
   const violations: TerminologyViolation[] = [];
   for (const file of scannable) {
     if (!existsSync(`${rootDir}/${file}`)) continue;

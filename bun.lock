@@ -8,6 +8,7 @@
         "@changesets/cli": "^2.31.0",
         "@clack/prompts": "^1.9.0",
         "@ropes/cli": "0.4.0",
+        "@ropes/core": "0.4.0",
         "@skillset/core": "workspace:*",
         "@skillset/legend": "workspace:*",
         "@skillset/lint": "workspace:*",
