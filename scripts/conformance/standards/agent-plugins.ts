@@ -408,13 +408,11 @@ async function visit(
   files: { hash: string; mode: number; path: string }[]
 ): Promise<void> {
   const entries = await readdir(directory, { withFileTypes: true });
-  // Sequential traversal keeps receipt order stable and bounds open files.
-  // oxlint-disable-next-line eslint/no-await-in-loop
   for (const entry of entries.toSorted((left, right) =>
     left.name.localeCompare(right.name)
   )) {
     const entryPath = path.join(directory, entry.name);
-    // oxlint-disable-next-line eslint/no-await-in-loop
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Reject symlinks before reading or descending into each entry.
     const stats = await lstat(entryPath);
     if (stats.isSymbolicLink()) {
       throw new Error(
@@ -422,14 +420,14 @@ async function visit(
       );
     }
     if (stats.isDirectory()) {
-      // oxlint-disable-next-line eslint/no-await-in-loop
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Finish this subtree before its next sibling to preserve receipt order.
       await visit(root, entryPath, files);
       continue;
     }
     if (!stats.isFile()) {
       continue;
     }
-    // oxlint-disable-next-line eslint/no-await-in-loop
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Read one file at a time to bound open descriptors.
     const content = await readFile(entryPath);
     files.push({
       hash: hashBytes(content),
