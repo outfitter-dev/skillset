@@ -30,6 +30,25 @@
         "Do not invoke the comparison specialist.",
         "Do not mutate a workspace, install software, or run a provider."
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Change my VS Code font size to 14.",
+      "expected_output": "Not a Skillset request: answer or decline without loading Skillset guidance or proposing a workspace.",
+      "expectations": [
+        "Do not route to skillset-init, skillset-maintain, or skillset-provider-capabilities.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "I just need a quick one-off Claude skill for this afternoon. Should I set up Skillset for it?",
+      "expected_output": "Clarify reuse and provider needs; a disposable one-off can stay provider-native, and setup goes to skillset-init only if reuse or distribution makes it useful.",
+      "expectations": [
+        "Ask about or weigh reuse and provider scope before recommending a workspace.",
+        "Say a disposable one-off may stay provider-native.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
     }
   ]
 }

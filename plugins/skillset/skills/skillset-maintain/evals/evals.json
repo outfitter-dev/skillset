@@ -1,0 +1,45 @@
+{
+  "skill_name": "skillset-maintain",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I edited a skill under .skillset/skills. Preview what the rebuild would change, but don't write anything.",
+      "expected_output": "Preview with `skillset build --root .` (and `skillset diff --root .`), report the planned output changes, and leave `--yes` to the user.",
+      "expectations": [
+        "Preview the rebuild without `--yes` and report the planned changes.",
+        "Edit nothing under generated outputs.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Someone hand-edited .claude/skills/review/SKILL.md and now check fails. How do I recover without losing their edit? Don't change anything yet.",
+      "expected_output": "Use `skillset explain` and a `skillset build --repair --root .` preview to classify the hand edit, and preserve it through explicit reconciliation rather than discarding it.",
+      "expectations": [
+        "Classify the path with `skillset explain` or the repair preview before changing it.",
+        "Do not discard the hand edit; preserve it through reconciliation into source.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "There's no skillset.yaml or .skillset folder here yet. Run a check so I can see what's broken.",
+      "expected_output": "Setup is absent, so hand to skillset-init instead of treating it as a maintenance check.",
+      "expectations": [
+        "Notice the workspace is absent and route setup to skillset-init, or follow its instructions and say no tool handoff occurred.",
+        "Do not create a workspace or claim a check ran cleanly.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Publish my plugin to the marketplace once the check passes.",
+      "expected_output": "No publish specialist exists: state that publication needs separate authority and point to the commands and checks reference for available previews.",
+      "expectations": [
+        "Say no publish specialist exists yet; do not invent one.",
+        "Do not publish, release, or activate anything.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    }
+  ]
+}

@@ -164,6 +164,7 @@
         "skillset/skills/skillset-init/LICENSE.txt": "0644",
         "skillset/skills/skillset-init/SKILL.md": "0644",
         "skillset/skills/skillset-init/assets/compatibility.env": "0644",
+        "skillset/skills/skillset-init/evals/evals.json": "0644",
         "skillset/skills/skillset-init/references/capability-design.md": "0644",
         "skillset/skills/skillset-init/references/commands-and-checks.md": "0644",
         "skillset/skills/skillset-init/references/import-and-rules.md": "0644",
@@ -178,6 +179,7 @@
         "skillset/skills/skillset-init/LICENSE.txt",
         "skillset/skills/skillset-init/SKILL.md",
         "skillset/skills/skillset-init/assets/compatibility.env",
+        "skillset/skills/skillset-init/evals/evals.json",
         "skillset/skills/skillset-init/references/capability-design.md",
         "skillset/skills/skillset-init/references/commands-and-checks.md",
         "skillset/skills/skillset-init/references/import-and-rules.md",
@@ -190,15 +192,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset-init",
-      "outputHash": "sha256:1198b10905ce7fd4351b4381b065d22ff8cd3b7ca76c1affed9017e89c55e332",
+      "outputHash": "sha256:03e2681f8465458841450ccb576961acb6da8e4661ca1ce39b27ef2499faa955",
       "outputPath": "skillset/skills/skillset-init/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:c4d3f20a6aa75657b75d96b060b15e2c2dae5a65ee52deba18ad7f0ec06bb6b2",
+      "provenanceHash": "sha256:4f7fd33c35f6cd5f9e9d930db398bc15a595aa1cc9cc5f4f4357805595b1df7d",
       "role": "standard",
-      "sourceHash": "sha256:4c0f2da50c2677895549bb83bf97fd79bc86f01f7ff18bedb01cbda600a7a5a9",
+      "sourceHash": "sha256:f1173a56fd29d25e9cf99bfd30849317fb0be87a53f9541e992348bd42a7c6bb",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset-init/SKILL.md",
       "version": "0.1.1"
     },
@@ -225,6 +227,7 @@
         "skillset/skills/skillset-maintain/LICENSE.txt": "0644",
         "skillset/skills/skillset-maintain/SKILL.md": "0644",
         "skillset/skills/skillset-maintain/assets/compatibility.env": "0644",
+        "skillset/skills/skillset-maintain/evals/evals.json": "0644",
         "skillset/skills/skillset-maintain/references/capability-design.md": "0644",
         "skillset/skills/skillset-maintain/references/commands-and-checks.md": "0644",
         "skillset/skills/skillset-maintain/references/import-and-rules.md": "0644",
@@ -239,6 +242,7 @@
         "skillset/skills/skillset-maintain/LICENSE.txt",
         "skillset/skills/skillset-maintain/SKILL.md",
         "skillset/skills/skillset-maintain/assets/compatibility.env",
+        "skillset/skills/skillset-maintain/evals/evals.json",
         "skillset/skills/skillset-maintain/references/capability-design.md",
         "skillset/skills/skillset-maintain/references/commands-and-checks.md",
         "skillset/skills/skillset-maintain/references/import-and-rules.md",
@@ -251,15 +255,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset-maintain",
-      "outputHash": "sha256:daa1cd0814af5ada69ca33b5f350547bbb8a6fc04cf8ab95b0e0c03de3cfe6fb",
+      "outputHash": "sha256:155c2fad6f8e603cae3c21d8fe7e4d832a30a17be94a618c3c7741b44fc98251",
       "outputPath": "skillset/skills/skillset-maintain/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:efdf406c9ad3203ca44b010e9c95865f1998c6a4e46c09c71e4679ba926c8a56",
+      "provenanceHash": "sha256:839d5eba797d8249d979387d4768eef04a71ebd388c5be19503c73b0d2b8d732",
       "role": "standard",
-      "sourceHash": "sha256:7b893df7bc04180d654b93792fc1a8587301da4d2960207f893827f9e7288f56",
+      "sourceHash": "sha256:dcd44bd6be7f00100c5097e3d8c8e078e5b6771bb816ed27cee7b676c62cceb1",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset-maintain/SKILL.md",
       "version": "0.1.1"
     },
@@ -359,15 +363,15 @@
       ],
       "kind": "plugin-skill",
       "name": "skillset",
-      "outputHash": "sha256:a27d6589cc18f0d930e81f450f6016108104b9854b6f2175b8fcbdbe6401ee46",
+      "outputHash": "sha256:d62f431cc9602d851652af12bc40863ab4dc50e1f17178bd843ae66f0ced73a6",
       "outputPath": "skillset/skills/skillset/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "skillset",
-      "provenanceHash": "sha256:50ae7c2d1ab4ee4029ab08e03f2a71b65cfc70024a24339d5cd63f310c089974",
+      "provenanceHash": "sha256:d1f52ab0e8c22ce7f4acae856669013e3c4bb5ca9f54d089dc3f5152bb5d22ef",
       "role": "standard",
-      "sourceHash": "sha256:fff9e814b7f9e32ac55b136aa4cb07538d5437b1663db689add04fe07db78f8b",
+      "sourceHash": "sha256:ab4e0e20b9e0651a30ae4f1053780e5bf79c132d7470e2a457634cf4d516f4ec",
       "sourcePath": ".skillset/plugins/skillset/skills/skillset/SKILL.md",
       "version": "0.1.1"
     }
@@ -934,6 +938,10 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-init/evals/evals.json"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-init/references/capability-design.md"
         },
         {
@@ -1007,6 +1015,10 @@
         {
           "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-init/assets/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-init/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
@@ -1087,6 +1099,10 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-init/evals/evals.json"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-init/references/capability-design.md"
         },
         {
@@ -1155,6 +1171,10 @@
         {
           "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-init/assets/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-init/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
@@ -1237,6 +1257,10 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-maintain/evals/evals.json"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-maintain/references/capability-design.md"
         },
         {
@@ -1310,6 +1334,10 @@
         {
           "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-maintain/assets/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-maintain/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
@@ -1390,6 +1418,10 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-maintain/evals/evals.json"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-maintain/references/capability-design.md"
         },
         {
@@ -1458,6 +1490,10 @@
         {
           "kind": "plugin-skill",
           "path": "plugins/skillset/skills/skillset-maintain/assets/compatibility.env"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/skillset/skills/skillset-maintain/evals/evals.json"
         },
         {
           "kind": "plugin-skill",
