@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import {
   applyNextVersionToManifests,
@@ -9,6 +11,7 @@ import {
 } from "../next-release";
 import { distTagForVersion } from "../publish";
 import { RELEASE_PACKAGE_SPECS } from "../release-packages";
+import { createTestFixtureRoot } from "../test-helpers/fixture-root";
 
 function releaseManifests(version: string) {
   const manifests: Record<string, Record<string, unknown>> = {};
@@ -154,5 +157,79 @@ describe("next channel source freshness", () => {
     expect(
       supersededSourceReason({ mainHeadSha: undefined, sourceSha: older })
     ).toContain("could not read the current main head");
+  });
+});
+
+describe.skipIf(process.platform === "win32")("next publish guard", () => {
+  const source = "a".repeat(40);
+  const newer = "b".repeat(40);
+
+  test.each([
+    {
+      conclusion: "allows the current source",
+      exit: 0,
+      log: "is still the main head",
+      main: source,
+      output: "should_publish=true\n",
+    },
+    {
+      conclusion: "skips a superseded source",
+      exit: 0,
+      log: "is no longer main",
+      main: newer,
+      output: "should_publish=false\n",
+    },
+    {
+      conclusion: "fails when the main head is unavailable",
+      exit: 1,
+      log: "could not read the current main head",
+      main: "",
+      output: "",
+    },
+    {
+      conclusion: "rejects a malformed source",
+      exit: 1,
+      log: "guard requires a full commit SHA in --source-sha",
+      main: newer,
+      output: "",
+      sourceSha: "main",
+    },
+  ])("$conclusion", async ({ main, exit, output, log, sourceSha = source }) => {
+    const root = await createTestFixtureRoot("skillset-next-guard-");
+    const outputPath = path.join(root, "output");
+    await writeFile(outputPath, "");
+    await writeFile(
+      path.join(root, "git"),
+      `#!/bin/sh
+[ "$*" = "ls-remote --exit-code origin refs/heads/main" ] || exit 2
+[ -n "${main}" ] || exit 1
+printf '%s\\trefs/heads/main\\n' "${main}"
+`,
+      { mode: 0o755 }
+    );
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        path.join(import.meta.dir, "..", "next-release.ts"),
+        "guard",
+        "--source-sha",
+        sourceSha,
+      ],
+      {
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: outputPath,
+          PATH: `${root}${path.delimiter}${process.env.PATH ?? ""}`,
+        },
+        stderr: "pipe",
+      }
+    );
+    const [exitCode, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+    ]);
+    expect(exitCode, stderr).toBe(exit);
+    expect(stderr).toContain(log);
+    expect(await readFile(outputPath, "utf-8")).toBe(output);
   });
 });

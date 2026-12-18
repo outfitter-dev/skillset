@@ -25,6 +25,7 @@ import { readCiPassed } from "./release-policy";
  */
 
 const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
+const gitShaPattern = /^[0-9a-f]{40}$/u;
 const stableVersionPattern = /^(\d+)\.(\d+)\.(\d+)$/;
 const nextVersionPattern = /^(\d+\.\d+\.\d+)-next\.(0|[1-9]\d*)$/;
 export const NEXT_TAG_MATCH = "v*-next.*";
@@ -270,18 +271,26 @@ async function readMainHeadSha(): Promise<string | undefined> {
     subprocess.exited,
     new Response(subprocess.stdout).text(),
   ]);
-  const sha = stdout.trim().split(/\s+/)[0];
-  return exitCode === 0 && sha && /^[0-9a-f]{40}$/.test(sha) ? sha : undefined;
+  const [sha] = stdout.trim().split(/\s+/u);
+  return exitCode === 0 && sha && gitShaPattern.test(sha) ? sha : undefined;
 }
 
 async function commandGuard(sourceSha: string | undefined) {
-  if (!sourceSha) throw new Error("guard requires --source-sha");
+  if (!sourceSha || !gitShaPattern.test(sourceSha)) {
+    throw new Error("guard requires a full commit SHA in --source-sha");
+  }
+  const mainHeadSha = await readMainHeadSha();
   const reason = supersededSourceReason({
-    mainHeadSha: await readMainHeadSha(),
+    mainHeadSha,
     sourceSha,
   });
-  if (reason) throw new Error(`skillset: next channel: ${reason}`);
-  console.error(`skillset: next channel: ${sourceSha} is still the main head`);
+  const status = reason ?? `${sourceSha} is still the main head`;
+  const message = `skillset: next channel: ${status}`;
+  if (!mainHeadSha) {
+    throw new Error(message);
+  }
+  console.error(message);
+  await writeGitHubOutput({ should_publish: !reason });
 }
 
 async function commandPlan() {

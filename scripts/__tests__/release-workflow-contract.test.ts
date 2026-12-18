@@ -14,6 +14,7 @@ type Workflow = {
     uses?: string;
     steps?: Array<{
       env?: Record<string, string>;
+      id?: string;
       if?: string;
       name?: string;
       run?: string;
@@ -290,5 +291,22 @@ describe("generated release PR workflow contract", () => {
     }
     expect(jobs.homebrew?.needs).not.toContain("next-publish");
     expect(jobs["github-release"]?.needs).not.toContain("next-publish");
+  });
+
+  test("the next publish and tag require positive freshness and registry outputs", async () => {
+    const { jobs } = await readWorkflow("release.yml");
+    const steps = jobs?.["next-publish"]?.steps ?? [];
+    const sourceGuardIndex = steps.findIndex((step) => step.id === "source");
+    expect(sourceGuardIndex).toBeGreaterThan(-1);
+    expect(steps[sourceGuardIndex]?.run).toBe(
+      'bun scripts/next-release.ts guard --source-sha "$SOURCE_SHA"'
+    );
+    expect(steps[sourceGuardIndex + 1]?.id).toBe("publish");
+    expect(steps[sourceGuardIndex + 1]?.if).toBe(
+      "steps.source.outputs.should_publish == 'true'"
+    );
+    expect(jobs?.["next-tag"]?.if).toBe(
+      "needs.next-publish.outputs.registry_complete == 'true'"
+    );
   });
 });
