@@ -1503,11 +1503,6 @@
           "context": "- [Global CLI and Native Distribution](0029-global-cli-native-distribution.md#each-package-has-one-role) — distinguishes the registry contract from the CLI release set.",
           "from": "0047",
           "fromPath": "docs/adrs/0047-public-registry-ships-data-only.md"
-        },
-        {
-          "context": "A maintainer can choose a budget while editing TypeScript. A reviewer opening the same repository needs to inspect that budget without granting the repository code execution. Native inspection must wo",
-          "from": "0051",
-          "fromPath": "docs/adrs/0051-inspect-lint-policies-as-portable-data.md"
         }
       ],
       "number": "0029",
@@ -2222,21 +2217,6 @@
       "superseded_by": null,
       "title": "Native Root AGENTS.md Is Authored Rule Source",
       "updated": "2026-10-29"
-    },
-    {
-      "amended_by": [],
-      "amends": [],
-      "created": "2026-12-12",
-      "depends_on": ["29"],
-      "inbound": [],
-      "number": "0051",
-      "owners": ["[galligan](https://github.com/galligan)"],
-      "path": "docs/adrs/0051-inspect-lint-policies-as-portable-data.md",
-      "slug": "inspect-lint-policies-as-portable-data",
-      "status": "proposed",
-      "superseded_by": null,
-      "title": "Inspect Lint Policies as Portable Data",
-      "updated": "2026-12-12"
     }
   ],
   "version": 1

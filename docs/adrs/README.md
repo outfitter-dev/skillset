@@ -65,4 +65,3 @@ ADRs document the significant design decisions behind Skillset: choices that, if
 | [0048](0048-adoption-is-a-reviewable-migration.md) | Adoption Is a Reviewable Migration | Accepted |
 | [0049](0049-claude-per-server-mcp-policy-requires-bound-identity.md) | Claude Per-Server MCP Policy Requires Bound Identity | Accepted |
 | [0050](0050-native-root-agents-md-is-authored-rule-source.md) | Native Root AGENTS.md Is Authored Rule Source | Accepted |
-| [0051](0051-inspect-lint-policies-as-portable-data.md) | Inspect Lint Policies as Portable Data | Proposed |
