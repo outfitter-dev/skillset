@@ -29,6 +29,7 @@ import { runAdHocTestCommand } from "../ad-hoc-test-cli";
 import { retainedRunRootPaths } from "../retained-runs";
 import { runSkillsetTest } from "../test-runner";
 import { parseCliEventStream } from "../cli-output";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("ad hoc test runs a Codex prompt and records inspectable artifacts", async () => {
   const root = await fixture({
@@ -549,8 +550,7 @@ Use this skill.
   const xdg = { env: { XDG_CACHE_HOME: join(root, "xdg-cache") } };
   const proc = Bun.spawn({
     cmd: [
-      "bun",
-      join(import.meta.dir, "..", "cli.ts"),
+      ...skillsetCliArgv(),
       "test",
       "--target",
       "codex",
@@ -1633,7 +1633,7 @@ async function runSkillsetCli(
   ...args: readonly string[]
 ): Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: string }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     env,
     stderr: "pipe",
     stdout: "pipe",

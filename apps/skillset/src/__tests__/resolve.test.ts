@@ -27,6 +27,7 @@ import {
   trackedLockPaths,
   workspaceSourceRoot,
 } from "../resolve-conflicts";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const GENERATED_ALPHA = ".agents/skills/alpha/SKILL.md";
 const HAND_EDITED = ".claude/skills/alpha/SKILL.md";
@@ -1054,7 +1055,7 @@ async function runCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

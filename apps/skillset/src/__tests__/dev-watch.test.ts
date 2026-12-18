@@ -22,6 +22,7 @@ import {
   type DevWatchScheduler,
 } from "../dev-watch";
 import { parseCliEventStream } from "../cli-output";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-647: missing watch roots stay omitted and a watch-root loop raises", async () => {
   const root = await createTestFixtureRoot("skillset-dev-watch-existence-");
@@ -874,7 +875,7 @@ test("SET-289: dev --jsonl terminates a real controlled stream without human out
   const root = await createTestFixtureRoot("skillset-dev-jsonl-");
   await expect(runSkillsetCli("init", "--root", root, "--yes")).resolves.toMatchObject({ exitCode: 0 });
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), "dev", "--jsonl", "--root", root],
+    cmd: [...skillsetCliArgv(), "dev", "--jsonl", "--root", root],
     stderr: "pipe",
     stdout: "pipe",
   });
@@ -911,7 +912,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

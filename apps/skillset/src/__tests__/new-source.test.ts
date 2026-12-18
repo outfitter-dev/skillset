@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { scaffoldSourceUnit } from "../new-source";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-584: new plugin previews, writes, receives a skill, and builds", async () => {
   const root = await createTestFixtureRoot("skillset-new-plugin-container-");
@@ -1009,7 +1010,7 @@ async function runSkillsetCliIn(cwd: string, ...args: readonly string[]): Promis
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     cwd,
     stderr: "pipe",
     stdout: "pipe",

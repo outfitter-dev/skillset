@@ -17,8 +17,8 @@ import {
 } from "@skillset/schema";
 
 import { reportStoreExitCode } from "../report-cli";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const CLI = join(import.meta.dir, "..", "cli.ts");
 const REPORT_ID = "6ba7b810-9dad-4c8e-8a46-7e8dd6f4e6d5";
 
 afterEach(() => {
@@ -290,7 +290,7 @@ async function runCli(
   readonly stderr: string;
   readonly stdout: string;
 }> {
-  const proc = Bun.spawn([process.execPath, CLI, ...args], {
+  const proc = Bun.spawn([...skillsetCliArgv(), ...args], {
     cwd: resolve(cwd),
     env: { ...process.env, XDG_STATE_HOME: stateBase },
     stderr: "pipe",

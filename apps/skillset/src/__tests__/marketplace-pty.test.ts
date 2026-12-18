@@ -6,9 +6,11 @@ import path from "node:path";
 import { buildSkillsetResult, checkMarketplaces } from "@skillset/core";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { SKILLSET_SOURCE_ENTRYPOINT } from "../../../../scripts/test-helpers/skillset-cli";
 
 const EXPECT = "/usr/bin/expect";
-const CLI = path.join(import.meta.dir, "..", "cli.ts");
+// Source-entrypoint tier: PTY drivers start the CLI from its source path.
+const CLI = SKILLSET_SOURCE_ENTRYPOINT;
 const MARKETPLACE_PATH = ".claude-plugin/marketplace.json";
 
 test.skipIf(!existsSync(EXPECT))(

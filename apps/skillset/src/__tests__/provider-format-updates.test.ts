@@ -13,6 +13,7 @@ import {
   renderProviderFormatUpdateReport,
   runProviderFormatUpdates,
 } from "../provider-format-updates";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const CODEX_PLUGIN_MANIFEST = "plugins/alpha/plugin.json";
 const AGENT_PLUGIN_MANIFEST = "plugins/alpha/plugin.json";
@@ -1240,7 +1241,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

@@ -2,11 +2,12 @@ import { expect, test } from "bun:test";
 
 import packageJson from "../../package.json";
 import { cliVersion } from "../cli-version";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("CLI version is owned by the product package manifest", async () => {
   expect(cliVersion).toBe(packageJson.version);
 
-  const process = Bun.spawn(["bun", "apps/skillset/src/cli.ts", "--version"], {
+  const process = Bun.spawn(skillsetCliArgv("--version"), {
     stderr: "pipe",
     stdout: "pipe",
   });

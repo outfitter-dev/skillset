@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { buildSkillsetResult } from "@skillset/core";
 import { validateCliResult } from "@skillset/schema";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { SKILLSET_SOURCE_ENTRYPOINT, skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = join(import.meta.dir, "../cli.ts");
+const cli = SKILLSET_SOURCE_ENTRYPOINT;
 async function fixture() {
   const parent = await createTestFixtureRoot("status-workspace-reads-");
   const root = join(parent, "workspace");
@@ -84,7 +85,7 @@ test("status accepts a workspace selected through a symlink", async () => {
   const { root, parent } = await fixture();
   const selected = join(parent, "selected");
   await symlink(root, selected);
-  const child = Bun.spawnSync([process.execPath, cli, "status", "--root", selected, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawnSync([...skillsetCliArgv(), "status", "--root", selected, "--json"], { stdout: "pipe", stderr: "pipe" });
   expect(new TextDecoder().decode(child.stderr)).toBe("");
   expect(child.exitCode).toBe(0);
   expect(JSON.parse(new TextDecoder().decode(child.stdout)).data.conclusion.state).toBe("current");

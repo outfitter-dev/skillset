@@ -4,13 +4,15 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { SKILLSET_SOURCE_ENTRYPOINT } from "../../../../scripts/test-helpers/skillset-cli";
 import {
   createTestGitFixtureRoot,
   initializeTestGitRepository,
 } from "../../../../scripts/test-helpers/git-remote";
 
 const EXPECT = "/usr/bin/expect";
-const CLI = path.join(import.meta.dir, "..", "cli.ts");
+// Source-entrypoint tier: PTY drivers start the CLI from its source path.
+const CLI = SKILLSET_SOURCE_ENTRYPOINT;
 
 test("SET-388: PTY children preserve runner-owned XDG roots", () => {
   const inherited = {

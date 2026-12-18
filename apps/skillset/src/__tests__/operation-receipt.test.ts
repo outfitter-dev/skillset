@@ -12,8 +12,7 @@ import {
 
 import { adoptSkillset } from "../adopt";
 import { persistAdoptionReceipt } from "../operation-receipt";
-
-const CLI = join(import.meta.dir, "..", "cli.ts");
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 const PRIVATE_SENTINELS = {
   body: "private_sentinel_body_receipt_leak",
   errorPath: "private_sentinel_error_path_receipt_leak",
@@ -395,7 +394,7 @@ async function runCli(
   readonly stderr: string;
   readonly stdout: string;
 }> {
-  const proc = Bun.spawn([process.execPath, CLI, ...args], {
+  const proc = Bun.spawn([...skillsetCliArgv(), ...args], {
     cwd: fixture.workspace,
     env: process.env,
     stderr: "pipe",

@@ -9,6 +9,7 @@ import {
   runTestGit,
 } from "../../../../scripts/test-helpers/git-remote";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-233: check records the workspace in the managed known-Skillsets index", async () => {
   const root = await createTestGitFixtureRoot("skillset-known-cli-");
@@ -269,7 +270,7 @@ async function runSkillsetCli(
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     env: {
       ...process.env,
       NODE_ENV: "development",

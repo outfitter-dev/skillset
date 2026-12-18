@@ -11,6 +11,7 @@ import {
   initializeTestGitRepository,
   runTestGit,
 } from "../../../../scripts/test-helpers/git-remote";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
 
@@ -105,7 +106,7 @@ function skill(name: string, body: string): string {
 
 async function runCli(...args: readonly string[]): Promise<{ readonly exitCode: number; readonly stderr: string }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

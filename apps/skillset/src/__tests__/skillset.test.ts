@@ -24,6 +24,7 @@ import {
   createTestGitFixtureRoot,
   initializeTestGitRepository,
 } from "../../../../scripts/test-helpers/git-remote";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("omitted compile.targets builds all first-class providers in canonical order", async () => {
   const root = await fixture({
@@ -5653,7 +5654,7 @@ Imported body.
   });
 
   const proc = Bun.spawn(
-    ["bun", join(import.meta.dir, "../cli.ts"), "import", join(root, "external"), "--kind", "skill", "--root", root],
+    [...skillsetCliArgv(), "import", join(root, "external"), "--kind", "skill", "--root", root],
     { stderr: "pipe", stdout: "pipe" }
   );
   const exitCode = await proc.exited;
@@ -5685,7 +5686,7 @@ Second body.
   });
 
   const proc = Bun.spawn(
-    ["bun", join(import.meta.dir, "../cli.ts"), "import", join(root, "external-skills"), "--kind", "skills", "--root", root],
+    [...skillsetCliArgv(), "import", join(root, "external-skills"), "--kind", "skills", "--root", root],
     { stderr: "pipe", stdout: "pipe" }
   );
   const exitCode = await proc.exited;

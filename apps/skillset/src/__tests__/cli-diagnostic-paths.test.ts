@@ -10,8 +10,8 @@ import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/
 import {
   createTestGitFixtureRoot,
 } from "../../../../scripts/test-helpers/git-remote";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = join(import.meta.dir, "..", "cli.ts");
 const repoRoot = join(import.meta.dir, "../../../..");
 
 test("CLI JSON serialization is a pass-through of normalized Core diagnostic paths", () => {
@@ -174,7 +174,7 @@ codex: false
 async function runJsonRoute(
   ...args: readonly string[]
 ): Promise<{ exitCode: number; stderr: string; stdout: string }> {
-  const proc = Bun.spawn([process.execPath, cli, ...args, "--json"], {
+  const proc = Bun.spawn([...skillsetCliArgv(), ...args, "--json"], {
     cwd: repoRoot,
     env: { ...process.env, NODE_ENV: "test" },
     stderr: "pipe",

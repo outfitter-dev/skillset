@@ -6,6 +6,7 @@ import { expect, test } from "bun:test";
 
 import { expectProcessGone } from "../../../../scripts/test-helpers/process";
 import { reapOwnedProcess, waitForPids } from "../../../../scripts/test-helpers/wait";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-386: eval list reports the resolved portable case-target matrix in text and JSON", async () => {
   const root = await fixture({
@@ -103,7 +104,7 @@ test("SET-387: SIGINT cancels an eval provider process tree before the CLI exits
   );
   await chmod(bin, 0o755);
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), "eval", "run", "--root", root],
+    cmd: [...skillsetCliArgv(), "eval", "run", "--root", root],
     env: {
       ...process.env,
       PROVIDER_PID_MARKER: marker,
@@ -156,7 +157,7 @@ async function runSkillsetCliWithEnv(env: Record<string, string | undefined>, ..
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     env,
     stderr: "pipe",
     stdout: "pipe",

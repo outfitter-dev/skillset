@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 
 import { CLI_ROUTE_FLAGS, HIDDEN_CLI_ROUTES } from "../cli-contract";
 import { renderCliHelp } from "../cli-help";
 import { CLI_PRESENTATION_CATALOG } from "../cli-presentation";
 import { cliVersion } from "../cli-version";
 import { terminalColorEnabled } from "../terminal-renderer";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 describe("SET-307 CLI presentation", () => {
   test("covers the canonical public route contract exactly once", () => {
@@ -134,14 +134,13 @@ describe("SET-307 CLI presentation", () => {
   });
 
   test("flushes fast-path help and version output to a pipe", async () => {
-    const cli = resolve(import.meta.dir, "../cli.ts");
     for (const args of [
       ["--version"],
       ["--help"],
       ["build", "--help"],
       ["--help", "--all"],
     ]) {
-      const child = Bun.spawn([process.execPath, cli, ...args], {
+      const child = Bun.spawn([...skillsetCliArgv(), ...args], {
         env: { ...process.env, NO_COLOR: "1" },
         stderr: "pipe",
         stdout: "pipe",

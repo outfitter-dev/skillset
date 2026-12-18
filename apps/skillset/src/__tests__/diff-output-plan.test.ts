@@ -5,8 +5,9 @@ import path from "node:path";
 import { buildSkillsetResult } from "@skillset/core";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { SKILLSET_SOURCE_ENTRYPOINT, skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = path.join(import.meta.dir, "../cli.ts");
+const cli = SKILLSET_SOURCE_ENTRYPOINT;
 const source = ".skillset/skills/demo/SKILL.md";
 const output = ".agents/skills/demo/SKILL.md";
 
@@ -30,7 +31,7 @@ const run = async (
   readonly stderr: string;
   readonly stdout: string;
 }> => {
-  const child = Bun.spawn([process.execPath, cli, "diff", "--root", root], {
+  const child = Bun.spawn([...skillsetCliArgv(), "diff", "--root", root], {
     stderr: "pipe",
     stdout: "pipe",
   });

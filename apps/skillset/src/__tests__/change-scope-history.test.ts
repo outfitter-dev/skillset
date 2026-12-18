@@ -11,6 +11,7 @@ import {
   runTestGit,
 } from "../../../../scripts/test-helpers/git-remote";
 import { tempEntriesLeftBy } from "../../../../scripts/test-helpers/fixture-root";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const GHOST_SCOPE = "skill:not-a-real-source-unit";
 
@@ -131,7 +132,7 @@ function skill(name: string, body: string): string {
 
 async function runCli(...args: readonly string[]): Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: string }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

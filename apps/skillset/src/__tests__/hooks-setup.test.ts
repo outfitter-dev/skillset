@@ -5,6 +5,7 @@ import { parseHooksCommandRequest } from "../hooks-args";
 import { parseHooksSetupRequest } from "../hooks-setup-args";
 import { generatedEditHookCommand, planHooksSetup } from "../hooks-setup-cli";
 import { applyGeneratedEditHookSetup } from "@skillset/core/internal/generated-edit-hook-setup";
+import { SKILLSET_SOURCE_ENTRYPOINT } from "../../../../scripts/test-helpers/skillset-cli";
 
 const runtime = { executable: "/path with 'quote'/bun", main: "/source/cli.ts", platform: "darwin" as const };
 test("setup requires explicit target and scope and rejects unrelated or ambiguous flags", () => {
@@ -51,7 +52,8 @@ test("project and user setup select only their explicit provider surface", async
 
 test("public CLI previews, applies, repeats and removes only fixture project settings", async () => {
   const root = await createTestFixtureRoot("hook-public-setup-");
-  const cli = join(import.meta.dir, "..", "cli.ts");
+  // Source-entrypoint tier: the installed hook command records the path the CLI ran from.
+  const cli = SKILLSET_SOURCE_ENTRYPOINT;
   async function run(extra: string[] = []) {
     const child = Bun.spawn([process.execPath, cli, "hooks", "setup", "--target", "codex", "--scope", "project", "--root", root, "--json", ...extra], { stdout: "pipe", stderr: "pipe" });
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);

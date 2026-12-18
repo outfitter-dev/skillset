@@ -3,6 +3,7 @@ import { delimiter, join } from "node:path";
 import { chmod } from "node:fs/promises";
 import { createTestFixtureRoot, tempEntriesLeftBy } from "../../../../scripts/test-helpers/fixture-root";
 import { adoptAcquiredSkillset, adoptSkillset, type AdoptAcquisition } from "../adopt";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const unsupported = [
   "https://example.invalid/repo.git",
@@ -60,7 +61,7 @@ test("public init adoption rejects remote inputs without cloning or creating a w
   const marker = join(cwd, "clone-attempt");
   for (const source of unsupported) {
     const proc = Bun.spawn({
-      cmd: [process.execPath, join(import.meta.dir, "../cli.ts"), "init", source, "--adopt", "all", "--yes"],
+      cmd: [...skillsetCliArgv(), "init", source, "--adopt", "all", "--yes"],
       cwd,
       env: { ...process.env, ADOPT_CLONE_MARKER: marker, PATH: `${join(cwd, "bin")}${delimiter}${process.env.PATH ?? ""}` },
       stdout: "pipe",

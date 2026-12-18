@@ -9,6 +9,7 @@ import {
   initializeTestGitRepository,
 } from "../../../../scripts/test-helpers/git-remote";
 import { PENDING_LEDGER_EVENT_FILE, readFoldedLedger } from "../../../../scripts/test-helpers/change-ledger";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-330 change ignore previews, preserves reason evidence, and remains idempotent", async () => {
   const root = await ignoreFixture();
@@ -256,7 +257,7 @@ function skill(body: string): string {
 
 async function runCli(...args: readonly string[]): Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: string }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });
