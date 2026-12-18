@@ -1,0 +1,78 @@
+# Opt-in preview of retired compiler identifiers. The full terminology guard
+# still owns history, line exceptions, syntax checks and the required gate.
+pilot = 0
+include = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.md", "**/*.json", "**/*.yaml", "**/*.yml"]
+
+# Match the active surfaces in scripts/terminology-guard.ts.
+exclude = [
+  "docs/adrs/**",
+  "docs/migration-map.json",
+  ".agents/plans/**",
+  ".agents/skills/**",
+  ".claude/**",
+  "plugins/**",
+  ".skillset/cache/**",
+  ".skillset/snapshots/**",
+  ".changeset/**",
+  ".skillset/changes/**",
+  "apps/skillset/CHANGELOG.md",
+  "packages/transforms/**",
+  "packages/core/src/render.ts",
+  "packages/core/src/deterministic-projection.ts",
+  "packages/core/src/__tests__/deterministic-projection.test.ts",
+  "packages/schema/src/retired-vocabulary.ts",
+  "scripts/terminology-guard.ts",
+  "scripts/__tests__/terminology-guard.test.ts",
+]
+
+[markdown]
+enabled = false
+preset = false
+
+[toml]
+enabled = false
+
+[terminology]
+enabled = true
+
+[[terminology.rules]]
+id = "render-result"
+pattern = 'loweringOutcome\b'
+case_sensitive = true
+match_paths = false
+replacement = "renderResult"
+
+[[terminology.rules]]
+id = "render-results"
+pattern = 'loweringOutcomes\b'
+case_sensitive = true
+match_paths = false
+replacement = "renderResults"
+
+[[terminology.rules]]
+id = "render-result-constant"
+term = "LOWERING_OUTCOME"
+case_sensitive = true
+match_paths = false
+replacement = "RENDER_RESULT"
+
+[[terminology.rules]]
+id = "render-result-type"
+term = "SkillsetLowering"
+case_sensitive = true
+match_paths = false
+replacement = "SkillsetRenderResult"
+
+[[terminology.rules]]
+id = "render-result-schema"
+term = "skillset-lowering-outcome"
+case_sensitive = true
+match_paths = false
+replacement = "skillset-render-result"
+
+[[terminology.rules]]
+id = "render-owner"
+term = "loweringOwner"
+case_sensitive = true
+match_paths = false
+replacement = "renderOwner"
