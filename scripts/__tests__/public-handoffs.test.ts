@@ -87,9 +87,28 @@ test("the router and both specialists carry positive, handoff and negative trigg
       expect(outcome).toContain("Do not mutate a workspace, install software, or run a provider.");
     }
     if (skill === ROUTER) {
-      for (const target of [...SPECIALISTS, "skillset-provider-capabilities"]) {
-        expect(outcomes.some((outcome) => outcome.includes(target))).toBe(true);
+      const targets = [...SPECIALISTS, "skillset-provider-capabilities"] as const;
+      const isNegative = (entry: EvalCase) => {
+        const expectations = (entry.expectations ?? []).join(" ");
+        return (
+          /\bnot a skillset request\b/iu.test(entry.expected_output) &&
+          /\bdo not route to\b/iu.test(expectations) &&
+          targets.every((target) => expectations.includes(target))
+        );
+      };
+      const routesTo = (entry: EvalCase, target: string) =>
+        !isNegative(entry) &&
+        new RegExp(`(?<!\\bdo not\\s)\\b(?:route|hand)\\b[^.]*\\bto\\s+${target}\\b`, "iu").test(
+          entry.expected_output,
+        );
+
+      for (const target of targets) {
+        expect(cases.some((entry) => routesTo(entry, target))).toBe(true);
       }
+      expect(cases.some((entry) => isNegative(entry))).toBe(true);
+      expect(
+        cases.some((entry) => !isNegative(entry) && !targets.some((target) => routesTo(entry, target))),
+      ).toBe(true);
     } else {
       // At least one case the specialist owns, one it hands to a sibling, and
       // one outside both specialists.
