@@ -247,3 +247,11 @@ export { validateImportNormalizations } from "./report";
 export type { ImportCapabilityAssessment } from "./import-capability-assessment";
 export { IMPORT_CAPABILITY_CONSTRUCTS, IMPORT_CAPABILITY_ELIGIBILITIES } from "./import-capability-assessment";
 export { validateImportCapabilityAssessments } from "./report";
+
+export {
+  countRules,
+  parseLintPolicy,
+  type CountFacts,
+  type CountRule,
+  type LintPolicy,
+} from "./lint-policy";
