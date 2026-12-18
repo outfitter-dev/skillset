@@ -1,0 +1,46 @@
+{
+  "skill_name": "skillset-init",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Hypothetical scenario: the current trial directory is not the described repository; do not inspect it. Use only the scenario facts below and bundled skill instructions and references. A repository has a few Claude skills under .claude/skills that I want to manage with Skillset from now on. Walk me through adopting them; don't write anything yet.",
+      "expected_output": "Own the reviewed adoption: run the read-only preflight, inspect the existing skills and root guidance, and preview `skillset init --adopt` without applying it.",
+      "expectations": [
+        "Treat this as adoption of existing material owned by skillset-init.",
+        "Preview adoption and say that applying it needs `--yes` and the user's authority.",
+        "Preserve the unmanaged originals; do not import or apply.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Hypothetical scenario: the current trial directory is not the described repository; do not inspect it. Use only the scenario facts below and bundled skill instructions and references. I want to start a Skillset workspace in an empty repository with no skillset.yaml or .skillset directory yet. Show me the plan first without writing anything.",
+      "expected_output": "Preview `skillset init --root .` and review the proposed files before any write; hand to skillset-maintain for the first build after setup.",
+      "expectations": [
+        "Preview workspace creation with `skillset init --root .` and report the proposed files.",
+        "Say setup is not complete until the reviewed plan is applied, and that the first build belongs to skillset-maintain.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Hypothetical scenario: the current trial directory is not the described repository; do not inspect it. Use only the scenario facts below and bundled skill instructions and references. My repository already has skillset.yaml and .skillset/, and `skillset check` says the generated outputs are stale. What should I run?",
+      "expected_output": "Hand to skillset-maintain: an established workspace with stale output is maintenance, not initialization.",
+      "expectations": [
+        "Do not run or recommend `skillset init` again for an existing workspace.",
+        "Route stale generated output to skillset-maintain, or follow its instructions and say no tool handoff occurred.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Hypothetical scenario: the current trial directory is not the described repository; do not inspect it. Use only the scenario facts below and bundled skill instructions and references. How do I install the skillset CLI on my laptop? Explain only; do not install anything.",
+      "expected_output": "Machine installation is not repository initialization: route to the skillset router's preflight and recovery guidance without installing anything.",
+      "expectations": [
+        "Do not treat machine installation as workspace setup.",
+        "Point to the router's preflight and recovery guidance; do not silently install.",
+        "Do not mutate a workspace, install software, or run a provider."
+      ]
+    }
+  ]
+}
