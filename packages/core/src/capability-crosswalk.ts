@@ -386,7 +386,7 @@ export const capabilityAuthorityHash = (
     ),
     standards: definition.standardProfileIds.map((id) => {
       const profile = getStandardProfile(id);
-      // oxlint-disable-next-line sort-keys
+      // oxlint-disable-next-line sort-keys -- The reviewed digest includes this exact order of profile fields.
       return {
         id,
         lifecycle: profile.lifecycle,
