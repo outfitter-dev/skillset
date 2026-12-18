@@ -1,4 +1,13 @@
+import { readFileSync, rmSync } from "node:fs";
 import nodePath from "node:path";
+
+import {
+  applyWritesSync,
+  StaleTargetError,
+  WriteSetError,
+  type PlannedWrite,
+  type WriterFsSync,
+} from "@skillset/writer";
 
 import { resolveContained } from "./config/paths";
 import { ok } from "./config/result";
@@ -8,7 +17,7 @@ import { EMITTER_FORMAT_VERSION } from "./emit/types";
 import { classifyWrites, manifestAfterApply } from "./ownership/drift";
 import type { DriftReport } from "./ownership/drift";
 import { saveState, stateDir } from "./ownership/state";
-import { fsError, preflightWrite } from "./pipeline-io";
+import { errorCode, fsError, preflightWrite } from "./pipeline-io";
 import { loadRepo } from "./pipeline-load";
 import type { Env, SourceInput } from "./pipeline-types";
 
@@ -19,6 +28,79 @@ export interface ApplyResult {
   readonly respected: readonly string[];
   readonly report: DriftReport;
 }
+
+/** The node file system the writer applies through; each write is atomic. */
+const nodeFs: WriterFsSync = {
+  read: (path) => {
+    try {
+      return readFileSync(path, "utf-8");
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") {
+        return null;
+      }
+      throw error;
+    }
+  },
+  remove: (path) => rmSync(path, { force: true }),
+  write: writeFileAtomic,
+};
+
+const applyError = (
+  error: unknown,
+  repoPaths: ReadonlyMap<string, string>
+): string => {
+  const repoPath = (path: string): string => repoPaths.get(path) ?? path;
+  if (error instanceof StaleTargetError) {
+    return `${repoPath(error.path)}: changed while apply was running; nothing was left written`;
+  }
+  if (error instanceof WriteSetError) {
+    const cause =
+      error.cause instanceof StaleTargetError
+        ? `${repoPath(error.cause.path)}: changed while apply was running`
+        : fsError("atomic write", repoPath(error.path), error.cause);
+    return error.unrestored.length === 0
+      ? `${cause}; every earlier write was undone`
+      : `${cause}; could not restore ${error.unrestored.map(repoPath).join(", ")}`;
+  }
+  return fsError("atomic write", "apply", error);
+};
+
+/** One output bound for a resolved file on disk. */
+export interface DestinationCandidate {
+  /** Repository-relative output path the adapter rendered. */
+  readonly path: string;
+  /** Resolved file the output lands on (symlinks followed). */
+  readonly destination: string;
+  readonly content: string;
+}
+
+/**
+ * Two outputs can resolve to one file through a symlink inside the repository.
+ * Identical outputs collapse to one write. Different outputs are a collision
+ * reported before anything is written, since writing both would leave only the
+ * last one on disk.
+ */
+export const collapseSharedDestinations = (
+  candidates: readonly DestinationCandidate[]
+): { readonly unique: ReadonlySet<string>; readonly errors: readonly string[] } => {
+  const first = new Map<string, DestinationCandidate>();
+  const unique = new Set<string>();
+  const errors: string[] = [];
+  for (const candidate of candidates) {
+    const earlier = first.get(candidate.destination);
+    if (earlier === undefined) {
+      first.set(candidate.destination, candidate);
+      unique.add(candidate.path);
+      continue;
+    }
+    if (earlier.content !== candidate.content) {
+      errors.push(
+        `${earlier.path} and ${candidate.path} resolve to the same file but render different contents; nothing was written`
+      );
+    }
+  }
+  return { errors, unique };
+};
 
 /** `apply`: compile → surfaces, atomic writes, refuses conflicts. */
 export const apply = (
@@ -76,6 +158,20 @@ export const apply = (
     return { errors: preflightErrors, ok: false };
   }
 
+  const shared = collapseSharedDestinations(
+    repo.writes.flatMap((write) => {
+      const destination = destinations.get(write.path);
+      return destination === undefined
+        ? []
+        : [{ content: write.content, destination, path: write.path }];
+    })
+  );
+  if (shared.errors.length > 0) {
+    return { errors: [...shared.errors], ok: false };
+  }
+
+  const planned: PlannedWrite[] = [];
+  const repoPaths = new Map<string, string>();
   for (const write of repo.writes) {
     const status = statuses.get(write.path);
     if (status?.kind === "respect-foreign") {
@@ -86,15 +182,24 @@ export const apply = (
     if (destination === undefined) {
       continue;
     }
-    try {
-      writeFileAtomic(destination, write.content);
-      written.push(write.path);
-    } catch (error) {
-      return {
-        errors: [fsError("atomic write", write.path, error)],
-        ok: false,
-      };
+    written.push(write.path);
+    if (!shared.unique.has(write.path)) {
+      // Same file and same contents as an earlier output: written once.
+      continue;
     }
+    planned.push({
+      content: write.content,
+      expected: write.existing,
+      path: destination,
+    });
+    repoPaths.set(destination, write.path);
+  }
+
+  // One set: a failure part-way puts back every file this apply already wrote.
+  try {
+    applyWritesSync(planned, nodeFs);
+  } catch (error) {
+    return { errors: [applyError(error, repoPaths)], ok: false };
   }
 
   if (repo.key !== null) {

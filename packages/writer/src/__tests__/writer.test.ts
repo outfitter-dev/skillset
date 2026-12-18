@@ -10,7 +10,10 @@ import {
   setManagedBlock,
   StaleTargetError,
   WriteSetError,
+  applyWritesSync,
+  type PlannedWrite,
   type WriterFs,
+  type WriterFsSync,
 } from "../index";
 
 const fingerprint = (content: string): string => `fp:${content}`;
@@ -79,15 +82,15 @@ const memoryFs = (
   files: Record<string, string>,
   failOn?: string,
   onWrite?: (path: string, map: Map<string, string>) => void
-): WriterFs & { files: Map<string, string> } => {
+): WriterFsSync & { files: Map<string, string> } => {
   const map = new Map(Object.entries(files));
   return {
     files: map,
-    read: async (path) => map.get(path) ?? null,
-    remove: async (path) => {
+    read: (path) => map.get(path) ?? null,
+    remove: (path) => {
       map.delete(path);
     },
-    write: async (path, content) => {
+    write: (path, content) => {
       onWrite?.(path, map);
       if (path === failOn) throw new Error("disk full");
       map.set(path, content);
@@ -95,10 +98,23 @@ const memoryFs = (
   };
 };
 
-describe("applyWrites", () => {
+const asAsync = (fs: WriterFsSync): WriterFs => ({
+  read: async (path) => fs.read(path),
+  remove: async (path) => fs.remove(path),
+  write: async (path, content) => fs.write(path, content),
+});
+
+type Run = (writes: readonly PlannedWrite[], fs: WriterFsSync) => Promise<void>;
+const drivers: readonly (readonly [string, Run])[] = [
+  ["applyWrites", (writes, fs) => applyWrites(writes, asAsync(fs))],
+  ["applyWritesSync", async (writes, fs) => applyWritesSync(writes, fs)],
+];
+
+for (const [name, run] of drivers) describe(name, () => {
+
   test("writes and removes as planned", async () => {
     const fs = memoryFs({ gone: "x", old: "v1" });
-    await applyWrites(
+    await run(
       [
         { content: "v2", expected: "v1", path: "old" },
         { content: null, expected: "x", path: "gone" },
@@ -115,7 +131,7 @@ describe("applyWrites", () => {
       { content: "v2", expected: "v1", path: "b" },
       { content: "v2", expected: "v1", path: "a" },
     ];
-    await expect(applyWrites(writes, fs)).rejects.toBeInstanceOf(StaleTargetError);
+    await expect(run(writes, fs)).rejects.toBeInstanceOf(StaleTargetError);
     expect(Object.fromEntries(fs.files)).toEqual({ a: "changed", b: "v1" });
   });
 
@@ -126,7 +142,7 @@ describe("applyWrites", () => {
       { content: "b", expected: null, path: "b" },
       { content: "c", expected: null, path: "c" },
     ];
-    const failure = await applyWrites(writes, fs).catch((error: unknown) => error);
+    const failure = await run(writes, fs).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(WriteSetError);
     expect(failure).toMatchObject({ path: "c", unrestored: [] });
     expect(Object.fromEntries(fs.files)).toEqual({ a: "a1" });
@@ -140,7 +156,7 @@ describe("applyWrites", () => {
       { content: "a2", expected: "a1", path: "a" },
       { content: "b2", expected: "b1", path: "b" },
     ];
-    const failure = await applyWrites(writes, fs).catch((error: unknown) => error);
+    const failure = await run(writes, fs).catch((error: unknown) => error);
     expect(failure).toMatchObject({ name: "StaleTargetError", path: "b" });
     expect(Object.fromEntries(fs.files)).toEqual({ a: "a1", b: "edited" });
   });
@@ -153,7 +169,7 @@ describe("applyWrites", () => {
       { content: "a2", expected: "a1", path: "a" },
       { content: "b", expected: null, path: "b" },
     ];
-    const failure = await applyWrites(writes, fs).catch((error: unknown) => error);
+    const failure = await run(writes, fs).catch((error: unknown) => error);
     expect(failure).toMatchObject({ name: "WriteSetError", path: "b", unrestored: ["a"] });
     expect(Object.fromEntries(fs.files)).toEqual({ a: "edited" });
   });
