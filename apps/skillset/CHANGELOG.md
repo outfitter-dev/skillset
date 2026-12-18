@@ -1,5 +1,11 @@
 # skillset
 
+## 0.34.1
+
+### Patch Changes
+
+- 5116800: Keep nested plugin source paths and generated file hashes stable across Windows and POSIX checkouts while preserving executable changes and literal POSIX filenames.
+
 ## 0.34.0
 
 ### Patch Changes
