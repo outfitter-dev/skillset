@@ -65,6 +65,43 @@ const applyError = (
   return fsError("atomic write", "apply", error);
 };
 
+/** One output bound for a resolved file on disk. */
+export interface DestinationCandidate {
+  /** Repository-relative output path the adapter rendered. */
+  readonly path: string;
+  /** Resolved file the output lands on (symlinks followed). */
+  readonly destination: string;
+  readonly content: string;
+}
+
+/**
+ * Two outputs can resolve to one file through a symlink inside the repository.
+ * Identical outputs collapse to one write. Different outputs are a collision
+ * reported before anything is written, since writing both would leave only the
+ * last one on disk.
+ */
+export const collapseSharedDestinations = (
+  candidates: readonly DestinationCandidate[]
+): { readonly unique: ReadonlySet<string>; readonly errors: readonly string[] } => {
+  const first = new Map<string, DestinationCandidate>();
+  const unique = new Set<string>();
+  const errors: string[] = [];
+  for (const candidate of candidates) {
+    const earlier = first.get(candidate.destination);
+    if (earlier === undefined) {
+      first.set(candidate.destination, candidate);
+      unique.add(candidate.path);
+      continue;
+    }
+    if (earlier.content !== candidate.content) {
+      errors.push(
+        `${earlier.path} and ${candidate.path} resolve to the same file but render different contents; nothing was written`
+      );
+    }
+  }
+  return { errors, unique };
+};
+
 /** `apply`: compile → surfaces, atomic writes, refuses conflicts. */
 export const apply = (
   repoRoot: string,
@@ -121,6 +158,18 @@ export const apply = (
     return { errors: preflightErrors, ok: false };
   }
 
+  const shared = collapseSharedDestinations(
+    repo.writes.flatMap((write) => {
+      const destination = destinations.get(write.path);
+      return destination === undefined
+        ? []
+        : [{ content: write.content, destination, path: write.path }];
+    })
+  );
+  if (shared.errors.length > 0) {
+    return { errors: [...shared.errors], ok: false };
+  }
+
   const planned: PlannedWrite[] = [];
   const repoPaths = new Map<string, string>();
   for (const write of repo.writes) {
@@ -133,13 +182,17 @@ export const apply = (
     if (destination === undefined) {
       continue;
     }
+    written.push(write.path);
+    if (!shared.unique.has(write.path)) {
+      // Same file and same contents as an earlier output: written once.
+      continue;
+    }
     planned.push({
       content: write.content,
       expected: write.existing,
       path: destination,
     });
     repoPaths.set(destination, write.path);
-    written.push(write.path);
   }
 
   // One set: a failure part-way puts back every file this apply already wrote.
