@@ -6,9 +6,11 @@ import path from "node:path";
 import { buildSkillset } from "@skillset/core";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { SKILLSET_SOURCE_ENTRYPOINT } from "../../../../scripts/test-helpers/skillset-cli";
 
 const EXPECT = "/usr/bin/expect";
-const CLI = path.join(import.meta.dir, "..", "cli.ts");
+// Source-entrypoint tier: PTY drivers start the CLI from its source path.
+const CLI = SKILLSET_SOURCE_ENTRYPOINT;
 const GENERATED_PATH = ".claude/skills/demo/SKILL.md";
 const SOURCE_PATH = ".skillset/skills/demo/SKILL.md";
 

@@ -29,6 +29,7 @@ import {
   writePendingChange,
 } from "./contract-test-helpers";
 import { PENDING_LEDGER_EVENT_FILE, readFoldedLedger } from "../../../../scripts/test-helpers/change-ledger";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-52: source-unit selectors render conventional display labels", () => {
   const cases: Array<[string, string]> = [
@@ -2582,8 +2583,8 @@ test("SET-228: hooks context emits helper-backed runtime context", async () => {
   expect(printWithContextFlag.exitCode).toBe(2);
   expect(printWithContextFlag.stderr).toContain("hook context options are only supported with hooks context");
 
-  const cliPath = shellQuote(join(import.meta.dir, "..", "cli.ts"));
-  const stdinPreserved = await runShell(`printf payload | (eval "$(bun ${cliPath} hooks context --event Stop --format env --context-fields provider)" && cat)`);
+  const cliCommand = skillsetCliArgv().map(shellQuote).join(" ");
+  const stdinPreserved = await runShell(`printf payload | (eval "$(${cliCommand} hooks context --event Stop --format env --context-fields provider)" && cat)`);
   expect(stdinPreserved.exitCode).toBe(0);
   expect(stdinPreserved.stdout).toBe("payload");
 
@@ -2591,7 +2592,7 @@ test("SET-228: hooks context emits helper-backed runtime context", async () => {
     JSON.stringify({ conversation_id: "cursor-hook-conversation" })
   );
   const cursor = await runShell(
-    `printf %s ${cursorPayload} | SKILLSET_PROVIDER=cursor CURSOR_SESSION_ID=cursor-env-fallback bun ${cliPath} hooks context --event afterAgentResponse --format json --context-fields session.id`
+    `printf %s ${cursorPayload} | SKILLSET_PROVIDER=cursor CURSOR_SESSION_ID=cursor-env-fallback ${cliCommand} hooks context --event afterAgentResponse --format json --context-fields session.id`
   );
   expect(cursor.exitCode).toBe(0);
   expect(JSON.parse(cursor.stdout)).toMatchObject({
@@ -7484,10 +7485,10 @@ test("SET-464: import guidance follows the canonical build transcript", async ()
   expect(write).toBeGreaterThan(preview);
   expect(check).toBeGreaterThan(write);
 
-  const cliPath = shellQuote(join(import.meta.dir, "..", "cli.ts"));
+  const cliCommand = skillsetCliArgv().map(shellQuote).join(" ");
   for (const command of [previewCommand, writeCommand, checkCommand]) {
     const executed = await runShell(
-      `cd ${shellQuote(caller)} && bun ${cliPath} ${command.slice("skillset ".length)}`
+      `cd ${shellQuote(caller)} && ${cliCommand} ${command.slice("skillset ".length)}`
     );
     expect(executed.exitCode).toBe(0);
   }
@@ -8753,7 +8754,7 @@ async function runSkillsetCliIn(cwd: string, ...args: readonly string[]): Promis
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     cwd,
     stderr: "pipe",
     stdout: "pipe",
@@ -8772,7 +8773,7 @@ async function runSkillsetCliWithEnv(env: Record<string, string>, ...args: reado
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     env: { ...process.env, ...env },
     stderr: "pipe",
     stdout: "pipe",
@@ -8813,7 +8814,7 @@ async function runSkillsetCliWithInput(input: string, ...args: readonly string[]
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdin: new Response(input),
     stdout: "pipe",

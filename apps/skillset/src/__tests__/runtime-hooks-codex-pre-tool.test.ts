@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { buildSkillsetResult } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { runHookEvent } from "../runtime-hooks/run";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 async function fixture() {
   const root = await createTestFixtureRoot("codex-pre-tool-");
@@ -100,7 +101,7 @@ test("Codex accepts context markers, EOF, empty additions, CRLF and documented h
 test("Codex CLI emits only the native decision and never applies the patch", async () => {
   const root = await fixture();
   const before = await Bun.file(join(root, managed)).text();
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../cli.ts"), "hooks", "run", "pre-tool-use", "--root", root], {
+  const child = Bun.spawn([...skillsetCliArgv(), "hooks", "run", "pre-tool-use", "--root", root], {
     env: { ...process.env, SKILLSET_PROVIDER: "codex", SKILLSET_GENERATED_EDIT_POLICY: "block" },
     stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "apply_patch", cwd: root, tool_input: { command: patch("*** Delete File: " + managed) } })]),
     stdout: "pipe", stderr: "pipe",

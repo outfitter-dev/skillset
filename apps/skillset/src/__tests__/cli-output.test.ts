@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
 
 import {
   CliOutputError,
@@ -13,6 +12,7 @@ import {
   renderCliResult,
 } from "../cli-output";
 import { CLI_COMMANDS, CLI_LEAF_SUBCOMMANDS } from "../cli-commands";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 describe("SET-286 CLI output kernel", () => {
   test("keeps structured command identity aligned with the parser roster", () => {
@@ -67,8 +67,7 @@ describe("SET-286 CLI output kernel", () => {
   });
 
   test("returns structured usage failures before normal command parsing", async () => {
-    const cli = join(import.meta.dir, "..", "cli.ts");
-    const proc = Bun.spawn([process.execPath, cli, "not-a-command", "--json"], {
+    const proc = Bun.spawn([...skillsetCliArgv(), "not-a-command", "--json"], {
       stderr: "pipe",
       stdout: "pipe",
     });
@@ -90,7 +89,6 @@ describe("SET-286 CLI output kernel", () => {
   });
 
   test("classifies route option validation as structured usage failures", async () => {
-    const cli = join(import.meta.dir, "..", "cli.ts");
     for (const [command, args] of [
       ["update", ["update", "--yes", "--dry-run", "--json"]],
       ["check", ["check", "--scope", "repo", "--json"]],
@@ -100,7 +98,7 @@ describe("SET-286 CLI output kernel", () => {
       ["change show", ["change", "show", "--json"]],
       ["release amend", ["release", "amend", "--reason", "why", "--json"]],
     ] as const) {
-      const proc = Bun.spawn([process.execPath, cli, ...args], {
+      const proc = Bun.spawn([...skillsetCliArgv(), ...args], {
         stderr: "pipe",
         stdout: "pipe",
       });
@@ -121,8 +119,7 @@ describe("SET-286 CLI output kernel", () => {
   });
 
   test("keeps human help out of machine output", async () => {
-    const cli = join(import.meta.dir, "..", "cli.ts");
-    const proc = Bun.spawn([process.execPath, cli, "--help", "--json"], {
+    const proc = Bun.spawn([...skillsetCliArgv(), "--help", "--json"], {
       stderr: "pipe",
       stdout: "pipe",
     });
@@ -154,14 +151,13 @@ describe("SET-286 CLI output kernel", () => {
   });
 
   test("rejects unsupported finite and streaming machine routes", async () => {
-    const cli = join(import.meta.dir, "..", "cli.ts");
     const cases = [
       ["hooks", "print", "--json"],
       ["hooks", "run", "post-tool-use", "--jsonl"],
       ["check", "--jsonl"],
     ];
     for (const args of cases) {
-      const proc = Bun.spawn([process.execPath, cli, ...args], { stderr: "pipe", stdout: "pipe" });
+      const proc = Bun.spawn([...skillsetCliArgv(), ...args], { stderr: "pipe", stdout: "pipe" });
       const [stdout, stderr, exitCode] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),

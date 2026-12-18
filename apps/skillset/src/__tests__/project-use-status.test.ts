@@ -6,8 +6,8 @@ import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-
 import { buildSkillsetResult } from "@skillset/core";
 
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = join(import.meta.dir, "..", "cli.ts");
 
 test("SET-554 status exposes coherent project-use provenance in JSON and human output", async () => {
   const root = await fixture({
@@ -261,7 +261,7 @@ async function runStatus(
   ...args: readonly string[]
 ): Promise<{ exitCode: number; stderr: string; stdout: string }> {
   const proc = Bun.spawn(
-    [process.execPath, cli, "status", "--root", root, ...args],
+    [...skillsetCliArgv(), "status", "--root", root, ...args],
     {
       env: { ...Bun.env, NODE_ENV: "test" },
       stderr: "pipe",
@@ -281,7 +281,7 @@ async function runExplain(
   path: string
 ): Promise<{ exitCode: number; stderr: string; stdout: string }> {
   const proc = Bun.spawn(
-    [process.execPath, cli, "explain", path, "--root", root],
+    [...skillsetCliArgv(), "explain", path, "--root", root],
     {
       env: { ...Bun.env, NODE_ENV: "test" },
       stderr: "pipe",

@@ -10,6 +10,7 @@ import {
   runTestGit,
 } from "../../../../scripts/test-helpers/git-remote";
 import { PENDING_LEDGER_EVENT_FILE, readFoldedLedger } from "../../../../scripts/test-helpers/change-ledger";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const DEAD_OWNER_TOKEN = "d".repeat(32);
 const LIVE_OWNER_TOKEN = "1".repeat(32);
@@ -583,7 +584,7 @@ function skill(body: string): string {
 
 async function runCli(...args: readonly string[]): Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: string }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

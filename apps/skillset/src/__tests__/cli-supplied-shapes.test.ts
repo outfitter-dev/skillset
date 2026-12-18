@@ -2,15 +2,15 @@ import { expect, test } from "bun:test";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = join(import.meta.dir, "..", "cli.ts");
 
 for (const json of [false, true]) {
   test(`supplied shapes are usage errors without writes (${json ? "json" : "human"})`, async () => {
     const root = await createTestFixtureRoot("cli-supplied-shapes-");
     const run = async (args: string[]) => {
       const child = Bun.spawn({
-        cmd: [process.execPath, cli, ...args, "--root", root, ...(json ? ["--json"] : [])],
+        cmd: [...skillsetCliArgv(), ...args, "--root", root, ...(json ? ["--json"] : [])],
         stdin: "ignore", stdout: "pipe", stderr: "pipe",
       });
       const [stdout, stderr, code] = await Promise.all([

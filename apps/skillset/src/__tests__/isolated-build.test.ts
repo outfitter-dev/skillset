@@ -8,6 +8,7 @@ import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-
 import { createOperationalPathContext, resolveOperationalPath } from "@skillset/core";
 
 import { buildSkillset, buildSkillsetResult, verifySkillset, diffSkillset, ISOLATED_OUT_ROOT } from "@skillset/core";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const DEMO_FIXTURE: Record<string, string> = {
   "skillset.yaml": `
@@ -202,7 +203,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

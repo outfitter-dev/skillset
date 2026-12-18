@@ -6,8 +6,9 @@ import { buildSkillsetResult, gitSafeEnv } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { createTestGitFixtureRoot, initializeTestGitRepository } from "../../../../scripts/test-helpers/git-remote";
 import { quoteShellArgument } from "../recovery-guidance";
+import { SKILLSET_SOURCE_ENTRYPOINT, skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = join(import.meta.dir, "../cli.ts");
+const cli = SKILLSET_SOURCE_ENTRYPOINT;
 const source = ".skillset/skills/demo/SKILL.md";
 const output = ".agents/skills/demo/SKILL.md";
 async function fixture(empty = false): Promise<string> {
@@ -25,7 +26,7 @@ async function gitFixture(): Promise<string> {
   return root;
 }
 async function run(root: string, json = true, env = process.env) {
-  const child = Bun.spawn([process.execPath, cli, "status", "--root", root, ...(json ? ["--json"] : [])], { stdout: "pipe", stderr: "pipe", env });
+  const child = Bun.spawn([...skillsetCliArgv(), "status", "--root", root, ...(json ? ["--json"] : [])], { stdout: "pipe", stderr: "pipe", env });
   const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   return { stdout, stderr, exitCode };
 }
@@ -59,7 +60,7 @@ test("completed status observations exit zero with readiness in the conclusion",
     expect(envelope.data.release).toMatchObject({ pendingEntries: 0, ignoredEntries: 0 });
     expect(await snapshot(root)).toEqual(before);
   }
-  const check = Bun.spawnSync([process.execPath, cli, "check", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const check = Bun.spawnSync([...skillsetCliArgv(), "check", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
   expect(check.exitCode).not.toBe(0);
 });
 
@@ -264,7 +265,7 @@ test("automatic hooks replay the lock's placement decision inside the read bound
   const root = await gitFixture();
   await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [codex]\n");
   await writeFile(join(root, ".gitignore"), ".agents/skills/\n");
-  const build = Bun.spawnSync([process.execPath, cli, "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
+  const build = Bun.spawnSync([...skillsetCliArgv(), "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
   expect(build.exitCode).toBe(0);
   expect(await Bun.file(join(root, ".codex/hooks.json")).exists()).toBe(true);
   const { env, marker } = await fakeGit(root);
@@ -272,7 +273,7 @@ test("automatic hooks replay the lock's placement decision inside the read bound
   expect(await Bun.file(marker).exists()).toBe(false);
   expect(JSON.parse(result.stdout).data.conclusion).toMatchObject({ state: "current", ready: true });
   expect(result.exitCode).toBe(0);
-  const activation = Bun.spawnSync([process.execPath, cli, "status", "--activation", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const activation = Bun.spawnSync([...skillsetCliArgv(), "status", "--activation", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
   const envelope = JSON.parse(new TextDecoder().decode(activation.stdout));
   expect(envelope.data).not.toHaveProperty("activationSkipped");
   expect(envelope.data).toHaveProperty("activation");
@@ -282,7 +283,7 @@ test("a lock that records only some current hook placements replays as not place
   const root = await gitFixture();
   await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [claude, codex]\n");
   await writeFile(join(root, ".gitignore"), ".agents/skills/\n.claude/skills/\n");
-  const build = Bun.spawnSync([process.execPath, cli, "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
+  const build = Bun.spawnSync([...skillsetCliArgv(), "build", "--yes", "--root", root], { stdout: "pipe", stderr: "pipe" });
   expect(build.exitCode).toBe(0);
   expect(await Bun.file(join(root, ".codex/hooks.json")).exists()).toBe(true);
   expect(await Bun.file(join(root, ".claude/settings.json")).exists()).toBe(true);
@@ -316,7 +317,7 @@ test("status --activation keeps the completed report when the activation render 
   const bare = await run(root);
   expect(bare.exitCode).toBe(0);
   const bareState = JSON.parse(bare.stdout).data.conclusion.state;
-  const child = Bun.spawn([process.execPath, cli, "status", "--activation", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn([...skillsetCliArgv(), "status", "--activation", "--root", root, "--json"], { stdout: "pipe", stderr: "pipe" });
   const [stdout, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
   expect(exitCode).toBe(0);
   const envelope = JSON.parse(stdout);
@@ -353,7 +354,7 @@ test("explicit activation reports why it was skipped for render blockers", async
   await Bun.write(join(root, ".skillset/plugins/tools/skillset.yaml"), "skillset:\n  name: tools\ndependencies:\n  plugins:\n    - name: external-tools\n      range: ^1.0.0\n");
   await Bun.write(join(root, ".skillset/plugins/tools/skills/helper/SKILL.md"), "---\ndescription: Help with repository tasks.\n---\n\nHelp.\n");
   for (const json of [true, false]) {
-    const child = Bun.spawnSync([process.execPath, cli, "status", "--activation", "--root", root, ...(json ? ["--json"] : [])], { stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawnSync([...skillsetCliArgv(), "status", "--activation", "--root", root, ...(json ? ["--json"] : [])], { stdout: "pipe", stderr: "pipe" });
     expect(child.exitCode).toBe(0);
     const stdout = child.stdout.toString();
     if (json) {

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
 
 import {
   bindUsageCommand,
@@ -10,8 +9,8 @@ import {
 } from "../cli-output";
 import { PromptCancelledError } from "../prompt-cancelled-error";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = join(import.meta.dir, "..", "cli.ts");
 
 const classifierCases = [
   {
@@ -85,7 +84,7 @@ const runCliResult = async (args: readonly string[]): Promise<{
   readonly stderr: string;
   readonly stdout: string;
 }> => {
-  const proc = Bun.spawn([process.execPath, cli, ...args], {
+  const proc = Bun.spawn([...skillsetCliArgv(), ...args], {
     stderr: "pipe",
     stdout: "pipe",
   });

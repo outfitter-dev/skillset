@@ -661,7 +661,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:98db4ceaabaa00aa6cbcf63a6e1224d526186d2fee6f0e05fe52d5ad9d855ac2",
+      "sha256:ca97c0c8eeed3b6695f37fded00e8c64314e4741af9435711e48e9f51776b724",
     path: "apps/skillset/src/__tests__/skillset.test.ts",
   },
   {

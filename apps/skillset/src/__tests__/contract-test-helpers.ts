@@ -8,6 +8,7 @@ import {
 } from "../../../../scripts/test-helpers/git-remote";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import type { collectSourceInventory } from "../change-status";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 export async function contractFixture(
   files: Record<string, string>
@@ -70,7 +71,7 @@ export async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

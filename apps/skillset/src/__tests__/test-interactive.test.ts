@@ -14,6 +14,7 @@ import {
   runAllSkillsetTests,
   runSkillsetTest,
 } from "../test-runner";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const ttyInput = (): PassThrough & { isTTY: true } =>
   Object.assign(new PassThrough(), { isTTY: true as const });
@@ -384,7 +385,7 @@ async function runCli(
   readonly stdout: string;
 }> {
   const process = Bun.spawn(
-    ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    [...skillsetCliArgv(), ...args],
     {
       env,
       stderr: "pipe",

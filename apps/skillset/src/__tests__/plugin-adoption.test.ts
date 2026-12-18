@@ -17,6 +17,7 @@ import { adoptSkillset, renderAdoptReportMarkdown } from "../adopt";
 import { importSource } from "../import";
 import { nativeListingMetadataConflicts } from "../plugin-manifest-authority";
 import { runProviderFormatUpdates } from "../provider-format-updates";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-225: one source with Claude, Codex, and Cursor manifests stays one candidate", async () => {
   const root = await pluginFixture({
@@ -1111,7 +1112,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

@@ -6,6 +6,7 @@ import { buildSkillset } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { parseCliRequest } from "../cli-args";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const context = { cwd: "/workspace/repo" };
 
@@ -68,7 +69,7 @@ test("skills-only builds and checks retain unsupported standalone hook diagnosti
 });
 
 async function run(...args: string[]) {
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "..", "cli.ts"), ...args, "--json"], { stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn([...skillsetCliArgv(), ...args, "--json"], { stdout: "pipe", stderr: "pipe" });
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
   expect(stderr).toBe("");
   const result = JSON.parse(stdout);

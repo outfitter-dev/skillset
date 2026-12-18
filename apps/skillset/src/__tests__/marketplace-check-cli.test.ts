@@ -12,6 +12,7 @@ import {
 } from "../../../../scripts/test-helpers/git-remote";
 import { buildSkillsetResult } from "@skillset/core";
 import { resolveRemoteRepositoryCache } from "@skillset/core/internal/remote-repository-cache";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 test("SET-234: marketplace check reports readiness and supports JSON output", async () => {
   const root = await fixture({
@@ -508,7 +509,7 @@ async function spawnSkillsetCli(
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     env,
     stderr: "pipe",
     stdout: "pipe",

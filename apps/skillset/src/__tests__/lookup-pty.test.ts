@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import path from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { SKILLSET_SOURCE_ENTRYPOINT } from "../../../../scripts/test-helpers/skillset-cli";
 
 const EXPECT = "/usr/bin/expect";
-const CLI = path.join(import.meta.dir, "..", "cli.ts");
+// Source-entrypoint tier: PTY drivers start the CLI from its source path.
+const CLI = SKILLSET_SOURCE_ENTRYPOINT;
 
 test.skipIf(!existsSync(EXPECT))(
   "SET-296: a controlled PTY drives lookup search once at width 80",

@@ -21,6 +21,7 @@ import { targetNames } from "../targets";
 import type { JsonRecord, JsonValue } from "../types";
 import { parseMarkdown } from "../yaml";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 describe("adaptive hook attachment resolution", () => {
   test("renders the hooks legend's UserPromptSubmit event and plugin path on every target", async () => {
@@ -1215,7 +1216,7 @@ async function runGeneratedHookCommand(
   const shim = join(binDir, "skillset");
   await Bun.write(
     shim,
-    `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(join(process.cwd(), "apps/skillset/src/cli.ts"))} "$@"\n`
+    `#!/bin/sh\nexec ${skillsetCliArgv().map(shellQuote).join(" ")} "$@"\n`
   );
   await chmod(shim, 0o755);
   const proc = Bun.spawn({

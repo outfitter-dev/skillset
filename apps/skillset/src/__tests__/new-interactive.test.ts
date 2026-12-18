@@ -16,6 +16,7 @@ import {
 import { PromptCancelledError, ScriptedPromptAdapter } from "../prompt-adapter";
 import { initSkillset } from "../setup";
 import { runNewCommand, type NewCommandRequest } from "../source-cli";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const ttyInput = (): PassThrough & { isTTY: true } =>
   Object.assign(new PassThrough(), { isTTY: true as const });
@@ -916,7 +917,7 @@ async function runCli(
   env: Readonly<Record<string, string | undefined>>
 ): Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: string }> {
   const process = Bun.spawn(
-    ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    [...skillsetCliArgv(), ...args],
     {
       env,
       stderr: "pipe",

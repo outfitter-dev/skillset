@@ -9,8 +9,8 @@ import {
   initializeTestGitRepository,
 } from "../../../../scripts/test-helpers/git-remote";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
-const cli = path.join(import.meta.dir, "..", "cli.ts");
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
 const fixtureRoot = path.join(repoRoot, "fixtures", "kitchen-sink");
 
@@ -84,7 +84,7 @@ describe("SET-287 finite read-only JSON", () => {
     const parent = await createTestFixtureRoot("skillset-json-relative-root-");
     await mkdir(path.join(parent, "workspace"));
     const proc = Bun.spawn(
-      [process.execPath, cli, "init", "--root", "workspace", "--yes", "--json"],
+      [...skillsetCliArgv(), "init", "--root", "workspace", "--yes", "--json"],
       {
         cwd: parent,
         env: { ...process.env, NODE_ENV: "test" },
@@ -115,7 +115,7 @@ describe("SET-287 finite read-only JSON", () => {
     await mkdir(root);
     const configHome = path.join(parent, "not-a-directory");
     await writeFile(configHome, "occupied\n");
-    const proc = Bun.spawn([process.execPath, cli, "init", "--root", root, "--yes", "--json"], {
+    const proc = Bun.spawn([...skillsetCliArgv(), "init", "--root", root, "--yes", "--json"], {
       cwd: repoRoot,
       env: {
         ...process.env,
@@ -328,7 +328,7 @@ describe("SET-287 finite read-only JSON", () => {
     await cp(fixtureRoot, root, { recursive: true });
     await writeFile(configHome, "occupied\n");
     const proc = Bun.spawn(
-      [process.execPath, cli, "build", "--root", root, "--yes", "--json"],
+      [...skillsetCliArgv(), "build", "--root", root, "--yes", "--json"],
       {
         cwd: repoRoot,
         env: {
@@ -548,7 +548,7 @@ describe("SET-287 finite read-only JSON", () => {
     const configHome = await createTestFixtureRoot("skillset-json-xdg-");
     await chmod(configHome, 0o555);
     const proc = Bun.spawn(
-      [process.execPath, cli, "check", "--root", root, "--json"],
+      [...skillsetCliArgv(), "check", "--root", root, "--json"],
       {
         cwd: repoRoot,
         env: { ...process.env, NODE_ENV: "test", XDG_CONFIG_HOME: configHome },
@@ -588,7 +588,7 @@ async function runJsonRoute(...args: readonly string[]): Promise<{ exitCode: num
 }
 
 async function runRoute(...args: readonly string[]): Promise<{ exitCode: number; stderr: string; stdout: string }> {
-  const proc = Bun.spawn([process.execPath, cli, ...args], {
+  const proc = Bun.spawn([...skillsetCliArgv(), ...args], {
     cwd: repoRoot,
     env: { ...process.env, NODE_ENV: "test" },
     stderr: "pipe",

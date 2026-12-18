@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { createTestGitFixtureRoot } from "../../../../scripts/test-helpers/git-remote";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const MALFORMED_MAPPING = "foo: bar: baz\n";
 
@@ -85,7 +86,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });

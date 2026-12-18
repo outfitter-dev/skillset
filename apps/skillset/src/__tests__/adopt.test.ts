@@ -13,6 +13,7 @@ import {
   createTestGitFixtureRoot,
   initializeTestGitRepository,
 } from "../../../../scripts/test-helpers/git-remote";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const AGENTS_CONTENT = "# Demo agents\n\nHandwritten instructions.\n";
 
@@ -1217,7 +1218,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
   readonly stdout: string;
 }> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     stderr: "pipe",
     stdout: "pipe",
   });
@@ -1231,7 +1232,7 @@ async function runSkillsetCli(...args: readonly string[]): Promise<{
 
 async function runSkillsetCliIn(cwd: string, ...args: readonly string[]): ReturnType<typeof runSkillsetCli> {
   const proc = Bun.spawn({
-    cmd: ["bun", join(import.meta.dir, "..", "cli.ts"), ...args],
+    cmd: [...skillsetCliArgv(), ...args],
     cwd,
     stderr: "pipe",
     stdout: "pipe",

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { buildSkillsetResult } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { runHookEvent } from "../runtime-hooks/run";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 async function fixture() {
   const root = await createTestFixtureRoot("pre-tool-ownership-");
@@ -41,7 +42,7 @@ test("CLI emits only the Claude wire decision for Write and leaves output unchan
   const root = await fixture();
   const target = join(root, ".agents/skills/demo/SKILL.md");
   const before = await Bun.file(target).text();
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../cli.ts"), "hooks", "run", "pre-tool-use", "--root", root], {
+  const child = Bun.spawn([...skillsetCliArgv(), "hooks", "run", "pre-tool-use", "--root", root], {
     env: { ...process.env, SKILLSET_PROVIDER: "claude", SKILLSET_GENERATED_EDIT_POLICY: "block" },
     stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: target, content: "replacement" } })]),
     stdout: "pipe", stderr: "pipe",
@@ -61,7 +62,7 @@ test("CLI discovers event workspace from nested cwd while explicit root remains 
   await mkdir(nested, { recursive: true });
   const target = join(root, ".agents/skills/demo/SKILL.md");
   for (const [args, shouldDeny] of [[[], true], [["--root", unrelated], false]] as const) {
-    const child = Bun.spawn([process.execPath, join(import.meta.dir, "../cli.ts"), "hooks", "run", "pre-tool-use", ...args], {
+    const child = Bun.spawn([...skillsetCliArgv(), "hooks", "run", "pre-tool-use", ...args], {
       cwd: unrelated,
       env: { ...process.env, SKILLSET_PROVIDER: "claude", SKILLSET_GENERATED_EDIT_POLICY: "block" },
       stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", cwd: nested, tool_name: "Write", tool_input: { file_path: target } })]),
