@@ -16,25 +16,7 @@ import type {
 } from "@skillset/core/internal/types";
 
 import type { SourceUnit } from "./change-status";
-
-// Compatibility belongs only to this inventory read. Never serialize an old
-// digest into a new lock, change record, release or public status report.
-const historicalHashes = new WeakMap<SourceUnit, string>();
-
-export const includesSourceHash = (
-  hashes: readonly string[],
-  expected: string,
-  unit: SourceUnit | undefined
-): boolean => {
-  if (hashes.includes(expected)) {
-    return true;
-  }
-  if (unit?.hash !== expected) {
-    return false;
-  }
-  const historical = historicalHashes.get(unit);
-  return historical !== undefined && hashes.includes(historical);
-};
+import { rememberHistoricalHash } from "./source-hash";
 
 export interface PendingEvidence {
   readonly sourceHashes: ReadonlyMap<string, readonly string[]>;
@@ -119,7 +101,7 @@ export const verifyStoredAgentHashes = async (
       if (paths.size <= unit.sourcePaths.length - 1) {
         return;
       }
-      historicalHashes.set(unit, await hashAgent(graph, agent, inputs));
+      rememberHistoricalHash(unit, await hashAgent(graph, agent, inputs));
     } catch (error) {
       // An obsolete partial may no longer exist or be valid. Without proof
       // leave the original mismatch visible. Propagate unexpected failures.
