@@ -18,7 +18,7 @@ import {
   type ResolvedAdaptiveHookAttachment,
 } from "./adaptive-hook-attachments";
 import { adaptiveHookUnsupportedRenderReason, type AdaptiveHookRenderSurface } from "./adaptive-hook-render-support";
-import { readRecord, readString, isOutputSelected } from "./config";
+import { readRecord, readString, readStringArray, isOutputSelected } from "./config";
 import { getSkillsetFeature, type SkillsetFeatureEvidence } from "./feature-registry";
 import {
   parseGeneratedLock,
@@ -1395,10 +1395,18 @@ function readManifestPath(manifest: JsonRecord, path: string): JsonValue | undef
 }
 
 /**
- * Every authored listing field no enabled target's manifest carries, as
- * `lossy` evidence on this target's manifest. A field some enabled target still
- * carries is not reported here: the value survives the workspace.
+ * Renderers read listing strings through `readString`, which trims and skips empty values;
+ * compare authored and rendered values the same way.
  */
+function normalizeListingValue(value: JsonValue | undefined): JsonValue | undefined {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  if (Array.isArray(value)) return value.map((entry) => (typeof entry === "string" ? entry.trim() : entry));
+  return value;
+}
+
 /**
  * A manifest that can carry an authored listing value: an enabled provider target, or the
  * Agent Plugins root manifest the shared package emits for a standard-compatible plugin.
@@ -1417,13 +1425,11 @@ function emitsAgentPluginsRoot(graph: BuildGraph, plugin: SourcePlugin): boolean
   );
 }
 
-/** Renderers read listing strings through `readString`, which trims; compare like for like. */
-function normalizedListingValue(value: JsonValue | undefined): JsonValue | undefined {
-  if (typeof value === "string") return value.trim();
-  if (Array.isArray(value)) return value.map((entry) => (typeof entry === "string" ? entry.trim() : entry));
-  return value;
-}
-
+/**
+ * Every authored listing field no enabled target's manifest carries, as
+ * `lossy` evidence on the reporting manifest. A field some enabled carrier still
+ * carries is not reported here: the value survives the workspace.
+ */
 function listingFieldOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
@@ -1433,7 +1439,7 @@ function listingFieldOmissions(
   const listing = readSourceListing(plugin.metadata);
   const authoredFields = SOURCE_LISTING_KEYS.filter(
     (field) =>
-      listing[field] !== undefined &&
+      normalizeListingValue(listing[field]) !== undefined &&
       (reporter === "agent-plugins" || DEDICATED_LISTING_OMISSIONS[reporter] !== field)
   );
   if (authoredFields.length === 0) return [];
@@ -1456,10 +1462,10 @@ function listingFieldOmissions(
   const label = reporter === "agent-plugins" ? "Agent Plugins" : targetLabel(reporter);
   return authoredFields
     .filter((field) => {
-      const authored = normalizedListingValue(listing[field]);
+      const authored = normalizeListingValue(listing[field]);
       return !carriers.some((carrier) =>
         carrier.destinations(field).some((path) =>
-          sameJsonValue(normalizedListingValue(readManifestPath(carrier.manifest(), path)), authored)
+          sameJsonValue(normalizeListingValue(readManifestPath(carrier.manifest(), path)), authored)
         )
       );
     })
@@ -1480,19 +1486,34 @@ function listingFieldOmissions(
     });
 }
 
-/** Legacy `presentation` spellings `readSourceListing` accepts for a listing key. */
-const LEGACY_PRESENTATION_ALIASES: Readonly<Partial<Record<SourceListingKey, readonly string[]>>> = {
-  color: ["brand_color", "brandColor"],
-  composer_icon: ["composerIcon"],
-  default_prompt: ["defaultPrompt"],
-  description: ["long_description", "longDescription"],
-  display_name: ["displayName"],
-  logo_dark: ["logoDark"],
-  privacy_policy_url: ["privacyPolicyURL"],
-  summary: ["short_description", "shortDescription"],
-  terms_of_service_url: ["termsOfServiceURL"],
-  website_url: ["websiteURL"],
+/**
+ * Legacy `presentation` keys `readSourceListing` reads for each listing field,
+ * in the exact alias order `normalizeLegacyPresentation` evaluates.
+ */
+const LEGACY_PRESENTATION_KEYS: Readonly<Record<SourceListingKey, readonly string[]>> = {
+  capabilities: ["capabilities"],
+  category: ["category"],
+  color: ["color", "brand_color", "brandColor"],
+  composer_icon: ["composer_icon", "composerIcon"],
+  default_prompt: ["default_prompt", "defaultPrompt"],
+  description: ["description", "long_description", "longDescription"],
+  display_name: ["display_name", "displayName"],
+  keywords: [],
+  logo: ["logo"],
+  logo_dark: ["logo_dark", "logoDark"],
+  privacy_policy_url: ["privacy_policy_url", "privacyPolicyURL"],
+  screenshots: ["screenshots"],
+  summary: ["summary", "short_description", "shortDescription"],
+  terms_of_service_url: ["terms_of_service_url", "termsOfServiceURL"],
+  website_url: ["website_url", "websiteURL"],
 };
+
+const LISTING_STRING_ARRAY_KEYS: ReadonlySet<SourceListingKey> = new Set([
+  "capabilities",
+  "default_prompt",
+  "keywords",
+  "screenshots",
+]);
 
 /** Top-level legacy keys `readSourceListing` reads for a listing key. */
 const LEGACY_TOP_LEVEL_LISTING_KEYS: Readonly<Partial<Record<SourceListingKey, string>>> = {
@@ -1509,10 +1530,15 @@ const LEGACY_TOP_LEVEL_LISTING_KEYS: Readonly<Partial<Record<SourceListingKey, s
  * exists in the author's source.
  */
 function authoredListingKey(metadata: JsonRecord, field: SourceListingKey): string {
-  if ((readRecord(metadata, "listing") ?? {})[field] !== undefined) return `listing.${field}`;
+  if (normalizeListingValue((readRecord(metadata, "listing") ?? {})[field]) !== undefined) {
+    return `listing.${field}`;
+  }
   const presentation = readRecord(metadata, "presentation") ?? {};
-  const presentationKey = [field, ...(LEGACY_PRESENTATION_ALIASES[field] ?? [])].find(
-    (key) => presentation[key] !== undefined
+  const isArrayField = LISTING_STRING_ARRAY_KEYS.has(field);
+  const presentationKey = LEGACY_PRESENTATION_KEYS[field].find((key) =>
+    isArrayField
+      ? readStringArray(presentation, key) !== undefined
+      : readString(presentation, key) !== undefined
   );
   if (presentationKey !== undefined) return `presentation.${presentationKey}`;
   return LEGACY_TOP_LEVEL_LISTING_KEYS[field] ?? `listing.${field}`;

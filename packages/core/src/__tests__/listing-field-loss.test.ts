@@ -189,4 +189,64 @@ skillset:
     ]);
     await expect(buildSkillsetResult(await fixture("", plugin, "error"))).rejects.toBeInstanceOf(SkillsetRenderResultError);
   });
+
+  it("treat whitespace-padded listing strings and top-level homepage as carried when rendered trimmed", async () => {
+    const codexRoot = await fixture(
+      "codex",
+      `
+skillset:
+  name: tools
+  listing:
+    category: " Developer Tools "
+    summary: " Short tools summary. "
+    display_name: " Tools Plugin "
+`,
+      "error"
+    );
+    const codexBuild = await buildSkillsetResult(codexRoot);
+    expect(listingDiagnostics(codexBuild.renderResults, "codex")).toEqual([]);
+
+    const claudeRoot = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  homepage: " https://example.com/tools "
+  listing:
+    summary: " Short tools summary. "
+`,
+      "error"
+    );
+    const claudeBuild = await buildSkillsetResult(claudeRoot);
+    expect(listingDiagnostics(claudeBuild.renderResults, "claude")).toEqual([]);
+  });
+
+  it("point omission diagnostics at the key readSourceListing actually read", async () => {
+    const root = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  summary: Top-level summary.
+  keywords: [alpha]
+  category: Top-level category
+  presentation:
+    summary: ""
+    color: "   "
+    brandColor: "#112233"
+    keywords: [ignored]
+claude:
+  manifest:
+    description: Overridden description.
+    keywords: [beta]
+`
+    );
+    const build = await buildSkillsetResult(root);
+    // The Agent Plugins root manifest still carries the top-level summary and keywords, so
+    // only fields no manifest carries are reported, each at the key the reader used.
+    expect(listingDiagnostics(build.renderResults, "claude").map((diagnostic) => diagnostic.path).toSorted()).toEqual([
+      ".skillset/plugins/tools: $.skillset.category",
+      ".skillset/plugins/tools: $.skillset.presentation.brandColor",
+    ]);
+  });
 });
