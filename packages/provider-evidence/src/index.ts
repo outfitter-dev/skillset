@@ -21,6 +21,7 @@ export * from "./openai-marketplace-evidence";
 export * from "./provider-runtime-evidence";
 export * from "./provider-mcp-evidence";
 export * from "./provider-locations";
+export * from "./schema-bodies";
 export * from "./schema-snapshots";
 export * from "./standard-compatibility";
 export * from "./standard-profile-maintenance";

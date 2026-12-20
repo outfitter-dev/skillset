@@ -8,6 +8,7 @@ External consumers use the versioned [hooks legend](../../docs/reference/legend/
 
 - Provider destination-format snapshots.
 - Provider schema snapshots and manual overlays.
+- The upstream schema bodies those snapshots summarize, stored byte for byte under [`schemas/<snapshot id>/`](schemas). Each body's sha256 is the `contentHash` its snapshot records, and the snapshot's `fetchedAt` dates it. `bun run providers:update` rewrites a snapshot's bodies when it writes the snapshot; tests check every hash and that no unlisted body is left behind.
 - Hook evidence and provider capability facts.
 - Known provider migration classifications.
 - Candidate-standard compatibility evidence and bounded consumer profiles.

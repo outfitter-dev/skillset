@@ -18,3 +18,7 @@
 # unit, git conflicts and `skillset resolve` regenerates. `bun run
 # generated-merge-policy:guard` checks that no generated path is marked
 # `-merge` or `union`.
+
+# Upstream provider schema bodies are stored byte for byte; their sha256 is the
+# hash the schema snapshots record, so no line-ending conversion may touch them.
+packages/provider-evidence/schemas/** -text

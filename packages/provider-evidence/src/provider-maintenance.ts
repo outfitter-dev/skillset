@@ -6,8 +6,8 @@ import {
   type ClaudeMarketplaceEvidenceReview,
 } from "./claude-marketplace-evidence";
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import { TARGET_NAMES } from "@skillset/schema";
 
@@ -26,6 +26,10 @@ import {
   type ProviderSchemaSnapshot,
   type ProviderSchemaSource,
 } from "./schema-snapshots";
+import {
+  PROVIDER_SCHEMA_BODY_DIRECTORY,
+  providerSchemaBodyFile,
+} from "./schema-bodies";
 
 export type ProviderMaintenanceSubcommand = "check" | "diff" | "update";
 
@@ -44,6 +48,8 @@ export interface ProviderMaintenanceOptions {
   readonly manualOverlays?: readonly ProviderSchemaManualOverlay[];
   readonly marketplaceEvidence?: ClaudeMarketplaceEvidence;
   readonly now?: string;
+  /** Directory that holds the stored upstream schema bodies, one folder per snapshot. */
+  readonly schemaBodyDirectory?: string;
   readonly schemaSnapshotPath?: string;
   readonly schemaSnapshots?: readonly ProviderSchemaSnapshot[];
   readonly write?: boolean;
@@ -124,9 +130,10 @@ export async function runProviderMaintenance(
     return { ok: response.ok, status: response.status, statusText: response.statusText, text: async () => body };
   };
   const fetchedAt = options.now;
+  const fetchedBodies = new Map<string, ReadonlyMap<string, string>>();
   const schemaResults = await Promise.all(
     schemaSnapshots.map((snapshot) =>
-      checkSchemaSnapshot(snapshot, fetcher, fetchedAt)
+      checkSchemaSnapshot(snapshot, fetcher, fetchedAt, fetchedBodies)
     )
   );
   const marketplaceReviews = schemaSnapshots.some((snapshot) => snapshot.id === marketplaceEvidence.schemaSnapshotId)
@@ -148,23 +155,32 @@ export async function runProviderMaintenance(
     command === "update" &&
     options.write === true &&
     errors === 0 &&
-    !evidenceUnavailable &&
-    schemaChanged > 0
+    !evidenceUnavailable
   ) {
-    const nextSnapshots = schemaSnapshots.map((snapshot) => {
-      const result = schemaResults.find(
-        (candidate) => candidate.id === snapshot.id
+    const bodyDirectory =
+      options.schemaBodyDirectory ??
+      resolve(rootPath, PROVIDER_SCHEMA_BODY_DIRECTORY);
+    for (const result of schemaResults) {
+      const bodies = fetchedBodies.get(result.id);
+      if (bodies === undefined) continue;
+      if (await writeSchemaBodies(join(bodyDirectory, result.id), bodies)) wrote = true;
+    }
+    if (schemaChanged > 0) {
+      const nextSnapshots = schemaSnapshots.map((snapshot) => {
+        const result = schemaResults.find(
+          (candidate) => candidate.id === snapshot.id
+        );
+        return result?.updatedSnapshot ?? snapshot;
+      });
+      const source = renderProviderSchemaSnapshotsSource(
+        nextSnapshots,
+        manualOverlays
       );
-      return result?.updatedSnapshot ?? snapshot;
-    });
-    const source = renderProviderSchemaSnapshotsSource(
-      nextSnapshots,
-      manualOverlays
-    );
-    const previous = await readFile(schemaPath, "utf8").catch(() => "");
-    if (previous !== source) {
-      await writeFile(schemaPath, source);
-      wrote = true;
+      const previous = await readFile(schemaPath, "utf8").catch(() => "");
+      if (previous !== source) {
+        await writeFile(schemaPath, source);
+        wrote = true;
+      }
     }
   }
 
@@ -212,15 +228,43 @@ function assertManualOverlayDestinationFormatIds(
   }
 }
 
+/**
+ * Writes each fetched body under the snapshot's folder and removes bodies the
+ * snapshot no longer lists. Only files directly inside that folder are touched.
+ */
+async function writeSchemaBodies(
+  directory: string,
+  bodies: ReadonlyMap<string, string>
+): Promise<boolean> {
+  let wrote = false;
+  await mkdir(directory, { recursive: true });
+  for (const [file, text] of bodies) {
+    const path = join(directory, file);
+    const previous = await readFile(path, "utf8").catch(() => undefined);
+    if (previous === text) continue;
+    await writeFile(path, text);
+    wrote = true;
+  }
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (!entry.isFile() || bodies.has(entry.name)) continue;
+    await rm(join(directory, entry.name));
+    wrote = true;
+  }
+  return wrote;
+}
+
 async function checkSchemaSnapshot(
   snapshot: ProviderSchemaSnapshot,
   fetcher: ProviderFetch,
-  fetchedAt: string | undefined
+  fetchedAt: string | undefined,
+  fetchedBodies: Map<string, ReadonlyMap<string, string>>
 ): Promise<ProviderSchemaSnapshotCheck> {
   try {
+    const bodies = new Map<string, string>();
     const updated = isProviderSchemaSetSummary(snapshot.summary)
-      ? await refreshSchemaSetSnapshot(snapshot, fetcher, fetchedAt)
-      : await refreshJsonSchemaSnapshot(snapshot, fetcher, fetchedAt);
+      ? await refreshSchemaSetSnapshot(snapshot, fetcher, fetchedAt, bodies)
+      : await refreshJsonSchemaSnapshot(snapshot, fetcher, fetchedAt, bodies);
+    fetchedBodies.set(snapshot.id, bodies);
     const sources = updated.provenance.sources.map((source, index) => {
       const previous = snapshot.provenance.sources[index];
       return {
@@ -286,11 +330,15 @@ async function checkSchemaSnapshot(
 async function refreshJsonSchemaSnapshot(
   snapshot: ProviderSchemaSnapshot,
   fetcher: ProviderFetch,
-  fetchedAt: string | undefined
+  fetchedAt: string | undefined,
+  bodies: Map<string, string>
 ): Promise<ProviderSchemaSnapshot> {
   const fetchedSources = await Promise.all(
     snapshot.provenance.sources.map((source) => fetchSource(source, fetcher))
   );
+  for (const source of fetchedSources) {
+    bodies.set(providerSchemaBodyFile(source.url), source.text);
+  }
   const primary = fetchedSources[0];
   if (primary === undefined)
     throw new Error(`provider schema snapshot ${snapshot.id} has no source`);
@@ -315,7 +363,8 @@ async function refreshJsonSchemaSnapshot(
 async function refreshSchemaSetSnapshot(
   snapshot: ProviderSchemaSnapshot,
   fetcher: ProviderFetch,
-  fetchedAt: string | undefined
+  fetchedAt: string | undefined,
+  bodies: Map<string, string>
 ): Promise<ProviderSchemaSnapshot> {
   const [listingSource] = snapshot.provenance.sources;
   if (listingSource === undefined)
@@ -327,6 +376,7 @@ async function refreshSchemaSetSnapshot(
   const schemaEntries = await Promise.all(
     entries.map(async (entry) => {
       const fetched = await fetchText(entry.url, fetcher);
+      bodies.set(providerSchemaBodyFile(entry.name), fetched.text);
       const parsed = parseJson(fetched.text, entry.url);
       const summary = summarizeJsonSchema(parsed);
       return {
