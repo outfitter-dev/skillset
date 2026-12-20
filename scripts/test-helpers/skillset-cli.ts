@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 /**
  * The Skillset CLI source entrypoint.
@@ -40,8 +40,8 @@ export function skillsetCliArgv(...args: readonly string[]): string[] {
 
 /**
  * The per-sandbox compiled CLI, built on first use. Concurrent test processes in
- * one sandbox each compile to a private path and rename it into place, so a
- * reader never sees a partly written binary.
+ * one sandbox each compile in a private directory and rename the binary into
+ * place, so a reader never sees a partly written binary.
  */
 function compiledSkillsetBinary(): string | undefined {
   if (process.env[SKILLSET_TEST_CLI_ENV]?.trim() === "source") return undefined;
@@ -51,27 +51,33 @@ function compiledSkillsetBinary(): string | undefined {
   const binDir = join(dirname(descriptor), "cli-bin");
   const target = join(binDir, process.platform === "win32" ? "skillset.exe" : "skillset");
   if (!existsSync(target)) {
-    mkdirSync(binDir, { recursive: true });
-    const staging = `${target}.${process.pid}.${crypto.randomUUID()}${process.platform === "win32" ? ".exe" : ""}`;
-    const build = Bun.spawnSync({
-      cmd: [process.execPath, "build", "--compile", SKILLSET_SOURCE_ENTRYPOINT, "--outfile", staging],
-      cwd: resolve(import.meta.dir, "../.."),
-      // A `BUN_OPTIONS` preload (as `scripts/test-cli-invocations.ts` sets) breaks
-      // package resolution inside `bun build` on Bun 1.4, so the compile drops it.
-      env: { ...process.env, BUN_OPTIONS: undefined },
-      stderr: "pipe",
-      stdout: "pipe",
-    });
-    if (build.exitCode !== 0) {
-      rmSync(staging, { force: true });
-      throw new Error(`could not compile the Skillset CLI for tests:\n${build.stderr.toString()}`);
-    }
+    // Compile into a private directory under the final basename: Bun embeds the
+    // output name as the binary's entrypoint (`Bun.main`), and
+    // `scripts/test-cli-invocations.ts` only recognizes `skillset`/`skillset.exe`.
+    const staging = join(binDir, `.staging-${process.pid}-${crypto.randomUUID()}`);
+    mkdirSync(staging, { recursive: true });
     try {
-      renameSync(staging, target);
-    } catch (error) {
-      rmSync(staging, { force: true });
-      // Another test process in this sandbox won the race; its binary is the same build.
-      if (!existsSync(target)) throw error;
+      const staged = join(staging, basename(target));
+      const build = Bun.spawnSync({
+        cmd: [process.execPath, "build", "--compile", SKILLSET_SOURCE_ENTRYPOINT, "--outfile", staged],
+        cwd: resolve(import.meta.dir, "../.."),
+        // A `BUN_OPTIONS` preload (as `scripts/test-cli-invocations.ts` sets) breaks
+        // package resolution inside `bun build` on Bun 1.4, so the compile drops it.
+        env: { ...process.env, BUN_OPTIONS: undefined },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      if (build.exitCode !== 0) {
+        throw new Error(`could not compile the Skillset CLI for tests:\n${build.stderr.toString()}`);
+      }
+      try {
+        renameSync(staged, target);
+      } catch (error) {
+        // Another test process in this sandbox won the race; its binary is the same build.
+        if (!existsSync(target)) throw error;
+      }
+    } finally {
+      rmSync(staging, { force: true, recursive: true });
     }
   }
   compiledBinary = target;
