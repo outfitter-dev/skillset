@@ -67,7 +67,8 @@ export async function runAdHocTestCommand(rootPath: string, options: AdHocTestCo
       process.env,
       undefined,
       rootPath,
-      signal
+      signal,
+      process.pid
     ));
     return;
   }
