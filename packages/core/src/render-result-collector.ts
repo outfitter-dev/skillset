@@ -18,7 +18,7 @@ import {
   type ResolvedAdaptiveHookAttachment,
 } from "./adaptive-hook-attachments";
 import { adaptiveHookUnsupportedRenderReason, type AdaptiveHookRenderSurface } from "./adaptive-hook-render-support";
-import { readRecord, readString, isOutputSelected } from "./config";
+import { readRecord, readString, readStringArray, isOutputSelected } from "./config";
 import { getSkillsetFeature, type SkillsetFeatureEvidence } from "./feature-registry";
 import {
   parseGeneratedLock,
@@ -1377,6 +1377,14 @@ function readManifestPath(manifest: JsonRecord, path: string): JsonValue | undef
   return current;
 }
 
+function normalizeListingValue(value: JsonValue | undefined): JsonValue | undefined {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  return value;
+}
+
 /**
  * Every authored listing field no enabled target's manifest carries, as
  * `lossy` evidence on this target's manifest. A field some enabled target still
@@ -1390,7 +1398,9 @@ function listingFieldOmissions(
 ): readonly PluginManifestOmission[] {
   const listing = readSourceListing(plugin.metadata);
   const authoredFields = SOURCE_LISTING_KEYS.filter(
-    (field) => listing[field] !== undefined && DEDICATED_LISTING_OMISSIONS[target] !== field
+    (field) =>
+      normalizeListingValue(listing[field]) !== undefined &&
+      DEDICATED_LISTING_OMISSIONS[target] !== field
   );
   if (authoredFields.length === 0) return [];
   const manifests = new Map<TargetName, JsonRecord>();
@@ -1403,15 +1413,19 @@ function listingFieldOmissions(
   };
   const label = targetLabel(target);
   return authoredFields
-    .filter((field) =>
-      !targetNames().some(
+    .filter((field) => {
+      const authored = normalizeListingValue(listing[field]);
+      return !targetNames().some(
         (candidate) =>
           pluginTargetSelected(graph, plugin.id, candidate) &&
           LISTING_FIELD_DESTINATIONS[field][candidate].some((path) =>
-            sameJsonValue(readManifestPath(manifestFor(candidate), path), listing[field])
+            sameJsonValue(
+              normalizeListingValue(readManifestPath(manifestFor(candidate), path)),
+              authored
+            )
           )
-      )
-    )
+      );
+    })
     .map((field) => {
       const reason =
         `${label} plugin output does not carry canonical listing.${field}; ` +
@@ -1429,19 +1443,34 @@ function listingFieldOmissions(
     });
 }
 
-/** Legacy `presentation` spellings `readSourceListing` accepts for a listing key. */
-const LEGACY_PRESENTATION_ALIASES: Readonly<Partial<Record<SourceListingKey, readonly string[]>>> = {
-  color: ["brand_color", "brandColor"],
-  composer_icon: ["composerIcon"],
-  default_prompt: ["defaultPrompt"],
-  description: ["long_description", "longDescription"],
-  display_name: ["displayName"],
-  logo_dark: ["logoDark"],
-  privacy_policy_url: ["privacyPolicyURL"],
-  summary: ["short_description", "shortDescription"],
-  terms_of_service_url: ["termsOfServiceURL"],
-  website_url: ["websiteURL"],
+/**
+ * Legacy `presentation` keys `readSourceListing` reads for each listing field,
+ * in the exact alias order `normalizeLegacyPresentation` evaluates.
+ */
+const LEGACY_PRESENTATION_KEYS: Readonly<Record<SourceListingKey, readonly string[]>> = {
+  capabilities: ["capabilities"],
+  category: ["category"],
+  color: ["color", "brand_color", "brandColor"],
+  composer_icon: ["composer_icon", "composerIcon"],
+  default_prompt: ["default_prompt", "defaultPrompt"],
+  description: ["description", "long_description", "longDescription"],
+  display_name: ["display_name", "displayName"],
+  keywords: [],
+  logo: ["logo"],
+  logo_dark: ["logo_dark", "logoDark"],
+  privacy_policy_url: ["privacy_policy_url", "privacyPolicyURL"],
+  screenshots: ["screenshots"],
+  summary: ["summary", "short_description", "shortDescription"],
+  terms_of_service_url: ["terms_of_service_url", "termsOfServiceURL"],
+  website_url: ["website_url", "websiteURL"],
 };
+
+const LISTING_STRING_ARRAY_KEYS: ReadonlySet<SourceListingKey> = new Set([
+  "capabilities",
+  "default_prompt",
+  "keywords",
+  "screenshots",
+]);
 
 /** Top-level legacy keys `readSourceListing` reads for a listing key. */
 const LEGACY_TOP_LEVEL_LISTING_KEYS: Readonly<Partial<Record<SourceListingKey, string>>> = {
@@ -1458,10 +1487,15 @@ const LEGACY_TOP_LEVEL_LISTING_KEYS: Readonly<Partial<Record<SourceListingKey, s
  * exists in the author's source.
  */
 function authoredListingKey(metadata: JsonRecord, field: SourceListingKey): string {
-  if ((readRecord(metadata, "listing") ?? {})[field] !== undefined) return `listing.${field}`;
+  if (normalizeListingValue((readRecord(metadata, "listing") ?? {})[field]) !== undefined) {
+    return `listing.${field}`;
+  }
   const presentation = readRecord(metadata, "presentation") ?? {};
-  const presentationKey = [field, ...(LEGACY_PRESENTATION_ALIASES[field] ?? [])].find(
-    (key) => presentation[key] !== undefined
+  const isArrayField = LISTING_STRING_ARRAY_KEYS.has(field);
+  const presentationKey = LEGACY_PRESENTATION_KEYS[field].find((key) =>
+    isArrayField
+      ? readStringArray(presentation, key) !== undefined
+      : readString(presentation, key) !== undefined
   );
   if (presentationKey !== undefined) return `presentation.${presentationKey}`;
   return LEGACY_TOP_LEVEL_LISTING_KEYS[field] ?? `listing.${field}`;

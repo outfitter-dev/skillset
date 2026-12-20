@@ -138,4 +138,62 @@ skillset:
       "render/cursor-listing-category-omitted",
     ]);
   });
+
+  it("treat whitespace-padded listing strings and top-level homepage as carried when rendered trimmed", async () => {
+    const codexRoot = await fixture(
+      "codex",
+      `
+skillset:
+  name: tools
+  listing:
+    category: " Developer Tools "
+    summary: " Short tools summary. "
+    display_name: " Tools Plugin "
+`,
+      "error"
+    );
+    const codexBuild = await buildSkillsetResult(codexRoot);
+    expect(listingDiagnostics(codexBuild.renderResults, "codex")).toEqual([]);
+
+    const claudeRoot = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  homepage: " https://example.com/tools "
+  listing:
+    summary: " Short tools summary. "
+`,
+      "error"
+    );
+    const claudeBuild = await buildSkillsetResult(claudeRoot);
+    expect(listingDiagnostics(claudeBuild.renderResults, "claude")).toEqual([]);
+  });
+
+  it("point omission diagnostics at the key readSourceListing actually read", async () => {
+    const root = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  summary: Top-level summary.
+  keywords: [alpha]
+  presentation:
+    summary: ""
+    color: "   "
+    brandColor: "#112233"
+    keywords: [ignored]
+claude:
+  manifest:
+    description: Overridden description.
+    keywords: [beta]
+`
+    );
+    const build = await buildSkillsetResult(root);
+    expect(listingDiagnostics(build.renderResults, "claude").map((diagnostic) => diagnostic.path)).toEqual([
+      ".skillset/plugins/tools: $.skillset.keywords",
+      ".skillset/plugins/tools: $.skillset.presentation.brandColor",
+      ".skillset/plugins/tools: $.skillset.summary",
+    ]);
+  });
 });
