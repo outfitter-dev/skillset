@@ -158,6 +158,9 @@ export function collectRenderResults(
   options: CollectRenderResultsOptions
 ): readonly SkillsetRenderResult[] {
   const projectCopies = options.projectCopies ?? createProjectCopyPlan(graph);
+  const marketplaceEntries: ClaudeMarketplaceEntries = new Map(
+    options.claudeMarketplacePlugins.map((projection) => [projection.plugin.id, projection.entry])
+  );
   const mapOutputPath = options.mapOutputPath ?? ((path: string) => path);
   const outcomes: SkillsetRenderResult[] = [];
   const lockOutcomes: SkillsetRenderResult[] = [];
@@ -195,7 +198,8 @@ export function collectRenderResults(
             options.includedPaths,
             mapOutputPath,
             subject,
-            projectCopies
+            projectCopies,
+            marketplaceEntries
           )
         );
         outcomes.push(
@@ -900,11 +904,12 @@ function outcomeForLockItem(
   includedPaths: ReadonlySet<string>,
   mapOutputPath: OutputPathMapper,
   subject: RenderResultSubject,
-  projectCopies: ProjectCopyPlan
+  projectCopies: ProjectCopyPlan,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): SkillsetRenderResult {
   const { standardProfile, target } = subject;
   const featureId = featureIdForLockItem(item);
-  const manifestFacts = pluginManifestRenderFacts(graph, item, target);
+  const manifestFacts = pluginManifestRenderFacts(graph, item, target, marketplaceEntries);
   const baseStatus = manifestFacts?.status ?? statusForLockItem(item, target);
   const isIncluded = outputPaths.some((path) => includedPaths.has(path));
   const status: SkillsetRenderResultStatus = isIncluded ? baseStatus : "intentionally_skipped";
@@ -972,7 +977,8 @@ interface PluginManifestRenderFacts {
 function pluginManifestRenderFacts(
   graph: BuildGraph,
   item: RenderedLockItem,
-  target: TargetName | undefined
+  target: TargetName | undefined,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): PluginManifestRenderFacts | undefined {
   const authorFacts = pluginAuthorRenderFacts(graph, item, target);
   if (item.kind !== "plugin") return authorFacts;
@@ -980,8 +986,8 @@ function pluginManifestRenderFacts(
   if (plugin === undefined) return authorFacts;
   const omissions =
     target === undefined
-      ? standardOnlyListingOmissions(graph, plugin, item)
-      : pluginManifestOmissions(graph, plugin, target, item.sourcePath);
+      ? standardOnlyListingOmissions(graph, plugin, item, marketplaceEntries)
+      : pluginManifestOmissions(graph, plugin, target, item.sourcePath, marketplaceEntries);
   if (omissions.length === 0) return authorFacts;
 
   const diagnostics = omissions.map((omission) => omission.diagnostic);
@@ -1022,18 +1028,20 @@ interface PluginManifestOmission {
 function standardOnlyListingOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
-  item: RenderedLockItem
+  item: RenderedLockItem,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): readonly PluginManifestOmission[] {
   if (item.owner === undefined || !("standardProfile" in item.owner)) return [];
   if (targetNames().some((candidate) => pluginTargetSelected(graph, plugin.id, candidate))) return [];
-  return listingFieldOmissions(graph, plugin, "agent-plugins", item.sourcePath);
+  return listingFieldOmissions(graph, plugin, "agent-plugins", item.sourcePath, marketplaceEntries);
 }
 
 function pluginManifestOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
   target: TargetName,
-  sourcePath: string
+  sourcePath: string,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): readonly PluginManifestOmission[] {
   return [
     ...(target === "claude"
@@ -1047,7 +1055,7 @@ function pluginManifestOmissions(
       ? cursorListingCategoryOmissions(graph, plugin, sourcePath)
       : []),
     ...portableManifestOmissions(graph, plugin, target, sourcePath),
-    ...listingFieldOmissions(graph, plugin, target, sourcePath),
+    ...listingFieldOmissions(graph, plugin, target, sourcePath, marketplaceEntries),
   ];
 }
 
@@ -1413,6 +1421,21 @@ function normalizeListingValue(value: JsonValue | undefined): JsonValue | undefi
  */
 type ListingCarrier = TargetName | "agent-plugins";
 
+/** Effective Claude marketplace entries by source plugin id, from `claudeMarketplaceSourcePlugins`. */
+type ClaudeMarketplaceEntries = ReadonlyMap<string, JsonRecord>;
+
+/**
+ * Listing fields the generated Claude marketplace entry carries (see
+ * `renderClaudeMarketplacePlugin`). An emitted entry is a carrier too: a value it
+ * keeps reaches the destination even when no plugin manifest renders it.
+ */
+const CLAUDE_MARKETPLACE_LISTING_DESTINATIONS: Readonly<Partial<Record<SourceListingKey, readonly string[]>>> = {
+  category: ["category"],
+  description: ["description"],
+  keywords: ["keywords"],
+  summary: ["description"],
+};
+
 /** Root fields of the Agent Plugins manifest; the standard root has no `interface`. */
 function standardListingDestinations(field: SourceListingKey): readonly string[] {
   return LISTING_FIELD_DESTINATIONS[field].codex.filter((path) => !path.startsWith("interface."));
@@ -1434,7 +1457,8 @@ function listingFieldOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
   reporter: ListingCarrier,
-  sourcePath: string
+  sourcePath: string,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): readonly PluginManifestOmission[] {
   const listing = readSourceListing(plugin.metadata);
   const authoredFields = SOURCE_LISTING_KEYS.filter(
@@ -1457,6 +1481,13 @@ function listingFieldOmissions(
     carriers.push({
       destinations: standardListingDestinations,
       manifest: () => (cached ??= renderAgentPluginManifest(graph, plugin, undefined)),
+    });
+  }
+  const marketplaceEntry = marketplaceEntries.get(plugin.id);
+  if (marketplaceEntry !== undefined) {
+    carriers.push({
+      destinations: (field) => CLAUDE_MARKETPLACE_LISTING_DESTINATIONS[field] ?? [],
+      manifest: () => marketplaceEntry,
     });
   }
   const label = reporter === "agent-plugins" ? "Agent Plugins" : targetLabel(reporter);

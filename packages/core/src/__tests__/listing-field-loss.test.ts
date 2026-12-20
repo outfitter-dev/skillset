@@ -239,14 +239,33 @@ claude:
   manifest:
     description: Overridden description.
     keywords: [beta]
+  marketplace:
+    category: Overridden category
 `
     );
     const build = await buildSkillsetResult(root);
-    // The Agent Plugins root manifest still carries the top-level summary and keywords, so
-    // only fields no manifest carries are reported, each at the key the reader used.
+    // The Agent Plugins root manifest still carries the top-level summary and keywords, and the
+    // marketplace override replaces the category, so only fields nothing carries are reported,
+    // each at the key the reader used.
     expect(listingDiagnostics(build.renderResults, "claude").map((diagnostic) => diagnostic.path).toSorted()).toEqual([
       ".skillset/plugins/tools: $.skillset.category",
       ".skillset/plugins/tools: $.skillset.presentation.brandColor",
     ]);
+  });
+
+  it("count the emitted Claude marketplace entry as a carrier", async () => {
+    const root = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  listing:
+    summary: Short tools summary.
+    category: Developer Tools
+`,
+      "error"
+    );
+    const build = await buildSkillsetResult(root);
+    expect(listingDiagnostics(build.renderResults, "claude")).toEqual([]);
   });
 });
