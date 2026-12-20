@@ -56,19 +56,12 @@ export function renderPluginManifest(
   const base: JsonRecord = {
     name: nativePluginManifestName(plugin, target),
     version: pluginVersion(graph, plugin),
-    description:
-      readString(listing, "summary") ??
-      readString(listing, "description") ??
-      readString(metadata, "description") ??
-      plugin.id,
+    description: nativePluginManifestDescription(plugin, listing),
     author: projectedPluginManifestAuthor(graph, plugin, target),
     homepage: metadata.homepage,
     repository: metadata.repository,
     license: license?.manifestValue,
-    keywords: copyOptionalStrings(
-      readStringArray(listing, "keywords") ??
-        readStringArray(metadata, "keywords")
-    ),
+    keywords: nativePluginManifestKeywords(plugin, listing),
   };
   const dependencies =
     target === "claude"
@@ -112,6 +105,60 @@ export function renderPluginManifest(
   return mergeRecords(withOverrides, {
     version: pluginVersion(graph, plugin),
   });
+}
+
+function nativePluginManifestDescription(
+  plugin: SourcePlugin,
+  listing: JsonRecord
+): string {
+  return (
+    readString(listing, "summary") ??
+    readString(listing, "description") ??
+    readString(plugin.metadata, "description") ??
+    plugin.id
+  );
+}
+
+function nativePluginManifestKeywords(
+  plugin: SourcePlugin,
+  listing: JsonRecord
+): string[] | undefined {
+  return copyOptionalStrings(
+    readStringArray(listing, "keywords") ??
+      readStringArray(plugin.metadata, "keywords")
+  );
+}
+
+/**
+ * The listing-carrying fields of a rendered Claude or Cursor plugin manifest,
+ * after `<target>.manifest` overrides: the values the manifest actually holds,
+ * for loss evidence that compares them with the authored listing.
+ */
+export function pluginManifestListingFields(
+  plugin: SourcePlugin,
+  target: "claude" | "cursor"
+): JsonRecord {
+  const metadata = plugin.metadata;
+  const listing = readSourceListing(metadata);
+  const display =
+    target === "claude"
+      ? renderClaudePluginDisplayFields(metadata)
+      : renderCursorPluginDisplayFields(
+          metadata,
+          readRecord(metadata, "manifest") ?? {}
+        );
+  const rendered = mergeRecords(
+    {
+      description: nativePluginManifestDescription(plugin, listing),
+      homepage: metadata.homepage,
+      keywords: nativePluginManifestKeywords(plugin, listing),
+    },
+    display
+  );
+  return mergeRecords(
+    rendered,
+    readRecord(plugin.targets[target].options, "manifest") ?? {}
+  );
 }
 
 function renderClaudePluginDisplayFields(metadata: JsonRecord): JsonRecord {

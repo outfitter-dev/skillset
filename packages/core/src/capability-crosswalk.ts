@@ -579,7 +579,9 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:9aae325c89c69850911d3a5b4566132b21aae5f2c5a9b9977ae106639505ce87",
+      // Reviewed listing loss evidence: description and keywords moved into shared helpers and
+      // pluginManifestListingFields was added. Manifest name identity is unchanged.
+      "sha256:99f942f7d475c60e33b40e0de1e62ab8ef9b505a59ff7e41235b69501da2de7c",
     path: "packages/core/src/render-plugin-manifest.ts",
   },
   {

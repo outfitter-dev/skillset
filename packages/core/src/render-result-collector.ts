@@ -11,14 +11,14 @@ import {
   SKILL_FILE,
   type StandardProfileId,
 } from "@skillset/provider-evidence";
-import { SOURCE_PORTABLE_MANIFEST_KEYS } from "@skillset/schema";
+import { SOURCE_LISTING_KEYS, SOURCE_PORTABLE_MANIFEST_KEYS } from "@skillset/schema";
 
 import {
   resolveAdaptiveHookAttachmentsForTarget,
   type ResolvedAdaptiveHookAttachment,
 } from "./adaptive-hook-attachments";
 import { adaptiveHookUnsupportedRenderReason, type AdaptiveHookRenderSurface } from "./adaptive-hook-render-support";
-import { readRecord, readString, isOutputSelected } from "./config";
+import { readRecord, readString, readStringArray, isOutputSelected } from "./config";
 import { getSkillsetFeature, type SkillsetFeatureEvidence } from "./feature-registry";
 import {
   parseGeneratedLock,
@@ -55,7 +55,10 @@ import {
   codexInterfaceCategory,
   pluginManifestDisplayName,
   pluginManifestAuthor,
+  pluginManifestListingFields,
+  renderEffectiveOpenAiInterface,
 } from "./render-plugin-manifest";
+import { renderAgentPluginManifest } from "./agent-plugin-manifest";
 import { hasAdaptivePluginHookOutput } from "./render-hooks";
 import {
   agentSkillSourceUnit,
@@ -155,6 +158,9 @@ export function collectRenderResults(
   options: CollectRenderResultsOptions
 ): readonly SkillsetRenderResult[] {
   const projectCopies = options.projectCopies ?? createProjectCopyPlan(graph);
+  const marketplaceEntries: ClaudeMarketplaceEntries = new Map(
+    options.claudeMarketplacePlugins.map((projection) => [projection.plugin.id, projection.entry])
+  );
   const mapOutputPath = options.mapOutputPath ?? ((path: string) => path);
   const outcomes: SkillsetRenderResult[] = [];
   const lockOutcomes: SkillsetRenderResult[] = [];
@@ -192,7 +198,8 @@ export function collectRenderResults(
             options.includedPaths,
             mapOutputPath,
             subject,
-            projectCopies
+            projectCopies,
+            marketplaceEntries
           )
         );
         outcomes.push(
@@ -897,11 +904,12 @@ function outcomeForLockItem(
   includedPaths: ReadonlySet<string>,
   mapOutputPath: OutputPathMapper,
   subject: RenderResultSubject,
-  projectCopies: ProjectCopyPlan
+  projectCopies: ProjectCopyPlan,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): SkillsetRenderResult {
   const { standardProfile, target } = subject;
   const featureId = featureIdForLockItem(item);
-  const manifestFacts = pluginManifestRenderFacts(graph, item, target);
+  const manifestFacts = pluginManifestRenderFacts(graph, item, target, marketplaceEntries);
   const baseStatus = manifestFacts?.status ?? statusForLockItem(item, target);
   const isIncluded = outputPaths.some((path) => includedPaths.has(path));
   const status: SkillsetRenderResultStatus = isIncluded ? baseStatus : "intentionally_skipped";
@@ -969,13 +977,17 @@ interface PluginManifestRenderFacts {
 function pluginManifestRenderFacts(
   graph: BuildGraph,
   item: RenderedLockItem,
-  target: TargetName | undefined
+  target: TargetName | undefined,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): PluginManifestRenderFacts | undefined {
   const authorFacts = pluginAuthorRenderFacts(graph, item, target);
-  if (item.kind !== "plugin" || target === undefined) return authorFacts;
+  if (item.kind !== "plugin") return authorFacts;
   const plugin = graph.plugins.find((candidate) => candidate.id === item.name);
   if (plugin === undefined) return authorFacts;
-  const omissions = pluginManifestOmissions(graph, plugin, target, item.sourcePath);
+  const omissions =
+    target === undefined
+      ? standardOnlyListingOmissions(graph, plugin, item, marketplaceEntries)
+      : pluginManifestOmissions(graph, plugin, target, item.sourcePath, marketplaceEntries);
   if (omissions.length === 0) return authorFacts;
 
   const diagnostics = omissions.map((omission) => omission.diagnostic);
@@ -1009,11 +1021,27 @@ interface PluginManifestOmission {
  * stable order. Each dropped field must produce evidence: a manifest that
  * quietly reported `rendered` would let default policy accept metadata loss.
  */
+/**
+ * When no provider target renders a plugin, its Agent Plugins root manifest is the only
+ * manifest, so listing loss is reported on that result instead of a provider result.
+ */
+function standardOnlyListingOmissions(
+  graph: BuildGraph,
+  plugin: SourcePlugin,
+  item: RenderedLockItem,
+  marketplaceEntries: ClaudeMarketplaceEntries
+): readonly PluginManifestOmission[] {
+  if (item.owner === undefined || !("standardProfile" in item.owner)) return [];
+  if (targetNames().some((candidate) => pluginTargetSelected(graph, plugin.id, candidate))) return [];
+  return listingFieldOmissions(graph, plugin, "agent-plugins", item.sourcePath, marketplaceEntries);
+}
+
 function pluginManifestOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
   target: TargetName,
-  sourcePath: string
+  sourcePath: string,
+  marketplaceEntries: ClaudeMarketplaceEntries
 ): readonly PluginManifestOmission[] {
   return [
     ...(target === "claude"
@@ -1027,6 +1055,7 @@ function pluginManifestOmissions(
       ? cursorListingCategoryOmissions(graph, plugin, sourcePath)
       : []),
     ...portableManifestOmissions(graph, plugin, target, sourcePath),
+    ...listingFieldOmissions(graph, plugin, target, sourcePath, marketplaceEntries),
   ];
 }
 
@@ -1288,6 +1317,262 @@ function portableManifestOmissions(
       status: "lossy" as const,
     };
   });
+}
+
+type SourceListingKey = (typeof SOURCE_LISTING_KEYS)[number];
+
+/**
+ * Plugin-manifest fields that can carry each canonical listing field, per
+ * target. Paths are read from {@link effectiveListingManifest}. Typed over every
+ * listing key and every target, so a new listing key or target fails to compile
+ * until it states where its value goes, and an authored value no enabled target
+ * carries is reported instead of reaching a clean `rendered`.
+ */
+const LISTING_FIELD_DESTINATIONS: Readonly<
+  Record<SourceListingKey, Readonly<Record<TargetName, readonly string[]>>>
+> = {
+  capabilities: { claude: [], codex: ["interface.capabilities"], cursor: [] },
+  category: { claude: [], codex: ["interface.category"], cursor: [] },
+  color: { claude: [], codex: ["interface.brandColor"], cursor: [] },
+  composer_icon: { claude: [], codex: ["interface.composerIcon"], cursor: [] },
+  default_prompt: { claude: [], codex: ["interface.defaultPrompt"], cursor: [] },
+  description: {
+    claude: ["description"],
+    codex: ["description", "interface.longDescription", "interface.shortDescription"],
+    cursor: ["description"],
+  },
+  display_name: {
+    claude: ["displayName"],
+    codex: ["interface.displayName"],
+    cursor: ["displayName"],
+  },
+  keywords: { claude: ["keywords"], codex: ["keywords"], cursor: ["keywords"] },
+  logo: { claude: [], codex: ["interface.logo"], cursor: ["logo"] },
+  logo_dark: { claude: [], codex: ["interface.logoDark"], cursor: [] },
+  privacy_policy_url: { claude: [], codex: ["interface.privacyPolicyUrl"], cursor: [] },
+  screenshots: { claude: [], codex: ["interface.screenshots"], cursor: [] },
+  summary: {
+    claude: ["description"],
+    codex: ["description", "interface.shortDescription", "interface.longDescription"],
+    cursor: ["description"],
+  },
+  terms_of_service_url: { claude: [], codex: ["interface.termsOfServiceUrl"], cursor: [] },
+  website_url: {
+    claude: ["homepage"],
+    codex: ["homepage", "interface.websiteUrl"],
+    cursor: ["homepage"],
+  },
+};
+
+/**
+ * Listing fields whose omission on one target already has dedicated evidence:
+ * `claudeListingDisplayNameOmissions` and `cursorListingCategoryOmissions`.
+ * The generic check skips these pairs so one loss is reported once.
+ */
+const DEDICATED_LISTING_OMISSIONS: Readonly<Partial<Record<TargetName, SourceListingKey>>> = {
+  claude: "display_name",
+  cursor: "category",
+};
+
+/**
+ * The listing-carrying part of a target's rendered plugin manifest, after
+ * provider overrides. Codex carries listing fields in the portable root and in
+ * the effective `com.openai` interface; Claude and Cursor in their manifests.
+ */
+function effectiveListingManifest(
+  graph: BuildGraph,
+  plugin: SourcePlugin,
+  target: TargetName
+): JsonRecord {
+  if (target === "codex") {
+    return {
+      ...renderAgentPluginManifest(graph, plugin, undefined),
+      interface: renderEffectiveOpenAiInterface(graph, plugin),
+    };
+  }
+  return pluginManifestListingFields(plugin, target);
+}
+
+function readManifestPath(manifest: JsonRecord, path: string): JsonValue | undefined {
+  let current: JsonValue | undefined = manifest;
+  for (const segment of path.split(".")) {
+    if (current === undefined || !isJsonRecord(current)) return undefined;
+    current = current[segment];
+  }
+  return current;
+}
+
+/**
+ * Renderers read listing strings through `readString`, which trims and skips empty values;
+ * compare authored and rendered values the same way.
+ */
+function normalizeListingValue(value: JsonValue | undefined): JsonValue | undefined {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  if (Array.isArray(value)) return value.map((entry) => (typeof entry === "string" ? entry.trim() : entry));
+  return value;
+}
+
+/**
+ * A manifest that can carry an authored listing value: an enabled provider target, or the
+ * Agent Plugins root manifest the shared package emits for a standard-compatible plugin.
+ */
+type ListingCarrier = TargetName | "agent-plugins";
+
+/** Effective Claude marketplace entries by source plugin id, from `claudeMarketplaceSourcePlugins`. */
+type ClaudeMarketplaceEntries = ReadonlyMap<string, JsonRecord>;
+
+/**
+ * Listing fields the generated Claude marketplace entry carries (see
+ * `renderClaudeMarketplacePlugin`). An emitted entry is a carrier too: a value it
+ * keeps reaches the destination even when no plugin manifest renders it.
+ */
+const CLAUDE_MARKETPLACE_LISTING_DESTINATIONS: Readonly<Partial<Record<SourceListingKey, readonly string[]>>> = {
+  category: ["category"],
+  description: ["description"],
+  keywords: ["keywords"],
+  summary: ["description"],
+};
+
+/** Root fields of the Agent Plugins manifest; the standard root has no `interface`. */
+function standardListingDestinations(field: SourceListingKey): readonly string[] {
+  return LISTING_FIELD_DESTINATIONS[field].codex.filter((path) => !path.startsWith("interface."));
+}
+
+function emitsAgentPluginsRoot(graph: BuildGraph, plugin: SourcePlugin): boolean {
+  return (
+    graph.standardProjections.adopted.includes("agent-plugins-1.0") &&
+    classifyAgentPluginStandard(plugin).status === "supported"
+  );
+}
+
+/**
+ * Every authored listing field no enabled target's manifest carries, as
+ * `lossy` evidence on the reporting manifest. A field some enabled carrier still
+ * carries is not reported here: the value survives the workspace.
+ */
+function listingFieldOmissions(
+  graph: BuildGraph,
+  plugin: SourcePlugin,
+  reporter: ListingCarrier,
+  sourcePath: string,
+  marketplaceEntries: ClaudeMarketplaceEntries
+): readonly PluginManifestOmission[] {
+  const listing = readSourceListing(plugin.metadata);
+  const authoredFields = SOURCE_LISTING_KEYS.filter(
+    (field) =>
+      normalizeListingValue(listing[field]) !== undefined &&
+      (reporter === "agent-plugins" || DEDICATED_LISTING_OMISSIONS[reporter] !== field)
+  );
+  if (authoredFields.length === 0) return [];
+  const carriers: { readonly destinations: (field: SourceListingKey) => readonly string[]; readonly manifest: () => JsonRecord }[] = [];
+  for (const candidate of targetNames()) {
+    if (!pluginTargetSelected(graph, plugin.id, candidate)) continue;
+    let cached: JsonRecord | undefined;
+    carriers.push({
+      destinations: (field) => LISTING_FIELD_DESTINATIONS[field][candidate],
+      manifest: () => (cached ??= effectiveListingManifest(graph, plugin, candidate)),
+    });
+  }
+  if (emitsAgentPluginsRoot(graph, plugin)) {
+    let cached: JsonRecord | undefined;
+    carriers.push({
+      destinations: standardListingDestinations,
+      manifest: () => (cached ??= renderAgentPluginManifest(graph, plugin, undefined)),
+    });
+  }
+  const marketplaceEntry = marketplaceEntries.get(plugin.id);
+  if (marketplaceEntry !== undefined) {
+    carriers.push({
+      destinations: (field) => CLAUDE_MARKETPLACE_LISTING_DESTINATIONS[field] ?? [],
+      manifest: () => marketplaceEntry,
+    });
+  }
+  const label = reporter === "agent-plugins" ? "Agent Plugins" : targetLabel(reporter);
+  return authoredFields
+    .filter((field) => {
+      const authored = normalizeListingValue(listing[field]);
+      return !carriers.some((carrier) =>
+        carrier.destinations(field).some((path) =>
+          sameJsonValue(normalizeListingValue(readManifestPath(carrier.manifest(), path)), authored)
+        )
+      );
+    })
+    .map((field) => {
+      const reason =
+        `${label} plugin output does not carry canonical listing.${field}; ` +
+        `omitted canonical field: listing.${field}; ` +
+        "no enabled target renders this value, so the authored value is dropped";
+      return {
+        diagnostic: {
+          code: `render/${reporter}-listing-field-omitted`,
+          message: reason,
+          path: `${sourcePath}: $.skillset.${authoredListingKey(plugin.metadata, field)}`,
+        },
+        reason,
+        status: "lossy" as const,
+      };
+    });
+}
+
+/**
+ * Legacy `presentation` keys `readSourceListing` reads for each listing field,
+ * in the exact alias order `normalizeLegacyPresentation` evaluates.
+ */
+const LEGACY_PRESENTATION_KEYS: Readonly<Record<SourceListingKey, readonly string[]>> = {
+  capabilities: ["capabilities"],
+  category: ["category"],
+  color: ["color", "brand_color", "brandColor"],
+  composer_icon: ["composer_icon", "composerIcon"],
+  default_prompt: ["default_prompt", "defaultPrompt"],
+  description: ["description", "long_description", "longDescription"],
+  display_name: ["display_name", "displayName"],
+  keywords: [],
+  logo: ["logo"],
+  logo_dark: ["logo_dark", "logoDark"],
+  privacy_policy_url: ["privacy_policy_url", "privacyPolicyURL"],
+  screenshots: ["screenshots"],
+  summary: ["summary", "short_description", "shortDescription"],
+  terms_of_service_url: ["terms_of_service_url", "termsOfServiceURL"],
+  website_url: ["website_url", "websiteURL"],
+};
+
+const LISTING_STRING_ARRAY_KEYS: ReadonlySet<SourceListingKey> = new Set([
+  "capabilities",
+  "default_prompt",
+  "keywords",
+  "screenshots",
+]);
+
+/** Top-level legacy keys `readSourceListing` reads for a listing key. */
+const LEGACY_TOP_LEVEL_LISTING_KEYS: Readonly<Partial<Record<SourceListingKey, string>>> = {
+  category: "category",
+  display_name: "title",
+  keywords: "keywords",
+  summary: "summary",
+  website_url: "homepage",
+};
+
+/**
+ * Authored key that supplied a listing field, by the precedence
+ * `readSourceListing` merges with, so the diagnostic points at a key that
+ * exists in the author's source.
+ */
+function authoredListingKey(metadata: JsonRecord, field: SourceListingKey): string {
+  if (normalizeListingValue((readRecord(metadata, "listing") ?? {})[field]) !== undefined) {
+    return `listing.${field}`;
+  }
+  const presentation = readRecord(metadata, "presentation") ?? {};
+  const isArrayField = LISTING_STRING_ARRAY_KEYS.has(field);
+  const presentationKey = LEGACY_PRESENTATION_KEYS[field].find((key) =>
+    isArrayField
+      ? readStringArray(presentation, key) !== undefined
+      : readString(presentation, key) !== undefined
+  );
+  if (presentationKey !== undefined) return `presentation.${presentationKey}`;
+  return LEGACY_TOP_LEVEL_LISTING_KEYS[field] ?? `listing.${field}`;
 }
 
 function omissionStatus(

@@ -186,6 +186,8 @@ export async function renderClaudeMarketplace(
  */
 export interface ClaudeMarketplacePluginProjection {
   readonly author: JsonValue | undefined;
+  /** The effective marketplace entry, after overrides, as the destination receives it. */
+  readonly entry: JsonRecord;
   readonly plugin: SourcePlugin;
 }
 
@@ -242,7 +244,7 @@ async function projectClaudeMarketplace(
         rootLicense
       );
       plugins.push(entry);
-      sourcePlugins.push({ author: entry.author, plugin });
+      sourcePlugins.push({ author: entry.author, entry, plugin });
     }
     return {
       document: renderClaudeMarketplaceDocument(
@@ -328,7 +330,7 @@ function projectedSourcePlugins(
       identity === undefined ? undefined : projected.get(identity);
     return effective === undefined
       ? []
-      : [{ author: effective.author, plugin }];
+      : [{ author: effective.author, entry: effective, plugin }];
   });
 }
 
