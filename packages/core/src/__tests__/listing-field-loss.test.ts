@@ -138,4 +138,55 @@ skillset:
       "render/cursor-listing-category-omitted",
     ]);
   });
+
+  it("compare authored strings as renderers read them, so a folded summary is carried", async () => {
+    const root = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  listing:
+    summary: >
+      Review code.
+`,
+      "error"
+    );
+    const build = await buildSkillsetResult(root);
+    expect(listingDiagnostics(build.renderResults, "claude")).toEqual([]);
+  });
+
+  it("count the Agent Plugins root manifest as a carrier when a provider override replaces the value", async () => {
+    const root = await fixture(
+      "claude",
+      `
+skillset:
+  name: tools
+  listing:
+    summary: Workflow tools
+claude:
+  manifest:
+    description: Claude workflow tools
+`,
+      "error"
+    );
+    const build = await buildSkillsetResult(root);
+    expect(listingDiagnostics(build.renderResults, "claude")).toEqual([]);
+  });
+
+  it("are reported on the Agent Plugins manifest when no provider target is enabled", async () => {
+    const plugin = `
+skillset:
+  name: tools
+  listing:
+    keywords: [review]
+    screenshots: [./assets/one.png]
+`;
+    const results = (await buildSkillsetResult(await fixture("", plugin))).renderResults
+      .filter((outcome) => outcome.sourceUnit === "plugin.tools.config:root" && outcome.target === undefined)
+      .flatMap((outcome) => (outcome.diagnostics ?? []).map((diagnostic) => [diagnostic.code, diagnostic.path, outcome.status]));
+    expect(results).toEqual([
+      ["render/agent-plugins-listing-field-omitted", ".skillset/plugins/tools: $.skillset.listing.screenshots", "lossy"],
+    ]);
+    await expect(buildSkillsetResult(await fixture("", plugin, "error"))).rejects.toBeInstanceOf(SkillsetRenderResultError);
+  });
 });

@@ -975,10 +975,13 @@ function pluginManifestRenderFacts(
   target: TargetName | undefined
 ): PluginManifestRenderFacts | undefined {
   const authorFacts = pluginAuthorRenderFacts(graph, item, target);
-  if (item.kind !== "plugin" || target === undefined) return authorFacts;
+  if (item.kind !== "plugin") return authorFacts;
   const plugin = graph.plugins.find((candidate) => candidate.id === item.name);
   if (plugin === undefined) return authorFacts;
-  const omissions = pluginManifestOmissions(graph, plugin, target, item.sourcePath);
+  const omissions =
+    target === undefined
+      ? standardOnlyListingOmissions(graph, plugin, item)
+      : pluginManifestOmissions(graph, plugin, target, item.sourcePath);
   if (omissions.length === 0) return authorFacts;
 
   const diagnostics = omissions.map((omission) => omission.diagnostic);
@@ -1012,6 +1015,20 @@ interface PluginManifestOmission {
  * stable order. Each dropped field must produce evidence: a manifest that
  * quietly reported `rendered` would let default policy accept metadata loss.
  */
+/**
+ * When no provider target renders a plugin, its Agent Plugins root manifest is the only
+ * manifest, so listing loss is reported on that result instead of a provider result.
+ */
+function standardOnlyListingOmissions(
+  graph: BuildGraph,
+  plugin: SourcePlugin,
+  item: RenderedLockItem
+): readonly PluginManifestOmission[] {
+  if (item.owner === undefined || !("standardProfile" in item.owner)) return [];
+  if (targetNames().some((candidate) => pluginTargetSelected(graph, plugin.id, candidate))) return [];
+  return listingFieldOmissions(graph, plugin, "agent-plugins", item.sourcePath);
+}
+
 function pluginManifestOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
@@ -1382,36 +1399,70 @@ function readManifestPath(manifest: JsonRecord, path: string): JsonValue | undef
  * `lossy` evidence on this target's manifest. A field some enabled target still
  * carries is not reported here: the value survives the workspace.
  */
+/**
+ * A manifest that can carry an authored listing value: an enabled provider target, or the
+ * Agent Plugins root manifest the shared package emits for a standard-compatible plugin.
+ */
+type ListingCarrier = TargetName | "agent-plugins";
+
+/** Root fields of the Agent Plugins manifest; the standard root has no `interface`. */
+function standardListingDestinations(field: SourceListingKey): readonly string[] {
+  return LISTING_FIELD_DESTINATIONS[field].codex.filter((path) => !path.startsWith("interface."));
+}
+
+function emitsAgentPluginsRoot(graph: BuildGraph, plugin: SourcePlugin): boolean {
+  return (
+    graph.standardProjections.adopted.includes("agent-plugins-1.0") &&
+    classifyAgentPluginStandard(plugin).status === "supported"
+  );
+}
+
+/** Renderers read listing strings through `readString`, which trims; compare like for like. */
+function normalizedListingValue(value: JsonValue | undefined): JsonValue | undefined {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) return value.map((entry) => (typeof entry === "string" ? entry.trim() : entry));
+  return value;
+}
+
 function listingFieldOmissions(
   graph: BuildGraph,
   plugin: SourcePlugin,
-  target: TargetName,
+  reporter: ListingCarrier,
   sourcePath: string
 ): readonly PluginManifestOmission[] {
   const listing = readSourceListing(plugin.metadata);
   const authoredFields = SOURCE_LISTING_KEYS.filter(
-    (field) => listing[field] !== undefined && DEDICATED_LISTING_OMISSIONS[target] !== field
+    (field) =>
+      listing[field] !== undefined &&
+      (reporter === "agent-plugins" || DEDICATED_LISTING_OMISSIONS[reporter] !== field)
   );
   if (authoredFields.length === 0) return [];
-  const manifests = new Map<TargetName, JsonRecord>();
-  const manifestFor = (candidate: TargetName) => {
-    const cached = manifests.get(candidate);
-    if (cached !== undefined) return cached;
-    const manifest = effectiveListingManifest(graph, plugin, candidate);
-    manifests.set(candidate, manifest);
-    return manifest;
-  };
-  const label = targetLabel(target);
+  const carriers: { readonly destinations: (field: SourceListingKey) => readonly string[]; readonly manifest: () => JsonRecord }[] = [];
+  for (const candidate of targetNames()) {
+    if (!pluginTargetSelected(graph, plugin.id, candidate)) continue;
+    let cached: JsonRecord | undefined;
+    carriers.push({
+      destinations: (field) => LISTING_FIELD_DESTINATIONS[field][candidate],
+      manifest: () => (cached ??= effectiveListingManifest(graph, plugin, candidate)),
+    });
+  }
+  if (emitsAgentPluginsRoot(graph, plugin)) {
+    let cached: JsonRecord | undefined;
+    carriers.push({
+      destinations: standardListingDestinations,
+      manifest: () => (cached ??= renderAgentPluginManifest(graph, plugin, undefined)),
+    });
+  }
+  const label = reporter === "agent-plugins" ? "Agent Plugins" : targetLabel(reporter);
   return authoredFields
-    .filter((field) =>
-      !targetNames().some(
-        (candidate) =>
-          pluginTargetSelected(graph, plugin.id, candidate) &&
-          LISTING_FIELD_DESTINATIONS[field][candidate].some((path) =>
-            sameJsonValue(readManifestPath(manifestFor(candidate), path), listing[field])
-          )
-      )
-    )
+    .filter((field) => {
+      const authored = normalizedListingValue(listing[field]);
+      return !carriers.some((carrier) =>
+        carrier.destinations(field).some((path) =>
+          sameJsonValue(normalizedListingValue(readManifestPath(carrier.manifest(), path)), authored)
+        )
+      );
+    })
     .map((field) => {
       const reason =
         `${label} plugin output does not carry canonical listing.${field}; ` +
@@ -1419,7 +1470,7 @@ function listingFieldOmissions(
         "no enabled target renders this value, so the authored value is dropped";
       return {
         diagnostic: {
-          code: `render/${target}-listing-field-omitted`,
+          code: `render/${reporter}-listing-field-omitted`,
           message: reason,
           path: `${sourcePath}: $.skillset.${authoredListingKey(plugin.metadata, field)}`,
         },
