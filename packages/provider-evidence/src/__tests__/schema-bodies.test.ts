@@ -129,6 +129,69 @@ describe("SET-934 stored upstream schema bodies", () => {
     expect(await readFile(join(directory, "codex-hooks-schema", "codex-hooks.json"), "utf8")).toBe(adopted);
   });
 
+  test("update restores missing or stale bodies even when snapshots already match upstream", async () => {
+    const root = await createTestFixtureRoot("skillset-schema-bodies-");
+    const schemaPath = join(root, "schema-snapshots.ts");
+    const directory = join(root, "schemas");
+    const url = "https://example.com/schemas/codex-hooks.json";
+    const adopted = schemaBody(["alpha"]);
+    const snapshot = schemaSnapshot(adopted, url);
+    await mkdir(join(directory, "codex-hooks-schema"), { recursive: true });
+    await writeFile(join(directory, "codex-hooks-schema", "codex-hooks.json"), "{}\n");
+    await writeFile(join(directory, "codex-hooks-schema", "retired.json"), "{}\n");
+
+    const repaired = await runProviderMaintenance(root, "update", {
+      destinationSnapshots: [],
+      fetcher: fetchMap({ [url]: adopted }),
+      schemaBodyDirectory: directory,
+      schemaSnapshotPath: schemaPath,
+      schemaSnapshots: [snapshot],
+      write: true,
+    });
+
+    expect(repaired.schemaChanged).toBe(0);
+    expect(repaired.wrote).toBe(true);
+    expect(await Bun.file(schemaPath).exists()).toBe(false);
+    expect(await readFile(join(directory, "codex-hooks-schema", "codex-hooks.json"), "utf8")).toBe(adopted);
+    expect((await readdir(join(directory, "codex-hooks-schema"))).sort()).toEqual(["codex-hooks.json"]);
+
+    const clean = await runProviderMaintenance(root, "update", {
+      destinationSnapshots: [],
+      fetcher: fetchMap({ [url]: adopted }),
+      schemaBodyDirectory: directory,
+      schemaSnapshotPath: schemaPath,
+      schemaSnapshots: [snapshot],
+      write: true,
+    });
+
+    expect(clean.schemaChanged).toBe(0);
+    expect(clean.wrote).toBe(false);
+  });
+
+  test("update leaves the snapshot file untouched when writing schema bodies fails", async () => {
+    const root = await createTestFixtureRoot("skillset-schema-bodies-");
+    const schemaPath = join(root, "schema-snapshots.ts");
+    const blockedDirectory = join(root, "not-a-directory");
+    const url = "https://example.com/schemas/codex-hooks.json";
+    const adopted = schemaBody(["alpha"]);
+    const live = schemaBody(["alpha", "beta"]);
+    await writeFile(schemaPath, "previous snapshot\n");
+    await writeFile(blockedDirectory, "blocks mkdir\n");
+
+    await expect(
+      runProviderMaintenance(root, "update", {
+        destinationSnapshots: [],
+        fetcher: fetchMap({ [url]: live }),
+        schemaBodyDirectory: blockedDirectory,
+        schemaSnapshotPath: schemaPath,
+        schemaSnapshots: [schemaSnapshot(adopted, url)],
+        write: true,
+      })
+    ).rejects.toThrow();
+
+    expect(await readFile(schemaPath, "utf8")).toBe("previous snapshot\n");
+  });
+
   test("body file names come from the URL path and reject anything but a plain name", () => {
     expect(providerSchemaBodyFile("https://json.schemastore.org/claude-code-settings.json")).toBe(
       "claude-code-settings.json"

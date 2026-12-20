@@ -155,31 +155,32 @@ export async function runProviderMaintenance(
     command === "update" &&
     options.write === true &&
     errors === 0 &&
-    !evidenceUnavailable &&
-    schemaChanged > 0
+    !evidenceUnavailable
   ) {
-    const nextSnapshots = schemaSnapshots.map((snapshot) => {
-      const result = schemaResults.find(
-        (candidate) => candidate.id === snapshot.id
-      );
-      return result?.updatedSnapshot ?? snapshot;
-    });
-    const source = renderProviderSchemaSnapshotsSource(
-      nextSnapshots,
-      manualOverlays
-    );
-    const previous = await readFile(schemaPath, "utf8").catch(() => "");
-    if (previous !== source) {
-      await writeFile(schemaPath, source);
-      wrote = true;
-    }
     const bodyDirectory =
       options.schemaBodyDirectory ??
       resolve(rootPath, PROVIDER_SCHEMA_BODY_DIRECTORY);
     for (const result of schemaResults) {
       const bodies = fetchedBodies.get(result.id);
-      if (result.status !== "changed" || bodies === undefined) continue;
+      if (bodies === undefined) continue;
       if (await writeSchemaBodies(join(bodyDirectory, result.id), bodies)) wrote = true;
+    }
+    if (schemaChanged > 0) {
+      const nextSnapshots = schemaSnapshots.map((snapshot) => {
+        const result = schemaResults.find(
+          (candidate) => candidate.id === snapshot.id
+        );
+        return result?.updatedSnapshot ?? snapshot;
+      });
+      const source = renderProviderSchemaSnapshotsSource(
+        nextSnapshots,
+        manualOverlays
+      );
+      const previous = await readFile(schemaPath, "utf8").catch(() => "");
+      if (previous !== source) {
+        await writeFile(schemaPath, source);
+        wrote = true;
+      }
     }
   }
 
