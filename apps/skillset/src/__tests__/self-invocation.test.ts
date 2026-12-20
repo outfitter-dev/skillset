@@ -8,6 +8,7 @@ test("a source run restarts through Bun with its entry module", () => {
 test("a compiled binary restarts as the executable alone", () => {
   expect(selfInvocationArgv({ executable: "/opt/skillset/bin/skillset", main: "/$bunfs/root/skillset" })).toEqual(["/opt/skillset/bin/skillset"]);
   expect(selfInvocationArgv({ executable: "C:\\skillset\\skillset.exe", main: "B:\\~BUN\\root\\skillset.exe" })).toEqual(["C:\\skillset\\skillset.exe"]);
+  expect(selfInvocationArgv({ executable: "C:\\skillset\\skillset.exe", main: "B:/~BUN/root/skillset.exe" })).toEqual(["C:\\skillset\\skillset.exe"]);
 });
 
 test("the default runtime describes the current process", () => {

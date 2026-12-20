@@ -223,14 +223,9 @@ export async function startAdHocTestRun(
   await writeLatest(paths, runId);
 
   if (options.background === true) {
-    const pid = spawnAdHocTestWorker(root, runId);
-    const status = await readStatus(paths.absolute.statusPath);
-    await writeStatus(paths, {
-      ...status,
-      ...(pid === undefined ? {} : { pid }),
-      state: "queued",
-      updatedAt: new Date().toISOString(),
-    });
+    // The worker owns status from launch on and records its own pid; a second write here could
+    // land after the worker finished and put the run back to queued.
+    spawnAdHocTestWorker(root, runId);
     return runReport(paths, runId, "queued", true);
   }
 
@@ -245,7 +240,8 @@ export async function executeAdHocTestRun(
   env: Record<string, string | undefined> = process.env,
   xdg: SkillsetOptions["xdg"] = undefined,
   cacheRootPath: string = rootPath,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  workerPid?: number
 ): Promise<void> {
   const root = resolve(rootPath);
   const paths = adHocTestPaths(resolve(cacheRootPath), await loadBuildGraph(root, xdg === undefined ? {} : { xdg }), runId, xdg);
@@ -261,7 +257,7 @@ export async function executeAdHocTestRun(
 
   let status = await readStatus(paths.absolute.statusPath);
   await appendEvent(paths, "status", "building isolated target output");
-  status = await updateRunState(paths, status, "building");
+  status = await updateRunState(paths, status, "building", workerPid === undefined ? {} : { pid: workerPid });
   let graph: BuildGraph;
   try {
     graph = await loadBuildGraph(root, runOptions);
@@ -549,7 +545,7 @@ async function runCommand(
   });
 }
 
-function spawnAdHocTestWorker(rootPath: string, runId: string): number | undefined {
+function spawnAdHocTestWorker(rootPath: string, runId: string): void {
   const [executable, ...entry] = selfInvocationArgv();
   if (executable === undefined) throw new Error("skillset: test cannot locate CLI entrypoint for background worker");
   const child = spawnNode(executable, [...entry, "test", "worker", runId, "--root", rootPath], {
@@ -559,7 +555,6 @@ function spawnAdHocTestWorker(rootPath: string, runId: string): number | undefin
     stdio: "ignore",
   });
   child.unref();
-  return child.pid;
 }
 
 function adHocTestPaths(

@@ -4,7 +4,9 @@ export interface CliRuntime {
   readonly main: string;
 }
 
-const COMPILED_ENTRYPOINT = /^(?:\/\$bunfs\/root\/|[A-Za-z]:\\~BUN\\root\\)/u;
+// Bun names a compiled binary's embedded entry `/$bunfs/root/<name>` on POSIX and `B:/~BUN/root/<name>`
+// on Windows; accept either separator there.
+const COMPILED_ENTRYPOINT = /^(?:\/\$bunfs\/root\/|[A-Za-z]:[\\/]~BUN[\\/]root[\\/])/u;
 
 /**
  * The argv prefix that starts this CLI again. A compiled binary embeds its entry module, so it
