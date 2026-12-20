@@ -56,6 +56,9 @@ function compiledSkillsetBinary(): string | undefined {
     const build = Bun.spawnSync({
       cmd: [process.execPath, "build", "--compile", SKILLSET_SOURCE_ENTRYPOINT, "--outfile", staging],
       cwd: resolve(import.meta.dir, "../.."),
+      // A `BUN_OPTIONS` preload (as `scripts/test-cli-invocations.ts` sets) breaks
+      // package resolution inside `bun build` on Bun 1.4, so the compile drops it.
+      env: { ...process.env, BUN_OPTIONS: undefined },
       stderr: "pipe",
       stdout: "pipe",
     });
