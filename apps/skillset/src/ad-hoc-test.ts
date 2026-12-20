@@ -39,6 +39,7 @@ import {
 } from "./cli-arg-values";
 import { createRuntimeProbeCommand, runRuntimeProbe, type RuntimeProbeCommand } from "./runtime-probe";
 import { runtimeActivationEvidence } from "./runtime-activation-evidence";
+import { selfInvocationArgv } from "./self-invocation";
 
 export type AdHocTestSubcommand = "list" | "status" | "tail" | "worker";
 export type AdHocTestState = "building" | "failed" | "passed" | "queued" | "running";
@@ -549,9 +550,9 @@ async function runCommand(
 }
 
 function spawnAdHocTestWorker(rootPath: string, runId: string): number | undefined {
-  const cliPath = process.argv[1];
-  if (cliPath === undefined) throw new Error("skillset: test cannot locate CLI entrypoint for background worker");
-  const child = spawnNode(process.execPath, [cliPath, "test", "worker", runId, "--root", rootPath], {
+  const [executable, ...entry] = selfInvocationArgv();
+  if (executable === undefined) throw new Error("skillset: test cannot locate CLI entrypoint for background worker");
+  const child = spawnNode(executable, [...entry, "test", "worker", runId, "--root", rootPath], {
     cwd: rootPath,
     detached: true,
     env: process.env,

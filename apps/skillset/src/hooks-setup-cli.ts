@@ -5,12 +5,13 @@ import { getGeneratedEditHookProtocol } from "@skillset/provider-evidence";
 import { applyGeneratedEditHookSetup, planGeneratedEditHookSetup } from "@skillset/core/internal/generated-edit-hook-setup";
 import { printCliJsonData } from "./cli-output";
 import type { HooksSetupRequest } from "./hooks-setup-args";
+import { selfInvocationArgv } from "./self-invocation";
 
 /** Capture the running CLI, never a PATH lookup or an auto-downloading package runner. */
 export function generatedEditHookCommand(target: string, policy: "block" | "warn", runtime = { executable: process.execPath, main: Bun.main, platform: process.platform }) {
   if (runtime.platform === "win32") throw new Error("skillset: automatic hook setup currently requires a POSIX shell");
   if (!isAbsolute(runtime.executable) || !isAbsolute(runtime.main)) throw new Error("skillset: cannot establish an absolute CLI invocation");
-  const argv = runtime.main.startsWith("/$bunfs/") ? [runtime.executable] : [runtime.executable, runtime.main];
+  const argv = selfInvocationArgv(runtime);
   const quote = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
   return `SKILLSET_PROVIDER=${quote(target)} SKILLSET_GENERATED_EDIT_POLICY="\${SKILLSET_GENERATED_EDIT_POLICY:-${policy}}" ${[...argv, "hooks", "run", "pre-tool-use"].map(quote).join(" ")}`;
 }
