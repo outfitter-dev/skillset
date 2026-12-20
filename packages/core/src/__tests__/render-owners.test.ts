@@ -96,6 +96,7 @@ const OWNED_FUNCTIONS = {
     "codexInterfaceCategory",
     "pluginManifestAuthor",
     "pluginManifestDisplayName",
+    "pluginManifestListingFields",
     "withOptionalSurfacePaths",
   ],
   "render-rules": [

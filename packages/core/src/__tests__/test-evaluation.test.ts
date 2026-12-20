@@ -440,7 +440,6 @@ skillset:
   name: tools
   listing:
     display_name: Canonical Tools
-    category: Developer Tools
 codex:
   manifest:
     interface:
