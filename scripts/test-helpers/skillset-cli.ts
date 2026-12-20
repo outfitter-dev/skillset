@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 /**
  * The Skillset CLI source entrypoint.
@@ -14,14 +15,62 @@ export const SKILLSET_SOURCE_ENTRYPOINT = resolve(
   "../../apps/skillset/src/cli.ts"
 );
 
+/** Set to `source` to run behavior-level tests against the source entrypoint. */
+export const SKILLSET_TEST_CLI_ENV = "SKILLSET_TEST_CLI";
+
+const TEST_SANDBOX_ENV = "SKILLSET_TEST_SANDBOX";
+
+let compiledBinary: string | undefined;
+
 /**
  * The argv that starts the Skillset CLI for a behavior-level test, followed by
  * `args`.
  *
- * It runs the source entrypoint under the Bun that runs the test. This is the
- * one place a later change can retarget behavior-level tests, for example to a
- * binary compiled once per test sandbox (SET-629), without touching each test.
+ * Inside a test sandbox (`bun run test`, `test:focused`, `check`) it runs a
+ * binary compiled once per sandbox from the current source, the shape users
+ * install (SET-629). Outside a sandbox, or with `SKILLSET_TEST_CLI=source`, it
+ * runs the source entrypoint under the Bun that runs the test.
  */
 export function skillsetCliArgv(...args: readonly string[]): string[] {
-  return [process.execPath, SKILLSET_SOURCE_ENTRYPOINT, ...args];
+  const binary = compiledSkillsetBinary();
+  return binary === undefined
+    ? [process.execPath, SKILLSET_SOURCE_ENTRYPOINT, ...args]
+    : [binary, ...args];
+}
+
+/**
+ * The per-sandbox compiled CLI, built on first use. Concurrent test processes in
+ * one sandbox each compile to a private path and rename it into place, so a
+ * reader never sees a partly written binary.
+ */
+function compiledSkillsetBinary(): string | undefined {
+  if (process.env[SKILLSET_TEST_CLI_ENV]?.trim() === "source") return undefined;
+  const descriptor = process.env[TEST_SANDBOX_ENV]?.trim();
+  if (!descriptor) return undefined;
+  if (compiledBinary !== undefined) return compiledBinary;
+  const binDir = join(dirname(descriptor), "cli-bin");
+  const target = join(binDir, process.platform === "win32" ? "skillset.exe" : "skillset");
+  if (!existsSync(target)) {
+    mkdirSync(binDir, { recursive: true });
+    const staging = `${target}.${process.pid}.${crypto.randomUUID()}${process.platform === "win32" ? ".exe" : ""}`;
+    const build = Bun.spawnSync({
+      cmd: [process.execPath, "build", "--compile", SKILLSET_SOURCE_ENTRYPOINT, "--outfile", staging],
+      cwd: resolve(import.meta.dir, "../.."),
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    if (build.exitCode !== 0) {
+      rmSync(staging, { force: true });
+      throw new Error(`could not compile the Skillset CLI for tests:\n${build.stderr.toString()}`);
+    }
+    try {
+      renameSync(staging, target);
+    } catch (error) {
+      rmSync(staging, { force: true });
+      // Another test process in this sandbox won the race; its binary is the same build.
+      if (!existsSync(target)) throw error;
+    }
+  }
+  compiledBinary = target;
+  return target;
 }

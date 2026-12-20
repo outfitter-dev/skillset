@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// SET-629 step 1: every test that starts the Skillset CLI goes through
-// `skillsetCliArgv` in scripts/test-helpers/skillset-cli.ts, so behavior-level
-// tests can be retargeted in one place. Tests that genuinely need the source
+// SET-629: every test that starts the Skillset CLI goes through
+// `skillsetCliArgv` in scripts/test-helpers/skillset-cli.ts, which runs a binary
+// compiled once per test sandbox. Tests that genuinely need the source
 // entrypoint path import `SKILLSET_SOURCE_ENTRYPOINT` and are listed below with
 // the reason, so the source-entrypoint tier stays small and visible.
 
@@ -22,6 +22,7 @@ const SOURCE_ENTRYPOINT_TIER: ReadonlyMap<string, string> = new Map([
   ["apps/skillset/src/__tests__/reconcile-pty.test.ts", "PTY driver starts the source entrypoint"],
   ["apps/skillset/src/__tests__/status-informational.test.ts", "imports the CLI in-process"],
   ["apps/skillset/src/__tests__/status-workspace-reads.test.ts", "imports the CLI in-process"],
+  ["scripts/__tests__/skillset-cli-helper.test.ts", "asserts the helper's source fallback outside a test sandbox"],
 ]);
 
 /** Files that mention the entrypoint's path without starting the CLI from it. */
