@@ -2,4 +2,4 @@
 "skillset": patch
 ---
 
-Make the published skill, agent, and plugin JSON Schemas reject the `tools` policies and hook attachments that a build already rejects: unknown or wrongly typed `tools` keys, empty hook attachment lists, and attachment objects without `hook`. Editors now flag them before a build does.
+Make the published JSON Schemas reject what a build already rejects, so editors flag it earlier. The skill schema rejects unknown or wrongly typed `tools` keys. The skill, agent, and plugin schemas reject empty hook attachment lists and attachment objects without `hook`.

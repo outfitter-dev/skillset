@@ -423,7 +423,7 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed plugin-config defaults vocabulary. Direct identity and override exclusions are unchanged.
-      // Reviewed the stricter `tools` and hook attachment shapes. Name and description are unchanged.
+      // Reviewed the stricter hook attachment shape. Name and description are unchanged.
       "sha256:2ede69127aeb3bea5e9de090a8f109ca2c8c178e59b9df028ea014df9ae892d9",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
@@ -489,7 +489,7 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      // Reviewed the stricter `tools` and hook attachment shapes. The projected agent fields are unchanged.
+      // Reviewed the stricter hook attachment shape. The projected agent fields are unchanged.
       "sha256:a0ea9e488129f00d1f442f643235b506a8c25cf9db7bae65b51ffb127f17d920",
     capabilityId: "project-agents",
     featureId: "project-agents",
@@ -551,7 +551,7 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed plugin-config defaults. They add no agent component to the pinned Codex plugin format.
-      // Reviewed the stricter `tools` and hook attachment shapes. They add no agent component.
+      // Reviewed the stricter hook attachment shape. It adds no agent component.
       "sha256:fc9f1ca7bcae6f478a09fce8492505887e3a93491f4d6e93830b1178c85f6f07",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
