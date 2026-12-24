@@ -51,6 +51,28 @@ test("--since accepts branches, tags, and abbreviated commits", async () => {
   }
 });
 
+test("--since accepts a commit-message search and peels the commit it finds", async () => {
+  const root = await fixture();
+  const head = (await runTestGit(root, "rev-parse", "HEAD")).trim();
+  const subject = (await runTestGit(root, "log", "-1", "--format=%s")).trim();
+
+  const result = await runCli("change", "status", "--since", `:/${subject}`, "--json", "--root", root);
+
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain(head);
+});
+
+test("--since reports a value that names no commit as an unknown ref", async () => {
+  const root = await fixture();
+
+  for (const ref of ["HEAD^{tree}", "^HEAD", ":/no such message"]) {
+    const result = await runCli("change", "status", "--since", ref, "--root", root);
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout + result.stderr).toContain(`unknown Git ref ${ref}`);
+  }
+});
+
 async function fixture(): Promise<string> {
   const disposableRoot = await createTestGitFixtureRoot("skillset-change-since-ref-");
   const root = await mkdtemp(join(disposableRoot, "repo-"));
