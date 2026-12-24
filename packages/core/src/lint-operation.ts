@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { Parser } from "commonmark";
 import { listLintRules, runCapabilityRules } from "@skillset/lint";
 import {
   LINT_REPORT_SCHEMA,
@@ -164,7 +165,12 @@ function renderFailure(
 function isSameEscape({ message, range, ruleId }: LintFinding, failure: Emitted): boolean {
   const link = /^links to (.+), which escapes/u.exec(message)?.[1];
   return ruleId === "skill/file-reference-escape" && range?.path === failure.path &&
-    link !== undefined && failure.message.includes(JSON.stringify(link));
+    link !== undefined && failure.message.includes(JSON.stringify(parsedDestination(link)));
+}
+
+/** The render names links as the Markdown parser reads them, with entities decoded and characters escaped. */
+function parsedDestination(link: string): string {
+  return new Parser().parse(`[link](<${link}>)`).firstChild?.firstChild?.destination ?? link;
 }
 
 /** Rules registered in `@skillset/lint` are named `skill-<name>` for the scope they check. */

@@ -195,6 +195,14 @@ describe("a failed render", () => {
     expect(report.unrecognized).toEqual([]);
   });
 
+  test("lists an escape once when the parser spells the link differently", async () => {
+    for (const link of ["../other/café.md", "../other/a&amp;b.md"]) {
+      const report = await lint({ ".skillset/skills/s/SKILL.md": skill("s", `[a](${link})`) });
+      expect(report.findings.filter(({ severity }) => severity === "error").map(({ code }) => code))
+        .toEqual(["skill-file-reference-escape"]);
+    }
+  });
+
   test("lists the link it stopped on beside an escape elsewhere in the same file", async () => {
     const report = await lint({
       ".skillset/skills/s/SKILL.md": skill("s", "[gone](references/none.md)\n\n[a](../other/a.md)"),
