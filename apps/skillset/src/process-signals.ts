@@ -29,7 +29,9 @@ const WORKSPACE_WRITE_SIGNALS: readonly NodeJS.Signals[] =
  * Runs a command so a termination signal never cuts a workspace write in two.
  *
  * While a workspace write is running, the first signal only asks it to stop:
- * the write rolls itself back and the command then ends with that signal.
+ * the write rolls itself back and the command then ends with that signal. A
+ * write past its last step finishes instead, and the command ends with the
+ * signal once it returns.
  * A terminal delivers Ctrl-C to the whole process group and the launcher
  * forwards it again, so the same signal can arrive twice; repeats during the
  * rollback are ignored. With no write running, the signal ends the process
@@ -60,12 +62,12 @@ export async function withWorkspaceWriteSignals<Result>(
     handlers.set(signal, handler);
     process.on(signal, handler);
   }
-  let interrupted = false;
+  let failed = false;
   try {
     return await runWithWorkspaceTransactionInterrupt(interrupt, operation);
   } catch (error) {
+    failed = true;
     if (received !== undefined) {
-      interrupted = true;
       // The process ends with the signal below, before the usual error
       // reporting runs, so the outcome is written here and synchronously.
       writeSync(
@@ -78,7 +80,17 @@ export async function withWorkspaceWriteSignals<Result>(
     throw error;
   } finally {
     removeHandlers();
-    if (interrupted && received !== undefined) await endWithSignal(received);
+    if (received !== undefined) {
+      if (!failed) {
+        // The signal arrived after the write's last step. The write is whole
+        // and stays; the command still ends the way the signal asked.
+        writeSync(
+          2,
+          `skillset: interrupted by ${received}; the write had already finished and is kept\n`
+        );
+      }
+      await endWithSignal(received);
+    }
   }
 }
 

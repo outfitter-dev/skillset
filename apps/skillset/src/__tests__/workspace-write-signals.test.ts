@@ -17,7 +17,7 @@ async function waitForFile(path: string): Promise<void> {
   throw new Error(`timed out waiting for ${path}`);
 }
 
-async function runChild(mode: "idle" | "write", signals: readonly NodeJS.Signals[]) {
+async function runChild(mode: "idle" | "late" | "write", signals: readonly NodeJS.Signals[]) {
   const fixture = await createTestFixtureRoot("workspace-write-signals-");
   const root = join(fixture, "workspace");
   const ready = join(fixture, "ready");
@@ -83,6 +83,19 @@ test("a signal with no workspace write running ends the command at once", async 
     expect(result.signalCode).toBe("SIGTERM");
     expect(result.elapsedMs).toBeLessThan(5_000);
     await expectWorkspaceUnchanged(result.root);
+  } finally {
+    await rm(result.fixture, { force: true, recursive: true });
+  }
+});
+
+test("a signal that arrives once a workspace write can no longer stop keeps the write and still ends with that signal", async () => {
+  const result = await runChild("late", ["SIGINT"]);
+  try {
+    expect({ exitCode: result.exitCode, signalCode: result.signalCode }).toEqual({ exitCode: 130, signalCode: "SIGINT" });
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("interrupted by SIGINT; the write had already finished and is kept");
+    expect((await readdir(result.root)).toSorted()).toEqual([".claude", "a.md", "b.md"]);
+    expect(await readFile(join(result.root, "a.md"), "utf8")).toBe("a after\n");
   } finally {
     await rm(result.fixture, { force: true, recursive: true });
   }

@@ -5,11 +5,12 @@ import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-tra
 import { withWorkspaceWriteSignals } from "../process-signals";
 
 // Usage: <mode> <root> <ready file>. `write` holds a workspace write open at
-// its second file until the parent has had time to signal; `idle` runs no
+// its second file until the parent has had time to signal; `late` holds it
+// open after its last step, when it can no longer stop; `idle` runs no
 // workspace write at all.
 const [mode, root, ready] = process.argv.slice(2);
 if (mode === undefined || root === undefined || ready === undefined) {
-  throw new Error("usage: <write|idle> <root> <ready file>");
+  throw new Error("usage: <write|late|idle> <root> <ready file>");
 }
 
 await withWorkspaceWriteSignals(async () => {
@@ -30,8 +31,13 @@ await withWorkspaceWriteSignals(async () => {
     },
     {
       testHooks: {
+        beforeJournalRemoval: async () => {
+          if (mode !== "late") return;
+          await writeFile(ready, "");
+          await Bun.sleep(500);
+        },
         beforeWriteInstall: async (path) => {
-          if (path !== "a.md") return;
+          if (mode !== "write" || path !== "a.md") return;
           await writeFile(ready, "");
           await Bun.sleep(500);
         },
