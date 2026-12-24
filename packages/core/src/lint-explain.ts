@@ -62,9 +62,11 @@ export async function explainLint(
 ): Promise<LintExplanation> {
   const { facts, report } = await lintWithFacts(graph);
   const known = unitAt(facts, file);
-  const units = new Set(
-    (known === undefined ? sources : [file]).flatMap((source) => unitAt(facts, source)?.id ?? [])
-  );
+  const units = new Set([
+    ...(known === undefined ? sources : [file]).flatMap((source) => unitAt(facts, source)?.id ?? []),
+    // The lock names one source for a file that several rules compose.
+    ...facts.facts.flatMap(({ artifact, owners }) => artifact?.path === file ? owners : []),
+  ]);
   return {
     facts: facts.facts.filter(({ owners }) => owners.some((owner) => units.has(owner))),
     findings: report.findings.filter((finding) =>

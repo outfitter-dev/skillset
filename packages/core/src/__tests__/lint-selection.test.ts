@@ -322,6 +322,17 @@ describe("explaining a path", () => {
     });
   });
 
+  test.each([
+    ["with a front page", { ".skillset/RULES.md": "Front page.\n" }, ["rule:RULES", "rule:house", "rule:style"]],
+    ["without one", {}, ["rule:house", "rule:style"]],
+  ])("a composed rule file belongs to every rule in it, %s", async (_name, extra, units) => {
+    const graph = await load({ ...WORKSPACE, ".skillset/rules/style.md": "Style.\n", ...extra });
+    expect(await explainWithLint(graph.rootPath, "AGENTS.md")).toMatchObject({
+      kind: "generated",
+      lint: { state: "observed", value: { units } },
+    });
+  });
+
   test("a rendered path uses the sources it came from", async () => {
     const found = await explainLint(await load(files), "plugins/one/skills/b/SKILL.md", [".skillset/plugins/one/skills/b/SKILL.md"]);
     expect(found.units).toEqual([B]);
