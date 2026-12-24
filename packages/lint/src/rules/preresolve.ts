@@ -52,8 +52,9 @@ const makePreresolveRule = (spec: PreresolveRuleSpec): LintRule => ({
   check: (subject: LintSubject): readonly LintDiagnostic[] =>
     findPreResolutionCommands(subject.body)
       .filter(({ command }) => spec.offends(command))
-      .map(({ command }) => ({
+      .map(({ command, line }) => ({
         guidance: { summary: spec.guidance },
+        line,
         message: `pre-resolution command ${spec.reason}: \`${command}\``,
         path: subject.path,
         rule: spec.name,

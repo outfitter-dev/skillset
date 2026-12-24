@@ -29,3 +29,9 @@ export type {
 } from "./types";
 export { directReaders, transitiveReaders } from "./facts";
 export { runCountPolicy, type CountSubject } from "./count-policy";
+export {
+  capabilityRules,
+  runCapabilityRules,
+  type CapabilityRule,
+  type CapabilityRuleId,
+} from "./capability-rules";

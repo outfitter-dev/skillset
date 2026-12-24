@@ -603,7 +603,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:948dea236db7709716db9a7f7e1a69ec3f66c738886428a5fb8489d1de38fbea",
+      // Reviewed the shared rendered-output advisories. The same checks run in the same order.
+      "sha256:ca55c541eb115bbf92e6d0fae4c4e3da6d8612799f6bf0db8d9ec0c5a2e0e702",
     path: "packages/core/src/build.ts",
   },
   {

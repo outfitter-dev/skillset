@@ -6,6 +6,14 @@ export type CountSubject = {
   [K in keyof CountFacts]: { kind: K; path: string; facts: Partial<CountFacts[K]> };
 }[keyof CountFacts];
 
+/** The one threshold comparison: a count equal to the maximum passes. */
+export const describeExcess = (
+  fact: string,
+  count: number,
+  max: number
+): string | undefined =>
+  count > max ? `${fact} is ${count}, maximum is ${max}` : undefined;
+
 export const runCountPolicy = <R extends Record<string, CountRule>>(
   registry: R,
   policy: LintPolicy<NoInfer<R>>,
@@ -27,9 +35,10 @@ export const runCountPolicy = <R extends Record<string, CountRule>>(
       if (count === undefined) {
         throw new Error(`Missing ${rule.fact} for ${id}`);
       }
-      if (count > budget.max) {
+      const message = describeExcess(rule.fact, count, budget.max);
+      if (message !== undefined) {
         diagnostics.push({
-          message: `${rule.fact} is ${count}, maximum is ${budget.max}`,
+          message,
           path: subject.path,
           rule: id,
           severity: policy.preset === "strict" ? "error" : "warn",
