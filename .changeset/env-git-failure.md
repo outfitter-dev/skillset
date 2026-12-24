@@ -1,5 +1,5 @@
 ---
-"@skillset/env": patch
+"@skillset/env": minor
 ---
 
-Refuse to update a generated environment file when Git fails or times out while Skillset looks up its local history. Previously a Git failure was treated as "no history", so an update could overwrite hand edits.
+Breaking: refuse to update a generated environment file when Git fails or times out while Skillset looks up its local history. Previously a Git failure was treated as "no history", so an update could overwrite hand edits. Fix the reported Git error and apply again, or delete the generated file to have it written again.
