@@ -177,6 +177,8 @@ export async function readChangedFilesFromPath(path: string): Promise<readonly C
 }
 
 export async function readChangedFilesFromGit(rootPath: string, base: string): Promise<readonly ChangedFile[]> {
+  // No Git revision starts with a dash, so such a value is never passed on.
+  if (base.startsWith("-")) throw new Error(`skillset: unknown Git ref ${base}`);
   const output = await runText(["git", "-C", rootPath, "diff", "--name-status", `${base}...HEAD`], rootPath);
   if (!output) return [];
   return output.split("\n").map(parseChangedFileLine).filter((file): file is ChangedFile => Boolean(file));
