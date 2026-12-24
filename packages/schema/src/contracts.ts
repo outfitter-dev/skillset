@@ -1632,12 +1632,15 @@ function hookAttachmentSchema(): SchemaJsonRecord {
     status: nonEmptyStringSchema(),
   });
   const attachmentEntry: SchemaJsonRecord = {
-    anyOf: [nonEmptyStringSchema(), attachmentObject],
+    anyOf: [
+      nonEmptyStringSchema(),
+      { ...attachmentObject, required: ["hook"] },
+    ],
   };
   return {
-    additionalProperties: arraySchema(attachmentEntry),
+    additionalProperties: arraySchema(attachmentEntry, { minItems: 1 }),
     properties: {
-      auto: arraySchema(attachmentEntry),
+      auto: arraySchema(attachmentEntry, { minItems: 1 }),
     },
     type: "object",
   };
@@ -1755,8 +1758,44 @@ function allowedToolsSchema(): SchemaJsonRecord {
 }
 
 function toolsPolicySchema(): SchemaJsonRecord {
+  const rulesOrFlag = (flag: SchemaJsonRecord): SchemaJsonRecord => ({
+    anyOf: [
+      flag,
+      nonEmptyStringSchema(),
+      arraySchema(nonEmptyStringSchema(), { minItems: 1 }),
+    ],
+  });
+  const portable: Record<string, SchemaJsonRecord> = {
+    mcp: {
+      anyOf: [
+        { const: false },
+        {
+          additionalProperties: rulesOrFlag({ type: "boolean" }),
+          propertyNames: { minLength: 1, pattern: "^[^*]+$" },
+          type: "object",
+        },
+      ],
+    },
+    read: { type: "boolean" },
+    search: { type: "boolean" },
+    shell: rulesOrFlag({ type: "boolean" }),
+    write: { type: "boolean" },
+  };
+  const provider = strictObjectSchema({
+    ...portable,
+    allow: rulesOrFlag({ const: false }),
+    deny: rulesOrFlag({ const: false }),
+  });
   return {
-    anyOf: [{ const: "readonly" }, { type: "object" }],
+    anyOf: [
+      { const: "readonly" },
+      strictObjectSchema({
+        ...portable,
+        ...Object.fromEntries(
+          TARGET_NAMES.map((target) => [target, provider])
+        ),
+      }),
+    ],
   };
 }
 

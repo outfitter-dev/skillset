@@ -255,10 +255,14 @@
                   "type": "string"
                 }
               },
+              "required": [
+                "hook"
+              ],
               "type": "object"
             }
           ]
         },
+        "minItems": 1,
         "type": "array"
       },
       "properties": {
@@ -305,10 +309,14 @@
                     "type": "string"
                   }
                 },
+                "required": [
+                  "hook"
+                ],
                 "type": "object"
               }
             ]
           },
+          "minItems": 1,
           "type": "array"
         }
       },
@@ -946,6 +954,385 @@
           "const": "readonly"
         },
         {
+          "additionalProperties": false,
+          "properties": {
+            "claude": {
+              "additionalProperties": false,
+              "properties": {
+                "allow": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "deny": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "mcp": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        ]
+                      },
+                      "propertyNames": {
+                        "minLength": 1,
+                        "pattern": "^[^*]+$"
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "search": {
+                  "type": "boolean"
+                },
+                "shell": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "write": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "codex": {
+              "additionalProperties": false,
+              "properties": {
+                "allow": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "deny": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "mcp": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        ]
+                      },
+                      "propertyNames": {
+                        "minLength": 1,
+                        "pattern": "^[^*]+$"
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "search": {
+                  "type": "boolean"
+                },
+                "shell": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "write": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "cursor": {
+              "additionalProperties": false,
+              "properties": {
+                "allow": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "deny": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "mcp": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        ]
+                      },
+                      "propertyNames": {
+                        "minLength": 1,
+                        "pattern": "^[^*]+$"
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "search": {
+                  "type": "boolean"
+                },
+                "shell": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "write": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "mcp": {
+              "anyOf": [
+                {
+                  "const": false
+                },
+                {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "minLength": 1,
+                    "pattern": "^[^*]+$"
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "read": {
+              "type": "boolean"
+            },
+            "search": {
+              "type": "boolean"
+            },
+            "shell": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              ]
+            },
+            "write": {
+              "type": "boolean"
+            }
+          },
           "type": "object"
         }
       ]

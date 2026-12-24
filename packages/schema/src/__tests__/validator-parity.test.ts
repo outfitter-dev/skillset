@@ -184,7 +184,88 @@ const runtimeExpectationFixtures = (expectations: readonly SchemaJsonValue[]) =>
   }));
 const invalidExpectationTexts: readonly SchemaJsonValue[] = [500, true, null, "", ["forbidden", "secret"]];
 
+const invalidPortableTools: readonly SchemaJsonRecord[] = [
+  { x: 1 },
+  { reed: true },
+  { read: "yes" },
+  { search: 1 },
+  { write: null },
+  { shell: "" },
+  { shell: [] },
+  { shell: { allow: true } },
+  { mcp: true },
+  { mcp: { "*": true } },
+  { mcp: { docs: [] } },
+  { mcp: { docs: 1 } },
+];
+const validPortableTools: readonly SchemaJsonRecord[] = [
+  {},
+  { read: true, search: false, write: false },
+  { shell: true },
+  { shell: "git *" },
+  { shell: ["git *", "bun *"] },
+  { mcp: false },
+  { mcp: { docs: true, github: "list_*", linear: ["get_*", "list_*"] } },
+];
+const toolsFixtures = (policies: readonly SchemaJsonValue[]) =>
+  policies.map((tools) => ({ description: "Demo skill.", name: "demo", tools }));
+const attachmentCase = (
+  contract: SkillsetSchemaContract,
+  validator: (value: unknown) => SkillsetSchemaValidationResult,
+  base: SchemaJsonRecord
+): ParityCase => ({
+  contract,
+  invalid: [
+    { auto: [] },
+    { PreToolUse: [] },
+    { auto: [{}] },
+    { auto: [{ match: "Bash" }] },
+    { PreToolUse: [{ providers: ["claude"] }] },
+  ].map((hooks) => ({ ...base, hooks })),
+  valid: [
+    {},
+    { auto: ["guard"] },
+    { PreToolUse: [{ hook: "guard" }, { hook: "guard", match: "Bash", providers: ["claude"] }] },
+  ].map((hooks) => ({ ...base, hooks })),
+  validators: [validator],
+});
+
 const cases: Record<string, ParityCase> = {
+  "agent hook attachments": attachmentCase(agentFrontmatterContract, validateAgentFrontmatter, {
+    description: "Reviews code.",
+  }),
+  "plugin hook attachments": attachmentCase(pluginConfigContract, validatePluginConfig, {}),
+  "skill hook attachments": attachmentCase(skillFrontmatterContract, validateSkillFrontmatter, {
+    description: "Reviews code.",
+    name: "review",
+  }),
+  "skill tools policy": {
+    contract: skillFrontmatterContract,
+    invalid: toolsFixtures([
+      "all",
+      true,
+      ...invalidPortableTools,
+      ...TARGET_NAMES.flatMap((target) => [
+        { [target]: true },
+        { [target]: { allow: "" } },
+        { [target]: { deny: [] } },
+        { [target]: { allow: true } },
+        ...invalidPortableTools.map((policy) => ({ [target]: policy })),
+      ]),
+      { allow: "Read" },
+      { deny: ["Bash"] },
+    ]),
+    valid: toolsFixtures([
+      "readonly",
+      ...validPortableTools,
+      ...TARGET_NAMES.flatMap((target) => [
+        { read: true, [target]: { allow: "Read", deny: ["Bash(rm *)"] } },
+        { [target]: { allow: false, deny: false } },
+        ...validPortableTools.map((policy) => ({ [target]: policy })),
+      ]),
+    ]),
+    validators: [validateSkillFrontmatter],
+  },
   ...skillsetBlockCases,
   "adaptive hook runtime paths": {
     contract: adaptiveHookContract,

@@ -177,10 +177,14 @@
                   "type": "string"
                 }
               },
+              "required": [
+                "hook"
+              ],
               "type": "object"
             }
           ]
         },
+        "minItems": 1,
         "type": "array"
       },
       "properties": {
@@ -227,10 +231,14 @@
                     "type": "string"
                   }
                 },
+                "required": [
+                  "hook"
+                ],
                 "type": "object"
               }
             ]
           },
+          "minItems": 1,
           "type": "array"
         }
       },
