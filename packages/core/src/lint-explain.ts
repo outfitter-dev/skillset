@@ -12,7 +12,7 @@ export type ExplainedPath = ExplainResult & { readonly lint: LintObservation<Lin
 /**
  * `explainPath` with what lint knows about the path, from one loaded graph.
  * Lint also recognizes source that no lock entry names: a shared file, which
- * renders only inside its readers, and a skill's evals, which do not render.
+ * renders only inside its readers, and a skill's evals.
  */
 export async function explainWithLint(
   rootPath: string,
@@ -30,7 +30,7 @@ export async function explainWithLint(
       : { ...result, lint };
   }
   if (value.facts.some(({ sources }) => sources.includes(result.path))) {
-    return { ...result, kind: "source-skill", lint, notes: ["Evals for this skill; they don't render."] };
+    return { ...result, kind: "source-skill", lint, notes: ["Evals for this skill."] };
   }
   return { ...result, lint: { reason: "lint does not measure this path", state: "absent" } };
 }

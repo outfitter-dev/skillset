@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, rename, rm, stat, utimes } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, rename, rm, stat, symlink, utimes } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 
 import type { LintReport } from "@skillset/schema";
 
@@ -312,6 +312,121 @@ describe("check --only lint --since", () => {
     await write(root, "docs/AGENTS.override.md", "Override.\n");
     const shadowed = await lint(root, "--since", "HEAD");
     expect(shadowed.report.findings.map(({ ruleId }) => ruleId)).toContain("rules/override-shadow");
+  });
+
+  async function nestedRepository(directory: string) {
+    await runGit(directory, "init", "-q");
+    await runGit(directory, "config", "user.email", "test@example.com");
+    await runGit(directory, "config", "user.name", "Test");
+    await runGit(directory, "add", "-A");
+    await runGit(directory, "commit", "-qm", "nested");
+  }
+  const BLOCKING = skill("nest", "!`a; b`");
+  const NEST = ".skillset/skills/nest";
+
+  test.each([
+    ["untracked", ""],
+    ["ignored", `${NEST}/\n`],
+  ])("a nested repository that is %s selects everything", async (_name, ignore) => {
+    const root = await repository({ ...FILES, ".gitignore": ignore });
+    await write(root, `${NEST}/SKILL.md`, BLOCKING);
+    await nestedRepository(join(root, NEST));
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection).toMatchObject({ changedPaths: [`${NEST}/`], unownedPaths: [] });
+    expect(report.selection?.everything).toContain(`${NEST}/`);
+  });
+
+  test("an edit inside a submodule selects everything, even when its config hides it", async () => {
+    const root = await repository({ ...FILES, ".gitmodules": `[submodule "nest"]\n\tpath = ${NEST}\n\turl = ./nest\n\tignore = all\n` });
+    await write(root, `${NEST}/SKILL.md`, skill("nest"));
+    await nestedRepository(join(root, NEST));
+    await runGit(root, "add", "-f", NEST);
+    await runGit(root, "commit", "-qm", "nest");
+    expect((await lint(root, "--since", "HEAD")).report.selection).toMatchObject({ changedPaths: [], units: [] });
+    await write(root, `${NEST}/SKILL.md`, BLOCKING);
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection?.changedPaths).toEqual([`${NEST}/`]);
+  });
+
+  test("a source root that is its own repository selects everything", async () => {
+    const root = await contractFixture(BLOCKED);
+    await commitFixture(join(root, ".skillset"));
+    await write(root, ".gitignore", ".skillset/\n");
+    await runGit(root, "init", "-q");
+    await runGit(root, "add", ".gitignore", "skillset.yaml");
+    await runGit(root, "commit", "-qm", "base");
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection?.changedPaths).toEqual([".skillset/"]);
+  });
+
+  test("an override that Git ignores is seen, in a scope directory or beside a native AGENTS.md", async () => {
+    const scoped = await repository({
+      ...FILES,
+      ".gitignore": "AGENTS.override.md\n",
+      ".skillset/rules/docs/guide.md": "Guidance.\n",
+      "docs/page.md": "Page.\n",
+    });
+    expect((await lint(scoped, "--since", "HEAD")).report.selection?.units).toEqual([]);
+    await write(scoped, "docs/AGENTS.override.md", "Override.\n");
+    expect((await lint(scoped, "--since", "HEAD")).report.findings.map(({ ruleId }) => ruleId)).toContain("rules/override-shadow");
+
+    const native = await repository({
+      ...FILES,
+      ".gitignore": "AGENTS.override.md\n",
+      "AGENTS.md": "Guidance.\n",
+      "skillset.yaml": "compile:\n  targets: [claude, codex]\nworkspace:\n  nativeAgents: true\n",
+    });
+    await write(native, "AGENTS.override.md", "Override.\n");
+    expect((await lint(native, "--since", "HEAD")).report.findings.map(({ ruleId }) => ruleId)).toContain("rules/override-shadow");
+  });
+
+  test("deleting the last generated file in a scope directory selects the rules", async () => {
+    const root = await repository({ ...FILES, ".skillset/rules/src/guide.md": "Guidance.\n", "src/AGENTS.md": "Generated.\n" });
+    await rm(join(root, "src"), { recursive: true });
+    const { report } = await lint(root, "--since", "HEAD");
+    expect(report.findings.map(({ ruleId }) => ruleId)).toContain("rules/scope-directory-missing");
+  });
+
+  /** `FILES` with its skills in `home`, and `.skillset/skills` a link to them. */
+  async function linked(home: string, workspace = "", extra: Record<string, string> = {}) {
+    const root = await contractFixture({
+      ...extra,
+      ...Object.fromEntries(Object.entries(FILES).map(([path, text]) =>
+        path.startsWith(".skillset/skills/")
+          ? [path.replace(".skillset/skills", home), text]
+          : [join(workspace, path), text]
+      )),
+    });
+    const link = join(root, workspace, ".skillset/skills");
+    await symlink(relative(dirname(link), join(root, home)), link);
+    await commitFixture(root);
+    return root;
+  }
+
+  test.each([
+    ["the workspace", "real", ""],
+    ["an ignored directory", "real", "real/\n"],
+    ["the source root", ".skillset/library", ""],
+  ])("source behind a link into %s selects everything when it changes", async (_name, home, ignore) => {
+    const root = await linked(home, "", { ".gitignore": ignore });
+    const { selection } = (await lint(root, "--since", "HEAD")).report;
+    // Nothing says whether an ignored file changed.
+    expect(selection?.units).toHaveLength(ignore === "" ? 0 : 4);
+    await write(root, `${home}/beta/SKILL.md`, skill("beta", "!`a; b`"));
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection?.everything).toContain("is read through the link .skillset/skills");
+  });
+
+  test("source behind a link out of the workspace always selects everything", async () => {
+    const root = await linked("outside", "nested");
+    await write(root, "outside/beta/SKILL.md", skill("beta", "!`a; b`"));
+    const { exitCode, report } = await lint(join(root, "nested"), "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection?.everything).toContain(".skillset/skills links to nothing in the workspace");
   });
 
   test("a missing Git is named", async () => {

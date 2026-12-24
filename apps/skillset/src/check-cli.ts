@@ -8,7 +8,7 @@ import {
   verifySkillsetResult,
 } from "@skillset/core";
 import { lintWorkspace } from "@skillset/core/internal/lint-operation";
-import { sourceLocations } from "@skillset/core/internal/lint-selection";
+import { lintedLocations } from "@skillset/core/internal/lint-selection";
 import { toLogicalDiagnosticPath } from "@skillset/core/internal/path";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
@@ -133,7 +133,7 @@ function runLintCheck({ jsonOutput, options, rootPath, since }: {
       const graph = await loadBuildGraph(rootPath, options);
       return lintWorkspace(graph, since === undefined
         ? {}
-        : { changes: { paths: await readWorkingChanges(rootPath, since, sourceLocations(graph)), since } });
+        : { changes: { paths: await readWorkingChanges(rootPath, since, lintedLocations(graph)), since } });
     },
     exitCode: ({ status }) => LINT_EXIT_CODES[status],
     json: (report) => ({

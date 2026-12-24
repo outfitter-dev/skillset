@@ -56,6 +56,8 @@ Drafts, explicit-only skills, and absent values are also listed under `skipped`,
 
 `--since <ref>` compares the merge base of `HEAD` and the ref with the working tree, so it covers committed, staged, unstaged, and untracked files. A rename counts as a deletion and an addition. Git keeps no history for a file it ignores, so an ignored source or config file always counts as changed. Reading the changes doesn't refresh Git's index, so a file that was touched but not edited can be listed until another Git command refreshes it.
 
+When Git can't tell exactly what changed, more is selected, not less. Some changes Git doesn't report at all, so `--since` misses them: edits to a file marked with `git update-index --assume-unchanged` or `--skip-worktree`, ignored files inside a submodule, and the removal of a directory that held only ignored or untracked files. Run without `--since` to check everything.
+
 The whole workspace is still linted, and `selection` then decides which findings are reported:
 
 | Changed file | Units selected |
@@ -66,9 +68,11 @@ The whole workspace is still linted, and `selection` then decides which findings
 | Another file in a plugin | The plugin |
 | The workspace manifest or config, a file outside the source root that a source file names, native `AGENTS.md`, the workspace `LICENSE.txt`, a test declaration, or a workspace hook | Everything |
 | A deleted source file outside a surviving skill | Everything, because nothing left says who used it |
-| A file added or deleted outside the source root that isn't generated output | Every rule, because rules check that directories exist and that nothing shadows them |
+| A submodule or nested repository in the source, because Git doesn't list the files that changed in it | Everything |
+| A file that a symbolic link in the source leads to. A link out of the workspace, or to nothing, always counts as changed. | Everything |
+| Outside the source root: a file added or deleted, an `AGENTS.override.md` that Git ignores, or a changed submodule or nested repository | Every rule, because rules check that directories exist and that nothing shadows them. A new generated file doesn't count. |
 | A source file that no unit owns or reads, such as `.gitkeep` | None. `unownedPaths` lists it. |
-| Generated output, change records, or an edit to any other file outside the source root | None |
+| New or edited generated output, change records, or an edit to any other file outside the source root | None |
 
 `changedPaths` lists the changed source and config files, and `ignoredPaths` says how many of them Git ignores. `otherChangedPaths` counts every other changed file.
 

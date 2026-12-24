@@ -9,6 +9,7 @@ import type {
   LintUnitSource,
 } from "@skillset/schema";
 
+import { findSourceLinks, type SourceLink } from "./lint-source-links";
 import { REPO_OPERATIONAL_CACHE_ROOT } from "./operational-cache";
 import { OUTPUT_BACKUP_ROOT } from "./output-safety";
 import { compareStrings, isPathInside, logicalDiagnosticPath } from "./path";
@@ -19,7 +20,7 @@ import { workspaceChangesDir } from "./workspace-state";
 export interface LintChangedPath {
   /** `ignored` is a file Git does not track by rule, so whether it changed is unknown. */
   readonly kind: "added" | "deleted" | "ignored" | "modified";
-  /** Relative to the workspace root, with forward slashes. */
+  /** Relative to the workspace root, with forward slashes. A directory whose files Git does not list ends in `/`. */
   readonly path: string;
 }
 
@@ -38,18 +39,46 @@ const STATE_ENTRIES: ReadonlySet<string> = new Set([
 /** Entries of a source root whose content can bear on any unit. */
 const WORKSPACE_ENTRIES: ReadonlySet<string> = new Set(["LICENSE.txt", "hooks", "tests", "tests.yaml"]);
 
-/** Where the workspace's source is, for a caller that asks Git which of it is ignored. */
-export function sourceLocations(graph: BuildGraph): readonly string[] {
-  return [
-    logicalDiagnosticPath(graph.rootPath, graph.sourceRootPath),
-    ...configInputs(graph),
-  ];
+const OVERRIDE_FILE = "AGENTS.override.md";
+
+/**
+ * What lint reads, for a caller that asks Git which of it is ignored: the
+ * source and what it links to, and the files that would shadow a rule's output.
+ */
+export function lintedLocations(graph: BuildGraph): readonly string[] {
+  const scopes = graph.rules.flatMap(({ expandedScopes, scopeDir }) => expandedScopes ?? [scopeDir]);
+  return [...new Set([
+    ...sourceInputs(graph),
+    ...sourceLinks(graph).flatMap(({ target }) => target ?? []),
+    ...["", ...scopes].map((scope) => path.posix.join(scope, OVERRIDE_FILE)),
+  ])];
+}
+
+function sourceInputs(graph: BuildGraph): readonly string[] {
+  return [logicalDiagnosticPath(graph.rootPath, graph.sourceRootPath), ...configInputs(graph)];
+}
+
+function sourceLinks(graph: BuildGraph): readonly SourceLink[] {
+  return findSourceLinks(graph.rootPath, sourceInputs(graph), (file) => STATE_ENTRIES.has(sourceEntry(graph, file) ?? ""));
 }
 
 /** Whether `file` is source or configuration, whatever unit it belongs to. */
-function isSourceFile(graph: BuildGraph, file: string): boolean {
+function isSourceFile(graph: BuildGraph, links: readonly SourceLink[], file: string): boolean {
+  if (links.some((link) => isBehind(link, file))) return true;
   const entry = sourceEntry(graph, file);
-  return isConfigInput(graph, file) || (entry !== undefined && !STATE_ENTRIES.has(entry));
+  return entry === undefined
+    ? sourceInputs(graph).some((input) => overlaps(input, file))
+    : !STATE_ENTRIES.has(entry) || isConfigInput(graph, file);
+}
+
+/** Whether `file` is at or below `input`, or is a directory around it. */
+function overlaps(input: string, file: string): boolean {
+  const options = { allowEqual: true, path: path.posix };
+  return isPathInside(input, file, options) || (file.endsWith("/") && isPathInside(file, input, options));
+}
+
+function isBehind({ path: link, target }: SourceLink, file: string): boolean {
+  return file === link || (target !== undefined && overlaps(target, file));
 }
 
 /**
@@ -63,11 +92,12 @@ export function selectChanged(
   generated: ReadonlySet<string>,
   { paths, since }: LintChanges
 ): Omit<LintSelection, "notSelected"> {
+  const links = sourceLinks(graph);
   const missingEvidence: LintMissingEvidence[] = [];
   const changed = paths.state === "observed"
     ? paths.value
       // Skillset's own cache is usually ignored, and it is never a change.
-      .filter(({ kind, path: file }) => kind !== "ignored" || isSourceFile(graph, file))
+      .filter(({ kind, path: file }) => kind !== "ignored" || !STATE_ENTRIES.has(sourceEntry(graph, file) ?? ""))
       .toSorted((left, right) => compareStrings(left.path, right.path))
     : [];
   if (paths.state !== "observed") missingEvidence.push({ code: "baseline-unavailable", message: paths.reason });
@@ -78,12 +108,15 @@ export function selectChanged(
     });
   }
 
-  const sources = changed.filter((change) => isSourceFile(graph, change.path));
+  const sources = changed.filter((change) => isSourceFile(graph, links, change.path));
   const selected = new Set<string>();
   const unowned: string[] = [];
-  let everything = missingEvidence.length === 0 ? undefined : "some evidence is missing";
+  const outside = links.find(({ target }) => target === undefined);
+  let everything = missingEvidence.length > 0
+    ? "some evidence is missing"
+    : outside && `${outside.path} links to nothing in the workspace, so Git can't tell whether it changed`;
   for (const change of sources) {
-    const reason = everythingReason(graph, facts, change);
+    const reason = everythingReason(graph, facts, links, change);
     everything ??= reason;
     if (reason !== undefined) continue;
     const ids = affectedBy(graph, facts, change.path);
@@ -91,10 +124,11 @@ export function selectChanged(
     if (ids.length === 0 && facts.references.unavailable === undefined) unowned.push(change.path);
   }
 
-  // Rules read which directories and instruction files the repository has.
-  const moved = changed.filter((change) =>
-    sourceEntry(graph, change.path) === undefined && !generated.has(change.path) &&
-    (change.kind === "added" || change.kind === "deleted")
+  // Rules read which directories exist and which files shadow their output. A
+  // new generated file changes neither, but deleting one can remove its directory.
+  const moved = changed.filter(({ kind, path: file }) =>
+    sourceEntry(graph, file) === undefined &&
+    (file.endsWith("/") || kind === "deleted" || (kind !== "modified" && !generated.has(file)))
   ).length;
   const rules = facts.units.filter(({ kind }) => kind === "rule").map(({ id }) => id);
   const everyRule = moved > 0 && rules.length > 0 && everything === undefined;
@@ -104,7 +138,7 @@ export function selectChanged(
   return {
     changedPaths: sources.map((change) => change.path),
     ...(everyRule
-      ? { everyRule: `${moved} ${moved === 1 ? "file was" : "files were"} added or deleted outside the source root` }
+      ? { everyRule: `${moved} ${moved === 1 ? "change" : "changes"} outside the source root can add or remove what rules check` }
       : {}),
     ...(everything === undefined ? {} : { everything }),
     ignoredPaths: sources.filter(({ kind }) => kind === "ignored").length,
@@ -120,8 +154,12 @@ export function selectChanged(
 function everythingReason(
   graph: BuildGraph,
   facts: LintFactSet,
+  links: readonly SourceLink[],
   { kind, path: file }: LintChangedPath
 ): string | undefined {
+  if (file.endsWith("/")) return `Git lists ${file} but not what changed inside it`;
+  const link = links.find((candidate) => isBehind(candidate, file));
+  if (link !== undefined) return `${file} is read through the link ${link.path}`;
   const entry = sourceEntry(graph, file);
   // The workspace no longer shows who read a file that is gone, unless its skill is still there.
   const readersGone = kind === "deleted" && unitAt(facts, file)?.kind !== "skill";

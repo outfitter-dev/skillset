@@ -99,6 +99,8 @@ describe("changed-only selection", () => {
     ["the workspace license", ".skillset/LICENSE.txt", ".skillset/LICENSE.txt changed"],
     ["an ignored manifest", "!skillset.yaml", "Git ignores skillset.yaml, so whether it changed is unknown"],
     ["a deleted shared file", "-.skillset/shared/gone.md", ".skillset/shared/gone.md was deleted"],
+    ["a directory whose files Git doesn't list", ".skillset/skills/d/", "Git lists .skillset/skills/d/ but not what changed inside it"],
+    ["a directory around the source root", "!.skillset/", "Git lists .skillset/ but not what changed inside it"],
     ["a deleted skill", "-.skillset/plugins/one/skills/gone/SKILL.md", ".skillset/plugins/one/skills/gone/SKILL.md was deleted"],
   ])("selects everything for %s", async (_name, path, everything) => {
     const { report, selection } = await select([path]);
@@ -133,10 +135,14 @@ describe("changed-only selection", () => {
     ["+docs/new/page.md", ["workspace", "rule:house"]],
     ["-docs/guide.md", ["workspace", "rule:house"]],
     ["docs/guide.md", []],
+    ["-AGENTS.md", ["workspace", "rule:house"]],
+    ["+AGENTS.md", []],
+    ["!AGENTS.override.md", ["workspace", "rule:house"]],
+    ["vendor/", ["workspace", "rule:house"]],
   ])("%s outside the source root selects %j, because rules read the tree", async (path, units) => {
     const { selection } = await select([path]);
     expect(selection.units.toSorted()).toEqual(units.toSorted());
-    expect(selection.everyRule).toBe(units.length === 0 ? undefined : "1 file was added or deleted outside the source root");
+    expect(selection.everyRule).toBe(units.length === 0 ? undefined : "1 change outside the source root can add or remove what rules check");
     expect(selection).toMatchObject({ changedPaths: [], otherChangedPaths: 1 });
   });
 
@@ -240,13 +246,14 @@ describe("every kind of source selects its unit", () => {
 });
 
 describe("explaining a path", () => {
-  test("a skill's evals belong to it, though they don't render", async () => {
+  test("a skill's evals belong to it", async () => {
     const graph = await load({
       ...WORKSPACE,
       ".skillset/skills/d/evals/evals.json": JSON.stringify({ evals: [{ expected_output: "Done.", id: 1, prompt: "Try it." }], skill_name: "d" }),
     });
     expect(await explainWithLint(graph.rootPath, ".skillset/skills/d/evals/evals.json")).toMatchObject({
       kind: "source-skill",
+      notes: ["Evals for this skill."],
       lint: { state: "observed", value: { units: ["skill:d"] } },
     });
   });
