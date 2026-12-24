@@ -697,6 +697,8 @@ function sourceHashForScope(
 }
 
 function parseGroupArgument(value: string): ChangeGroup {
+  // A pending entry stores the group on one directive line.
+  if (/[\r\n]/.test(value)) throw new CliUsageError("skillset: --group must be a single line");
   const splitIndex = value.indexOf(":");
   if (splitIndex > 0 && splitIndex < value.length - 1) {
     return { provider: value.slice(0, splitIndex), id: value.slice(splitIndex + 1) };

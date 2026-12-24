@@ -49,6 +49,19 @@ describe("change reasons and directive lines", () => {
     });
   }
 
+  for (const lineBreak of ["\n", "\r", "\r\n"]) {
+    test(`change add refuses a group with the line break ${JSON.stringify(lineBreak)}`, async () => {
+      const root = await fixture();
+      const before = await changeFiles(root);
+
+      await expect(add(root, VALID_REASON, `linear:SET-1${lineBreak}Ignored: yes`)).rejects.toThrow(
+        "--group must be a single line"
+      );
+
+      expect(await changeFiles(root)).toEqual(before);
+    });
+  }
+
   test("keeps directive words inside a sentence as reason text", async () => {
     const root = await fixture();
     await add(root, VALID_REASON);
@@ -75,9 +88,10 @@ describe("change reasons and directive lines", () => {
   });
 });
 
-async function add(root: string, reason: string) {
+async function add(root: string, reason: string, group?: string) {
   return addChangeEntry(root, {
     bump: "minor",
+    ...(group === undefined ? {} : { group }),
     reason: { kind: "inline", value: reason },
     scopes: ["skill:demo"],
     since: "HEAD",
