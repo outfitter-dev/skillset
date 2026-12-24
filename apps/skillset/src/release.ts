@@ -185,6 +185,11 @@ export async function applyRelease(
   // the `try` below, so it takes the same restore path as any other failure.
   return withChangeLedgerMutation(rootPath, releaseOptions.sourceDir, options.lock, (mutation) => trackInterruptibleWork(undefined, async (checkInterrupt) => {
     const plan = await planRelease(rootPath, releaseOptions);
+    // Without a pending change entry there is nothing to release or to
+    // finish, and the change check, which needs a baseline, is not run.
+    if ((await readPendingChangeEntries(rootPath, releaseOptions)).length === 0) {
+      return { files: [], plan, renderedFiles: 0 };
+    }
     const pending = (await changeCheck(rootPath, releaseOptions)).entries;
     // Pending files the plan leaves out were applied by an earlier run that
     // ended before removing them: their records are already on disk, so this
