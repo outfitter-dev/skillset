@@ -35,6 +35,12 @@ if (
 }
 ```
 
+## Files shared with a host
+
+Some hosts keep their own settings in a file this package also writes. A rewrite keeps the host's other settings and always sets the managed fields back to the declared values, so change those in the environment source.
+
+Comments in Codex's `.codex/environments/environment.toml` are not kept: a rewrite carries over `[[actions]]` and other settings it does not manage, but drops comments, including your own.
+
 The engine came from Climb, which took it from Biner. See [NOTICE.md](NOTICE.md).
 
 ## Upgrading from Climb
