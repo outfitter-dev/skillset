@@ -89,6 +89,8 @@ When any unit is selected, its plugin and the workspace are too, so totals acros
 
 `skillset explain <path>` accepts a source file, a generated file, or a shared file. For a shared file it lists the units that read it, the size it adds, and the findings it contributes to. A skill's evals file is explained as part of the skill. `lint.state` is `absent` for a path lint doesn't measure, which doesn't change the exit code.
 
+When the render fails, `explain` still shows the findings and measurements for a source file that a unit owns. It exits `1` with the error under `explain.render-failed`, because the file's outputs are unknown.
+
 `explain` takes only paths, so it doesn't describe a rule. Each finding carries its message, limit, and advice, and the table below lists the rules.
 
 ## Capability Rules

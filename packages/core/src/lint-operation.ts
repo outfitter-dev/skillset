@@ -206,7 +206,7 @@ function renderFailure(
 }
 
 /** Errors name the program for the terminal, once for each error they wrap. A finding does not. */
-function withoutPrefix(message: string): string {
+export function withoutPrefix(message: string): string {
   return message.replaceAll(/(^|: )(?:skillset: )+/gu, "$1");
 }
 
@@ -283,13 +283,17 @@ function severityOf({ severity }: Emitted): LintFinding["severity"] {
   return severity === "error" ? "error" : "warning";
 }
 
-/** The unit authored at `source`, else the skill or plugin around it, else whoever renders `output`. */
+/**
+ * The unit authored at `source`, else the skill or plugin around it, else
+ * whoever renders `output`. A lock entry names one source for an output that
+ * several rules compose, and a problem with that output belongs to them all.
+ */
 function ownersOf(facts: LintFactSet, source: string | undefined, output: string | undefined): readonly string[] {
   const owner = source === undefined ? undefined : unitAt(facts, source);
-  if (owner !== undefined) return [owner.id];
-  return output === undefined
+  const composers = output === undefined
     ? []
     : facts.facts.find(({ artifact }) => artifact?.path === output)?.owners ?? [];
+  return owner === undefined || composers.includes(owner.id) ? composers : [owner.id];
 }
 
 /**

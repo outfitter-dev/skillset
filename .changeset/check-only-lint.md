@@ -8,3 +8,5 @@ Add `skillset check --only lint`, a read-only lint report for a workspace. It ex
 
 - A shared file that a unit reads was `kind: "unknown"` with exit `1`. It is now `kind: "source-shared"` with exit `0`, and lists its readers.
 - A skill's evals file was `kind: "unknown"` with exit `1`. It is now `kind: "source-skill"` with exit `0`.
+
+When the render fails, `explain` still exits `1`, but it now shows the lint findings for a source file beside the error.

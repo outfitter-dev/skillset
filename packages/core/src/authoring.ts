@@ -210,6 +210,31 @@ export async function explainGraphPath(
   return withOutputState(graph, match, blocking);
 }
 
+/** What the graph alone says about a source file, for a workspace that cannot render. */
+export function explainUnrenderedSource(
+  graph: BuildGraph,
+  rootPath: string,
+  inputPath: string,
+  reason: string
+): ExplainResult {
+  const target = normalizeRepoPath(rootPath, inputPath);
+  const sourceSkill = sourceSkillForPath(graph, target);
+  return {
+    blockingRenderResults: [],
+    entries: [],
+    features: [],
+    kind: explainSourceKind(graph, target),
+    notes: [...sourceNotes(graph, target), `Its outputs are unknown, because the render failed: ${reason}`],
+    path: target,
+    renderResults: [],
+    ...(sourceSkill === undefined ? {} : { sourceSkill }),
+    standardProfiles: standardProfileStatuses(graph.standardProjections),
+    targets: targetNames().filter((name) => graph.root.targets[name].enabled),
+    toolsRealization: [],
+    unwrittenOutputs: [],
+  };
+}
+
 function explainMatch(
   graph: BuildGraph,
   allRendered: Awaited<ReturnType<typeof renderBuildGraph>>,

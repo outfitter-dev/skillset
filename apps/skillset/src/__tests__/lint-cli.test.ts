@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, rename, rm, stat, symlink, utimes } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, stat, symlink, utimes } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
 import type { LintReport } from "@skillset/schema";
@@ -471,6 +471,25 @@ describe("check --only lint --since", () => {
     expect(missing.report.findings.map(({ ruleId }) => ruleId)).toContain("rules/scope-directory-missing");
   });
 
+  test.skipIf(process.platform === "win32")("a lost executable bit is a change when Git ignores modes", async () => {
+    const root = await contractFixture({
+      ...FILES,
+      ".skillset/skills/beta/SKILL.md": "---\nname: beta\ndescription: Use beta.\nresources:\n  - shared:scripts/run.sh\n---\n\nBody.\n",
+      ".skillset/shared/scripts/run.sh": "#!/bin/sh\n",
+    });
+    const script = join(root, ".skillset/shared/scripts/run.sh");
+    await chmod(script, 0o755);
+    await commitFixture(root);
+    await runGit(root, "config", "core.filemode", "false");
+    expect((await lint(root, "--since", "HEAD")).report.selection?.changedPaths).toEqual([]);
+    await chmod(script, 0o644);
+    // Until the index is refreshed, Git also lists a file whose timestamps moved.
+    await runGit(root, "update-index", "--refresh");
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.findings.map(({ ruleId }) => ruleId)).toContain("skill/resource-script-not-executable");
+  });
+
   test("a missing Git is named", async () => {
     const root = await repository();
     const path = process.env.PATH;
@@ -521,6 +540,23 @@ describe("explain", () => {
     expect(text.stdout).toMatch(/\+[\d,]+ characters from\s+\.skillset\/shared\/outer\.md/);
     expect(text.stdout).toMatch(/body is 11,\d{3} characters; the limit is 10,000/);
     expect(text.stdout).toMatch(/measured \.skillset\/skills\/alpha\/SKILL\.md\n\s+description characters \d+, body characters \d+, body lines \d+/);
+  });
+
+  test("a source file keeps its findings when the render fails", async () => {
+    const root = await contractFixture({ ...FILES, ".skillset/skills/beta/SKILL.md": skill("beta", "[a](references/none.md)") });
+    const { data, exitCode, stdout } = await explain(root, ".skillset/skills/beta/SKILL.md");
+    expect(exitCode).toBe(1);
+    expect(JSON.parse(stdout).diagnostics).toMatchObject([{ code: "explain.render-failed", severity: "error" }]);
+    expect(data).toMatchObject({ entries: [], kind: "source-skill", lint: { value: { status: "incomplete", units: ["skill:beta"] } } });
+    expect(data.lint.value.findings.map(({ ruleId }: { ruleId: string }) => ruleId)).toContain("skill/bundle-link-missing");
+    const text = await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", root);
+    expect(text.exitCode).toBe(1);
+    expect(text.stdout).toContain("skill/bundle-link-missing");
+    expect(text.stdout).toContain("the render failed");
+    // Nothing is known about a path that no unit owns, so the error stands alone.
+    const other = await runSkillsetCli("explain", ".skillset/shared/inner.md", "--root", root);
+    expect(other.exitCode).toBe(1);
+    expect(other.stdout).toBe("");
   });
 
   test("answers when lint cannot finish, and keeps unknown paths unknown", async () => {

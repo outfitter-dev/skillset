@@ -1,18 +1,23 @@
-import { directReaders, transitiveReaders } from "@skillset/lint";
+import { bodyIncludes, directReaders, transitiveReaders } from "@skillset/lint";
 import type { LintExplanation, LintFactSet, LintFinding, LintObservation } from "@skillset/schema";
 
-import { explainGraphPath, type ExplainResult } from "./authoring";
-import { lintWithFacts } from "./lint-operation";
+import { explainGraphPath, explainUnrenderedSource, type ExplainResult } from "./authoring";
+import { lintWithFacts, withoutPrefix } from "./lint-operation";
 import { unitAt } from "./lint-selection";
 import { loadBuildGraph } from "./resolver";
 import type { BuildGraph, SkillsetOptions } from "./types";
 
-export type ExplainedPath = ExplainResult & { readonly lint: LintObservation<LintExplanation> };
+export type ExplainedPath = ExplainResult & {
+  readonly lint: LintObservation<LintExplanation>;
+  /** Why the workspace could not render. The path's outputs are then unknown, and only lint describes it. */
+  readonly renderError?: string;
+};
 
 /**
  * `explainPath` with what lint knows about the path, from one loaded graph.
  * Lint also recognizes source that no lock entry names: a shared file, which
- * renders only inside its readers, and a skill's evals.
+ * renders only inside its readers, and a skill's evals. When the render fails,
+ * it still explains a unit's source, and throws for any other path.
  */
 export async function explainWithLint(
   rootPath: string,
@@ -20,7 +25,17 @@ export async function explainWithLint(
   options: SkillsetOptions = {}
 ): Promise<ExplainedPath> {
   const graph = await loadBuildGraph(rootPath, options);
-  const result = await explainGraphPath(graph, rootPath, inputPath, options);
+  let result: ExplainResult;
+  try {
+    result = await explainGraphPath(graph, rootPath, inputPath, options);
+  } catch (error) {
+    const renderError = withoutPrefix(error instanceof Error ? error.message : String(error));
+    const source = explainUnrenderedSource(graph, rootPath, inputPath, renderError);
+    const value = await explainLint(graph, source.path);
+    // Only a unit's own source is known without a render, and other errors are not lint's to report.
+    if (value.units.length === 0 || value.readers.state !== "unavailable") throw error;
+    return { ...source, lint: { state: "observed", value }, renderError };
+  }
   const value = await explainLint(graph, result.path, result.entries.map(({ sourcePath }) => sourcePath));
   const lint = { state: "observed", value } as const;
   if (result.kind !== "unknown" && value.units.length > 0) return { ...result, lint };
@@ -62,12 +77,12 @@ export async function explainLint(
 }
 
 /** Whether `file` is one of the finding's contributors, or text that one of them includes. */
-function contributesTo({ references }: LintFactSet, file: string, { contributors = [], owners }: LintFinding): boolean {
+function contributesTo(facts: LintFactSet, file: string, { contributors = [], owners }: LintFinding): boolean {
   return contributors.some(({ path }) =>
     path === file ||
-    references.edges.some((edge) =>
-      edge.kind === "inline" && "path" in edge.to && edge.to.path === file &&
-      owners.includes(edge.owner) && edge.chain[1] === path
+    facts.units.some((unit) =>
+      owners.includes(unit.id) &&
+      bodyIncludes(facts, unit).some(({ chain, to }) => "path" in to && to.path === file && chain[1] === path)
     )
   );
 }

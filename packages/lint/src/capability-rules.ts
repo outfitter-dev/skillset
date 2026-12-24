@@ -335,21 +335,29 @@ const contributorsTo = (
   if (id !== "skill/bodyCharacters" && id !== "skill/bodyLines") return [];
   const sizeOf = ({ characters = 0, lines = 0 }: LintReferenceEdge) =>
     id === "skill/bodyLines" ? lines : characters;
-  const inlined = set.references.edges.filter(({ kind, owner }) => kind === "inline" && owner === unit.id);
-  const expanded = new Set(inlined.flatMap(({ chain, to }) => "path" in to ? [stepKey([...chain, to.path])] : []));
-  // Text below a link, or in a companion file, never enters the body.
-  const inBody = ({ chain }: LintReferenceEdge) =>
-    chain[0] === unit.path && chain.slice(1).every((_file, index) => expanded.has(stepKey(chain.slice(0, index + 2))));
-  return inlined.flatMap((edge): LintContributor[] => {
-    if (edge.chain.length !== 1 || edge.chain[0] !== unit.path || !("path" in edge.to)) return [];
+  const inBody = bodyIncludes(set, unit);
+  return inBody.flatMap((edge): LintContributor[] => {
+    if (edge.chain.length !== 1 || !("path" in edge.to)) return [];
     const { path } = edge.to;
     return [{
-      amount: [edge, ...inlined.filter((nested) => nested.chain[1] === path && inBody(nested))]
+      amount: [edge, ...inBody.filter((nested) => nested.chain[1] === path)]
         .reduce((total, nested) => total + sizeOf(nested), 0),
       path,
       reference: { ...edge.position, path: unit.path },
     }];
   }).toSorted(bySize);
+};
+
+/**
+ * The includes whose text enters the unit's body, nested ones too. Text below a
+ * link, or in a companion file, never does.
+ */
+export const bodyIncludes = ({ references }: LintFactSet, unit: LintUnitSource): readonly LintReferenceEdge[] => {
+  const inlined = references.edges.filter(({ kind, owner }) => kind === "inline" && owner === unit.id);
+  const expanded = new Set(inlined.flatMap(({ chain, to }) => "path" in to ? [stepKey([...chain, to.path])] : []));
+  return inlined.filter(({ chain }) =>
+    chain[0] === unit.path && chain.slice(1).every((_file, index) => expanded.has(stepKey(chain.slice(0, index + 2))))
+  );
 };
 
 const stepKey = (files: readonly string[]): string => JSON.stringify(files);

@@ -188,7 +188,7 @@ export async function runExplainCommand(
   return runFiniteCommand({
     execute: async () => {
       const result = await explainWithLint(rootPath, path, options);
-      if (!activation || result.kind === "unknown") return result;
+      if (!activation || isUnexplained(result)) return result;
       const drift = await diffSkillsetResult(rootPath, options, {
         enforceRenderPolicy: false,
       });
@@ -214,21 +214,36 @@ export async function runExplainCommand(
         activation: activationReport,
       };
     },
-    exitCode: (result) => (result.kind === "unknown" ? 1 : 0),
+    exitCode: (result) => (isUnexplained(result) ? 1 : 0),
     json: (result) => ({
       command: "explain",
       data: result,
       diagnostics: explainDiagnostics(result),
-      kind: result.kind === "unknown" ? "diagnostics" : "data",
+      kind: isUnexplained(result) ? "diagnostics" : "data",
     }),
     jsonOutput,
     renderHuman: printExplainResult,
   });
 }
 
+/** Whether the path is unknown, or its outputs are because the render failed. */
+function isUnexplained({ kind, renderError }: ExplainedPath): boolean {
+  return kind === "unknown" || renderError !== undefined;
+}
+
 function explainDiagnostics(
   result: ExplainedPath
 ): readonly SkillsetCliDiagnostic[] {
+  if (result.renderError !== undefined) {
+    return [
+      {
+        code: "explain.render-failed",
+        message: result.renderError,
+        path: result.path,
+        severity: "error",
+      },
+    ];
+  }
   return result.kind === "unknown"
     ? result.notes.map(
         (message): SkillsetCliDiagnostic => ({

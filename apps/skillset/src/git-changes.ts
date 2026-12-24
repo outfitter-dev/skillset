@@ -30,10 +30,13 @@ export async function readWorkingChanges(
   if (mergeBase === undefined) {
     return unavailable(`HEAD has no merge base with ${JSON.stringify(since)}; a shallow clone may need more history`);
   }
+  // Lint reads the executable bit from disk, so a checkout that tells Git to
+  // ignore it must still list a file that lost it. Windows has no such bit.
+  const fileMode = process.platform === "win32" ? [] : ["-c", "core.fileMode=true"];
   const list = ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z"];
   const [tracked, untracked, ignored] = await Promise.all([
     // By default `git diff` rewrites the index when a file was touched but not edited.
-    git(rootPath, ["-c", "diff.autoRefreshIndex=false", "diff", "--name-status", "--no-renames", "--ignore-submodules=none", "--relative", "-z", mergeBase.trim(), "--"]),
+    git(rootPath, ["-c", "diff.autoRefreshIndex=false", ...fileMode, "diff", "--name-status", "--no-renames", "--ignore-submodules=none", "--relative", "-z", mergeBase.trim(), "--"]),
     git(rootPath, list),
     git(rootPath, [...list, "--ignored", "--", ...sources]),
   ]);

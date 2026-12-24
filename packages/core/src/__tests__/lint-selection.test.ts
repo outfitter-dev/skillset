@@ -176,6 +176,21 @@ describe("changed-only selection", () => {
     expect(inside.selection.notSelected.errors).toBe(0);
   });
 
+  test("an advisory on a composed rule file is reported for each rule in it", async () => {
+    const { report } = await select([".skillset/rules/style.md"], {
+      ...WORKSPACE,
+      ".skillset/RULES.md": "Front page.\n",
+      ".skillset/rules/style.md": "{{> shared:big.md}}\n",
+      ".skillset/shared/big.md": `${"x".repeat(260 * 1024)}\n`,
+    });
+    expect(report.findings.find(({ artifacts, ruleId }) =>
+      artifacts?.[0] === "AGENTS.md" && ruleId === "rules/import-size"
+    )).toMatchObject({
+      owners: ["rule:RULES", "rule:house", "rule:style"],
+      range: { path: ".skillset/RULES.md" },
+    });
+  });
+
   test("a plugin total is reported when one member changed", async () => {
     const graph = await load(WORKSPACE);
     const report = await lintWorkspace(graph, {
@@ -282,6 +297,29 @@ describe("explaining a path", () => {
     expect(found.readers.state).toBe("absent");
     expect(found.facts.every(({ owners }) => owners.includes(B))).toBe(true);
     expect(found.findings.map(({ ruleId }) => ruleId)).toEqual(["eval/skill-coverage"]);
+  });
+
+  test("a file below a link does not add to the body", async () => {
+    const graph = await load({
+      ...WORKSPACE,
+      ".skillset/shared/inner.md": "Inner.\n",
+      ".skillset/shared/outer.md": `${"x".repeat(10_001)}\n\n@{{shared:references/page.md}}\n`,
+      ".skillset/shared/references/page.md": "Page.\n\n{{> shared:inner.md}}\n",
+      ".skillset/skills/d/SKILL.md": skill("d"),
+    });
+    const outer = await explainLint(graph, ".skillset/shared/outer.md");
+    expect(outer.findings.map(({ ruleId }) => ruleId)).toEqual(["skill/body-characters"]);
+    const inner = await explainLint(graph, ".skillset/shared/inner.md");
+    expect(inner.readers).toMatchObject({ state: "observed", value: { transitive: [A] } });
+    expect(inner.findings).toEqual([]);
+  });
+
+  test("a generated plugin manifest belongs to its plugin", async () => {
+    const graph = await load(WORKSPACE);
+    expect(await explainWithLint(graph.rootPath, "plugins/one/plugin.json")).toMatchObject({
+      kind: "generated",
+      lint: { state: "observed", value: { units: [ONE] } },
+    });
   });
 
   test("a rendered path uses the sources it came from", async () => {

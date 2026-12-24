@@ -229,11 +229,11 @@ function withAggregates({ units }: LintFactSet, selected: readonly LintUnitSourc
     .map(({ id }) => id);
 }
 
-/** The unit authored at `file`, else the innermost skill or agent around it, else the plugin. */
+/** The unit authored at `file`, else the innermost skill or agent in or around it, else the plugin. */
 export function unitAt({ units }: LintFactSet, file: string): LintUnitSource | undefined {
   const around = (kind: "agent" | "plugin" | "skill") =>
     units
-      .filter((unit) => unit.kind === kind && isPathInside(unitDirectory(unit), file, { path: path.posix }))
+      .filter((unit) => unit.kind === kind && isPathInside(unitDirectory(unit), file, { allowEqual: true, path: path.posix }))
       .toSorted((left, right) => right.path.length - left.path.length)[0];
   return units.find((unit) => unit.path === file) ?? around("skill") ?? around("agent") ?? around("plugin");
 }
