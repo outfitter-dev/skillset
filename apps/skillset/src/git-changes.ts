@@ -1,9 +1,7 @@
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
-import {
-  directoryExists,
-  MISSING_PATH_ENOENT,
-} from "@skillset/core/internal/fs-existence";
+import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "@skillset/core/internal/fs-existence";
 import type { LintChangedPath } from "@skillset/core/internal/lint-selection";
 import type { LintObservation } from "@skillset/schema";
 
@@ -62,10 +60,12 @@ export async function readWorkingChanges(
   return { state: "observed", value: [...changes.values()] };
 }
 
+/** A path that cannot be read counts as a directory, so everything is selected. */
 async function isDirectory(path: string): Promise<boolean> {
-  // ENOENT means Git named a path that is gone, so it is not a directory now.
-  // ENOTDIR is not absence: a parent that is a file is not evidence Git listed a file.
-  return directoryExists(path, { missing: MISSING_PATH_ENOENT, probe: "lstat" });
+  return lstat(path).then(
+    (entry) => entry.isDirectory(),
+    (error: unknown) => !isMissingPathError(error, MISSING_PATH_ENOENT_OR_ENOTDIR)
+  );
 }
 
 function entries(output: string): readonly string[] {
