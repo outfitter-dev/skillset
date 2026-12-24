@@ -1681,7 +1681,7 @@ async function assertBackupStorage(rootPath: string, manifest: OutputBackupManif
   }
 }
 
-/** Settings `git init --bare` writes on its own, in lower case. */
+/** Settings `git init --bare` writes on its own or for a user's `init.*` defaults, in lower case. */
 const BACKUP_STORE_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "core.bare",
   "core.filemode",
@@ -1693,8 +1693,12 @@ const BACKUP_STORE_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "core.symlinks",
   "extensions.objectformat",
   "extensions.refstorage",
+  "extensions.submodulepathconfig",
   "receive.denynonfastforwards",
 ]);
+
+/** Ref formats kept inside the store; Git also accepts one that names another directory. */
+const BACKUP_STORE_REF_FORMATS: ReadonlySet<string> = new Set(["files", "reftable"]);
 
 /** Files that make Git read configuration or objects from another directory. */
 const BACKUP_STORE_REDIRECTS = ["commondir", "objects/info/alternates", "objects/info/http-alternates"] as const;
@@ -1710,19 +1714,27 @@ async function assertBackupStoreIsSelfContained(rootPath: string, gitDir: string
       throw new Error(`skillset: backup git store ${displayPath} has a file Skillset did not write: ${file}`);
     }
   }
-  let keys: readonly string[];
+  let settings: readonly { readonly key: string; readonly value: string }[];
   try {
     const listed = await runGit(
-      ["config", "--file", join(gitDir, "config"), "--no-includes", "--list", "--name-only", "-z"],
+      ["config", "--file", join(gitDir, "config"), "--no-includes", "--list", "-z"],
       { cwd: rootPath }
     );
-    keys = listed.stdoutText.split("\0").filter((key) => key.length > 0);
+    // Each entry is the key, a line feed and the value, or the key alone.
+    settings = listed.stdoutText.split("\0").filter((entry) => entry.length > 0).map((entry) => {
+      const [key = "", ...value] = entry.split("\n");
+      return { key, value: value.join("\n") };
+    });
   } catch {
     throw new Error(`skillset: backup git store ${displayPath} has no readable config`);
   }
-  const unexpected = keys.find((key) => !BACKUP_STORE_CONFIG_KEYS.has(key.toLowerCase()));
+  const unexpected = settings.find(({ key, value }) => {
+    const name = key.toLowerCase();
+    return !BACKUP_STORE_CONFIG_KEYS.has(name) ||
+      (name === "extensions.refstorage" && !BACKUP_STORE_REF_FORMATS.has(value));
+  });
   if (unexpected !== undefined) {
-    throw new Error(`skillset: backup git store ${displayPath} has a setting Skillset did not write: ${unexpected}`);
+    throw new Error(`skillset: backup git store ${displayPath} has a setting Skillset did not write: ${unexpected.key}`);
   }
 }
 

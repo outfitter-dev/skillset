@@ -1159,6 +1159,7 @@ Stale.
     const changes: ReadonlyArray<readonly [name: string, change: (gitDir: string) => Promise<unknown>]> = [
       ["remote.origin.url", (gitDir) => appendFile(join(gitDir, "config"), '[remote "origin"]\n\turl = ./elsewhere\n')],
       ["include.path", (gitDir) => appendFile(join(gitDir, "config"), "[include]\n\tpath = elsewhere\n")],
+      ["extensions.refstorage", (gitDir) => appendFile(join(gitDir, "config"), "[extensions]\n\trefStorage = files://elsewhere\n")],
       ["config", (gitDir) => rm(join(gitDir, "config"))],
       ["commondir", (gitDir) => Bun.write(join(gitDir, "commondir"), ".\n")],
       ["objects/info/alternates", (gitDir) => Bun.write(join(gitDir, "objects/info/alternates"), "../elsewhere\n")],
@@ -1191,6 +1192,32 @@ Stale.
     } finally {
       if (previous === undefined) delete process.env.GIT_TEMPLATE_DIR;
       else process.env.GIT_TEMPLATE_DIR = previous;
+    }
+  });
+
+  it("restores a snapshot made while the user's Git config sets init defaults", async () => {
+    const settings: Record<string, string> = {
+      GIT_CONFIG_COUNT: "3",
+      GIT_CONFIG_KEY_0: "init.defaultSubmodulePathConfig",
+      GIT_CONFIG_VALUE_0: "true",
+      GIT_CONFIG_KEY_1: "init.defaultRefFormat",
+      GIT_CONFIG_VALUE_1: "reftable",
+      GIT_CONFIG_KEY_2: "init.defaultObjectFormat",
+      GIT_CONFIG_VALUE_2: "sha256",
+    };
+    const previous = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, settings);
+    try {
+      const { root, result } = await managedEditedBackup("# Target edit\n");
+      const runId = result.writes.backupRunId ?? "";
+      expect((await inspectOutputBackups(root)).runs).toEqual([expect.objectContaining({ runId, state: "restorable-now" })]);
+      await restoreOutputBackup(root, runId, { write: true });
+      expect(await readFile(join(root, ".claude/skills/demo/SKILL.md"), "utf8")).toBe("# Target edit\n");
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   });
 
