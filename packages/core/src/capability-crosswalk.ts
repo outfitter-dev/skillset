@@ -634,7 +634,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:1bf7e5a9ecc1c0b0374d23174eea0f37c8a6cc3b783709be1426a4b561727959",
+      // Reviewed the lint reference recorder. It only observes agent and island references; rendered bytes are unchanged.
+      "sha256:6c824c6b30da83bd714e8f14be6dc0f44c60c414a3e3b129c36682fc196cd7bb",
     path: "packages/core/src/render.ts",
   },
   {
@@ -649,7 +650,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:28dbc8f0ed5b90bdc4ceee707f38777f60b65e21e1e3c82a73d3db904d5a0a27",
+      // Reviewed the lint reference recorder. It only passes the recorder through; agent prompts are unchanged.
+      "sha256:bdf236691d8f6f49e130a39d44155189b985f343087308b334201fcc6e11db94",
     path: "packages/core/src/project-agent-preprocess.ts",
   },
   {

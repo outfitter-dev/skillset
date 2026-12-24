@@ -23,6 +23,7 @@ export function createPluginContentPlan(
     consumer?: TargetName,
     resourceInventory: readonly SourceResource[] = []
   ) => createResourceContentPlan(graph, plugin, [], plugin.configPath, consumer, {
+    referenceOwner: plugin.configPath,
     resourcePrefix: "shared",
     seedResources: resourceInventory.map(resource => ({
       ...resource,

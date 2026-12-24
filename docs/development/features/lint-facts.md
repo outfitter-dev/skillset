@@ -16,6 +16,8 @@ No command reports facts yet. `skillset check` is unchanged.
 | Collecting facts from a resolved [workspace](../../glossary.md#workspace) | `collectLintFacts` in `packages/core/src/lint-facts.ts` |
 | Reader queries over reference edges | `packages/lint/src/facts.ts` |
 
+`collectLintFacts` is a private core internal, imported as `@skillset/core/internal/lint-facts`, until a consumer needs a public contract.
+
 The `lintFacts` catalog is the single list. `CountFacts`, which limits what a count rule can name, is derived from its numeric entries.
 
 ## Phases
@@ -23,12 +25,16 @@ The `lintFacts` catalog is the single list. `CountFacts`, which limits what a co
 - `source` facts describe the authored file, before any reference is expanded.
 - `rendered` facts describe the file the compiler writes. They come from one ordinary [render](../../glossary.md#render), not from a second expansion.
 
+Rendered facts describe what renders. A build can still refuse that output by policy, such as an unsupported destination, so a rendered fact doesn't prove that a build succeeds.
+
 A rendered fact describes one physical file and lists every consumer of that file. A plugin skill has one shared file for all [targets](../../glossary.md#target), so it's counted once. A standalone skill has one file for each skill root, and those bodies can differ. An `AGENTS.md` composed from several rules is one fact with several owners.
+
+`skill/fileCount` counts every file in the rendered skill directory, including a Codex sidecar. `plugin/discoveryCharacters` counts only the plugin's own package, not the copies this workspace renders for its own use.
 
 ## Values
 
 - `characters` are Unicode code points, not bytes or UTF-16 units.
-- `lines` match what an editor shows. A trailing newline ends the last line and doesn't start another.
+- `lines` count every line of the body, including the blank line that usually follows frontmatter. A trailing newline ends the last line and doesn't start another.
 - Bodies exclude frontmatter.
 
 An observation has one of three states:
@@ -39,25 +45,38 @@ An observation has one of three states:
 | `absent` | There is nothing to measure, such as eval cases on a skill with no eval declaration. |
 | `unavailable` | The value could not be measured. Never treat it as zero or as a pass. |
 
-When a render fails, every rendered fact is `unavailable` with the compiler's message. Source facts are still observed.
+When a render fails, every rendered fact is `unavailable` with the compiler's message. Source facts are still observed. An inconsistency found while reading a finished render is a compiler bug, so it throws instead.
+
+An activation probe names a skill by its id alone. When emitted skills share an id, each one gets credit for the probe unless the test selects its source, which matches how the compiler resolves probes.
 
 ## Drafts
 
-A draft has its own unit id, which ends in `#draft`, and never counts toward `plugin/skillCount` or `workspace/skillCount`. A skill that no destination renders keeps its source facts, and its rendered facts are `absent`.
+A draft has its own unit id, which ends in `#draft`, and never counts toward `plugin/skillCount` or `workspace/skillCount`. A skill that no destination renders keeps its source facts, and its rendered facts are `absent`. Activation probes don't reach drafts, so that fact is `absent` for them too.
 
 ## Reference Edges
 
-While it renders, the compiler reports each reference that a skill or rule follows:
+While it renders, the compiler reports each reference it follows:
 
 - `inline` for expanded text such as `{{> note}}`
 - `link` for a linked file such as `@{{shared:references/guide.md}}`
 - `resource` for a file declared in frontmatter
 
-Each edge names the owner, the file holding the token, its line and column, and the path of files leading there. Depth 1 means the owner's own files hold the reference. Files beside `SKILL.md` count as the skill's own.
+Edges cover every source that the compiler expands: skills, rules, plugin package files, project agents, and islands (files authored for one target). Package files such as a README or a plugin subagent belong to the plugin unit. Agents and islands are listed as units so an edge has a real owner, but they have no facts of their own.
 
-Use `directReaders` and `transitiveReaders` to ask who reads a shared file. Each owner is listed once, however often it names the file. Both return `unavailable` when the render failed, because the edges stop where the compiler stopped. The reference that resolves to no file stays in the list with its reason.
+A `parent.tree` listing has no edge, because it depends on a directory instead of a file.
 
-Edges cover skills and rules that render. Plugin package files and project agents can also read partials, but they are not lint scopes and have no edges.
+Each edge names:
+
+- the owner
+- the reference as authored
+- the line and column of the token
+- the chain of files from the owner to the file that holds the token
+
+A chain with one entry means the owner's own files hold the reference. Files beside `SKILL.md` count as the skill's own. Files in a plugin's `shared/` directory don't count as the plugin's own, so a reference inside one is a step further away.
+
+The position is missing for a declared resource. It's also missing when an agent prompt or a hook command repeats the token, because the compiler expands only part of that file and the authored place is ambiguous.
+
+Use `directReaders` and `transitiveReaders` to ask who reads a shared file. Each owner is listed once, however often it names the file. Both return `unavailable` when the render failed, because the edges stop where the compiler stopped. A reference that resolves to no file, or that forms a cycle or goes too deep, stays in the list with its reason.
 
 ## Adding a Fact
 
@@ -71,5 +90,5 @@ bun run test:focused -- packages/core/src/__tests__/lint-facts.test.ts packages/
 
 ## Evidence
 
-- `packages/core/src/__tests__/lint-facts.test.ts` covers phases, ownership, drafts, consumers, and edges against real renders.
+- `packages/core/src/__tests__/lint-facts.test.ts` covers phases, ownership, drafts, consumers, and edges against real renders. One test compares the files named by edges with the `preprocessDependencies` that the lock records for every kind of source, so a new source kind that doesn't report its references fails.
 - `packages/lint/src/__tests__/facts.test.ts` covers the reader queries.

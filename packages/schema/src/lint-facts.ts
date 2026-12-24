@@ -9,8 +9,8 @@ export type LintScope = "eval" | "plugin" | "rules" | "skill" | "workspace";
 export type LintPhase = "rendered" | "source";
 
 /**
- * `characters` are Unicode code points. `lines` are lines as an editor shows
- * them, so a trailing newline does not start another line. `count` is a number
+ * `characters` are Unicode code points. `lines` counts every line of the text,
+ * blank ones included; a trailing newline does not start another. `count` is a number
  * of things and `text` is a string value.
  */
 export type LintUnit = "characters" | "count" | "lines" | "text";
@@ -95,25 +95,29 @@ export type LintFact = {
 export interface LintUnitSource {
   readonly draft: boolean;
   readonly id: string;
-  readonly kind: "plugin" | "rule" | "skill" | "workspace";
+  /** An `agent` is a project agent; an `island` is a file authored for one target. */
+  readonly kind: "agent" | "island" | "plugin" | "rule" | "skill" | "workspace";
   readonly path: string;
-  /** Owning plugin unit, for a plugin skill. */
+  /** Owning plugin unit, for a skill or island inside a plugin. */
   readonly plugin?: string;
 }
 
-/** One shared file that a skill or rule reads, by the path the compiler took. */
+/** One shared file that a source unit reads, by the path the compiler took. */
 export interface LintReferenceEdge {
-  /** Files from the owner's own file to the one holding the reference. */
+  /**
+   * Files from the owner's own file to the last entry, which holds the
+   * reference. One entry means the owner's own files hold it.
+   */
   readonly chain: readonly string[];
-  /** 1 when the owner's own files hold the reference. */
-  readonly depth: number;
-  /** Authored file that holds the reference: the last entry in `chain`. */
-  readonly from: string;
   /** `inline` expands text, `link` ships a linked file, `resource` is declared in frontmatter. */
   readonly kind: "inline" | "link" | "resource";
   readonly owner: string;
-  /** One-based place of the token in `from`; absent for a declared resource. */
+  /**
+   * One-based place of the token in the file that holds it. Missing for a
+   * declared resource, and when repeats make the authored place ambiguous.
+   */
   readonly position?: { readonly column: number; readonly line: number };
+  /** The reference as authored, such as `plugin:note` or `shared:references/guide.md`. */
   readonly specifier: string;
   /** The file read, or why the reference resolves to none. */
   readonly to: { readonly path: string } | { readonly unresolved: string };
@@ -122,7 +126,8 @@ export interface LintReferenceEdge {
 export interface LintFactSet {
   readonly facts: readonly LintFact[];
   /**
-   * Every reference met while rendering. When unavailable, `edges` holds only
+   * Every file reference met while rendering. A `parent.tree` listing depends on
+   * a directory rather than a file, so it has no edge. When unavailable, `edges` holds only
    * those met before the compiler stopped, so it cannot prove a reader missing.
    */
   readonly references: {

@@ -7,7 +7,9 @@ import { lintFacts, type LintFact, type LintFactId, type LintFactSet } from "@sk
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { buildSkillsetResult } from "../build";
+import { collectLockItems } from "../authoring";
 import { collectLintFacts } from "../lint-facts";
+import { renderBuildGraph } from "../render";
 import { loadBuildGraph } from "../resolver";
 import { targetNames } from "../targets";
 
@@ -93,6 +95,22 @@ describe("lint facts", () => {
     expect(observations(set, "plugin/skillCount", "source", "plugin:demo")).toEqual([seen(1)]);
   });
 
+  test("count a Codex sidecar as a file of its skill, not as another skill", async () => {
+    const set = await facts({
+      ".skillset/skills/authored/SKILL.md": skill("authored", "Body."),
+      ".skillset/skills/authored/agents/openai.yaml": "interface:\n  display_name: Authored\n",
+      ".skillset/skills/manual/SKILL.md": skill("manual", "Body.", "implicit_invocation: false\n"),
+    });
+    for (const id of ["authored", "manual"]) {
+      const counts = find(set, "skill/fileCount", "rendered", `skill:${id}`);
+      expect(counts.map(({ artifact }) => artifact?.path).toSorted())
+        .toEqual([".agents", ".claude", ".cursor"].map((root) => `${root}/skills/${id}/SKILL.md`));
+      expect(counts.find(({ artifact }) => artifact?.path.startsWith(".agents/"))?.observation).toEqual(seen(2));
+      expect(observations(set, "skill/description", "rendered", `skill:${id}`))
+        .toEqual([seen(`Use ${id}.`), seen(`Use ${id}.`), seen(`Use ${id}.`)]);
+    }
+  });
+
   test("render each target's own body for a standalone skill", async () => {
     const set = await facts(
       { ".skillset/skills/solo/SKILL.md": skill("solo", "Ask with {{$ARGUMENTS}}.") },
@@ -115,6 +133,16 @@ describe("lint facts", () => {
       .toEqual(targetNames().map((target) => [target, seen("Use auto.".length)]));
   });
 
+  test("leave a workspace's own copies of plugin skills out of the discovery budget", async () => {
+    const set = await facts(
+      plugin("demo", { "skills/a/SKILL.md": skill("a", "Body."), "skills/b/SKILL.md": skill("b", "Body.") }),
+      `${WORKSPACE}plugins:\n  internal_use:\n    plugins: [demo]\n`
+    );
+    expect(find(set, "skill/bodyLines", "rendered", "plugin.demo.skill:a").length).toBeGreaterThan(1);
+    expect(observations(set, "plugin/discoveryCharacters", "rendered", "plugin:demo"))
+      .toEqual(targetNames().map(() => seen("Use a.Use b.".length)));
+  });
+
   test("keep drafts apart from live skills", async () => {
     const set = await facts(plugin("demo", {
       "skills/live/SKILL.md": skill("live", "Body."),
@@ -131,19 +159,21 @@ describe("lint facts", () => {
   });
 
   test("own a composed AGENTS.md by every rule in it", async () => {
-    const set = await facts({
-      ".skillset/RULES.md": "Root guidance.\n",
+    const root = await fixture({
       ".skillset/rules/src/one.md": "One.\n",
       ".skillset/rules/src/two.md": "Two.\n",
       "src/index.ts": "export {};\n",
     });
+    await buildSkillsetResult(root);
+    const set = await collectLintFacts(await loadBuildGraph(root));
     const composed = set.facts.filter(({ artifact, id }) => id === "rules/bodyLines" && artifact?.path === "src/AGENTS.md");
     expect(composed.map(({ owners }) => owners.toSorted())).toEqual([["rule:src/one", "rule:src/two"]]);
     expect(find(set, "rules/bodyLines", "rendered", "rule:src/one").map(({ artifact }) => artifact?.path).toSorted())
       .toEqual([".claude/rules/src/one.md", ".cursor/rules/src/one.mdc", "src/AGENTS.md"]);
     expect(observations(set, "rules/bodyCharacters", "source", "rule:src/one")).toEqual([seen(5)]);
     expect(observations(set, "rules/scope", "source", "rule:src/one")).toEqual([seen("src")]);
-    expect(observations(set, "rules/scope", "source", "rule:RULES")[0]?.state).toBe("absent");
+    const whole = await facts({ ".skillset/RULES.md": "Root guidance.\n" });
+    expect(observations(whole, "rules/scope", "source", "rule:RULES")[0]?.state).toBe("absent");
   });
 
   test("tell a wildcard scope that matches nothing from a scope without wildcards", async () => {
@@ -177,6 +207,14 @@ describe("lint facts", () => {
     expect(observations(declared, "eval/activationProbeCount", "source", "skill:tested")).toEqual([seen(1)]);
     expect(observations(declared, "eval/activationProbeCount", "source", "skill:bare")).toEqual([seen(0)]);
 
+    const drafted = await facts({
+      ...skills,
+      ".skillset/skills/_drafts/tested/SKILL.md": skill("tested", "Draft."),
+      ".skillset/tests/triggers.yaml": tests("skill: tested"),
+    });
+    expect(observations(drafted, "eval/activationProbeCount", "source", "skill:tested")).toEqual([seen(1)]);
+    expect(observations(drafted, "eval/activationProbeCount", "source", "skill:tested#draft")[0]?.state).toBe("absent");
+
     const broken = await facts({ ...skills, ".skillset/tests/triggers.yaml": tests("nothing: tested") });
     expect(observations(broken, "eval/activationProbeCount", "source", "skill:bare")[0]?.state).toBe("unavailable");
   });
@@ -207,9 +245,8 @@ describe("lint reference edges", () => {
     expect(transitiveReaders(set.references, `${shared}/references/authority.md`)).toEqual(ids("dfgh"));
     expect(set.references.edges.filter(({ owner }) => owner === "plugin.demo.skill:a").map(({ position }) => position))
       .toEqual([{ column: 1, line: 6 }, { column: 1, line: 8 }]);
-    expect(set.references.edges.find(({ depth, owner }) => depth === 2 && owner.endsWith(":f"))).toMatchObject({
+    expect(set.references.edges.find(({ chain, owner }) => chain.length === 2 && owner.endsWith(":f"))).toMatchObject({
       chain: [".skillset/plugins/demo/skills/f/SKILL.md", `${shared}/partials/holds.md`],
-      from: `${shared}/partials/holds.md`,
       kind: "link",
       position: { column: 6, line: 1 },
     });
@@ -254,13 +291,99 @@ describe("lint reference edges", () => {
     expect(directReaders(set.references, ".skillset/shared/partials/name.txt")).toEqual(seen(["skill:sidecar"]));
     expect(set.references.edges.filter(({ kind }) => kind === "resource")).toEqual([{
       chain: [".skillset/skills/declares/SKILL.md"],
-      depth: 1,
-      from: ".skillset/skills/declares/SKILL.md",
       kind: "resource",
       owner: "skill:declares",
-      specifier: ".skillset/shared/references/guide.md",
+      specifier: "shared:references/guide.md",
       to: { path: ".skillset/shared/references/guide.md" },
     }]);
+  });
+
+  // The lock hashes everything a render reads. A content plan that reads a shared
+  // file without the recorder would leave its unit out of every reader query.
+  test("name every file the lock says each unit reads", async () => {
+    const note = "{{> note}}";
+    const graph = await loadBuildGraph(await fixture({
+      ...plugin("demo", {
+        "README.md": "# Demo\n\n{{> plugin:local}}\n",
+        "_claude/output-styles/native.md": `---\nname: native\n---\n\n${note}\n`,
+        "hooks/hooks.json": JSON.stringify({
+          hooks: { Stop: [{ hooks: [{ command: 'node "@{{shared:scripts/hook.js}}"', type: "command" }] }] },
+        }),
+        "scripts/run.sh": "cat @{{shared:references/script.md}}\n",
+        "shared/partials/local.md": "Local.\n",
+        "shared/references/guide.md": `${note}\n`,
+        "skills/review/SKILL.md": skill("review", note),
+        "subagents/helper.md": "---\nname: helper\ndescription: Helps.\n---\n\n{{> plugin:local}}\n",
+      }),
+      ".skillset/_claude/output-styles/native.md": `---\nname: native\n---\n\n${note}\n`,
+      ".skillset/_claude/output-styles/plain.txt": `${note}\n`,
+      ".skillset/rules/src/one.md": `${note}\n`,
+      ".skillset/shared/partials/note.md": "Note.\n",
+      ".skillset/shared/references/script.md": "Script.\n",
+      ".skillset/shared/scripts/hook.js": "0;\n",
+      ".skillset/skills/solo/SKILL.md": skill("solo", note),
+      ".skillset/skills/solo/agents/openai.yaml": `# ${note}\ninterface:\n  display_name: Solo\n`,
+      ".skillset/subagents/reviewer.md":
+        `---\nname: reviewer\ndescription: Reviews.\ninitialPrompt: "Read @{{shared:references/script.md}}."\n---\n\n${note}\n`,
+      "src/index.ts": "export {};\n",
+    }));
+    const set = await collectLintFacts(graph);
+    expect(set.references.unavailable).toBeUndefined();
+
+    const locked = new Set<string>();
+    const kinds = new Set<string>();
+    for (const { entry, sourcePath } of collectLockItems(await renderBuildGraph(graph))) {
+      const unit = entry.kind === "plugin"
+        ? "plugin:demo"
+        // A composed AGENTS.md names the rules directory; this fixture has one rule.
+        : set.units.find(({ kind, path }) =>
+            path === sourcePath || (kind === "rule" && path.startsWith(`${sourcePath}/`))
+          )?.id ?? sourcePath;
+      for (const file of entry.preprocessDependencies ?? []) {
+        locked.add(`${unit} ${file}`);
+        kinds.add(entry.kind ?? "");
+      }
+    }
+    expect([...kinds].toSorted())
+      .toEqual(["island", "plugin", "plugin-skill", "project-agent", "rule", "standalone-skill"]);
+    const recorded = set.references.edges.flatMap(({ kind, owner, to }) =>
+      kind !== "resource" && "path" in to ? [`${owner} ${to.path}`] : []
+    );
+    expect([...new Set(recorded)].toSorted()).toEqual([...locked].toSorted());
+    // A file the plugin ships from its shared directory is one hop away.
+    expect(directReaders(set.references, ".skillset/plugins/demo/shared/partials/local.md")).toEqual(seen(["plugin:demo"]));
+    expect(set.references.edges.filter(({ owner, specifier }) => owner === "plugin:demo" && specifier === "note")
+      .map(({ chain }) => chain)).toEqual([
+        [".skillset/plugins/demo/skillset.yaml", ".skillset/plugins/demo/shared/references/guide.md"],
+      ]);
+  });
+
+  test("place a token by the lines the compiler reads, or not at all", async () => {
+    const set = await facts({
+      ".skillset/shared/partials/note.md": "Note.\n",
+      ".skillset/shared/references/guide.md": "Guide.\n",
+      ".skillset/skills/solo/SKILL.md": skill("solo", "One.\n\n{{>\n  note }}").replaceAll("\n", "\r\n"),
+      ".skillset/subagents/reviewer.md":
+        '---\nname: reviewer\ndescription: Reviews.\ninitialPrompt: "@{{shared:references/guide.md}}"\n---\n\n@{{shared:references/guide.md}}\n\n{{> note}}\n',
+    });
+    const positions = (owner: string) =>
+      set.references.edges.filter((edge) => edge.owner === owner).map(({ position, specifier }) => [specifier, position]);
+    expect(positions("skill:solo")).toEqual([["note", { column: 1, line: 8 }]]);
+    // The prompt and the body both hold the link, so neither place is certain.
+    expect(positions("agent:reviewer").toSorted()).toEqual([
+      ["note", { column: 1, line: 9 }],
+      ["shared:references/guide.md", undefined],
+    ]);
+  });
+
+  test("record a reference that closes a cycle as unresolved", async () => {
+    const set = await facts({
+      ".skillset/shared/partials/a.md": "{{> b}}\n",
+      ".skillset/shared/partials/b.md": "{{> a}}\n",
+      ".skillset/skills/solo/SKILL.md": skill("solo", "{{> a}}"),
+    });
+    expect(set.references.edges.map(({ chain, to }) => [chain.length, "path" in to]).toSorted())
+      .toEqual([[1, true], [2, true], [3, false]]);
   });
 
   test("record a missing partial and withhold rendered facts", async () => {

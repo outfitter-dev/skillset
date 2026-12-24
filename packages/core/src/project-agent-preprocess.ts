@@ -12,7 +12,11 @@ export const preprocessProjectAgentText = async (
   target: TargetName,
   inputs: Pick<
     PreprocessContext,
-    "rootPath" | "sourceRoot" | "preprocessDependencies" | "renderPathReference"
+    | "preprocessDependencies"
+    | "recordReference"
+    | "renderPathReference"
+    | "rootPath"
+    | "sourceRoot"
   >
 ) => {
   const { options } = agent.targets[target];

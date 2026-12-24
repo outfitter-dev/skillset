@@ -68,6 +68,7 @@ import {
   renderPromptArgumentsNotice,
 } from "./preprocess";
 import { preprocessProjectAgentText } from "./project-agent-preprocess";
+import { recordReferencesFor } from "./reference-recorder";
 import {
   resolveProjectAgentSkills,
   type ResolvedProjectAgentSkill,
@@ -1221,6 +1222,7 @@ async function renderProjectAgentText(
   const dependencies = new Set<string>();
   const text = await preprocessProjectAgentText(agent, target, {
     preprocessDependencies: dependencies,
+    ...recordReferencesFor(graph, agent.sourcePath),
     rootPath: graph.rootPath,
     sourceRoot: graph.sourceRoot,
     renderPathReference: ({ resolvedPath }) =>
@@ -1452,6 +1454,7 @@ async function renderTextIslandFile(
     const body = await preprocessText(parsed.body, {
       frontmatter: parsed.frontmatter,
       preprocessDependencies,
+      ...recordReferencesFor(graph, island.sourcePath),
       rootPath: graph.rootPath,
       sourcePath: island.sourcePath,
       sourceRoot: graph.sourceRoot,
@@ -1466,6 +1469,7 @@ async function renderTextIslandFile(
   return preprocessText(source, {
     frontmatter: {},
     preprocessDependencies,
+    ...recordReferencesFor(graph, island.sourcePath),
     rootPath: graph.rootPath,
     sourcePath: island.sourcePath,
     sourceRoot: graph.sourceRoot,

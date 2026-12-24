@@ -13,14 +13,14 @@ export function createResourceContentPlan(
   plugin: SourcePlugin | undefined,
   declaredResources: readonly SourceResource[],
   label: string,
-  target?: TargetName,
+  target: TargetName | undefined,
   options: {
-    /** Skill the plan renders; its references are reported to the graph's recorder. */
-    readonly referenceOwner?: string;
+    /** Source unit the plan renders; the graph's recorder files its references here. */
+    readonly referenceOwner: string;
     readonly resourcePrefix?: string;
     readonly seedResources?: readonly SourceResource[];
     readonly validateReference?: (reference: ResolvedPreprocessPathReference) => Promise<void>;
-  } = {}
+  }
 ) {
   const resourcePrefix = options.resourcePrefix ?? "";
   const preprocessDependencies = new Set<string>();

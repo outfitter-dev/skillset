@@ -280,7 +280,6 @@ export {
   type HookScopeSupport,
 } from "./hook-capabilities";
 export { inspectSkillset, lintBuildGraph, lintSkillset } from "./lint";
-export { collectLintFacts } from "./lint-facts";
 export {
   checkSkillsetSourceReadiness,
   type CheckSkillsetSourceReadinessOptions,

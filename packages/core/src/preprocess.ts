@@ -439,8 +439,8 @@ async function renderPathReference(
       throw missingScopedPathReference(specifier, resolvedPath, context);
     }
     const canonical = await assertCanonicalPartialContainment(resolvedPath, specifier, context, "path");
-    record({ path: canonical });
     const includeChain = advanceIncludeChain(canonical, context);
+    record({ path: canonical });
     const [rawScheme] = splitSpecifier(specifier);
     const scheme =
       rawScheme === "root"
@@ -506,9 +506,9 @@ async function readPartial(
       context,
       kind
     );
-    record({ path: canonical });
     const includeChain = advanceIncludeChain(canonical, context);
     assertNoPartialCycle(canonical, specifier, context);
+    record({ path: canonical });
     const raw = normalizeText(await readFile(canonical, "utf8"));
     let content: string;
     try {

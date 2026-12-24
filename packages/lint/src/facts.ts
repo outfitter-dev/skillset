@@ -11,7 +11,7 @@ const readers = (
     return { reason: unavailable, state: "unavailable" };
   }
   const owners = edges
-    .filter((edge) => "path" in edge.to && edge.to.path === path && edge.depth <= depth)
+    .filter((edge) => "path" in edge.to && edge.to.path === path && edge.chain.length <= depth)
     .map((edge) => edge.owner);
   return { state: "observed", value: [...new Set(owners)].toSorted() };
 };

@@ -469,7 +469,7 @@ export interface BuildGraph {
   readonly configuredBuildMode: CompileBuildMode;
   /** Repository-local compiler inputs resolved outside the canonical source root. */
   readonly externalInputPaths: readonly string[];
-  /** Observes what each skill or rule reads while it renders; set only to collect lint facts. */
+  /** Observes what each source unit reads while it renders; set only to collect lint facts. */
   readonly recordReference?: (sourcePath: string, reference: PreprocessReferenceObservation) => void;
   /** Complete discovered skill inventory, including drafts excluded from projections. */
   readonly discoveredSkills?: readonly SourceSkill[];

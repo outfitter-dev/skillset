@@ -20,8 +20,10 @@ import { collectFiles } from "./render-support";
 import { hasWildcardRuleScope } from "./rule-scope-expansion";
 import {
   selectorForPluginSkill,
+  selectorForProjectAgent,
   selectorForRule,
   selectorForStandaloneSkill,
+  selectorForTargetNativeIsland,
 } from "./source-unit-selector";
 import { targetDescriptor, targetNames } from "./targets";
 import { loadSkillsetTestDeclarationsFromGraph, type SkillsetTestDeclaration } from "./test-declaration";
@@ -43,6 +45,8 @@ interface RuleUnit {
 }
 
 interface Inventory {
+  /** Units that lint rules do not measure but that read shared files. */
+  readonly others: readonly { readonly sourcePath: string; readonly unit: LintUnitSource }[];
   readonly plugins: readonly { readonly plugin: SourcePlugin; readonly unit: LintUnitSource }[];
   readonly rules: readonly RuleUnit[];
   readonly skills: readonly SkillUnit[];
@@ -53,8 +57,10 @@ interface Inventory {
 interface RenderedArtifact<Unit> {
   readonly artifact: LintArtifact;
   readonly body: string;
-  readonly files: readonly string[];
+  readonly files: ReadonlySet<string>;
   readonly frontmatter: JsonRecord;
+  /** A copy of a plugin skill for this workspace's own use, outside the package. */
+  readonly projectUse: boolean;
   readonly units: readonly Unit[];
 }
 
@@ -71,22 +77,25 @@ interface RecordedReference {
 
 /**
  * Observe the facts lint rules read. Source facts come from the resolved graph;
- * rendered facts and references come from one ordinary render, so they always
- * agree with what a build writes. A failed render makes rendered facts
- * unavailable and leaves source facts in place.
+ * rendered facts and references come from one ordinary render. They describe
+ * what renders, which a build can still refuse by policy. A failed render makes
+ * rendered facts unavailable and leaves source facts in place.
  */
 export async function collectLintFacts(graph: BuildGraph): Promise<LintFactSet> {
   const inventory = listUnits(graph);
   const recorded: RecordedReference[] = [];
-  let rendered: LintObservation<RenderedWorkspace>;
+  let output: LintObservation<readonly RenderedFile[]>;
   try {
-    rendered = observed(await renderWorkspace({
+    output = observed(await renderBuildGraph({
       ...graph,
       recordReference: (owner, reference) => recorded.push({ owner, reference }),
-    }, inventory));
+    }));
   } catch (error) {
-    rendered = { reason: errorMessage(error), state: "unavailable" };
+    output = { reason: errorMessage(error), state: "unavailable" };
   }
+  const rendered = output.state === "observed"
+    ? observed(await describeRender(graph, inventory, output.value))
+    : output;
   return {
     facts: [
       ...sourceFacts(graph, inventory),
@@ -102,6 +111,7 @@ export async function collectLintFacts(graph: BuildGraph): Promise<LintFactSet> 
       ...inventory.plugins.map(({ unit }) => unit),
       ...inventory.skills.map(({ unit }) => unit),
       ...inventory.rules.map(({ unit }) => unit),
+      ...inventory.others.map(({ unit }) => unit),
     ],
   };
 }
@@ -131,6 +141,27 @@ function listUnits(graph: BuildGraph): Inventory {
     .filter((skill) => !pluginSkillPaths.has(skill.sourcePath))
     .map((skill) => skillUnit(skill, selectorForStandaloneSkill(skill.id)));
   return {
+    others: [
+      ...graph.projectAgents.map(({ name, sourcePath }) => ({
+        sourcePath,
+        unit: {
+          draft: false,
+          id: selectorForProjectAgent(name),
+          kind: "agent" as const,
+          path: workspacePath(graph.rootPath, sourcePath),
+        },
+      })),
+      ...graph.projectIslands.map(({ plugin, relativePath, sourcePath, target }) => ({
+        sourcePath,
+        unit: {
+          draft: false,
+          id: selectorForTargetNativeIsland(target, plugin === undefined ? "project" : `plugin:${plugin}`, relativePath),
+          kind: "island" as const,
+          path: workspacePath(graph.rootPath, sourcePath),
+          ...(plugin === undefined ? {} : { plugin: `plugin:${plugin}` }),
+        },
+      })),
+    ],
     plugins: graph.plugins.map((plugin) => ({
       plugin,
       unit: {
@@ -240,6 +271,7 @@ async function activationProbeFacts(graph: BuildGraph, { skills }: Inventory): P
   }
   return skills.map((entry): LintFact => {
     const shared = { id: "eval/activationProbeCount", owners: [entry.unit.id], phase: "source" } as const;
+    if (entry.unit.draft) return { ...shared, observation: absent("activation probes do not reach drafts"), sources: [] };
     if (declarations.state !== "observed") return { ...shared, observation: declarations, sources: [] };
     const probes = declarations.value
       .filter((declaration) => selectsSkill(declaration, entry))
@@ -265,8 +297,11 @@ function selectsSkill({ selection }: SkillsetTestDeclaration, { plugin, skill }:
         selection.pluginSkills.some(({ pluginId, skillId }) => pluginId === plugin.id && skillId === skill.id);
 }
 
-async function renderWorkspace(graph: BuildGraph, inventory: Inventory): Promise<RenderedWorkspace> {
-  const rendered = await renderBuildGraph(graph);
+async function describeRender(
+  graph: BuildGraph,
+  inventory: Inventory,
+  rendered: readonly RenderedFile[]
+): Promise<RenderedWorkspace> {
   const files = new Map(rendered.map((file) => [file.path, file]));
   const skillsByPath = new Map(inventory.skills.map((entry) => [entry.unit.path, entry]));
   const rulesByPath = new Map(inventory.rules.map((entry) => [entry.unit.path, entry]));
@@ -279,13 +314,27 @@ async function renderWorkspace(graph: BuildGraph, inventory: Inventory): Promise
   );
   const skills: RenderedArtifact<SkillUnit>[] = [];
   const rules: RenderedArtifact<RuleUnit>[] = [];
-  for (const { entry, files: owned, outputPath, sourcePath } of collectLockItems(rendered)) {
+  const items = collectLockItems(rendered);
+  for (const { entry, outputPath, sourcePath } of items) {
     const isSkill = entry.kind === "plugin-skill" || entry.kind === "standalone-skill";
     if (!isSkill && entry.kind !== "rule") continue;
+    // A Codex sidecar can have its own lock item; its file belongs to the skill beside it.
+    if (isSkill && path.posix.basename(outputPath) !== "SKILL.md") continue;
     const file = files.get(outputPath);
     if (file === undefined) throw new Error(`skillset: rendered ${outputPath} is recorded but was not produced`);
     const { body, frontmatter } = parseMarkdown(new TextDecoder().decode(file.content), outputPath);
-    const shared = { body, files: entry.files ?? owned, frontmatter };
+    const directory = path.posix.dirname(outputPath);
+    const shared = {
+      body,
+      files: new Set(
+        items
+          .filter((item) => item.sourcePath === sourcePath)
+          .flatMap((item) => item.entry.files ?? [])
+          .filter((item) => isPathInside(directory, item))
+      ),
+      frontmatter,
+      projectUse: entry.role === "project-use",
+    };
     const artifact = (targets: readonly TargetName[]): LintArtifact => ({
       consumers: entry.consumers ?? targets.map((target) => ({ phase: "delta", target })),
       path: outputPath,
@@ -349,7 +398,7 @@ function renderedFacts(
     ),
     ...output.skills.flatMap((item): LintFact[] => [
       ...textFacts(fromArtifact(item), item.frontmatter, item.body),
-      { ...fromArtifact(item), id: "skill/fileCount", observation: observed(item.files.length) },
+      { ...fromArtifact(item), id: "skill/fileCount", observation: observed(item.files.size) },
     ]),
     ...withoutArtifact(skills, output.skills).flatMap(({ unit }): LintFact[] => {
       const observation = missing("no enabled destination renders the skill");
@@ -378,7 +427,8 @@ function renderedFacts(
 /** Descriptions `target` loads up front; skills only a person can invoke cost nothing. */
 function discoveryCharacters({ files, skills }: RenderedWorkspace, plugin: string, target: TargetName): number {
   return skills
-    .filter(({ artifact, units }) =>
+    .filter(({ artifact, projectUse, units }) =>
+      !projectUse &&
       units.some(({ unit }) => unit.plugin === plugin && !unit.draft) &&
       artifact.consumers.some((consumer) => consumer.phase === "delta" && consumer.target === target)
     )
@@ -406,14 +456,16 @@ function isExplicitOnly(
 
 async function referenceEdges(
   graph: BuildGraph,
-  { rules, skills }: Inventory,
+  { others, plugins, rules, skills }: Inventory,
   recorded: readonly RecordedReference[],
   rendered: LintObservation<RenderedWorkspace>
 ): Promise<LintReferenceEdge[]> {
   const rootPath = await realpath(graph.rootPath);
-  const units = new Map<string, LintUnitSource>([
-    ...skills.map(({ skill, unit }) => [skill.sourcePath, unit] as const),
-    ...rules.map(({ rule, unit }) => [rule.sourcePath, unit] as const),
+  const owners = new Map<string, { readonly home?: string; readonly unit: LintUnitSource }>([
+    ...skills.map(({ skill, unit }) => [skill.sourcePath, { home: path.dirname(skill.sourcePath), unit }] as const),
+    ...plugins.map(({ plugin, unit }) => [plugin.configPath, { home: plugin.path, unit }] as const),
+    ...rules.map(({ rule, unit }) => [rule.sourcePath, { unit }] as const),
+    ...others.map(({ sourcePath, unit }) => [sourcePath, { unit }] as const),
   ]);
   const texts = new Map<string, Promise<string>>();
   const readText = (file: string) => {
@@ -426,21 +478,23 @@ async function referenceEdges(
   const add = (edge: LintReferenceEdge) => edges.set(JSON.stringify(edge), edge);
 
   for (const { owner, reference } of recorded) {
-    const unit = units.get(owner);
-    if (unit === undefined) throw new Error(`skillset: recorded a reference for unknown source ${owner}`);
-    const ownFile = await realpath(owner);
-    const holder = await Promise.all(reference.chain.map((file) => realpath(file)));
-    // Files beside SKILL.md belong to the skill. A declared resource does not,
-    // though the compiler starts a new path there.
-    const [first = ownFile] = holder;
-    const ownsFirst = first === ownFile || (unit.kind === "skill" && isPathInside(path.dirname(ownFile), first));
-    const files = ownsFirst ? holder : [ownFile, ...holder];
-    const from = files.at(-1) ?? ownFile;
-    const position = tokenPosition(await readText(from), reference.token, reference.tokensAfter);
+    const entry = owners.get(owner);
+    if (entry === undefined) throw new Error(`skillset: recorded a reference for unknown source ${owner}`);
+    const { home, unit } = entry;
+    const files = await Promise.all(reference.chain.map((file) => realpath(file)));
+    const holder = files.at(-1) ?? owner;
+    const chain = files.map((file) => workspacePath(rootPath, file));
+    // Files beside SKILL.md belong to the skill, and package files to the
+    // plugin. A shared or declared file does not, though the compiler starts a
+    // new path there.
+    if (home !== undefined && !ownsFile(await realpath(home), files[0] ?? owner, unit.kind)) chain.unshift(unit.path);
+    // An agent prompt and a hook command are fragments, so text after them can
+    // repeat the token.
+    const isFragment = files.length === 1 &&
+      (unit.kind === "agent" || (unit.kind === "plugin" && !holder.endsWith(".md")));
+    const position = tokenPosition(await readText(holder), reference, isFragment);
     add({
-      chain: files.map((file) => workspacePath(rootPath, file)),
-      depth: files.length,
-      from: workspacePath(rootPath, from),
+      chain,
       kind: reference.kind,
       owner: unit.id,
       ...(position === undefined ? {} : { position }),
@@ -449,21 +503,17 @@ async function referenceEdges(
     });
   }
 
-  // A skill nothing renders reads nothing, so its declarations add no edges.
-  const readers = rendered.state === "observed"
-    ? new Set(rendered.value.skills.flatMap(({ units: owners }) => owners))
-    : skills;
-  for (const { skill, unit } of readers) {
+  // Declarations count only for skills that render; one nothing renders reads nothing.
+  const renderedSkills = rendered.state === "observed" ? rendered.value.skills : [];
+  for (const { skill, unit } of new Set(renderedSkills.flatMap(({ units }) => units))) {
     for (const resource of skill.resources) {
       const files = resource.kind === "file" ? [resource.sourcePath] : await collectFiles(resource.sourcePath);
       for (const file of files) {
         add({
           chain: [unit.path],
-          depth: 1,
-          from: unit.path,
           kind: "resource",
           owner: unit.id,
-          specifier: workspacePath(graph.rootPath, resource.sourcePath),
+          specifier: resource.from,
           to: { path: workspacePath(rootPath, await realpath(file)) },
         });
       }
@@ -472,18 +522,29 @@ async function referenceEdges(
   return [...edges].sort(([left], [right]) => compareStrings(left, right)).map(([, edge]) => edge);
 }
 
-/** Hide `{{{…}}}` escapes, which show a token without using it, and keep every offset. */
-function maskEscapedTokens(text: string): string {
-  return text.replaceAll(/\{\{\{[^{}]+\}\}\}/gu, (token) => token.replaceAll(/[^\r\n]/gu, " "));
+function ownsFile(home: string, file: string, kind: LintUnitSource["kind"]): boolean {
+  return isPathInside(home, file) && !(kind === "plugin" && isPathInside(path.join(home, "shared"), file));
 }
 
-function tokenPosition(text: string, token: string, tokensAfter: number): LintReferenceEdge["position"] {
+/** Hide `{{{…}}}` escapes, which show a token without using it, and read line ends as the compiler does. */
+function maskEscapedTokens(text: string): string {
+  return text
+    .replaceAll(/\r\n?/gu, "\n")
+    .replaceAll(/\{\{\{[^{}]+\}\}\}/gu, (token) => token.replaceAll(/[^\n]/gu, " "));
+}
+
+function tokenPosition(
+  text: string,
+  { token, tokensAfter }: PreprocessReferenceObservation,
+  isFragment: boolean
+): LintReferenceEdge["position"] {
+  if (isFragment && text.indexOf(token) !== text.lastIndexOf(token)) return undefined;
   let offset = text.lastIndexOf(token);
   for (let skipped = 0; skipped < tokensAfter && offset >= 0; skipped += 1) {
     offset = offset === 0 ? -1 : text.lastIndexOf(token, offset - 1);
   }
   if (offset < 0) return undefined;
-  const before = text.slice(0, offset).split(/\r\n?|\n/u);
+  const before = text.slice(0, offset).split("\n");
   return { column: countCharacters(before.at(-1) ?? "") + 1, line: before.length };
 }
 

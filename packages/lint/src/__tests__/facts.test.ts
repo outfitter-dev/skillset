@@ -12,8 +12,6 @@ const edge = (
   to: LintReferenceEdge["to"] = { path: PARTIAL }
 ): LintReferenceEdge => ({
   chain: Array.from({ length: depth }, (_, index) => `file-${index}.md`),
-  depth,
-  from: `file-${depth - 1}.md`,
   kind: "inline",
   owner,
   specifier: "note",
