@@ -87,10 +87,25 @@ describe("t3code commands that need encoding", () => {
     expect(run.stdout).toBe("count 0\n");
   });
 
+  test("a script sees the variables the host exported", () => {
+    const command = commandFor([
+      `echo 'host' "$script"`,
+      `sh -c 'echo "child $script"'`,
+    ]);
+    for (const shell of shells) {
+      const run = spawnSync(shell, ["-c", command], {
+        encoding: "utf-8",
+        env: { ...process.env, script: "./bootstrap.sh" },
+      });
+      expect(run.stdout).toBe("host ./bootstrap.sh\nchild ./bootstrap.sh\n");
+      expect(run.status).toBe(0);
+    }
+  });
+
   test("a decoder that fails fails the setup", () => {
     const env = pathWith((bin) => {
       const decoder = path.join(bin, "base64");
-      writeFileSync(decoder, "#!/bin/sh\nexit 64\n");
+      writeFileSync(decoder, "#!/bin/sh\necho 'echo partial'\nexit 64\n");
       chmodSync(decoder, 0o755);
     });
     for (const shell of shells) {

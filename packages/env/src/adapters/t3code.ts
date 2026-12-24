@@ -83,14 +83,15 @@ const toJsonObject = (
  * - Scripts containing `'` or `\` (where Fish and POSIX single-quote escaping
  *   diverge) travel as an unquoted base64 argument (`[A-Za-z0-9+/=]`). The
  *   wrapper decodes it into a variable and evaluates that, so the script keeps
- *   the host's stdin and a failed decode fails the command.
+ *   the host's stdin and a failed decode fails the command. The variable's name
+ *   is unlikely to be one the host exports, because the script would see it.
  */
 const invokePosixShell = (command: string): string => {
   if (!command.includes("'") && !command.includes("\\")) {
     return `sh -c '${command}'`;
   }
   const encoded = Buffer.from(command, "utf8").toString("base64");
-  return `sh -c 'script=$(printf %s "$1" | base64 -d) || exit; shift; eval "$script"' sh ${encoded}`;
+  return `sh -c 'skillset_env_script=$(printf %s "$1" | base64 -d) || exit; shift; eval "$skillset_env_script"' sh ${encoded}`;
 };
 
 const managedSetupCommand = (command: string): string =>
