@@ -1,0 +1,355 @@
+import { expect, test } from "bun:test";
+import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { expectProcessGone } from "../../../../scripts/test-helpers/process";
+import {
+  applyWorkspaceTransaction,
+  inspectWorkspaceTransactions,
+  recoverWorkspaceTransactions,
+  WorkspaceTransactionBusyError,
+  WorkspaceTransactionRecoveredError,
+  WorkspaceTransactionRecoveryError,
+} from "../workspace-transaction";
+import {
+  createWorkspaceTransactionInterrupt,
+  runWithWorkspaceTransactionInterrupt,
+  WorkspaceTransactionInterruptedError,
+} from "../workspace-transaction-interrupt";
+import {
+  JOURNAL_MANIFEST_FILE,
+  publishJournalManifest,
+} from "../workspace-transaction-journal";
+import {
+  crashPlan,
+  journalsAt,
+  seedCrashWorkspace,
+  snapshotTree,
+  USER_SETTINGS,
+  type CrashPoint,
+} from "./workspace-transaction-crash-child";
+
+const CHILD = join(import.meta.dir, "workspace-transaction-crash-child.ts");
+const OPERATION_COUNT = 11;
+const WRITE_COUNT = 6;
+const PREIMAGE_COUNT = 6;
+
+async function seededRoot(): Promise<string> {
+  const root = await createTestFixtureRoot("transaction-crash-");
+  await seedCrashWorkspace(root);
+  return root;
+}
+
+/** Runs the plan in a child process that is killed with SIGKILL at `point`. */
+async function crashAt(root: string, point: CrashPoint): Promise<void> {
+  const child = Bun.spawn([process.execPath, CHILD, root, JSON.stringify(point)], {
+    stderr: "pipe",
+    stdout: "ignore",
+  });
+  const exitCode = await child.exited;
+  if (child.signalCode !== "SIGKILL") {
+    throw new Error(
+      `child was not killed at ${JSON.stringify(point)}: exit ${exitCode}, ${await new Response(child.stderr).text()}`
+    );
+  }
+  await expectProcessGone(child.pid);
+}
+
+async function inBatches<Item>(items: readonly Item[], run: (item: Item) => Promise<void>): Promise<void> {
+  for (let start = 0; start < items.length; start += 4) {
+    await Promise.all(items.slice(start, start + 4).map(run));
+  }
+}
+
+async function expectRolledBack(point: CrashPoint): Promise<void> {
+  const root = await seededRoot();
+  try {
+    const before = await snapshotTree(root);
+    await crashAt(root, point);
+    const report = await recoverWorkspaceTransactions(root);
+    expect({ point, tree: await snapshotTree(root) }).toEqual({ point, tree: before });
+    expect(await readFile(join(root, ".claude/settings.json"), "utf8")).toBe(USER_SETTINGS);
+    expect(report.unresolved).toEqual([]);
+    expect(await journalsAt(root)).toEqual([]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+}
+
+test("the crash plan covers the operation counts the crash points assume", async () => {
+  const root = await seededRoot();
+  try {
+    const seen = { operations: 0, preimages: 0, writes: 0 };
+    const report = await applyWorkspaceTransaction(root, crashPlan, {
+      testHooks: {
+        beforePreimageStage: () => { seen.preimages += 1; },
+        beforeWriteInstall: () => { seen.writes += 1; },
+      },
+    });
+    seen.operations = report.operations.length;
+    expect(seen).toEqual({ operations: OPERATION_COUNT, preimages: PREIMAGE_COUNT, writes: WRITE_COUNT });
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a process killed while entries move into the journal is rolled back by the next run", async () => {
+  await inBatches(
+    Array.from({ length: PREIMAGE_COUNT }, (_unused, index): CrashPoint => ({ hook: "preimage", index })),
+    expectRolledBack
+  );
+}, 60_000);
+
+test("a process killed before any operation applies is rolled back by the next run", async () => {
+  await inBatches(
+    Array.from({ length: OPERATION_COUNT }, (_unused, index): CrashPoint => ({ hook: "apply", index })),
+    expectRolledBack
+  );
+}, 60_000);
+
+test("a process killed before the first, a middle and the last file install is rolled back by the next run", async () => {
+  await inBatches(
+    Array.from({ length: WRITE_COUNT }, (_unused, index): CrashPoint => ({ hook: "write-install", index })),
+    expectRolledBack
+  );
+}, 60_000);
+
+test("a process killed part-way through its own rollback is rolled back by the next run", async () => {
+  // The failure lands on the last operation, so the rollback has every kind
+  // of entry to restore; the process then dies before each rollback step.
+  await inBatches(
+    Array.from({ length: 22 }, (_unused, index): CrashPoint => ({
+      fail: OPERATION_COUNT - 1,
+      hook: "rollback",
+      index,
+    })),
+    async (point) => {
+      const root = await seededRoot();
+      try {
+        const before = await snapshotTree(root);
+        const child = Bun.spawn([process.execPath, CHILD, root, JSON.stringify(point)], {
+          stderr: "ignore",
+          stdout: "ignore",
+        });
+        await child.exited;
+        await expectProcessGone(child.pid);
+        // Past the last rollback step the child finishes on its own.
+        expect(child.signalCode === "SIGKILL" || child.exitCode === 3).toBe(true);
+        await recoverWorkspaceTransactions(root);
+        expect({ point, tree: await snapshotTree(root) }).toEqual({ point, tree: before });
+        expect(await journalsAt(root)).toEqual([]);
+      } finally {
+        await rm(root, { force: true, recursive: true });
+      }
+    }
+  );
+}, 90_000);
+
+test("a process killed after the commit point keeps the new state and the next run removes the journal", async () => {
+  const expectedRoot = await seededRoot();
+  const root = await seededRoot();
+  try {
+    await applyWorkspaceTransaction(expectedRoot, crashPlan);
+    await crashAt(root, { hook: "journal-removal", index: 0 });
+    expect(await journalsAt(root)).toHaveLength(1);
+    expect((await inspectWorkspaceTransactions(root)).map((finding) => finding.state)).toEqual(["settled"]);
+    const report = await recoverWorkspaceTransactions(root);
+    expect(report.rolledBack).toEqual([]);
+    expect(report.settled).toHaveLength(1);
+    expect(await snapshotTree(root)).toEqual(await snapshotTree(expectedRoot));
+  } finally {
+    await rm(root, { force: true, recursive: true });
+    await rm(expectedRoot, { force: true, recursive: true });
+  }
+});
+
+test("the next transaction rolls an interrupted one back and asks to be run again", async () => {
+  const root = await seededRoot();
+  try {
+    const before = await snapshotTree(root);
+    await crashAt(root, { hook: "write-install", index: 3 });
+    expect(await readFile(join(root, ".claude/settings.json"), "utf8").catch(() => "missing")).not.toBe(USER_SETTINGS);
+    const write = { writes: [{ content: "a later\n", path: "out/a.md" }] };
+    await expect(applyWorkspaceTransaction(root, write)).rejects.toBeInstanceOf(
+      WorkspaceTransactionRecoveredError
+    );
+    expect(await snapshotTree(root)).toEqual(before);
+    await applyWorkspaceTransaction(root, write);
+    expect(await readFile(join(root, "out/a.md"), "utf8")).toBe("a later\n");
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("recovery keeps a file that appeared at a target and keeps the journal that holds the original", async () => {
+  const root = await seededRoot();
+  try {
+    await crashAt(root, { hook: "apply", index: 0 });
+    await mkdir(join(root, ".claude"), { recursive: true });
+    await writeFile(join(root, ".claude/settings.json"), "written after the crash\n");
+    const failure = await recoverWorkspaceTransactions(root).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WorkspaceTransactionRecoveryError);
+    const [journal] = await journalsAt(root);
+    expect(String((failure as Error).message)).toContain(".claude/settings.json");
+    expect(String((failure as Error).message)).toContain(`${journal}/preimages/000000-settings.json`);
+    expect(await readFile(join(root, ".claude/settings.json"), "utf8")).toBe("written after the crash\n");
+    expect(await readFile(join(root, journal ?? "", "preimages/000000-settings.json"), "utf8")).toBe(USER_SETTINGS);
+    // Everything else went back, and moving the newer file aside lets the next run finish.
+    expect(await readFile(join(root, "skillset.lock"), "utf8")).toBe("lock before\n");
+    await rename(join(root, ".claude/settings.json"), join(root, "settings.newer.json"));
+    await recoverWorkspaceTransactions(root);
+    expect(await readFile(join(root, ".claude/settings.json"), "utf8")).toBe(USER_SETTINGS);
+    expect(await journalsAt(root)).toEqual([]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a journal without a manifest is reported and left untouched", async () => {
+  const root = await seededRoot();
+  try {
+    const journal = ".skillset-workspace-transaction-abc123";
+    await mkdir(join(root, journal, "preimages"), { recursive: true });
+    await writeFile(join(root, journal, "preimages/000004-settings.json"), "stranded\n");
+    const before = await snapshotTree(root);
+    const report = await recoverWorkspaceTransactions(root);
+    expect(report.unresolved).toMatchObject([
+      { entries: ["preimages/000004-settings.json"], journal, state: "unverified" },
+    ]);
+    await applyWorkspaceTransaction(root, { writes: [{ content: "a later\n", path: "out/a.md" }] });
+    expect(await snapshotTree(root)).toEqual({ ...before, "out/a.md": "a later\n" });
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a journal whose manifest this user did not seal is reported with its path mapping and left untouched", async () => {
+  const root = await seededRoot();
+  try {
+    await crashAt(root, { hook: "apply", index: 0 });
+    const [journal] = await journalsAt(root);
+    const manifestPath = join(root, journal ?? "", JOURNAL_MANIFEST_FILE);
+    const document = JSON.parse(await readFile(manifestPath, "utf8")) as { body: { preimages: { path: string }[] } };
+    const [first] = document.body.preimages;
+    if (first !== undefined) first.path = "redirected.json";
+    await writeFile(manifestPath, JSON.stringify(document));
+    const before = await snapshotTree(root);
+    const report = await recoverWorkspaceTransactions(root);
+    expect(report.rolledBack).toEqual([]);
+    expect(report.unresolved).toMatchObject([{ journal, state: "unverified" }]);
+    expect(report.unresolved[0]?.entries[0]).toBe("preimages/000000-settings.json -> redirected.json");
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a journal from another host is reported with its path mapping and left untouched", async () => {
+  const root = await seededRoot();
+  try {
+    await crashAt(root, { hook: "apply", index: 0 });
+    const [journal] = await journalsAt(root);
+    const [finding] = await inspectWorkspaceTransactions(root);
+    if (finding?.manifest === undefined || journal === undefined) throw new Error("expected a sealed manifest");
+    // Seal the same manifest again as its owner on another host would have.
+    const resolvedRoot = await realpath(root);
+    await publishJournalManifest(resolvedRoot, join(resolvedRoot, journal), {
+      ...finding.manifest,
+      owner: { ...finding.manifest.owner, hostname: "another-host.example" },
+    });
+    const before = await snapshotTree(root);
+    const report = await recoverWorkspaceTransactions(root);
+    expect(report.rolledBack).toEqual([]);
+    expect(report.unresolved).toMatchObject([{ journal, state: "foreign-host" }]);
+    expect(report.unresolved[0]?.entries).toContain("preimages/000000-settings.json -> .claude/settings.json");
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a second writer is refused while the first is running and changes nothing", async () => {
+  const root = await seededRoot();
+  try {
+    let released = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { released = resolve; });
+    let reached = (): void => undefined;
+    const atGate = new Promise<void>((resolve) => { reached = resolve; });
+    const first = applyWorkspaceTransaction(root, crashPlan, {
+      testHooks: {
+        beforeWriteInstall: async (path) => {
+          if (path !== "out/b.md") return;
+          reached();
+          await gate;
+        },
+      },
+    });
+    await atGate;
+    const during = await snapshotTree(root);
+    await expect(
+      applyWorkspaceTransaction(root, { writes: [{ content: "second\n", path: "second.md" }] })
+    ).rejects.toBeInstanceOf(WorkspaceTransactionBusyError);
+    await expect(recoverWorkspaceTransactions(root)).rejects.toBeInstanceOf(WorkspaceTransactionBusyError);
+    expect(await snapshotTree(root)).toEqual(during);
+    released();
+    await first;
+    expect(await readFile(join(root, "out/b.md"), "utf8")).toBe("b after\n");
+    expect(await journalsAt(root)).toEqual([]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("an interrupt between operations rolls the transaction back and leaves no journal", async () => {
+  for (const hook of ["beforePreimageStage", "beforeWriteInstall"] as const) {
+    const root = await seededRoot();
+    try {
+      const before = await snapshotTree(root);
+      const interrupt = createWorkspaceTransactionInterrupt();
+      let calls = 0;
+      const failure = await runWithWorkspaceTransactionInterrupt(interrupt, () =>
+        applyWorkspaceTransaction(root, crashPlan, {
+          testHooks: {
+            [hook]: () => {
+              calls += 1;
+              expect(interrupt.activeCount).toBe(1);
+              // Asking twice is the same as asking once.
+              if (calls === 3) { interrupt.interrupt("SIGINT"); interrupt.interrupt("SIGTERM"); }
+            },
+          },
+        })
+      ).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(WorkspaceTransactionInterruptedError);
+      expect(String((failure as Error).message)).toContain("SIGINT");
+      expect(interrupt.activeCount).toBe(0);
+      expect(await snapshotTree(root)).toEqual(before);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  }
+});
+
+test("an explicit signal stops the transaction, and an interrupt after the commit point does not undo it", async () => {
+  const root = await seededRoot();
+  try {
+    const before = await snapshotTree(root);
+    const controller = new AbortController();
+    await expect(applyWorkspaceTransaction(root, crashPlan, {
+      signal: controller.signal,
+      testHooks: { beforeApply: (_operation, index) => { if (index === 4) controller.abort(); } },
+    })).rejects.toBeInstanceOf(WorkspaceTransactionInterruptedError);
+    expect(await snapshotTree(root)).toEqual(before);
+
+    const late = new AbortController();
+    await applyWorkspaceTransaction(root, crashPlan, {
+      signal: late.signal,
+      testHooks: { beforeJournalRemoval: () => late.abort() },
+    });
+    expect(await readFile(join(root, "skillset.lock"), "utf8")).toBe("lock after\n");
+    expect(await readdir(root)).not.toContain("stale");
+    expect(await journalsAt(root)).toEqual([]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});

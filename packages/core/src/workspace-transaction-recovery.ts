@@ -1,0 +1,273 @@
+/* eslint-disable no-await-in-loop -- Recovery reads the workspace in the transaction's own strict order. */
+
+import type { Stats } from "node:fs";
+import { open, readdir, readFile, rm } from "node:fs/promises";
+import nodePath from "node:path";
+
+import { compareStrings, isPathInside } from "./path";
+import {
+  JOURNAL_STAGED_FILE,
+  journalMarkerExists,
+  lstatOptional,
+  readJournalAppends,
+  sha256Hex,
+  WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX,
+  type JournalAppendRecord,
+  type WorkspaceTransactionJournalManifest,
+} from "./workspace-transaction-journal";
+
+/**
+ * What an interrupted transaction had done, read back from the disk.
+ *
+ * Nothing here trusts a progress counter: each operation is judged by the
+ * entries that exist now, so recovery gives the same answer when it is itself
+ * interrupted and run again. Indexes refer to the manifest's arrays.
+ */
+export interface InterruptedJournalAssessment {
+  readonly appliedAppends: readonly JournalAppendRecord[];
+  /** Copies installed at their destination. */
+  readonly appliedCopies: readonly number[];
+  /** Moves whose entry left the journal, with the path that holds it now. */
+  readonly appliedMoves: readonly { readonly currentPath: string; readonly index: number }[];
+  /** Writes installed at their target with the transaction's own bytes. */
+  readonly appliedWrites: readonly number[];
+  readonly caseStagingDirectories: readonly string[];
+  readonly createdDirectories: readonly { readonly identity: Stats; readonly path: string }[];
+  /** Preimages still held in the journal. */
+  readonly heldPreimages: readonly number[];
+  /** Writes whose target was set aside as a late preimage that is still held. */
+  readonly latePreimages: readonly number[];
+  /** Copies still held in the journal. */
+  readonly stagedCopies: readonly number[];
+}
+
+export async function assessInterruptedJournal(
+  workspaceRoot: string,
+  journalPath: string,
+  manifest: WorkspaceTransactionJournalManifest
+): Promise<InterruptedJournalAssessment> {
+  const resolve = (relative: string): string => {
+    const absolute = nodePath.resolve(workspaceRoot, relative);
+    if (!isPathInside(workspaceRoot, absolute)) {
+      throw new Error(
+        `skillset: workspace transaction journal names a path outside the workspace: ${relative}`
+      );
+    }
+    return absolute;
+  };
+  const inspect = (relative: string): Promise<Stats | undefined> =>
+    inspectWorkspaceEntry(workspaceRoot, resolve(relative));
+  // Apply phases start only after every preimage and copy is in the journal.
+  const staged = await journalMarkerExists(journalPath, JOURNAL_STAGED_FILE);
+
+  const appliedWrites: number[] = [];
+  const latePreimages: number[] = [];
+  for (const [index, write] of manifest.writes.entries()) {
+    const stagingPath = nodePath.join(journalPath, "writes", write.name);
+    const latePath = nodePath.join(journalPath, "late-preimages", write.name);
+    const targetPath = resolve(write.path);
+    let target = await inspect(write.path);
+    let late = await lstatOptional(latePath);
+    if (late !== undefined && target !== undefined && sameFile(late, target)) {
+      // An earlier rollback restored the late preimage and stopped before
+      // dropping the journal's link to it.
+      await rm(latePath);
+      late = undefined;
+    }
+    const staging = await lstatOptional(stagingPath);
+    if (staging !== undefined && target?.isFile() === true) {
+      if (sameFile(staging, target) || (await isPartialCopy(targetPath, stagingPath))) {
+        // The install stopped between taking the target and releasing the
+        // staged file; the staged file is still the transaction's copy.
+        await rm(targetPath);
+        target = undefined;
+      }
+    } else if (
+      staged &&
+      staging === undefined &&
+      target?.isFile() === true &&
+      (!write.replacesInstalledEntry || late !== undefined) &&
+      sha256Hex(await readFile(targetPath)) === write.sha256
+    ) {
+      appliedWrites.push(index);
+    }
+    if (late !== undefined) latePreimages.push(index);
+  }
+
+  const preimageIndexByPath = new Map(
+    manifest.preimages.map((preimage, index) => [preimage.path, index] as const)
+  );
+  const moveCandidates: { currentPath: string; index: number; preimageIndex: number }[] = [];
+  const caseStagingDirectories: string[] = [];
+  for (const [index, move] of manifest.moves.entries()) {
+    const preimageIndex = preimageIndexByPath.get(move.from);
+    const preimage = preimageIndex === undefined ? undefined : manifest.preimages[preimageIndex];
+    if (preimageIndex === undefined || preimage === undefined) {
+      throw new Error(
+        `skillset: workspace transaction journal has no preimage for moved path: ${move.from}`
+      );
+    }
+    const preimagePath = nodePath.join(journalPath, "preimages", preimage.name);
+    const targetPath = resolve(move.to);
+    const held = await lstatOptional(preimagePath);
+    const target = await inspect(move.to);
+    let currentPath: string | undefined;
+    if (move.caseOnly) {
+      for (const directory of await listCaseStagingDirectories(nodePath.dirname(targetPath))) {
+        caseStagingDirectories.push(directory);
+        const stagedEntry = nodePath.join(directory, nodePath.basename(targetPath));
+        if ((await lstatOptional(stagedEntry)) !== undefined) currentPath = stagedEntry;
+      }
+    }
+    if (held !== undefined) {
+      if (target !== undefined && held.isFile() && sameFile(held, target)) {
+        await rm(targetPath);
+      }
+      continue;
+    }
+    if (!staged) continue;
+    currentPath ??= target === undefined ? undefined : targetPath;
+    if (currentPath === undefined) continue;
+    moveCandidates.push({ currentPath, index, preimageIndex });
+  }
+  // A source that is back at its own path, and that no other move installed
+  // there, was already restored by an earlier rollback.
+  const appliedMoves: { currentPath: string; index: number }[] = [];
+  const restoredByMove = new Set<number>();
+  for (const candidate of moveCandidates) {
+    const from = manifest.moves[candidate.index]?.from;
+    if (from === undefined) continue;
+    const installedByAnotherMove = moveCandidates.some(
+      (other) => other !== candidate && manifest.moves[other.index]?.to === from
+    );
+    const caseOnly = manifest.moves[candidate.index]?.caseOnly === true;
+    if (!caseOnly && !installedByAnotherMove && (await inspect(from)) !== undefined) continue;
+    appliedMoves.push({ currentPath: candidate.currentPath, index: candidate.index });
+    restoredByMove.add(candidate.preimageIndex);
+  }
+
+  const appliedCopies: number[] = [];
+  const stagedCopies: number[] = [];
+  for (const [index, copy] of manifest.copies.entries()) {
+    const stagingPath = nodePath.join(journalPath, "copies", copy.name);
+    const staging = await lstatOptional(stagingPath);
+    const target = await inspect(copy.to);
+    if (staging !== undefined) {
+      if (target !== undefined && staging.isFile() && sameFile(staging, target)) {
+        await rm(resolve(copy.to));
+      }
+      stagedCopies.push(index);
+    } else if (staged && target !== undefined) {
+      appliedCopies.push(index);
+    }
+  }
+
+  const heldPreimages: number[] = [];
+  for (const [index, preimage] of manifest.preimages.entries()) {
+    const preimagePath = nodePath.join(journalPath, "preimages", preimage.name);
+    const held = await lstatOptional(preimagePath);
+    if (held === undefined) {
+      if (restoredByMove.has(index)) heldPreimages.push(index);
+      continue;
+    }
+    const original = await inspect(preimage.path);
+    if (original !== undefined && held.isFile() && sameFile(held, original)) {
+      // An earlier rollback put this entry back and stopped before dropping
+      // the journal's link to it.
+      await rm(preimagePath);
+      continue;
+    }
+    heldPreimages.push(index);
+  }
+
+  const appliedAppends: JournalAppendRecord[] = [];
+  for (const append of await readJournalAppends(journalPath)) {
+    if (await appendIsPresent(resolve(append.path), append)) appliedAppends.push(append);
+  }
+
+  const createdDirectories: { identity: Stats; path: string }[] = [];
+  for (const candidate of manifest.createdDirectoryCandidates) {
+    const identity = await inspect(candidate).catch(() => undefined);
+    if (identity?.isDirectory() === true) {
+      createdDirectories.push({ identity, path: resolve(candidate) });
+    }
+  }
+
+  return {
+    appliedAppends,
+    appliedCopies,
+    appliedMoves,
+    appliedWrites,
+    caseStagingDirectories: [...new Set(caseStagingDirectories)],
+    createdDirectories,
+    heldPreimages,
+    latePreimages,
+    stagedCopies,
+  };
+}
+
+/** The case-only staging directories a finished or interrupted move left beside its target. */
+export async function listCaseStagingDirectories(parent: string): Promise<readonly string[]> {
+  const entries = await readdir(parent, { withFileTypes: true }).catch(() => []);
+  return entries
+    .filter(
+      (entry) =>
+        entry.isDirectory() && entry.name.startsWith(WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX)
+    )
+    .map((entry) => nodePath.join(parent, entry.name))
+    .toSorted(compareStrings);
+}
+
+/**
+ * Looks at one workspace path without following a symbolic link in any
+ * segment. Recovery refuses to act through a link: the entry it would move
+ * may no longer be the workspace's own.
+ */
+async function inspectWorkspaceEntry(
+  workspaceRoot: string,
+  absolute: string
+): Promise<Stats | undefined> {
+  let current = workspaceRoot;
+  for (const segment of nodePath.relative(workspaceRoot, absolute).split(nodePath.sep)) {
+    current = nodePath.join(current, segment);
+    const entry = await lstatOptional(current);
+    if (entry === undefined) return;
+    if (entry.isSymbolicLink() || (current !== absolute && !entry.isDirectory())) {
+      throw new Error(
+        `skillset: workspace transaction recovery refuses to traverse ${nodePath.relative(workspaceRoot, current)}`
+      );
+    }
+    if (current === absolute) return entry;
+  }
+}
+
+function sameFile(left: Stats, right: Stats): boolean {
+  return left.isFile() && right.isFile() && left.ino !== 0 && left.dev === right.dev && left.ino === right.ino;
+}
+
+/**
+ * On volumes without hard links a file is installed by copying the staged
+ * bytes. A target that holds a leading part of those bytes is that copy,
+ * stopped part-way.
+ */
+async function isPartialCopy(targetPath: string, stagingPath: string): Promise<boolean> {
+  const [target, staging] = await Promise.all([readFile(targetPath), readFile(stagingPath)]);
+  return target.length <= staging.length && staging.subarray(0, target.length).equals(target);
+}
+
+async function appendIsPresent(absolutePath: string, append: JournalAppendRecord): Promise<boolean> {
+  const expected = Buffer.from(`${append.lines.join("\n")}\n`, "utf8");
+  let handle: Awaited<ReturnType<typeof open>>;
+  try {
+    handle = await open(absolutePath, "r");
+  } catch {
+    return false;
+  }
+  try {
+    const actual = Buffer.alloc(expected.length);
+    const { bytesRead } = await handle.read(actual, 0, expected.length, append.offset);
+    return bytesRead === expected.length && actual.equals(expected);
+  } finally {
+    await handle.close();
+  }
+}

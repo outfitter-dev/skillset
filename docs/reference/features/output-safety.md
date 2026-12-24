@@ -58,10 +58,30 @@ A build without `--yes` previews and writes no generated output, even in an inte
 | Clean generated body edit should become source | Preview `skillset reconcile <path> --use output`, then confirm if eligible |
 | Unmanaged file blocks a destination | Move, adopt, or remove it, then preview the build again |
 | Managed edit was replaced | Inspect the reported backup and preview restore |
+| A `.skillset-workspace-transaction-*` directory is left in the workspace | Run a confirmed write such as `skillset build --yes`; see [Interrupted Writes](#interrupted-writes) |
 | Lock is corrupt | Stop; repair or regenerate ownership evidence from trusted source |
 | Generated changelog wording is wrong | Use `change reason`, `change amend`, or `release amend`, not reverse patching |
 
 [Reconciliation](reconcile.md) owns source/output conflict direction. [Troubleshooting](../../troubleshooting.md) routes from the observed symptom.
+
+## Interrupted Writes
+
+A confirmed write moves each file it replaces into a `.skillset-workspace-transaction-*` directory at the workspace root, installs the new files, and removes that directory when it finishes. Before the first file moves, the directory records where every held file belongs and which process owns the write.
+
+Ctrl-C, `SIGTERM`, and `SIGHUP` stop a write between steps. Skillset puts every file back, removes the directory, and then exits by that signal. Repeating the signal while files are being put back changes nothing.
+
+A process that ends without that chance, such as one stopped with `SIGKILL` or by a power loss, leaves the directory behind. Files it replaced are inside it, not lost. Read-only commands such as `skillset status`, `skillset diff`, and `skillset check` report the directory and list where its files belong; `check` exits with status 1 while one is pending. The next confirmed write (`--yes`, `--write`, or `--fix`) puts the files back and reports that it did before it continues. A write that was not confirmed on the command line stops with a message to run it again once the files are back.
+
+Skillset puts files back only when the record was written by the same user on the same host and its owning process has ended. It reports the directory and leaves it alone when:
+
+- the owning process is still running, in which case a second write is refused until it ends;
+- the directory was written on another host, or by a Skillset release that kept no record;
+- the record cannot be verified as written by this user;
+- a path it would restore now holds something the interrupted write did not put there.
+
+For a reported directory, compare `preimages/` inside it with `git status`, move back what belongs to you, and remove the directory. A process id can be reused by an unrelated program, which makes an ended owner look alive until that program exits.
+
+A marketplace update that is stopped the same way leaves each file either as it was or fully replaced; rerun the update to finish it.
 
 ## Restore a Backup
 
