@@ -407,26 +407,58 @@ describe("check --only lint --since", () => {
   }
 
   test.each([
-    ["the workspace", "real", ""],
-    ["an ignored directory", "real", "real/\n"],
-    ["the source root", ".skillset/library", ""],
-  ])("source behind a link into %s selects everything when it changes", async (_name, home, ignore) => {
-    const root = await linked(home, "", { ".gitignore": ignore });
-    const { selection } = (await lint(root, "--since", "HEAD")).report;
-    // Nothing says whether an ignored file changed.
-    expect(selection?.units).toHaveLength(ignore === "" ? 0 : 4);
+    ["the workspace", "real", "", ""],
+    ["an ignored directory", "real", "", "real/\n"],
+    ["the source root", ".skillset/library", "", ""],
+    ["a directory outside the workspace", "outside", "nested", ""],
+  ])("a link in the source into %s selects everything", async (_name, home, workspace, ignore) => {
+    const root = await linked(home, workspace, { ".gitignore": ignore });
     await write(root, `${home}/beta/SKILL.md`, skill("beta", "!`a; b`"));
-    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    const { exitCode, report } = await lint(join(root, workspace), "--since", "HEAD");
     expect(exitCode).toBe(1);
-    expect(report.selection?.everything).toContain("is read through the link .skillset/skills");
+    expect(report.selection?.everything).toContain(".skillset/skills is a symbolic link");
   });
 
-  test("source behind a link out of the workspace always selects everything", async () => {
-    const root = await linked("outside", "nested");
-    await write(root, "outside/beta/SKILL.md", skill("beta", "!`a; b`"));
-    const { exitCode, report } = await lint(join(root, "nested"), "--since", "HEAD");
-    expect(exitCode).toBe(1);
-    expect(report.selection?.everything).toContain(".skillset/skills links to nothing in the workspace");
+  test("a link that another link leads through selects everything", async () => {
+    const root = await linked("v1");
+    await write(root, "v2/beta/SKILL.md", skill("beta", "!`a; b`"));
+    await symlink("v1", join(root, "current"));
+    await rm(join(root, ".skillset/skills"));
+    await symlink("../current", join(root, ".skillset/skills"));
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "links");
+    await rm(join(root, "current"));
+    await symlink("v2", join(root, "current"));
+    expect((await lint(root, "--since", "HEAD")).exitCode).toBe(1);
+  });
+
+  test("a link in the source to the workspace itself does not stop the check", async () => {
+    const root = await repository(FILES);
+    await symlink("../../..", join(root, ".skillset/skills/beta/repo"));
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "links");
+    const { report } = await lint(root, "--since", "HEAD");
+    expect(report.selection?.missingEvidence).toEqual([]);
+    expect(report.selection?.everything).toContain(".skillset/skills/beta/repo is a symbolic link");
+  });
+
+  test("a rule that covers a directory behind a link selects everything", async () => {
+    const root = await repository({
+      ...FILES,
+      ".gitignore": "AGENTS.override.md\n",
+      ".skillset/rules/docs/guide.md": "Guidance.\n",
+      "real/guide.md": "Guide.\n",
+    });
+    await symlink("real", join(root, "docs"));
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "links");
+    await write(root, "real/AGENTS.override.md", "Override.\n");
+    const { report } = await lint(root, "--since", "HEAD");
+    expect(report.findings.map(({ ruleId }) => ruleId)).toContain("rules/override-shadow");
+    await rm(join(root, "docs"));
+    await symlink("nowhere", join(root, "docs"));
+    const missing = await lint(root, "--since", "HEAD");
+    expect(missing.report.findings.map(({ ruleId }) => ruleId)).toContain("rules/scope-directory-missing");
   });
 
   test("a missing Git is named", async () => {
