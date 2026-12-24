@@ -82,7 +82,10 @@ export interface DestinationCandidate {
  */
 export const collapseSharedDestinations = (
   candidates: readonly DestinationCandidate[]
-): { readonly unique: ReadonlySet<string>; readonly errors: readonly string[] } => {
+): {
+  readonly unique: ReadonlySet<string>;
+  readonly errors: readonly string[];
+} => {
   const first = new Map<string, DestinationCandidate>();
   const unique = new Set<string>();
   const errors: string[] = [];
@@ -113,7 +116,7 @@ export const apply = (
     return loaded;
   }
   const repo = loaded.value;
-  const report = classifyWrites(repo.writes, repo.state);
+  const report = classifyWrites(repo.writes, repo.state, repo.historyError);
   if (report.refusals.length > 0) {
     return { errors: report.refusals, ok: false };
   }

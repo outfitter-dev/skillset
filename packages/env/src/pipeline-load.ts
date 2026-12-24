@@ -12,6 +12,7 @@ import { parseBinerConfig, parseBinerValue } from "./config/schema";
 import { compileProjection, planWrites } from "./emit/project";
 import {
   gatherRepoIdentity,
+  NotARepositoryError,
   previousClimbStateKey,
   stateKey,
 } from "./ownership/identity";
@@ -112,16 +113,22 @@ export const loadRepo = (
 
   let key: string | null = null;
   let state: StateManifest | null = null;
+  let historyError: string | undefined;
   try {
     const identity = gatherRepoIdentity(repoRoot, env);
     key = stateKey(identity);
     state = loadState(key, env, previousClimbStateKey(identity));
-  } catch {
-    // Not a git repo: no local history; classification stays conservative.
+  } catch (error) {
+    // Outside a repository there is no local history. Inside one, history may
+    // exist but cannot be found, so classification must not rely on its absence.
+    if (!(error instanceof NotARepositoryError)) {
+      historyError = error instanceof Error ? error.message : String(error);
+    }
   }
 
   return ok({
     config: config.value,
+    ...(historyError === undefined ? {} : { historyError }),
     key,
     projection: projection.value,
     source,

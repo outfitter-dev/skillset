@@ -131,11 +131,16 @@ const retiredClaudeLinks = (
   record.claudeLinks !== null &&
   (currentLinks(write)?.length ?? 0) > 0;
 
-/** Classify resolved writes against optional local history. */
+/**
+ * Classify resolved writes against optional local history. `historyError` says
+ * that history may exist but could not be read; a marked file is then not
+ * updated, because a hand edit cannot be ruled out.
+ */
 // oxlint-disable-next-line complexity -- retain the proven ownership decision order from Biner
 export const classifyWrites = (
   writes: readonly ResolvedWrite[],
-  state: StateManifest | null
+  state: StateManifest | null,
+  historyError?: string
 ): DriftReport => {
   const files: FileReport[] = [];
   const refusals: string[] = [];
@@ -245,6 +250,19 @@ export const classifyWrites = (
           "apply its matching environment declaration before changing it. This refreshes " +
           "history without rewriting output. Move any authored edit into the environment " +
           `source or restore the file before retrying.\n${diff}`
+      );
+    } else if (
+      classification.kind === "update" &&
+      markerMatches &&
+      write.existing !== null &&
+      historyError !== undefined
+    ) {
+      const diff = renderDiff(write.existing, write.content);
+      status = { diff, kind: "refuse-foreign" };
+      refusals.push(
+        `${write.path}: local history could not be read because ${historyError}, so hand edits to this generated file ` +
+          "cannot be ruled out. biner will not overwrite it. Fix the Git error and re-run, or remove " +
+          `the file to have it generated again.\n${diff}`
       );
     } else if (classification.kind === "update" && markerMatches) {
       status = { kind: "update-managed", reason: "provenance-marker" };
