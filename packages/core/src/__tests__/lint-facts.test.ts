@@ -10,6 +10,7 @@ import { buildSkillsetResult } from "../build";
 import { collectLockItems } from "../authoring";
 import { collectLintFacts } from "../lint-facts";
 import { renderBuildGraph } from "../render";
+import { renderedSkillPaths } from "../rendered-skill-paths";
 import { loadBuildGraph } from "../resolver";
 import { targetNames } from "../targets";
 
@@ -184,6 +185,34 @@ describe("lint facts", () => {
       .toEqual(targetNames().map(() => [sourcePath]));
   });
 
+  test("name the consumer of a rule when a target has its own project root", async () => {
+    const set = await facts(
+      { ".skillset/rules/src/review.md": "Review carefully.\n" },
+      `${WORKSPACE}claude:\n  projectRoot: project-claude\ncursor:\n  projectRoot: project-cursor\n`
+    );
+    const consumers = find(set, "rules/bodyLines", "rendered", "rule:src/review").map(({ artifact }) => [
+      artifact?.path,
+      artifact?.consumers.flatMap((consumer) => consumer.phase === "delta" ? [consumer.target] : []),
+    ]);
+    expect(consumers).toContainEqual([".claude/rules/src/review.md", ["claude"]]);
+    expect(consumers.every(([, targets]) => targets?.length !== 0)).toBe(true);
+  });
+
+  test("read only the locks the render wrote, not a lock a skill ships as an example", async () => {
+    const files = { ".skillset/skills/solo/SKILL.md": skill("solo", "Body.") };
+    const locks = (await buildSkillsetResult(await fixture(files))).data;
+    const real = locks.find(({ path }) => path === ".claude/skills/skillset.lock");
+    const other = new TextDecoder().decode(real?.content);
+    // The first is another workspace's valid lock; the second is one this compiler cannot parse.
+    for (const example of [other, JSON.stringify({ items: [], schemaVersion: 99 })]) {
+      const set = await facts({
+        ".skillset/skills/reader/SKILL.md": skill("reader", "Body."),
+        ".skillset/skills/reader/examples/skillset.lock": example,
+      });
+      expect(observations(set, "skill/fileCount", "rendered", "skill:reader")).toEqual([seen(2), seen(2), seen(2)]);
+    }
+  });
+
   test("tell a wildcard scope that matches nothing from a scope without wildcards", async () => {
     const set = await facts({
       ".skillset/rules/src/plain.md": "Plain.\n",
@@ -225,6 +254,52 @@ describe("lint facts", () => {
 
     const broken = await facts({ ...skills, ".skillset/tests/triggers.yaml": tests("nothing: tested") });
     expect(observations(broken, "eval/activationProbeCount", "source", "skill:bare")[0]?.state).toBe("unavailable");
+  });
+
+  test("credit a probe only to a skill that renders for one of its targets", async () => {
+    const only = (id: string, target: string) => ({
+      [`.skillset/plugins/${id}/skillset.yaml`]:
+        `skillset:\n  name: ${id}\n  description: The ${id} plugin.\n${targetNames().filter((name) => name !== target).map((name) => `${name}: false\n`).join("")}`,
+      [`.skillset/plugins/${id}/skills/review/SKILL.md`]: skill("review", "Body."),
+    });
+    const probe = (name: string, targets: string) =>
+      `  - name: ${name}\n    prompt: Do it.\n    targets: [${targets}]\n    expect:\n      skill: review\n`;
+    const files = {
+      ...only("left", "claude"),
+      ...only("right", "codex"),
+      ".skillset/tests/triggers.yaml":
+        `activation:\n${probe("claude", "claude")}${probe("both", "claude, codex")}checks:\n  projection: true\n`,
+    };
+    const set = await facts(files);
+    expect(observations(set, "eval/activationProbeCount", "source", "plugin.left.skill:review")).toEqual([seen(2)]);
+    expect(observations(set, "eval/activationProbeCount", "source", "plugin.right.skill:review")).toEqual([seen(1)]);
+
+    // The compiler's own probe check finds the same skill for each target.
+    const build = await buildSkillsetResult(await fixture(files));
+    const reaches = (id: string) => targetNames().filter((target) => renderedSkillPaths(
+      { rendered: build.data, renderResults: build.renderResults },
+      target,
+      [{ sourcePath: `.skillset/plugins/${id}/skills/review/SKILL.md`, sourceUnit: `plugin.${id}.skill:review` }]
+    ).length > 0);
+    expect([reaches("left"), reaches("right")]).toEqual([["claude"], ["codex"]]);
+
+    // Without a render nobody can say which of the two a probe reaches.
+    const failed = await facts({
+      ...files,
+      ".skillset/skills/broken/SKILL.md": skill("broken", "{{> missing}}"),
+    });
+    expect(observations(failed, "eval/activationProbeCount", "source", "plugin.left.skill:review")[0]?.state).toBe("unavailable");
+    expect(observations(failed, "eval/activationProbeCount", "source", "skill:broken")).toEqual([seen(0)]);
+  });
+
+  test("name the real file of a probe declared in tests.yaml", async () => {
+    const set = await facts({
+      ".skillset/skills/solo/SKILL.md": skill("solo", "Body."),
+      ".skillset/tests.yaml":
+        "smoke:\n  activation:\n    - name: does it\n      prompt: Do it.\n      expect:\n        skill: solo\n  checks:\n    projection: true\n",
+    });
+    expect(find(set, "eval/activationProbeCount", "source", "skill:solo").map(({ observation, sources }) => [observation, sources]))
+      .toEqual([[seen(1), [".skillset/tests.yaml"]]]);
   });
 });
 
@@ -382,6 +457,22 @@ describe("lint reference edges", () => {
       ["note", { column: 1, line: 9 }],
       ["shared:references/guide.md", undefined],
     ]);
+  });
+
+  test("place every repeated link in a plugin script, and none in a repeating hook command", async () => {
+    const link = "@{{plugin:references/guide.md}}";
+    const set = await facts(plugin("demo", {
+      "hooks/hooks.json": JSON.stringify({
+        hooks: { Stop: [{ hooks: [{ command: `cat "${link}" "${link}"`, type: "command" }] }] },
+      }),
+      "scripts/run.sh": `#!/bin/sh\ncat "${link}"\necho again\ncat "${link}"\n`,
+      "shared/references/guide.md": "Guide.\n",
+      "skills/review/SKILL.md": skill("review", "Body."),
+    }));
+    const positions = (file: string) =>
+      set.references.edges.filter(({ chain }) => chain.at(-1)?.endsWith(file)).map(({ position }) => position);
+    expect(positions("scripts/run.sh")).toEqual([{ column: 6, line: 2 }, { column: 6, line: 4 }]);
+    expect(positions("hooks/hooks.json")).toEqual([undefined]);
   });
 
   test("record a reference that closes a cycle as unresolved", async () => {

@@ -526,6 +526,8 @@ export interface RenderedFile {
   readonly content: Uint8Array;
   /** UTF-8 offset after the authored BOM and frontmatter, known before Markdown expansion. */
   readonly markdownBodyOffset?: number;
+  /** A lock this render wrote, as opposed to a lock-named file copied from source. */
+  readonly isGeneratedLock?: true;
   /** Evidence captured with these bytes; scoped and mapped by result collection, never emitted into the file. */
   readonly renderResults?: readonly SkillsetRenderResult[];
   /** Normalized portable file mode applied to generated Unix outputs. */

@@ -635,7 +635,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed the lint reference recorder. It only observes agent and island references; rendered bytes are unchanged.
-      "sha256:6c824c6b30da83bd714e8f14be6dc0f44c60c414a3e3b129c36682fc196cd7bb",
+      // Reviewed the generated-lock marker. It labels lock files in memory; their bytes are unchanged.
+      "sha256:951a221094b11daad87f8c55a485cbf714340d114fc2b70b58deb24a60942e2b",
     path: "packages/core/src/render.ts",
   },
   {
@@ -651,7 +652,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed the lint reference recorder. It only passes the recorder through; agent prompts are unchanged.
-      "sha256:bdf236691d8f6f49e130a39d44155189b985f343087308b334201fcc6e11db94",
+      // Reviewed the fragment flag. It only labels recorded references; agent prompts are unchanged.
+      "sha256:7b73e5b9a0c4832cc25acd9159674b60dd54c188e7cc42f38f556fd4467eff29",
     path: "packages/core/src/project-agent-preprocess.ts",
   },
   {

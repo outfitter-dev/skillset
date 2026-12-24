@@ -17,7 +17,7 @@ import {
   MISSING_PATH_ENOENT,
   pathExists as pathExistsOnDisk,
 } from "./fs-existence";
-import { compareStrings, isPathInside, resolveInside } from "./path";
+import { compareStrings, isPathInside, logicalDiagnosticPath, resolveInside } from "./path";
 import { detectWorkspaceSourceDir, loadBuildGraph } from "./resolver";
 import {
   resolveActivationProofClaims,
@@ -64,6 +64,8 @@ export interface SkillsetTestDeclaration {
   readonly checks: readonly SkillsetTestCheck[];
   readonly name: string;
   readonly selection: SkillsetTestSelection;
+  /** The file that declares the test; `sourcePath` also names a `tests.yaml` entry. */
+  readonly sourceFile: string;
   readonly sourcePath: string;
   readonly targets: readonly TargetName[];
 }
@@ -214,8 +216,7 @@ async function parseSkillsetTestDeclarations(
     declarations.push(
       await readTestObject(
         context.graph,
-        declaration.record,
-        declaration.label,
+        declaration,
         name,
         context.defaultTargets
       )
@@ -225,6 +226,7 @@ async function parseSkillsetTestDeclarations(
 }
 
 export interface SkillsetTestDeclarationRecord {
+  readonly file: string;
   readonly label: string;
   readonly record: JsonRecord;
 }
@@ -249,6 +251,7 @@ async function readSkillsetTestDeclarations(
           `skillset: expected ${relative(graph.rootPath, aggregatePath)}.${name} to be an object`
         );
       addSkillsetTestDeclaration(declarations, name, {
+        file: logicalDiagnosticPath(graph.rootPath, aggregatePath),
         label: `${relative(graph.rootPath, aggregatePath)}.${name}`,
         record: value,
       });
@@ -275,6 +278,7 @@ async function readSkillsetTestDeclarations(
         testPath
       );
       addSkillsetTestDeclaration(declarations, entry.replace(/\.ya?ml$/u, ""), {
+        file: logicalDiagnosticPath(graph.rootPath, testPath),
         label: relative(graph.rootPath, testPath),
         record,
       });
@@ -317,8 +321,7 @@ function testDeclarationRootForSourceDir(sourceDir: string): string {
 
 async function readTestObject(
   graph: BuildGraph,
-  record: JsonRecord,
-  label: string,
+  { file, label, record }: SkillsetTestDeclarationRecord,
   name: string,
   defaultTargets: readonly TargetName[]
 ): Promise<SkillsetTestDeclaration> {
@@ -367,6 +370,7 @@ async function readTestObject(
     checks,
     name,
     selection,
+    sourceFile: file,
     sourcePath: label,
     targets,
   };
@@ -1181,8 +1185,7 @@ export async function loadSkillsetTestDeclaration(
   return {
     declaration: await readTestObject(
       context.graph,
-      source.record,
-      source.label,
+      source,
       name,
       context.defaultTargets
     ),

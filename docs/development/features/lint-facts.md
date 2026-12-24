@@ -45,9 +45,9 @@ An observation has one of three states:
 | `absent` | There is nothing to measure, such as eval cases on a skill with no eval declaration. |
 | `unavailable` | The value could not be measured. Never treat it as zero or as a pass. |
 
-When a render fails, every rendered fact is `unavailable` with the compiler's message. Source facts are still observed. An inconsistency found while reading a finished render is a compiler bug, so it throws instead.
+When a render fails, every rendered fact is `unavailable` with the compiler's message. Source facts are still observed, except a probe count that depends on where a named skill renders. An inconsistency found while reading a finished render is a compiler bug, so it throws instead.
 
-An activation probe names a skill by its id alone. When emitted skills share an id, each one gets credit for the probe unless the test selects its source, which matches how the compiler resolves probes.
+An activation probe names a skill by its id alone, and it only counts for a skill that renders for one of the probe's targets. When several such skills share an id, each one gets credit for the probe unless the test selects its source, which matches how the compiler resolves probes. A probe with several targets counts once.
 
 ## Drafts
 

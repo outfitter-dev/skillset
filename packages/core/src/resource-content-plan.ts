@@ -61,6 +61,7 @@ export function createResourceContentPlan(
     pending.push({ output, source, prefix: markdownPrefix(text, bom.length), body: processed });
   }
   async function processBody(body: string, frontmatter: JsonRecord, source: string, output: string, chain?: readonly string[], referenceOptions: {
+    readonly isFragment?: boolean;
     readonly markedLinksOnly?: boolean;
     readonly validateMarkedReference?: (offset: number) => void;
     readonly renderPath?: (destination: string) => string;
@@ -68,6 +69,7 @@ export function createResourceContentPlan(
     const bodyContext = {
       ...context, frontmatter, sourcePath: source,
       includeChain: chain ?? [await realpath(source)],
+      isFragment: referenceOptions.isFragment === true,
       renderPathReference: (reference: ResolvedPreprocessPathReference) => renderReference(reference, output, referenceOptions.renderPath),
     };
     return referenceOptions.markedLinksOnly

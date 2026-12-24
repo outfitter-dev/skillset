@@ -2432,10 +2432,13 @@ async function renderLockFiles(
       sourceRoot: graph.sourceRoot,
       target: lock.target,
     };
-    rendered.push(textFile(
-      join(outputRoot, "skillset.lock"),
-      renderValidatedJson(withLockProvenance(value), `${outputRoot}/skillset.lock`)
-    ));
+    rendered.push({
+      ...textFile(
+        join(outputRoot, "skillset.lock"),
+        renderValidatedJson(withLockProvenance(value), `${outputRoot}/skillset.lock`)
+      ),
+      isGeneratedLock: true,
+    });
   }
 
   return rendered;

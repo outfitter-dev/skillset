@@ -99,7 +99,7 @@ export async function collectLintFacts(graph: BuildGraph): Promise<LintFactSet> 
   return {
     facts: [
       ...sourceFacts(graph, inventory),
-      ...(await activationProbeFacts(graph, inventory)),
+      ...(await activationProbeFacts(graph, inventory, rendered)),
       ...renderedFacts(graph, inventory, rendered),
     ],
     references: {
@@ -259,7 +259,11 @@ function textFacts(
   ];
 }
 
-async function activationProbeFacts(graph: BuildGraph, { skills }: Inventory): Promise<LintFact[]> {
+async function activationProbeFacts(
+  graph: BuildGraph,
+  { skills }: Inventory,
+  rendered: LintObservation<RenderedWorkspace>
+): Promise<LintFact[]> {
   let declarations: LintObservation<readonly SkillsetTestDeclaration[]>;
   try {
     const loaded = await loadSkillsetTestDeclarationsFromGraph(graph);
@@ -273,19 +277,33 @@ async function activationProbeFacts(graph: BuildGraph, { skills }: Inventory): P
     const shared = { id: "eval/activationProbeCount", owners: [entry.unit.id], phase: "source" } as const;
     if (entry.unit.draft) return { ...shared, observation: absent("activation probes do not reach drafts"), sources: [] };
     if (declarations.state !== "observed") return { ...shared, observation: declarations, sources: [] };
-    const probes = declarations.value
+    const named = declarations.value
       .filter((declaration) => selectsSkill(declaration, entry))
-      .flatMap((declaration) =>
-        declaration.activationProbes
+      .flatMap(({ activationProbes, sourceFile }) =>
+        activationProbes
           .filter(({ expect }) => expect.kind === "skill" && expect.name === entry.skill.id)
-          .map(() => declaration.sourcePath)
+          .map(({ targets }) => ({ sourceFile, targets }))
       );
+    // Which skill a named probe reaches depends on where each one renders.
+    if (named.length > 0 && rendered.state !== "observed") return { ...shared, observation: rendered, sources: [] };
+    const emitted = rendered.state === "observed" ? emittedTargets(rendered.value, entry) : new Set<TargetName>();
+    const probes = named.filter(({ targets }) => targets.some((target) => emitted.has(target)));
     return {
       ...shared,
       observation: observed(probes.length),
-      sources: [...new Set(probes)].sort(compareStrings),
+      sources: [...new Set(probes.map(({ sourceFile }) => sourceFile))].sort(compareStrings),
     };
   });
+}
+
+/** Targets whose lock record says they read a rendered copy of the skill. */
+function emittedTargets({ skills }: RenderedWorkspace, entry: SkillUnit): ReadonlySet<TargetName> {
+  return new Set(
+    skills
+      .filter(({ units }) => units.includes(entry))
+      .flatMap(({ artifact }) => artifact.consumers)
+      .flatMap((consumer) => consumer.phase === "delta" ? [consumer.target] : [])
+  );
 }
 
 /** Probes name a skill by its id alone, so the test's source selection decides whose it is. */
@@ -314,7 +332,8 @@ async function describeRender(
   );
   const skills: RenderedArtifact<SkillUnit>[] = [];
   const rules: RenderedArtifact<RuleUnit>[] = [];
-  const items = collectLockItems(rendered);
+  // A skill can ship another workspace's lock as an example; only this render's locks describe it.
+  const items = collectLockItems(rendered.filter((file) => file.isGeneratedLock));
   for (const { entry, outputPath, sourcePath } of items) {
     const isSkill = entry.kind === "plugin-skill" || entry.kind === "standalone-skill";
     if (!isSkill && entry.kind !== "rule") continue;
@@ -351,7 +370,10 @@ async function describeRender(
       const sources = composed.get(outputPath) ?? [sourcePath];
       rules.push({
         ...shared,
-        artifact: artifact(targetNames().filter((target) => isPathInside(ruleRoot(graph, target), outputPath))),
+        artifact: artifact(targetNames().filter((target) =>
+          // A target's own lock names it; the root lock is shared, so its rules are told apart by directory.
+          entry.target === "workspace" ? isPathInside(ruleRoot(graph, target), outputPath) : target === entry.target
+        )),
         units: [...new Set(sources)].flatMap((source) => rulesByPath.get(source) ?? []),
       });
     }
@@ -488,11 +510,7 @@ async function referenceEdges(
     // plugin. A shared or declared file does not, though the compiler starts a
     // new path there.
     if (home !== undefined && !ownsFile(await realpath(home), files[0] ?? owner, unit.kind)) chain.unshift(unit.path);
-    // An agent prompt and a hook command are fragments, so text after them can
-    // repeat the token.
-    const isFragment = files.length === 1 &&
-      (unit.kind === "agent" || (unit.kind === "plugin" && !holder.endsWith(".md")));
-    const position = tokenPosition(await readText(holder), reference, isFragment);
+    const position = tokenPosition(await readText(holder), reference);
     add({
       chain,
       kind: reference.kind,
@@ -535,9 +553,9 @@ function maskEscapedTokens(text: string): string {
 
 function tokenPosition(
   text: string,
-  { token, tokensAfter }: PreprocessReferenceObservation,
-  isFragment: boolean
+  { isFragment, token, tokensAfter }: PreprocessReferenceObservation
 ): LintReferenceEdge["position"] {
+  // Text after a fragment, such as an agent prompt or a hook command, can repeat its token.
   if (isFragment && text.indexOf(token) !== text.lastIndexOf(token)) return undefined;
   let offset = text.lastIndexOf(token);
   for (let skipped = 0; skipped < tokensAfter && offset >= 0; skipped += 1) {

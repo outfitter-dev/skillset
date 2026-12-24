@@ -23,6 +23,8 @@ export const preprocessProjectAgentText = async (
   const context = {
     ...inputs,
     frontmatter: agent.frontmatter,
+    // The prompt and the body are separate extracts of one agent file.
+    isFragment: true,
     sourcePath: agent.sourcePath,
   };
   const prompt =

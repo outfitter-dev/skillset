@@ -33,6 +33,8 @@ export interface PreprocessContext {
   readonly sourceRoot: string;
   readonly target?: TargetName;
   readonly promptArguments?: boolean;
+  /** The content is an extract of the source file, such as one command in a hook file. */
+  readonly isFragment?: boolean;
   /** Observes each inline or linked reference; it never changes the result. */
   readonly recordReference?: (observation: PreprocessReferenceObservation) => void;
   readonly renderPathReference?: (
@@ -58,6 +60,8 @@ export interface ResolvedPreprocessPathReference {
 export interface PreprocessReferenceObservation {
   /** Files on the active path, ending with the one that holds the token. */
   readonly chain: readonly string[];
+  /** The compiler expanded only an extract of the file that holds the token. */
+  readonly isFragment: boolean;
   readonly kind: "inline" | "link";
   readonly specifier: string;
   readonly to: { readonly path: string } | { readonly unresolved: string };
@@ -412,8 +416,11 @@ function referenceRecorder(
   return (to) => {
     if (recorded) return;
     recorded = true;
+    const chain = context.includeChain ?? [context.sourcePath, ...(context.partialStack ?? [])];
     record({
-      chain: context.includeChain ?? [context.sourcePath, ...(context.partialStack ?? [])],
+      chain,
+      // A file included from a fragment is itself read whole.
+      isFragment: context.isFragment === true && chain.length === 1,
       kind,
       specifier,
       to,
