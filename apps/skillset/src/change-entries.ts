@@ -424,6 +424,21 @@ function idFromReasonFilename(file: string): string | undefined {
   return /^[0-9a-f]{12}$/.test(id) ? id : undefined;
 }
 
+/** A line that a reason-only change entry reads as metadata, at any position in the file. */
+const DIRECTIVE_LINE = /^(Bump|Group|Ignored|Scope|Scopes):\s*(.*?)\s*$/i;
+
+/**
+ * Says why `reason` cannot be stored as reason text. The reader takes every
+ * directive line in an entry as metadata, so one in the reason would change
+ * the entry's bump, group, scopes, or ignored state.
+ */
+export function reasonDirectiveProblem(reason: string): string | undefined {
+  const lines = reason.replaceAll(/\r\n?/g, "\n").split("\n");
+  const index = lines.findIndex((line) => DIRECTIVE_LINE.test(line));
+  if (index === -1) return undefined;
+  return `reason line ${index + 1} (${JSON.stringify(lines[index])}) reads as a change directive; reword it so the line does not start with Bump:, Group:, Ignored:, Scope:, or Scopes:`;
+}
+
 function readReasonOnlyDirectives(body: string): ReasonOnlyDirectives {
   const reasonLines: string[] = [];
   let bump: ChangeBump | undefined;
@@ -432,7 +447,7 @@ function readReasonOnlyDirectives(body: string): ReasonOnlyDirectives {
   const scopes: string[] = [];
 
   for (const line of body.replaceAll(/\r\n?/g, "\n").split("\n")) {
-    const match = /^(Bump|Group|Ignored|Scope|Scopes):\s*(.*?)\s*$/i.exec(line);
+    const match = DIRECTIVE_LINE.exec(line);
     if (match === null) {
       reasonLines.push(line);
       continue;

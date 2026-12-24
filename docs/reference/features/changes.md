@@ -25,7 +25,7 @@ skillset change add \
   --reason "Clarify the review checklist."
 ```
 
-The Markdown body is the authored reason. Readable directives such as `Bump:`, `Group:`, and `Scope:` preserve the chosen release impact and selection. Skillset derives ids, source hashes, and coverage into the change ledger instead of requiring hand-authored frontmatter. Each command that records ledger events writes them to one new pending file under `.skillset/changes/events/`; `skillset release apply` folds pending files into `.skillset/changes/ledger.jsonl`.
+The Markdown body is the authored reason. Readable directives such as `Bump:`, `Group:`, and `Scope:` preserve the chosen release impact and selection. A line that starts with `Bump:`, `Group:`, `Ignored:`, `Scope:`, or `Scopes:` is always read as a directive, so `change add`, `change reason`, and `change migrate` refuse a reason that contains one. Skillset derives ids, source hashes, and coverage into the change ledger instead of requiring hand-authored frontmatter. Each command that records ledger events writes them to one new pending file under `.skillset/changes/events/`; `skillset release apply` folds pending files into `.skillset/changes/ledger.jsonl`.
 
 Ids are twelve lowercase hexadecimal characters. CLI references use `@<prefix>` with a minimum of six characters and must be unambiguous. A group is a filtering/reporting aid, not a release boundary.
 
