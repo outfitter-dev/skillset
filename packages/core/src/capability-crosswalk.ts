@@ -628,7 +628,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:5fa1039d810f8544d156af883f294bb287346c8faabb11cf173596a0d1aa420f",
+      // Reviewed the lint reference recorder. It only observes sidecar references; rendered bytes are unchanged.
+      "sha256:f308badc2599646250d6ed335657cf3ea1c2e0e1472efd6f5761f95708b19bbe",
     path: "packages/core/src/render-codex-skill-sidecars.ts",
   },
   {
@@ -668,7 +669,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:8f37fa0474fee1e2b2586e5bc089372c91aab38cae5abc15e985c8a46e4465cf",
+      // Reviewed the lint reference recorder. It only observes rule references; rendered bytes are unchanged.
+      "sha256:bc9dd6563bd722d08f6ec618dbf1490811dd851984072eeba5e7364d0e336c06",
     path: "packages/core/src/render-rules.ts",
   },
   {

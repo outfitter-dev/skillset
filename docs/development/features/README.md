@@ -10,6 +10,7 @@ These pages answer maintainer questions about compiler and Workbench machinery r
 - [Render results](render-results.md) defines structured [destination](../../glossary.md#destination) outcomes and loss evidence.
 - [Runtime adapters](runtime-adapters.md) separates the planned general adapter contract from implemented runtime evidence and test harnesses.
 - [Workbench diagnostics package](workbench.md) explains internal parsing, diagnostics, lint integration, presets, and fixtures.
+- [Lint facts](lint-facts.md) defines the measurements lint rules read, and how absent and unavailable values differ from zero.
 - [Hook guardrails](hook-guardrails.md) documents maintainer integration snippets and runtime context boundaries.
 - [Generated output merge safety](generated-output-merge-safety.md) records the merge policy, lock format, and repair and resolve invariants.
 

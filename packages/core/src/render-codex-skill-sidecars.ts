@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { mergeRecords } from "./config";
 import { formatPreprocessDependency, preprocessText } from "./preprocess";
+import { recordReferencesFor } from "./reference-recorder";
 import { exists, GENERATED_BY, textFile } from "./render-support";
 import { resolveDeclaredResourceReference } from "./resources";
 import {
@@ -50,6 +51,7 @@ export async function renderCodexSkillAgentFile(
         await preprocessText(await readFile(sourceOpenAiPath, "utf8"), {
           frontmatter: skill.frontmatter,
           preprocessDependencies,
+          ...recordReferencesFor(graph, skill.sourcePath),
           rootPath: graph.rootPath,
           sourcePath: sourceOpenAiPath,
           sourceRoot: graph.sourceRoot,

@@ -1,12 +1,7 @@
 import { isSchemaRecord } from "./json";
+import type { CountFacts } from "./lint-facts";
 
 // A rule can only request counts available on its subject.
-export interface CountFacts {
-  workspace: { pluginCount: number };
-  plugin: { skillCount: number };
-  skill: { fileCount: number };
-}
-
 export type CountRule = {
   [K in keyof CountFacts]: {
     readonly subject: K;

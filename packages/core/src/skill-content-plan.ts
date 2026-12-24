@@ -18,7 +18,9 @@ export async function planSkillContent(
   sourceFiles: readonly string[] = [],
   target?: TargetName
 ) {
-  const plan = createResourceContentPlan(graph, plugin, skill.resources, skill.sourcePath, target);
+  const plan = createResourceContentPlan(graph, plugin, skill.resources, skill.sourcePath, target, {
+    referenceOwner: skill.sourcePath,
+  });
   const body = await plan.processBody(skill.body, skill.frontmatter, skill.sourcePath, "SKILL.md");
   for (const source of sourceFiles) {
     await plan.processFile(source, path.relative(path.dirname(skill.sourcePath), source).replaceAll("\\", "/"));

@@ -27,4 +27,5 @@ export type {
   LintSeverity,
   LintSubject,
 } from "./types";
+export { directReaders, transitiveReaders } from "./facts";
 export { runCountPolicy, type CountSubject } from "./count-policy";

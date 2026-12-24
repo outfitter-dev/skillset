@@ -251,7 +251,23 @@ export { validateImportCapabilityAssessments } from "./report";
 export {
   countRules,
   parseLintPolicy,
-  type CountFacts,
   type CountRule,
   type LintPolicy,
 } from "./lint-policy";
+
+export { lintFacts } from "./lint-facts";
+export type {
+  CountFacts,
+  LintArtifact,
+  LintConsumer,
+  LintFact,
+  LintFactDefinition,
+  LintFactId,
+  LintFactSet,
+  LintObservation,
+  LintPhase,
+  LintReferenceEdge,
+  LintScope,
+  LintUnit,
+  LintUnitSource,
+} from "./lint-facts";

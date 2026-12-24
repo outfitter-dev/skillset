@@ -4,6 +4,7 @@ import { readFile, realpath } from "./workspace-fs";
 import { isPreprocessDisabled, preprocessText, resolveOpaqueMarkedPathReferences, type ResolvedPreprocessPathReference } from "./preprocess";
 import { createEffectiveSkillResourcePlanner, rewriteResourceLinks } from "./resources";
 import { parseMarkdown } from "./yaml";
+import { recordReferencesFor } from "./reference-recorder";
 import type { BuildGraph, JsonRecord, SourcePlugin, SourceResource, TargetName } from "./types";
 
 /** One resource inventory and active traversal shared by an emitted unit. */
@@ -14,6 +15,8 @@ export function createResourceContentPlan(
   label: string,
   target?: TargetName,
   options: {
+    /** Skill the plan renders; its references are reported to the graph's recorder. */
+    readonly referenceOwner?: string;
     readonly resourcePrefix?: string;
     readonly seedResources?: readonly SourceResource[];
     readonly validateReference?: (reference: ResolvedPreprocessPathReference) => Promise<void>;
@@ -34,6 +37,7 @@ export function createResourceContentPlan(
     promptArguments: graph.root.compile.features.promptArguments,
     ...(target === undefined ? {} : { target }),
     ...(plugin === undefined ? {} : { pluginPath: plugin.path }),
+    ...recordReferencesFor(graph, options.referenceOwner),
   };
   const nestedFiles = new Map<string, Uint8Array>();
   const pending: { output: string; source: string; prefix: string; body: string }[] = [];
