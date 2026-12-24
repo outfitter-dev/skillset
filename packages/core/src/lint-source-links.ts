@@ -1,6 +1,10 @@
 import path from "node:path";
 
-import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "./fs-existence";
+import {
+  assignErrorPath,
+  isMissingPathError,
+  MISSING_PATH_ENOENT,
+} from "./fs-existence";
 import { lstatSync, readdirSync } from "./workspace-fs";
 
 /**
@@ -43,11 +47,13 @@ function linkOnTheWay(rootPath: string, location: string): string | undefined {
 }
 
 function kindOf(rootPath: string, file: string) {
+  const absolute = path.join(rootPath, file);
   try {
-    return lstatSync(path.join(rootPath, file), { throwIfNoEntry: false });
+    return lstatSync(absolute);
   } catch (error) {
-    // A parent that is a file. A path that cannot be read might hide a link.
-    if (isMissingPathError(error, MISSING_PATH_ENOENT_OR_ENOTDIR)) return undefined;
-    throw error;
+    // ENOENT is absence. ENOTDIR is not: a parent that is a file is not
+    // evidence the path is link-free.
+    if (isMissingPathError(error, MISSING_PATH_ENOENT)) return undefined;
+    throw assignErrorPath(error, absolute);
   }
 }

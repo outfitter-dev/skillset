@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import type { LintReport } from "@skillset/schema";
@@ -190,6 +190,30 @@ describe("changed-only selection", () => {
       range: { path: ".skillset/RULES.md" },
     });
   });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "SET-647: a missing override path is not a link and an unreadable parent raises",
+    async () => {
+      const files = {
+        ...WORKSPACE,
+        ".skillset/rules/docs/guide.md": "Guidance.\n",
+        "docs/page.md": "Page.\n",
+      };
+      const graph = await load(files);
+      const clean = await lintWorkspace(graph, { changes: changes() });
+      expect(clean.selection?.everything).toBeUndefined();
+
+      const parent = join(graph.rootPath, "docs");
+      await chmod(parent, 0o000);
+      try {
+        await expect(lintWorkspace(graph, { changes: changes() })).rejects.toMatchObject({
+          code: "EACCES",
+        });
+      } finally {
+        await chmod(parent, 0o755);
+      }
+    }
+  );
 
   test("a plugin total is reported when one member changed", async () => {
     const graph = await load(WORKSPACE);

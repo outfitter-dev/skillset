@@ -490,6 +490,27 @@ describe("check --only lint --since", () => {
     expect(report.findings.map(({ ruleId }) => ruleId)).toContain("skill/resource-script-not-executable");
   });
 
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "SET-647: a deleted changed path stays a file and an unreadable parent raises",
+    async () => {
+      const root = await repository();
+      await rm(join(root, ".skillset/skills/beta/SKILL.md"));
+      expect(await readWorkingChanges(root, "HEAD", [])).toEqual({
+        state: "observed",
+        value: [{ kind: "deleted", path: ".skillset/skills/beta/SKILL.md" }],
+      });
+
+      await write(root, ".skillset/skills/beta/SKILL.md", skill("beta", "Changed."));
+      const parent = join(root, ".skillset/skills");
+      await chmod(parent, 0o000);
+      try {
+        await expect(readWorkingChanges(root, "HEAD", [])).rejects.toMatchObject({ code: "EACCES" });
+      } finally {
+        await chmod(parent, 0o755);
+      }
+    }
+  );
+
   test("a missing Git is named", async () => {
     const root = await repository();
     const path = process.env.PATH;
