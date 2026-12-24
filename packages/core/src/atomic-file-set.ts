@@ -1,5 +1,7 @@
 import { prepareRepositoryMutationPath } from "./repository-mutation";
-import { lstat, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { trackInterruptibleWork } from "./workspace-transaction-interrupt";
+import { constants } from "node:fs";
+import { copyFile, link, lstat, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 export interface AtomicFileWrite {
@@ -9,21 +11,44 @@ export interface AtomicFileWrite {
 
 interface AtomicFileSetOptions {
   readonly beforeInstall?: (path: string, index: number) => Promise<void> | void;
+  /** Fires after the previous file is kept and before the new one replaces it. */
+  readonly beforeReplace?: (path: string, index: number) => Promise<void> | void;
 }
 
 interface StagedFile {
   readonly backupPath: string;
-  backupMoved: boolean;
+  backupKept: boolean;
   installed: boolean;
   readonly nextPath: string;
   readonly path: string;
   readonly stagingPath: string;
 }
 
-export async function writeAtomicFileSet(
+/**
+ * Writes a small set of files and puts every one of them back if any fails.
+ *
+ * Each destination holds either its previous bytes or its new bytes at every
+ * instant: the previous file is kept under a second name beside the staged
+ * replacement, and one rename then swaps the replacement in. A process that
+ * dies part-way leaves each file whole, old or new, never absent. An
+ * interrupt requested by the host stops before the next file and restores
+ * the ones already replaced.
+ */
+export function writeAtomicFileSet(
   workspaceRoot: string,
   writes: readonly AtomicFileWrite[],
   options: AtomicFileSetOptions = {}
+): Promise<void> {
+  return trackInterruptibleWork(undefined, (checkInterrupt) =>
+    writeFileSet(workspaceRoot, writes, options, checkInterrupt)
+  );
+}
+
+async function writeFileSet(
+  workspaceRoot: string,
+  writes: readonly AtomicFileWrite[],
+  options: AtomicFileSetOptions,
+  checkInterrupt: () => void
 ): Promise<void> {
   // Inspect every destination before staging any member of the transaction.
   const preparedWrites: AtomicFileWrite[] = [];
@@ -42,6 +67,7 @@ export async function writeAtomicFileSet(
 
   try {
     for (const [index, file] of staged.entries()) {
+      checkInterrupt();
       await options.beforeInstall?.(file.path, index);
       await prepareRepositoryMutationPath(workspaceRoot, file.path, { createParents: false });
       await prepareRepositoryMutationPath(workspaceRoot, file.nextPath, { createParents: false });
@@ -52,9 +78,10 @@ export async function writeAtomicFileSet(
       });
       if (existing !== undefined) {
         if (!existing.isFile()) throw new Error(`skillset: marketplace output is not a regular file: ${file.path}`);
-        await rename(file.path, file.backupPath);
-        file.backupMoved = true;
+        await keepPrevious(file.path, file.backupPath);
+        file.backupKept = true;
       }
+      await options.beforeReplace?.(file.path, index);
       await rename(file.nextPath, file.path);
       file.installed = true;
     }
@@ -87,8 +114,10 @@ async function stageFile(workspaceRoot: string, write: AtomicFileWrite): Promise
   const nextPath = join(stagingPath, `${basename(write.path)}.next`);
   try {
     await writeFile(nextPath, write.content);
+    // Staging left behind by a killed process must not be swept into a commit.
+    await writeFile(join(stagingPath, ".gitignore"), "*\n");
     return {
-      backupMoved: false,
+      backupKept: false,
       backupPath: join(stagingPath, `${basename(write.path)}.previous`),
       installed: false,
       nextPath,
@@ -105,17 +134,39 @@ async function rollback(workspaceRoot: string, staged: readonly StagedFile[]): P
   const failures: string[] = [];
   for (const file of [...staged].reverse()) {
     try {
-      if (file.installed || file.backupMoved) {
+      if (file.installed || file.backupKept) {
         await prepareRepositoryMutationPath(workspaceRoot, file.path, { createParents: false });
-        if (file.backupMoved) await prepareRepositoryMutationPath(workspaceRoot, file.backupPath, { createParents: false });
-        if (file.installed) await rm(file.path, { force: true });
-        if (file.backupMoved) await rename(file.backupPath, file.path);
+        if (file.backupKept) {
+          await prepareRepositoryMutationPath(workspaceRoot, file.backupPath, { createParents: false });
+          // One rename puts the previous file back over the replacement.
+          if (file.installed) await rename(file.backupPath, file.path);
+        } else {
+          await rm(file.path, { force: true });
+        }
       }
     } catch {
       failures.push(file.path);
     }
   }
   return failures;
+}
+
+/**
+ * Keeps the destination's current file under a second name without taking it
+ * away from its path. Volumes without hard links get a copy.
+ */
+async function keepPrevious(path: string, backupPath: string): Promise<void> {
+  try {
+    await link(path, backupPath);
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error &&
+        (error.code === "EPERM" || error.code === "ENOTSUP" || error.code === "EOPNOTSUPP"))
+    ) {
+      throw error;
+    }
+    await copyFile(path, backupPath, constants.COPYFILE_EXCL);
+  }
 }
 
 async function cleanupStaging(workspaceRoot: string, staged: readonly StagedFile[]): Promise<void> {
