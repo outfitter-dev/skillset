@@ -31,7 +31,7 @@ skillset check --root .
 skillset check --only outputs --root .
 ```
 
-Bare `build` previews; `check` validates and never creates the missing baseline. If diagnostics or collisions prevent a safe write, resolve them before applying. Preserve unmanaged originals. After changing source, preview again, apply only the approved plan, then repeat the checks. Do not report a nonzero check as clean.
+Bare `build` previews; `check` validates and never creates the missing baseline. If diagnostics or collisions prevent a safe write, resolve them before applying. Preserve unmanaged originals. After changing source, preview again, apply only the approved plan, then repeat the checks. Do not report a nonzero check as clean. When the task is to review or tighten the skills themselves, also run `skillset check --only lint --root .`; its warnings are advice, and exit `2` means it could not finish.
 
 ## Inspect and Repair
 

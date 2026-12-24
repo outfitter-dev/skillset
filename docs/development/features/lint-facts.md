@@ -6,7 +6,7 @@ description: Lint facts are the typed measurements of skills, plugins, evals, ru
 
 A lint fact is one measured value with an owner, a phase, and an availability state. Lint rules read facts instead of opening files, so two rules can't measure the same thing differently.
 
-The [lint operation](lint.md) reads them. No command reports facts yet, and `skillset check` is unchanged.
+The [lint operation](lint.md) reads them. `skillset explain <path>` shows the facts for the unit that owns a path.
 
 ## Ownership
 

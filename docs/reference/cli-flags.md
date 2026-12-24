@@ -59,7 +59,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--lines <value>` | `selection` | `value` | Limit retained run output lines. |
 | `--list` | `output` | `boolean` | List integrity-checked generated-output backups without restoring them. |
 | `--name <value>` | `input` | `value` | Set a route-specific human or stable name where the route permits it. |
-| `--only <value>...` | `selection` | `repeatable-value` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
+| `--only <value>...` | `selection` | `repeatable-value` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds, or lint for the lint report on its own. |
 | `--plugin <value>...` | `selection` | `repeatable-value` | Select plugins for an ad hoc test rendering. |
 | `--pre-commit` | `selection` | `boolean` | Select the pre-commit hook snippet. |
 | `--pre-push` | `selection` | `boolean` | Select the pre-push hook snippet. |
@@ -78,7 +78,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--remove` | `mode` | `boolean` | Remove only the unchanged generated-edit hook recorded by setup. |
 | `--scope <value>` | `selection` | `value` | Select where hook configuration lands; never changes workspace roots. |
 | `--script <value>` | `input` | `value` | Set the script action for a new adaptive hook. |
-| `--since <value>` | `selection` | `value` | Select the Git baseline for change-aware checks or ledgers. |
+| `--since <value>` | `selection` | `value` | Select the Git baseline for change-aware checks, lint, or ledgers. |
 | `--staged` | `selection` | `boolean` | Restrict a change check or status read to staged changes. |
 | `--target <value>` | `selection` | `value` | Select one provider target for a route. |
 | `--targets <value>` | `selection` | `value` | Select the initial provider set for the new workspace. |

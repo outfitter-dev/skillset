@@ -82,6 +82,8 @@ explicitly in its result or through `CliOutputError`. The report command uses
 failures use `4`.
 Interactive prompt cancellation uses `130`.
 
+`check --only lint` also uses `2` when lint is incomplete: a rule could not finish, or `--since` lacks the evidence to choose what to report. It uses `1` for a blocking finding and `0` when only warnings remain. With `--json`, an incomplete run has `data.status: "incomplete"` and diagnostics whose codes start with `lint.`; a usage error has the code `cli.usage` and no report.
+
 The accepted [ADR-0023 exit-code contract](../../adrs/0023-versioned-structured-output-for-cli-automation.md#exit-codes-classify-outcomes)
 assigns unexpected unclassified exceptions to `4`, while the current shared
 classifier defaults them to `1`. The choice between implementing that accepted

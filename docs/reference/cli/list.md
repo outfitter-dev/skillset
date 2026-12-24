@@ -22,4 +22,4 @@ skillset list [--details] [--json] [--only <skills|plugins|instructions>...] [--
 | `--details` | Show projection-level source and output paths. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds, or lint for the lint report on its own. |

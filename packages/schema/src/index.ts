@@ -275,12 +275,15 @@ export type {
 export { LINT_REPORT_SCHEMA } from "./lint-report";
 export type {
   LintContributor,
+  LintExplanation,
   LintFinding,
   LintFindingSeverity,
+  LintMissingEvidence,
   LintRange,
   LintReport,
   LintRuleCoverage,
   LintRuleId,
+  LintSelection,
   LintSkip,
   LintUnrecognized,
 } from "./lint-report";

@@ -69,6 +69,8 @@ export type ExplainKind =
   | "source-island"
   | "source-project-agent"
   | "source-plugin"
+  /** A shared file that units read, known from lint's references. */
+  | "source-shared"
   | "generated"
   | "unknown";
 

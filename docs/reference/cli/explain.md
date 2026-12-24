@@ -22,4 +22,4 @@ skillset explain <path> [--activation] [--json] [--only <skills|plugins|instruct
 | `--activation` | Inspect bounded provider activation evidence for status or explain. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds, or lint for the lint report on its own. |
