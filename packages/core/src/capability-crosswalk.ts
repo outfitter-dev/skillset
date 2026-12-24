@@ -603,8 +603,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the shared rendered-output advisories. The same checks run in the same order.
-      "sha256:ca55c541eb115bbf92e6d0fae4c4e3da6d8612799f6bf0db8d9ec0c5a2e0e702",
+      // Reviewed the split of the authored rule-scope warnings. Import and adoption are untouched and build order is unchanged.
+      "sha256:2de46d3f23f6f1d85214e8d7242c975b3186f4c7aa2174839cf0f59f273d5793",
     path: "packages/core/src/build.ts",
   },
   {
