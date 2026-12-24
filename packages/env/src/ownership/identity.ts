@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
  * remote identity AND the checkout's git common-directory identity, with an
  * explicit local-only fallback when no remote exists.
  */
-import { existsSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import { isolatedGitEnv } from "../git-env";
@@ -123,11 +123,16 @@ const git = (
   return { code: proc.status, kind: "exit", reason };
 };
 
-/** Whether `root` or a parent directory holds a `.git` entry. */
+/**
+ * Whether `root` or a parent directory holds a `.git` entry. A link that leads
+ * nowhere is still an entry, and an entry that cannot be examined throws.
+ * `root` must be a real path, because Git walks up from there.
+ */
 const hasGitEntry = (root: string): boolean => {
   const parent = path.dirname(root);
   return (
-    existsSync(path.join(root, ".git")) ||
+    lstatSync(path.join(root, ".git"), { throwIfNoEntry: false }) !==
+      undefined ||
     (parent !== root && hasGitEntry(parent))
   );
 };
@@ -141,7 +146,7 @@ const gitDirectory = (
   if (read.kind === "ok" && read.out.length > 0) {
     return realpathSync(gitCommonDirPath(repoRoot, read.out));
   }
-  if (!hasGitEntry(path.resolve(repoRoot))) {
+  if (!hasGitEntry(realpathSync(repoRoot))) {
     throw new NotARepositoryError(`${repoRoot} is not a git repository`);
   }
   const reason = read.kind === "ok" ? "no output" : read.reason;

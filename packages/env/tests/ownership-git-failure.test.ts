@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -65,6 +66,54 @@ describeWithGit("when Git cannot say which repository this is", () => {
         expect(report.report.refusals.join("\n")).toMatch(reason);
         expect(() => applyValue(root, broken, config("two"))).toThrow(reason);
         expect(readFileSync(file, "utf-8")).toBe(edited);
+      },
+      SLOW
+    );
+  }
+
+  const brokenEntries = [
+    {
+      name: "its .git entry is a broken link",
+      prepare: (root: string) => {
+        rmSync(path.join(root, ".git"), { force: true, recursive: true });
+        symlinkSync("missing-git-directory", path.join(root, ".git"));
+        return root;
+      },
+    },
+    {
+      name: "it is reached through a link and its .git entry is broken",
+      prepare: (root: string, scratch: string) => {
+        rmSync(path.join(root, ".git"), { force: true, recursive: true });
+        writeFileSync(path.join(root, ".git"), "gitdir: missing\n");
+        const nested = path.join(root, "nested");
+        mkdirSync(nested);
+        writeFileSync(
+          path.join(nested, OUTPUT),
+          readFileSync(path.join(root, OUTPUT))
+        );
+        const link = path.join(scratch, "link");
+        symlinkSync(nested, link);
+        return link;
+      },
+    },
+  ];
+  for (const { name, prepare } of brokenEntries) {
+    test(
+      `keeps a generated file when ${name}`,
+      () => {
+        using fixture = createScratch({ layers: [] });
+        const root = fixture.repo.dir;
+        const env = checkoutEnv(root, fixture.env);
+        applyValue(root, env, config("one"));
+        const target = prepare(root, fixture.root);
+        const before = readFileSync(path.join(target, OUTPUT), "utf-8");
+        const reason = /rev-parse --git-common-dir failed/u;
+
+        const report = checkValue(target, env, config("two"));
+
+        expect(report.report.refusals.join("\n")).toMatch(reason);
+        expect(() => applyValue(target, env, config("two"))).toThrow(reason);
+        expect(readFileSync(path.join(target, OUTPUT), "utf-8")).toBe(before);
       },
       SLOW
     );
