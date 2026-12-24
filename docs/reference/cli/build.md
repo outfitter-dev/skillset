@@ -26,7 +26,7 @@ skillset build --repair [path...] [--discard-edits] [--yes]
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--repair <value>...` | Classify generated output against the lock and a fresh render, restoring missing output and refusing to discard hand edits. Names the managed output paths to repair, or repairs all of them. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions. |
 | `--updated` | Select only generated output affected by current source, the default build mode. |
 | `--yes` | Confirm a fully specified plan-first mutation without prompting. |
 

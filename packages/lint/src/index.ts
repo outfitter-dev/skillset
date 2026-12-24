@@ -30,6 +30,7 @@ export type {
 export { directReaders, transitiveReaders } from "./facts";
 export { runCountPolicy, type CountSubject } from "./count-policy";
 export {
+  bodyIncludes,
   capabilityRules,
   runCapabilityRules,
   type CapabilityRule,

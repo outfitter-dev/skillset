@@ -2,12 +2,27 @@ import { describe, expect, test } from "bun:test";
 
 import {
   workbenchDiagnosticFromLintDiagnostic,
+  workbenchDiagnosticFromLintFinding,
   workbenchDiagnosticsFromLintDiagnostics,
   selectWorkbenchDiagnostics,
 } from "../index";
 import type { LintDiagnostic } from "@skillset/lint";
+import type { LintFinding } from "@skillset/schema";
 import type { WorkbenchLintDiagnosticInput } from "../lint-bridge";
 import type { WorkbenchDiagnostic } from "../types";
+
+const FINDING = {
+  artifacts: [".agents/skills/demo/SKILL.md"],
+  code: "skill/body-characters",
+  message: "Too long.",
+  owners: ["skill:demo"],
+  phase: "rendered",
+  range: { line: 9, path: ".skillset/skills/demo/SKILL.md" },
+  remediation: "Move detail into references.",
+  ruleId: "skill/body-characters",
+  scope: "skill",
+  severity: "warning",
+} satisfies LintFinding;
 
 describe("lint bridge", () => {
   test("maps lint diagnostics into Workbench diagnostics", () => {
@@ -103,5 +118,28 @@ describe("lint bridge", () => {
     expect(found.help).toBeUndefined();
     expect(found.severity).toBe("error");
     expect(found.ruleId).toBe("lint/skill-name-required");
+  });
+
+  test("maps a report finding to its authored location", () => {
+    const finding: LintFinding = FINDING;
+    expect(workbenchDiagnosticFromLintFinding(finding)).toEqual({
+      help: ["Move detail into references."],
+      location: { line: 9, path: ".skillset/skills/demo/SKILL.md" },
+      message: "Too long.",
+      ruleId: "lint/skill/body-characters",
+      scope: "source",
+      severity: "warning",
+      subject: { id: "skill:demo", kind: "skill", path: ".skillset/skills/demo/SKILL.md" },
+    } satisfies WorkbenchDiagnostic);
+  });
+
+  test("points a finding without an authored location at its rendered file", () => {
+    const { range: _range, ...finding } = FINDING;
+    expect(workbenchDiagnosticFromLintFinding(finding)).toMatchObject({
+      location: { path: ".agents/skills/demo/SKILL.md" },
+      scope: "generated",
+    });
+    const { artifacts: _artifacts, ...bare } = finding;
+    expect(workbenchDiagnosticFromLintFinding(bare).location).toBeUndefined();
   });
 });

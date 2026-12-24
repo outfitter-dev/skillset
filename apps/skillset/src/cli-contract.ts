@@ -233,7 +233,7 @@ export const CLI_FLAGS = {
   },
   "--only": {
     family: "selection",
-    meaning: "Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds.",
+    meaning: "Select output kinds with skills, plugins, or instructions.",
     value: "repeatable-value",
   },
   "--plugin": {

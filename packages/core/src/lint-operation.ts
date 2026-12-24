@@ -17,12 +17,12 @@ import {
 import { diagnoseAuthoredScopes, diagnoseRenderedOutput } from "./build";
 import { inspectWithDetail } from "./lint";
 import { observeWorkspace } from "./lint-facts";
+import { selectChanged, unitAt, type LintChanges } from "./lint-selection";
 import {
   SkillsetFeatureDiagnosticError,
   sourceWarningDiagnostic,
   type SkillsetDiagnostic,
 } from "./operation-result";
-import { isPathInside } from "./path";
 import { targetNames } from "./targets";
 import type { BuildGraph, TargetName } from "./types";
 
@@ -77,13 +77,27 @@ const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
 /** Stands in for the render's error, which the report lists once in full. */
 const RENDER_FAILED = "the render failed with an error listed in this report";
 
+export interface LintWorkspaceOptions {
+  /** Report only on units these changes can affect. The whole workspace is still judged. */
+  readonly changes?: LintChanges;
+  readonly policy?: LintPolicy;
+}
+
 /**
  * Lint one resolved workspace: every existing check once, plus the capability
  * rules, from a single render. Like `inspectSkillset`, this takes a loaded
  * graph, so a workspace that cannot load throws in `loadBuildGraph`. A render
  * that fails gives an incomplete report instead.
  */
-export async function lintWorkspace(graph: BuildGraph, policy?: LintPolicy): Promise<LintReport> {
+export async function lintWorkspace(graph: BuildGraph, options: LintWorkspaceOptions = {}): Promise<LintReport> {
+  return (await lintWithFacts(graph, options)).report;
+}
+
+/** `lintWorkspace` for a caller that also shows the measurements behind the report. */
+export async function lintWithFacts(
+  graph: BuildGraph,
+  { changes, policy }: LintWorkspaceOptions = {}
+): Promise<{ readonly facts: LintFactSet; readonly report: LintReport }> {
   const inspected = await inspectWithDetail(graph);
   const { facts, render } = await observeWorkspace(graph);
   const emitted: Emitted[] = [
@@ -129,23 +143,51 @@ export async function lintWorkspace(graph: BuildGraph, policy?: LintPolicy): Pro
       skipped: entry.skipped.map((skip) => skip.detail === render.reason ? { ...skip, detail: RENDER_FAILED } : skip),
     }),
   ].toSorted((left, right) => left.ruleId < right.ruleId ? -1 : 1);
-  const count = (severity: LintFinding["severity"]) =>
-    [...findings, ...unrecognized].filter((item) => item.severity === severity).length;
-  const errors = count("error");
+  const selected = changes === undefined ? undefined : selectChanged(
+    graph,
+    facts,
+    new Set(render.state === "observed" ? render.value.map((file) => file.path) : []),
+    changes
+  );
+  const units = selected === undefined ? undefined : new Set(selected.units);
+  // A finding without an owner cannot be ruled out, so it always shows.
+  const shown = units === undefined
+    ? findings
+    : findings.filter(({ owners }) => owners.length === 0 || owners.some((owner) => units.has(owner)));
+  const errors = countOf([...shown, ...unrecognized], "error");
   const rulesIncomplete = coverage.filter(({ state }) => state === "incomplete").length;
-  return {
+  const incomplete = rulesIncomplete > 0 || (selected?.missingEvidence.length ?? 0) > 0;
+  const report: LintReport = {
     coverage,
-    findings,
+    findings: shown,
     schema: LINT_REPORT_SCHEMA,
-    status: rulesIncomplete > 0 ? "incomplete" : errors > 0 ? "blocked" : "passed",
+    ...(selected === undefined ? {} : {
+      selection: {
+        ...selected,
+        notSelected: {
+          errors: countOf(findings, "error") - countOf(shown, "error"),
+          units: facts.units.length - selected.units.length,
+          warnings: countOf(findings, "warning") - countOf(shown, "warning"),
+        },
+      },
+    }),
+    status: incomplete ? "incomplete" : errors > 0 ? "blocked" : "passed",
     summary: {
       errors,
       rulesIncomplete,
       rulesRun: coverage.filter(({ state }) => state === "ran").length,
-      warnings: count("warning"),
+      warnings: countOf([...shown, ...unrecognized], "warning"),
     },
     unrecognized,
   };
+  return { facts, report };
+}
+
+function countOf(
+  items: readonly { readonly severity: LintFinding["severity"] }[],
+  severity: LintFinding["severity"]
+): number {
+  return items.filter((item) => item.severity === severity).length;
 }
 
 function renderFailure(
@@ -153,10 +195,19 @@ function renderFailure(
   rootPath: string
 ): Emitted {
   if (!(error instanceof SkillsetFeatureDiagnosticError)) {
-    return { code: "render-failed", message: reason.replaceAll(`${rootPath}${path.sep}`, ""), severity: "error" };
+    return {
+      code: "render-failed",
+      message: withoutPrefix(reason).replaceAll(`${rootPath}${path.sep}`, ""),
+      severity: "error",
+    };
   }
   const { code, featureId, message, path: source } = error;
-  return { code, featureId, message, ...(source === undefined ? {} : { path: source }), severity: "error" };
+  return { code, featureId, message: withoutPrefix(message), ...(source === undefined ? {} : { path: source }), severity: "error" };
+}
+
+/** Errors name the program for the terminal, once for each error they wrap. A finding does not. */
+export function withoutPrefix(message: string): string {
+  return message.replaceAll(/(^|: )(?:skillset: )+/gu, "$1");
 }
 
 /**
@@ -232,17 +283,17 @@ function severityOf({ severity }: Emitted): LintFinding["severity"] {
   return severity === "error" ? "error" : "warning";
 }
 
-/** The unit authored at `source`, else the skill or plugin around it, else whoever renders `output`. */
+/**
+ * The unit authored at `source`, else the skill or plugin around it, else
+ * whoever renders `output`. A lock entry names one source for an output that
+ * several rules compose, and a problem with that output belongs to them all.
+ */
 function ownersOf(facts: LintFactSet, source: string | undefined, output: string | undefined): readonly string[] {
-  if (source !== undefined) {
-    const around = (kind: "plugin" | "skill") =>
-      facts.units.find((unit) => unit.kind === kind && isPathInside(path.posix.dirname(unit.path), source));
-    const owner = facts.units.find((unit) => unit.path === source) ?? around("skill") ?? around("plugin");
-    if (owner !== undefined) return [owner.id];
-  }
-  return output === undefined
+  const owner = source === undefined ? undefined : unitAt(facts, source);
+  const composers = output === undefined
     ? []
     : facts.facts.find(({ artifact }) => artifact?.path === output)?.owners ?? [];
+  return owner === undefined || composers.includes(owner.id) ? composers : [owner.id];
 }
 
 /**

@@ -62,6 +62,16 @@ const judge = (ruleId: CapabilityRuleId, ...input: Parameters<typeof runCapabili
   };
 };
 
+/** What each rule says at one above its limit. */
+const EXCESS: Readonly<Record<keyof typeof countRules, string>> = {
+  "plugin/discovery-budget": "skill descriptions add up to 8 characters; the limit is 7",
+  "plugin/skill-count": "plugin has 31 skills; the limit is 30",
+  "skill/body-characters": "body is 10,001 characters; the limit is 10,000",
+  "skill/body-lines": "body is 501 lines; the limit is 500",
+  "skill/description-budget": "description is 501 characters; the limit is 500",
+  "workspace/plugin-count": "workspace has 8 plugins; the limit is 7",
+};
+
 describe("budget rules", () => {
   const ruleIds = Object.keys(countRules) as (keyof typeof countRules)[];
   const unitFor = { eval: WORKSPACE, plugin: PLUGIN, rules: WORKSPACE, skill: skillUnit("s"), workspace: WORKSPACE };
@@ -80,7 +90,7 @@ describe("budget rules", () => {
     expect(at(max + 1).findings).toMatchObject([{
       actual: max + 1,
       code: ruleId,
-      message: `${name} is ${max + 1}, maximum is ${max}`,
+      message: EXCESS[ruleId],
       owners: [unit.id],
       range: { path: unit.path },
       remediation: capabilityRules[ruleId].remediation,
@@ -113,7 +123,7 @@ describe("budget rules", () => {
       fact("skill/bodyCharacters", "s", seen(10_001)),
       fact("skill/bodyCharacters", "s", seen(10_002), rendered("a/SKILL.md")),
     ]));
-    expect(findings).toMatchObject([{ actual: 10_001, message: "bodyCharacters is 10001, maximum is 10000", phase: "source" }]);
+    expect(findings).toMatchObject([{ actual: 10_001, message: "body is 10,001 characters; the limit is 10,000", phase: "source" }]);
     expect(findings[0]).not.toHaveProperty("artifacts");
   });
 
@@ -126,7 +136,7 @@ describe("budget rules", () => {
       actual: 30_000,
       artifacts: ["a/SKILL.md"],
       contributors: [{ amount: 20_000, path: "note.md" }],
-      message: "bodyCharacters is 30000, maximum is 10000 (10013 before includes)",
+      message: "body is 30,000 characters (10,013 before includes); the limit is 10,000",
       phase: "rendered",
       range: { line: 3, path: "s/SKILL.md" },
     }]);

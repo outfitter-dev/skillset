@@ -38,7 +38,7 @@ The generated [`build` reference](../cli/build.md) owns the exact flags. The [de
 
 ## Filter Destinations
 
-`--only` filters output kinds for `build`, `diff`, `list`, and `explain`. Repeat it to select several kinds. Omit it to select all kinds. `check --only <kind>` checks generated output for the selected kinds; `check --only outputs` checks all kinds and cannot be combined with a kind filter.
+`--only` filters output kinds for `build`, `diff`, `list`, and `explain`. Repeat it to select several kinds. Omit it to select all kinds. `check --only <kind>` checks generated output for the selected kinds; `check --only outputs` checks all kinds and cannot be combined with a kind filter. `check --only lint` is separate: it runs the [lint report](../cli/check.md) instead of checking output, and can't be combined with output kinds.
 
 | Kind      | Selected destination                              |
 | --------- | ------------------------------------------------- |

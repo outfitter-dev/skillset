@@ -5,18 +5,20 @@ import type {
 } from "@skillset/core";
 import { targetNames } from "@skillset/core";
 import {
-  explainPath,
   listFeatureCapabilities,
   listGeneratedEntries,
   listSourceSkills,
 } from "@skillset/core/internal/authoring";
 import { diffSkillsetResult } from "@skillset/core/internal/build";
+import { explainWithLint, type ExplainedPath } from "@skillset/core/internal/lint-explain";
 import type {
   SkillsetOptions,
   SourceOrigin,
   TargetName,
 } from "@skillset/core/internal/types";
-import type { SkillsetCliDiagnostic } from "@skillset/schema";
+import type {
+  SkillsetCliDiagnostic,
+} from "@skillset/schema";
 
 import type { ActivationProviderCommandRunner } from "./activation-inspection";
 import { printActivationInspection } from "./activation-presentation";
@@ -30,6 +32,7 @@ import {
   createInteractiveSession,
   type InteractiveSession,
 } from "./interactive-session";
+import { renderLintExplanation } from "./lint-presentation";
 import { runLookupCommand } from "./lookup-cli";
 import { inspectWorkspaceStatus, type WorkspaceStatusReport } from "./status-report";
 import {
@@ -184,8 +187,8 @@ export async function runExplainCommand(
   }
   return runFiniteCommand({
     execute: async () => {
-      const result = await explainPath(rootPath, path, options);
-      if (!activation || result.kind === "unknown") return result;
+      const result = await explainWithLint(rootPath, path, options);
+      if (!activation || isUnexplained(result)) return result;
       const drift = await diffSkillsetResult(rootPath, options, {
         enforceRenderPolicy: false,
       });
@@ -211,21 +214,36 @@ export async function runExplainCommand(
         activation: activationReport,
       };
     },
-    exitCode: (result) => (result.kind === "unknown" ? 1 : 0),
+    exitCode: (result) => (isUnexplained(result) ? 1 : 0),
     json: (result) => ({
       command: "explain",
       data: result,
       diagnostics: explainDiagnostics(result),
-      kind: result.kind === "unknown" ? "diagnostics" : "data",
+      kind: isUnexplained(result) ? "diagnostics" : "data",
     }),
     jsonOutput,
     renderHuman: printExplainResult,
   });
 }
 
+/** Whether the path is unknown, or its outputs are because the render failed. */
+function isUnexplained({ kind, renderError }: ExplainedPath): boolean {
+  return kind === "unknown" || renderError !== undefined;
+}
+
 function explainDiagnostics(
-  result: Awaited<ReturnType<typeof explainPath>>
+  result: ExplainedPath
 ): readonly SkillsetCliDiagnostic[] {
+  if (result.renderError !== undefined) {
+    return [
+      {
+        code: "explain.render-failed",
+        message: result.renderError,
+        path: result.path,
+        severity: "error",
+      },
+    ];
+  }
   return result.kind === "unknown"
     ? result.notes.map(
         (message): SkillsetCliDiagnostic => ({
@@ -239,7 +257,7 @@ function explainDiagnostics(
 }
 
 function printExplainResult(
-  result: Awaited<ReturnType<typeof explainPath>> & {
+  result: ExplainedPath & {
     readonly activation?: Awaited<
       ReturnType<typeof inspectWorkspaceActivation>
     >;
@@ -407,6 +425,9 @@ function printExplainResult(
         writeLine(writer, `      risk: ${diagnostic}`);
       }
     }
+  }
+  if (result.lint.state === "observed") {
+    writeLine(writer, renderLintExplanation(result.lint.value));
   }
   for (const note of result.notes) {
     writeLine(writer, `  note: ${note}`);

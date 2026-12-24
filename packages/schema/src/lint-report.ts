@@ -1,5 +1,5 @@
 import type { TARGET_NAMES } from "./contracts";
-import type { LintPhase, LintScope, LintUnit } from "./lint-facts";
+import type { LintFact, LintObservation, LintPhase, LintScope, LintUnit } from "./lint-facts";
 
 type TargetName = (typeof TARGET_NAMES)[number];
 
@@ -81,11 +81,50 @@ export interface LintUnrecognized {
   readonly severity: LintFindingSeverity;
 }
 
+/** Something a changed-only run needed and could not have. Each makes the report incomplete. */
+export interface LintMissingEvidence {
+  /**
+   * `baseline-unavailable`: Git could not say what changed.
+   * `references-unavailable`: the render failed, so readers of shared files are unknown.
+   */
+  readonly code: "baseline-unavailable" | "references-unavailable";
+  readonly message: string;
+}
+
+/** What a changed-only run judged, and what it left out. */
+export interface LintSelection {
+  /** Changed source and configuration files, including source that Git ignores. */
+  readonly changedPaths: readonly string[];
+  /** Why every rule unit is selected, when files outside the source root are the cause. */
+  readonly everyRule?: string;
+  /** Why every unit is selected, when it is not because each one changed. */
+  readonly everything?: string;
+  /** How many of `changedPaths` Git ignores. Their history is unknown, so they count as changed. */
+  readonly ignoredPaths: number;
+  readonly missingEvidence: readonly LintMissingEvidence[];
+  /** What the report leaves out. These problems do not affect its status. */
+  readonly notSelected: {
+    readonly errors: number;
+    readonly units: number;
+    readonly warnings: number;
+  };
+  /** How many other files changed, such as generated output and files outside the source root. */
+  readonly otherChangedPaths: number;
+  /** The Git ref the changes are measured from. */
+  readonly since: string;
+  /** Selected unit ids: changed units, readers of changed files, and the plugins and workspace around them. */
+  readonly units: readonly string[];
+  /** Changed source files that belong to no unit and that no unit reads. They select nothing. */
+  readonly unownedPaths: readonly string[];
+}
+
 export interface LintReport {
   /** Every known rule once, including those that did not run. */
   readonly coverage: readonly LintRuleCoverage[];
   readonly findings: readonly LintFinding[];
   readonly schema: typeof LINT_REPORT_SCHEMA;
+  /** Set for a changed-only run. `coverage` still describes the whole workspace. */
+  readonly selection?: LintSelection;
   /** `incomplete` wins over `blocked`, and errors found are still listed. */
   readonly status: "blocked" | "incomplete" | "passed";
   readonly summary: {
@@ -95,4 +134,25 @@ export interface LintReport {
     readonly warnings: number;
   };
   readonly unrecognized: readonly LintUnrecognized[];
+}
+
+/** What lint knows about one authored path. */
+export interface LintExplanation {
+  /** Measurements of `units`. */
+  readonly facts: readonly LintFact[];
+  /** Findings about `units`, and those that the path's text adds to. */
+  readonly findings: readonly LintFinding[];
+  /** Units that read the path as shared text, or why they are unknown. */
+  readonly readers: LintObservation<{
+    /** Size of the text each reader includes. Missing when no unit includes it. */
+    readonly characters?: number;
+    readonly direct: readonly string[];
+    readonly lines?: number;
+    /** Every reader, including those that reach the path through another shared file. */
+    readonly transitive: readonly string[];
+  }>;
+  /** Status of the whole workspace's report, not of this path. */
+  readonly status: LintReport["status"];
+  /** The unit authored at the path, or the nearest skill or plugin around it. */
+  readonly units: readonly string[];
 }

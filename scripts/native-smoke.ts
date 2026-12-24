@@ -105,6 +105,36 @@ export async function smokeNativeExecutable(
       );
     }
 
+    const workspace = join(smokeRoot, "lint-workspace");
+    const skill = join(workspace, ".skillset", "skills", "smoke");
+    await mkdir(skill, { recursive: true });
+    await writeFile(join(workspace, "skillset.yaml"), "skillset:\n  schema: 1\n");
+    await writeFile(
+      join(skill, "SKILL.md"),
+      "---\nname: smoke\ndescription: Use for the smoke test.\n---\n\nBody.\n"
+    );
+    const lint = await run(
+      executable,
+      ["check", "--only", "lint", "--json", "--root", workspace],
+      isolatedPath
+    );
+    assertSuccess(lint, "read-only lint");
+    const lintResult = JSON.parse(lint.stdout) as {
+      readonly data?: {
+        readonly findings?: readonly { readonly ruleId?: string }[];
+        readonly status?: string;
+      };
+    };
+    if (
+      lintResult.data?.status !== "passed" ||
+      lintResult.data.findings?.[0]?.ruleId !== "eval/skill-coverage" ||
+      lint.stderr !== ""
+    ) {
+      throw new Error(
+        `Native lint did not return a completed report: ${lint.stdout}${lint.stderr}`
+      );
+    }
+
     const invalid = await run(executable, ["__native-invalid__"], isolatedPath);
     if (
       invalid.exitCode !== 2 ||

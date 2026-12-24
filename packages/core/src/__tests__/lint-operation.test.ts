@@ -39,7 +39,8 @@ async function load(files: Record<string, string>, config = WORKSPACE) {
   return loadBuildGraph(root);
 }
 
-const lint = async (files: Record<string, string>, policy?: LintPolicy) => lintWorkspace(await load(files), policy);
+const lint = async (files: Record<string, string>, policy?: LintPolicy) =>
+  lintWorkspace(await load(files), policy === undefined ? {} : { policy });
 
 function skill(name: string, body: string, { description = `Use ${name}.`, extra = "" } = {}): string {
   return `---\nname: ${name}\ndescription: ${description}\n${extra}---\n\n${body}\n`;

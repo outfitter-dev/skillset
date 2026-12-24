@@ -7,12 +7,7 @@ export type CountSubject = {
 }[keyof CountFacts];
 
 /** The one threshold comparison: a count equal to the maximum passes. */
-export const describeExcess = (
-  fact: string,
-  count: number,
-  max: number
-): string | undefined =>
-  count > max ? `${fact} is ${count}, maximum is ${max}` : undefined;
+export const exceeds = (count: number, max: number): boolean => count > max;
 
 export const runCountPolicy = <R extends Record<string, CountRule>>(
   registry: R,
@@ -35,10 +30,9 @@ export const runCountPolicy = <R extends Record<string, CountRule>>(
       if (count === undefined) {
         throw new Error(`Missing ${rule.fact} for ${id}`);
       }
-      const message = describeExcess(rule.fact, count, budget.max);
-      if (message !== undefined) {
+      if (exceeds(count, budget.max)) {
         diagnostics.push({
-          message,
+          message: `${rule.fact} is ${count}, maximum is ${budget.max}`,
           path: subject.path,
           rule: id,
           severity: policy.preset === "strict" ? "error" : "warn",

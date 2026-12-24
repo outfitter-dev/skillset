@@ -7,10 +7,12 @@ import {
   resolveOperationalPath,
   verifySkillsetResult,
 } from "@skillset/core";
+import { lintWorkspace } from "@skillset/core/internal/lint-operation";
+import { lintedLocations } from "@skillset/core/internal/lint-selection";
 import { toLogicalDiagnosticPath } from "@skillset/core/internal/path";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
-import type { SkillsetCliDiagnostic } from "@skillset/schema";
+import type { LintReport, SkillsetCliDiagnostic } from "@skillset/schema";
 
 import {
   ciSkillset,
@@ -21,14 +23,17 @@ import {
 import type { CiReport } from "./ci";
 import { serializeDiagnostics } from "./cli-diagnostics";
 import { rememberKnownSkillsetWorkspace } from "./cli-known-workspaces";
+import { runFiniteCommand } from "./cli-finite-command";
 import { printCliJsonData } from "./cli-output";
 import {
   printDiagnostics,
 } from "./cli-renderers";
+import { readWorkingChanges } from "./git-changes";
+import { lintDiagnostics, renderLintReport } from "./lint-presentation";
 
 export interface CheckCommandRequest {
   readonly changeSince: string | undefined;
-  readonly checkOnly: "outputs" | undefined;
+  readonly checkOnly: "lint" | "outputs" | undefined;
   readonly checkWrite: boolean;
   readonly ciFix: boolean;
   readonly ciMode: boolean;
@@ -49,6 +54,9 @@ export async function runCheckCommand({
   options,
   rootPath,
 }: CheckCommandRequest): Promise<void> {
+  if (checkOnly === "lint") {
+    return runLintCheck({ jsonOutput, options, rootPath, since: changeSince });
+  }
   if (checkOnly === "outputs") {
     const result = await verifySkillsetResult(rootPath, options);
     if (jsonOutput) {
@@ -105,6 +113,40 @@ export async function runCheckCommand({
     await rememberKnownSkillsetWorkspace(rootPath, options);
   }
   return;
+}
+
+const LINT_EXIT_CODES: Readonly<Record<LintReport["status"], number>> = {
+  blocked: 1,
+  incomplete: 2,
+  passed: 0,
+};
+
+/** A workspace that cannot load fails as it does for `--only outputs`, before there is a report. */
+function runLintCheck({ jsonOutput, options, rootPath, since }: {
+  readonly jsonOutput: boolean;
+  readonly options: SkillsetOptions;
+  readonly rootPath: string;
+  readonly since: string | undefined;
+}): Promise<void> {
+  return runFiniteCommand({
+    execute: async () => {
+      const graph = await loadBuildGraph(rootPath, options);
+      return lintWorkspace(graph, since === undefined
+        ? {}
+        : { changes: { paths: await readWorkingChanges(rootPath, since, lintedLocations(graph)), since } });
+    },
+    exitCode: ({ status }) => LINT_EXIT_CODES[status],
+    json: (report) => ({
+      command: "check",
+      data: report,
+      diagnostics: lintDiagnostics(report),
+      kind: "diagnostics",
+    }),
+    jsonOutput,
+    renderHuman: (report, writer) => {
+      writer.stdout.write(`${renderLintReport(report)}\n`);
+    },
+  });
 }
 
 function ciReportDiagnostics(

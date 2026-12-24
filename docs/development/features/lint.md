@@ -1,12 +1,20 @@
 ---
-description: The lint operation runs every existing check and the capability rules over one resolved workspace and returns a versioned report.
+description: The lint operation runs every check and capability rule over one workspace for the CLI, explain, and editors.
 ---
 
 # Lint Operation
 
 `lintWorkspace` runs the existing checks and the capability rules over one resolved [workspace](../../glossary.md#workspace) and returns one report. It renders once, writes nothing, and makes no network or model calls.
 
-No command calls it yet. `skillset check`, `skillset check --ci`, and `skillset build` keep their output.
+Three readers share it, so they can't disagree about a problem:
+
+| Reader | What it shows |
+| --- | --- |
+| `skillset check --only lint [--since <ref>] [--json]` | The report. The JSON envelope carries it whole in `data`. |
+| `skillset explain <path> [--json]` | The findings and measured facts for the unit that owns the path, in the `lint` field |
+| `workbenchDiagnosticFromLintFinding` in `@skillset/workbench` | A finding as an editor diagnostic, at the same path and line, with the rule ID prefixed by `lint/` |
+
+`skillset check`, `skillset check --only outputs`, `skillset check --ci`, and `skillset build` don't run it and keep their output.
 
 ## Ownership
 
@@ -15,18 +23,23 @@ No command calls it yet. `skillset check`, `skillset check --ci`, and `skillset 
 | The report contract, `skillset.lint.report@1` | `packages/schema/src/lint-report.ts` |
 | The capability rules and their default limits | `packages/lint/src/capability-rules.ts` |
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
+| Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
+| What lint knows about one path | `explainWithLint` in `packages/core/src/lint-explain.ts` |
+| Git, text output, and exit codes | `check-cli.ts`, `git-changes.ts`, and `lint-presentation.ts` in `apps/skillset/src/` |
 
-`lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph and an optional `LintPolicy`. It doesn't look for a policy file.
+`lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph, and optionally the changed files and a `LintPolicy`. It doesn't run Git or look for a policy file.
 
 ## Status
 
 | Status | Meaning |
 | --- | --- |
-| `passed` | Every rule that applies ran, and nothing is an error. Warnings can remain. |
-| `blocked` | Every rule that applies ran, and at least one finding is an error. |
-| `incomplete` | A rule could not judge something. This wins over `blocked`, and the errors are still listed. |
+| `passed` | Every rule that applies ran, and nothing reported is an error. Warnings can remain. |
+| `blocked` | Every rule that applies ran, and at least one reported finding is an error. |
+| `incomplete` | A rule could not judge something, or the selection lacks evidence. This wins over `blocked`, and the errors are still listed. |
 
-A workspace that can't load throws from `loadBuildGraph`, as it does for `skillset check`. A workspace that loads but can't render gives an `incomplete` report: the source rules still run, each rule that needs the [render](../../glossary.md#render) is `incomplete`, and the error that stopped the render is listed once with its message.
+`check --only lint` exits `0`, `1`, and `2` for these, in that order.
+
+A workspace that can't load throws from `loadBuildGraph`. The command then fails exactly as `skillset check --only outputs` does: exit `1`, the error on standard error, and a `cli.failure` envelope with no report under `--json`. A workspace that loads but can't render gives an `incomplete` report: the source rules still run, each rule that needs the [render](../../glossary.md#render) is `incomplete`, and the error that stopped the render is listed once with its message.
 
 `coverage` has one entry for each rule:
 
@@ -37,7 +50,48 @@ A workspace that can't load throws from `loadBuildGraph`, as it does for `skills
 | `disabled` | The rule has no limit, so it didn't run. |
 | `not-applicable` | The workspace has nothing for the rule to judge. |
 
-Drafts, explicit-only skills, and absent values are also listed under `skipped`, but they don't make a rule incomplete.
+Drafts, explicit-only skills, and absent values are also listed under `skipped`, but they don't make a rule incomplete. The text output leaves them out, along with disabled rules; the JSON report has both.
+
+## Changed Files Only
+
+`--since <ref>` compares the merge base of `HEAD` and the ref with the working tree, so it covers committed, staged, unstaged, and untracked files. A rename counts as a deletion and an addition. Git keeps no history for a file it ignores, so an ignored source or config file always counts as changed. Reading the changes doesn't refresh Git's index, so a file that was touched but not edited can be listed until another Git command refreshes it.
+
+When Git can't tell exactly what changed, more is selected, not less. Some changes Git doesn't report at all, so `--since` misses them: edits to a file marked with `git update-index --assume-unchanged` or `--skip-worktree`, ignored files inside a submodule, and the removal of a directory that held only ignored or untracked files. Run without `--since` to check everything.
+
+The whole workspace is still linted, and `selection` then decides which findings are reported:
+
+| Changed file | Units selected |
+| --- | --- |
+| A file in a skill, rule, subagent, or [target-native island](../../reference/features/target-native-islands.md) | That unit |
+| A shared file | Every unit that reads it, directly or through another shared file, or declares it as a resource |
+| A plugin's `skillset.yaml` | The plugin and all its skills |
+| Another file in a plugin | The plugin |
+| The workspace manifest or config, a file outside the source root that a source file names, native `AGENTS.md`, the workspace `LICENSE.txt`, a test declaration, or a workspace hook | Everything |
+| A deleted source file outside a surviving skill | Everything, because nothing left says who used it |
+| A submodule or nested repository in the source, because Git doesn't list the files that changed in it | Everything |
+| Any file or none, when the source holds a symbolic link, or one leads to a directory a rule covers or to an `AGENTS.override.md`, because Git doesn't report what changed behind a link | Everything |
+| Outside the source root: a file added or deleted, an `AGENTS.override.md` that Git ignores, or a changed submodule or nested repository | Every rule, because rules check that directories exist and that nothing shadows them. A new generated file doesn't count. |
+| A source file that no unit owns or reads, such as `.gitkeep` | None. `unownedPaths` lists it. |
+| New or edited generated output, change records, or an edit to any other file outside the source root | None |
+
+`changedPaths` lists the changed source and config files, and `ignoredPaths` says how many of them Git ignores. `otherChangedPaths` counts every other changed file.
+
+When any unit is selected, its plugin and the workspace are too, so totals across units are still judged. Errors and warnings in units that weren't selected are counted in `notSelected`; they aren't reported and don't block. Three things always show: incomplete rules, `unrecognized` codes, and findings with no known owner.
+
+`missingEvidence` says why a selection can't be trusted. Any entry makes the report `incomplete` and selects everything:
+
+| Code | Cause |
+| --- | --- |
+| `baseline-unavailable` | The ref doesn't resolve, it has no merge base with `HEAD`, or the workspace isn't in Git |
+| `references-unavailable` | The render failed, so the readers of a shared file are unknown |
+
+## Explaining a Path
+
+`skillset explain <path>` accepts a source file, a generated file, or a shared file. For a shared file it lists the units that read it, the size it adds, and the findings it contributes to. A skill's evals file is explained as part of the skill. `lint.state` is `absent` for a path lint doesn't measure, which doesn't change the exit code.
+
+When the render fails, `explain` still shows the findings and measurements for a source file that a unit owns. It exits `1` with the error under `explain.render-failed`, because the file's outputs are unknown.
+
+`explain` takes only paths, so it doesn't describe a rule. Each finding carries its message, limit, and advice, and the table below lists the rules.
 
 ## Capability Rules
 
@@ -96,4 +150,7 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 ## Evidence
 
 - `packages/lint/src/__tests__/capability-rules.test.ts` covers the boundary of every limit, unavailable values, contributors in the unit of the limit, and the single finding for source and rendered breaches.
+- `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
+- `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
+- `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.
 - `packages/core/src/__tests__/lint-operation.test.ts` compares the report with `skillset check` and `skillset build` diagnostics over the repository's fixtures, and covers failed renders, unmapped codes, and explicit-only skills.
