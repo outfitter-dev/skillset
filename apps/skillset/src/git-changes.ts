@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
+import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "@skillset/core/internal/fs-existence";
 import type { LintChangedPath } from "@skillset/core/internal/lint-selection";
 import type { LintObservation } from "@skillset/schema";
 
@@ -59,8 +60,12 @@ export async function readWorkingChanges(
   return { state: "observed", value: [...changes.values()] };
 }
 
+/** A path that cannot be read counts as a directory, so everything is selected. */
 async function isDirectory(path: string): Promise<boolean> {
-  return lstat(path).then((entry) => entry.isDirectory(), () => false);
+  return lstat(path).then(
+    (entry) => entry.isDirectory(),
+    (error: unknown) => !isMissingPathError(error, MISSING_PATH_ENOENT_OR_ENOTDIR)
+  );
 }
 
 function entries(output: string): readonly string[] {

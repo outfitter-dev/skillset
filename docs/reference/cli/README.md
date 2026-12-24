@@ -29,7 +29,7 @@ These pages are generated from the same typed presentation and flag contracts us
 ## Inspect
 
 - [`skillset eval`](./eval.md) — List, run, and inspect portable skill evals.
-- [`skillset explain`](./explain.md) — Explain a path's ownership, provenance, and lint findings, or a shared file's readers.
+- [`skillset explain`](./explain.md) — Explain a path's ownership, provenance, lint findings, and readers.
 - [`skillset list`](./list.md) — List authored units and their generated outputs.
 - [`skillset lookup`](./lookup.md) — Look up schema, provider facts, and scoped capability fidelity.
 - [`skillset report`](./report.md) — Inspect immutable operational reports.

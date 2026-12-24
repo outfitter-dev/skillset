@@ -171,7 +171,7 @@ const PRESENTATION = {
   },
   explain: {
     group: "Inspect",
-    summary: "Explain a path's ownership, provenance, and lint findings, or a shared file's readers.",
+    summary: "Explain a path's ownership, provenance, lint findings, and readers.",
     examples: ["skillset explain .skillset/skills/demo/SKILL.md", "skillset explain .skillset/shared/tone.md --json"],
     synopses: ["explain <path> [--activation] [--json] [--only <skills|plugins|instructions>...] [--root <path>]"],
   },
