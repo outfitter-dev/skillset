@@ -1399,13 +1399,23 @@ function checkTestRuntime(
       "schema/test-declaration/runtime-expect-key",
       diagnostics
     );
-    const contains =
-      typeof value.expect.contains === "string" &&
-      value.expect.contains.trim().length > 0;
-    const notContains =
-      typeof value.expect.notContains === "string" &&
-      value.expect.notContains.trim().length > 0;
-    if (!contains && !notContains) {
+    for (const key of ["contains", "notContains"] as const) {
+      const text = value.expect[key];
+      if (text === undefined) continue;
+      if (typeof text !== "string" || text.trim().length === 0) {
+        diagnostics.push(
+          diagnostic(
+            `${path}.expect.${key}`,
+            "schema/test-declaration/runtime-expect",
+            `runtime expect ${key} must be a non-empty string; quote numbers and booleans`
+          )
+        );
+      }
+    }
+    if (
+      value.expect.contains === undefined &&
+      value.expect.notContains === undefined
+    ) {
       diagnostics.push(
         diagnostic(
           `${path}.expect`,

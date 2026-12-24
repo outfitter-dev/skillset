@@ -12,6 +12,7 @@ import {
   skillsetSchemaExamples,
   sourceMetadataContract,
   TARGET_NAMES,
+  testDeclarationContract,
   validateAdaptiveHookUnitSource,
   validateAgentFrontmatter,
   validatePluginConfig,
@@ -21,6 +22,7 @@ import {
   validateSkillFrontmatter,
   validateSourceMetadata,
   validateSplitWorkspaceConfig,
+  validateTestDeclaration,
   validateWorkspaceConfig,
   workspaceConfigContract,
 } from "../index";
@@ -175,6 +177,13 @@ const hookRunFixtures = (runs: readonly SchemaJsonValue[]) =>
     ...TARGET_NAMES.map((target) => ({ ...hookBase, [target]: { run } })),
   ]);
 
+const runtimeExpectationFixtures = (expectations: readonly SchemaJsonValue[]) =>
+  expectations.map((expect) => ({
+    activation: [{ expect: { skill: "demo" }, prompt: "Say demo.", runtime: { expect } }],
+    checks: { projection: true },
+  }));
+const invalidExpectationTexts: readonly SchemaJsonValue[] = [500, true, null, "", ["forbidden", "secret"]];
+
 const cases: Record<string, ParityCase> = {
   ...skillsetBlockCases,
   "adaptive hook runtime paths": {
@@ -262,6 +271,24 @@ const cases: Record<string, ParityCase> = {
       { drafts: ["skill:standalone", "plugin.demo.skill:future", "plugin.demo-kit.skill:future"] },
     ],
     validators: [validateSingleFileRootConfig, validateWorkspaceConfig],
+  },
+  "test declaration runtime expectation": {
+    contract: testDeclarationContract,
+    invalid: runtimeExpectationFixtures([
+      {},
+      ...invalidExpectationTexts.flatMap((text) => [
+        { contains: text },
+        { notContains: text },
+        { contains: "demo", notContains: text },
+        { contains: text, notContains: "error" },
+      ]),
+    ]),
+    valid: runtimeExpectationFixtures([
+      { contains: "demo" },
+      { notContains: "500" },
+      { contains: "demo", notContains: "500" },
+    ]),
+    validators: [validateTestDeclaration],
   },
   "source metadata": {
     contract: sourceMetadataContract,
