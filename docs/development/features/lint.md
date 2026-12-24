@@ -24,7 +24,7 @@ Three readers share it, so they can't disagree about a problem:
 | The capability rules and their default limits | `packages/lint/src/capability-rules.ts` |
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
 | Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
-| What lint knows about one path | `explainLint` in `packages/core/src/lint-explain.ts` |
+| What lint knows about one path | `explainWithLint` in `packages/core/src/lint-explain.ts` |
 | Git, text output, and exit codes | `check-cli.ts`, `git-changes.ts`, and `lint-presentation.ts` in `apps/skillset/src/` |
 
 `lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph, and optionally the changed files and a `LintPolicy`. It doesn't run Git or look for a policy file.
@@ -50,21 +50,27 @@ A workspace that can't load throws from `loadBuildGraph`. The command then fails
 | `disabled` | The rule has no limit, so it didn't run. |
 | `not-applicable` | The workspace has nothing for the rule to judge. |
 
-Drafts, explicit-only skills, and absent values are also listed under `skipped`, but they don't make a rule incomplete.
+Drafts, explicit-only skills, and absent values are also listed under `skipped`, but they don't make a rule incomplete. The text output leaves them out, along with disabled rules; the JSON report has both.
 
 ## Changed Files Only
 
-`--since <ref>` compares the merge base of `HEAD` and the ref with the working tree, so it covers committed, staged, unstaged, and untracked files. A rename counts as a deletion and an addition. The whole workspace is still linted, and `selection` then decides which findings are reported:
+`--since <ref>` compares the merge base of `HEAD` and the ref with the working tree, so it covers committed, staged, unstaged, and untracked files. A rename counts as a deletion and an addition. Git keeps no history for a file it ignores, so an ignored source or config file always counts as changed. Reading the changes doesn't refresh Git's index, so a file that was touched but not edited can be listed until another Git command refreshes it.
+
+The whole workspace is still linted, and `selection` then decides which findings are reported:
 
 | Changed file | Units selected |
 | --- | --- |
-| A file in a skill or rule | That unit |
-| A shared file | Every unit that reads it, directly or through another shared file |
+| A file in a skill, rule, subagent, or [target-native island](../../reference/features/target-native-islands.md) | That unit |
+| A shared file | Every unit that reads it, directly or through another shared file, or declares it as a resource |
 | A plugin's `skillset.yaml` | The plugin and all its skills |
 | Another file in a plugin | The plugin |
-| The workspace manifest or config, a test declaration, or a workspace hook | Everything |
-| A deleted file outside a surviving skill | Everything, because nothing left says who used it |
-| Generated output, change records, or a file outside the source root | None |
+| The workspace manifest or config, a file outside the source root that a source file names, native `AGENTS.md`, the workspace `LICENSE.txt`, a test declaration, or a workspace hook | Everything |
+| A deleted source file outside a surviving skill | Everything, because nothing left says who used it |
+| A file added or deleted outside the source root that isn't generated output | Every rule, because rules check that directories exist and that nothing shadows them |
+| A source file that no unit owns or reads, such as `.gitkeep` | None. `unownedPaths` lists it. |
+| Generated output, change records, or an edit to any other file outside the source root | None |
+
+`changedPaths` lists the changed source and config files, and `ignoredPaths` says how many of them Git ignores. `otherChangedPaths` counts every other changed file.
 
 When any unit is selected, its plugin and the workspace are too, so totals across units are still judged. Errors and warnings in units that weren't selected are counted in `notSelected`; they aren't reported and don't block. Three things always show: incomplete rules, `unrecognized` codes, and findings with no known owner.
 
@@ -74,11 +80,10 @@ When any unit is selected, its plugin and the workspace are too, so totals acros
 | --- | --- |
 | `baseline-unavailable` | The ref doesn't resolve, it has no merge base with `HEAD`, or the workspace isn't in Git |
 | `references-unavailable` | The render failed, so the readers of a shared file are unknown |
-| `unmapped-path` | A changed source file belongs to no unit and no unit reads it |
 
 ## Explaining a Path
 
-`skillset explain <path>` accepts a source file, a generated file, or a shared file. For a shared file it lists the units that read it, the size it adds, and the findings it contributes to. `lint.state` is `absent` for a path lint doesn't measure and `unavailable`, with a reason, when lint fails. Neither changes the exit code.
+`skillset explain <path>` accepts a source file, a generated file, or a shared file. For a shared file it lists the units that read it, the size it adds, and the findings it contributes to. A skill's evals file is explained as part of the skill. `lint.state` is `absent` for a path lint doesn't measure, which doesn't change the exit code.
 
 `explain` takes only paths, so it doesn't describe a rule. Each finding carries its message, limit, and advice, and the table below lists the rules.
 
@@ -139,7 +144,7 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 ## Evidence
 
 - `packages/lint/src/__tests__/capability-rules.test.ts` covers the boundary of every limit, unavailable values, contributors in the unit of the limit, and the single finding for source and rendered breaches.
-- `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, missing evidence, and explained paths.
+- `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
 - `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
 - `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.
 - `packages/core/src/__tests__/lint-operation.test.ts` compares the report with `skillset check` and `skillset build` diagnostics over the repository's fixtures, and covers failed renders, unmapped codes, and explicit-only skills.

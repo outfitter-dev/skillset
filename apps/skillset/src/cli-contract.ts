@@ -233,7 +233,7 @@ export const CLI_FLAGS = {
   },
   "--only": {
     family: "selection",
-    meaning: "Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds, or lint for the lint report on its own.",
+    meaning: "Select output kinds with skills, plugins, or instructions.",
     value: "repeatable-value",
   },
   "--plugin": {
@@ -324,7 +324,7 @@ export const CLI_FLAGS = {
   },
   "--since": {
     family: "selection",
-    meaning: "Select the Git baseline for change-aware checks, lint, or ledgers.",
+    meaning: "Select the Git baseline for change-aware checks or ledgers.",
     value: "value",
   },
   "--staged": {

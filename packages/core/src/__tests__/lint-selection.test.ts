@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import type { LintReport } from "@skillset/schema";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
-import { explainLint } from "../lint-explain";
+import { explainLint, explainWithLint } from "../lint-explain";
 import { lintWorkspace } from "../lint-operation";
 import type { LintChanges } from "../lint-selection";
 import { loadBuildGraph } from "../resolver";
@@ -37,10 +37,18 @@ async function load(files: Record<string, string>) {
   return loadBuildGraph(root);
 }
 
+const KINDS = { "!": "ignored", "+": "added", "-": "deleted" } as const;
+
+/** A path starts with `+`, `-` or `!` when it was added, deleted, or is ignored by Git. */
 const changes = (...paths: string[]): LintChanges => ({
   paths: {
     state: "observed",
-    value: paths.map((path) => ({ deleted: path.startsWith("-"), path: path.replace(/^-/u, "") })),
+    value: paths.map((path) => {
+      const mark = path[0];
+      return mark === "!" || mark === "+" || mark === "-"
+        ? { kind: KINDS[mark], path: path.slice(1) }
+        : { kind: "modified", path };
+    }),
   },
   since: "main",
 });
@@ -66,11 +74,17 @@ describe("changed-only selection", () => {
     ["a plugin's own file", [".skillset/plugins/one/README.md"], ["workspace", ONE]],
     ["a plugin manifest and its members", [".skillset/plugins/one/skillset.yaml"], ["workspace", ONE, A, B]],
     ["a rule", [".skillset/rules/house.md"], ["workspace", "rule:house"]],
-    ["nothing for files lint does not read", ["README.md", ".skillset/changes/ledger.jsonl", "plugins/one/skills/a/SKILL.md"], []],
+    ["an ignored file, whose history is unknown", ["!.skillset/skills/d/SKILL.md"], ["workspace", "skill:d"]],
   ])("covers %s", async (_name, paths, units) => {
     const { report, selection } = await select(paths);
     expect(selection.units.toSorted()).toEqual(units.toSorted());
-    expect(selection).toMatchObject({ changedPaths: paths.map((path) => path.replace(/^-/u, "")).toSorted(), missingEvidence: [], since: "main" });
+    expect(selection).toMatchObject({
+      changedPaths: paths.map((path) => path.replace(/^[-!]/u, "")).toSorted(),
+      missingEvidence: [],
+      otherChangedPaths: 0,
+      since: "main",
+      unownedPaths: [],
+    });
     expect(selection.everything).toBeUndefined();
     expect(report.status).toBe("passed");
     // Every finding here is a missing eval, one for each live skill.
@@ -82,6 +96,8 @@ describe("changed-only selection", () => {
     ["the workspace manifest", "skillset.yaml", "skillset.yaml changed"],
     ["a test declaration", ".skillset/tests/probe.yaml", ".skillset/tests/probe.yaml changed"],
     ["a workspace hook", ".skillset/hooks/a.json", ".skillset/hooks/a.json changed"],
+    ["the workspace license", ".skillset/LICENSE.txt", ".skillset/LICENSE.txt changed"],
+    ["an ignored manifest", "!skillset.yaml", "Git ignores skillset.yaml, so whether it changed is unknown"],
     ["a deleted shared file", "-.skillset/shared/gone.md", ".skillset/shared/gone.md was deleted"],
     ["a deleted skill", "-.skillset/plugins/one/skills/gone/SKILL.md", ".skillset/plugins/one/skills/gone/SKILL.md was deleted"],
   ])("selects everything for %s", async (_name, path, everything) => {
@@ -91,14 +107,37 @@ describe("changed-only selection", () => {
     expect(report.status).toBe("passed");
   });
 
-  test("a source file that nothing owns or reads is missing evidence", async () => {
-    const { report, selection } = await select([".skillset/shared/unused.md"], {
+  test("a source file that nothing owns or reads selects nothing and is listed", async () => {
+    const unread = [".skillset/shared/.gitkeep", ".skillset/shared/unused.md", ".skillset/skills/README.md"];
+    const { report, selection } = await select(unread, {
       ...WORKSPACE,
-      ".skillset/shared/unused.md": "Unused.\n",
+      ...Object.fromEntries(unread.map((path) => [path, "Unread.\n"])),
     });
-    expect(selection.missingEvidence).toMatchObject([{ code: "unmapped-path", path: ".skillset/shared/unused.md" }]);
-    expect(selection.notSelected.units).toBe(0);
-    expect(report.status).toBe("incomplete");
+    expect(selection).toMatchObject({ changedPaths: unread, missingEvidence: [], units: [], unownedPaths: unread });
+    expect(report.status).toBe("passed");
+  });
+
+  test("files that are not source are only counted", async () => {
+    const { selection } = await select([
+      "README.md",
+      "!.skillset/cache/run.json",
+      ".skillset/changes/ledger.jsonl",
+      "+.skillset/snapshots/1/a.md",
+      "+plugins/one/skills/a/SKILL.md",
+    ]);
+    expect(selection).toMatchObject({ changedPaths: [], ignoredPaths: 0, otherChangedPaths: 4, units: [] });
+    expect(selection.everyRule).toBeUndefined();
+  });
+
+  test.each([
+    ["+docs/new/page.md", ["workspace", "rule:house"]],
+    ["-docs/guide.md", ["workspace", "rule:house"]],
+    ["docs/guide.md", []],
+  ])("%s outside the source root selects %j, because rules read the tree", async (path, units) => {
+    const { selection } = await select([path]);
+    expect(selection.units.toSorted()).toEqual(units.toSorted());
+    expect(selection.everyRule).toBe(units.length === 0 ? undefined : "1 file was added or deleted outside the source root");
+    expect(selection).toMatchObject({ changedPaths: [], otherChangedPaths: 1 });
   });
 
   test("an unknown baseline is missing evidence", async () => {
@@ -111,7 +150,7 @@ describe("changed-only selection", () => {
     });
   });
 
-  test("a failed render leaves readers unknown, reported once and not as unmapped files", async () => {
+  test("a failed render leaves readers unknown, reported once and not as unowned files", async () => {
     const { report, selection } = await select([".skillset/shared/inner.md"], {
       ...WORKSPACE,
       ".skillset/skills/d/SKILL.md": skill("d", "{{> shared:missing.md}}"),
@@ -141,7 +180,77 @@ describe("changed-only selection", () => {
   });
 });
 
+/** One file for each kind of source the compiler reads, and a unit that must be selected when it changes. */
+const LAYOUT = {
+  "skillset.yaml": ["plugin:kit", "skillset:\n  name: layout\ncompile:\n  targets: [claude, codex, cursor]\n"],
+  ".skillset/LICENSE.txt": ["plugin:kit", "License.\n"],
+  ".skillset/RULES.md": ["rule:RULES", "Guidance.\n"],
+  ".skillset/_claude/settings.json": ["claude.settingsjson:settings.json", "{}\n"],
+  ".skillset/hooks/root.json": ["plugin:kit", `{"SessionStart": [{"hooks": [{"command": "true", "type": "command"}]}]}\n`],
+  ".skillset/plugins/kit/LICENSE.txt": ["plugin:kit", "License.\n"],
+  ".skillset/plugins/kit/README.md": ["plugin:kit", "Kit.\n"],
+  ".skillset/plugins/kit/_cursor/note.txt": ["plugin:kit", "Native.\n"],
+  ".skillset/plugins/kit/commands/go.md": ["plugin:kit", "---\ndescription: Go.\n---\n\nGo.\n"],
+  ".skillset/plugins/kit/scripts/run.sh": ["plugin:kit", "#!/bin/sh\n"],
+  ".skillset/plugins/kit/shared/part.md": ["plugin.kit.skill:cut", "Part.\n"],
+  ".skillset/plugins/kit/skills/cut/SKILL.md": ["plugin.kit.skill:cut", skill("cut", "{{> plugin:part.md}}")],
+  ".skillset/plugins/kit/skills/cut/_claude/extra.md": ["plugin.kit.skill:cut", "Extra.\n"],
+  ".skillset/plugins/kit/skills/cut/evals/evals.json": ["plugin.kit.skill:cut", "{}\n"],
+  ".skillset/plugins/kit/skillset.yaml": ["plugin.kit.skill:cut", "skillset:\n  name: kit\n  description: Kit.\n"],
+  ".skillset/plugins/kit/subagents/helper.md": ["plugin:kit", "---\nname: helper\ndescription: Help.\n---\n\nHelp.\n"],
+  ".skillset/rules/docs/style.md": ["rule:docs/style", "Style.\n"],
+  ".skillset/shared/guide.md": ["skill:solo", "Guide.\n"],
+  ".skillset/skills/solo/SKILL.md": ["skill:solo", "---\nname: solo\ndescription: Use solo.\nresources:\n  - shared:guide.md\n---\n\nBody.\n"],
+  ".skillset/skills/solo/scripts/run.sh": ["skill:solo", "#!/bin/sh\n"],
+  ".skillset/subagents/reviewer.md": ["agent:reviewer", "---\nname: reviewer\ndescription: Review.\n---\n\nReview.\n"],
+  ".skillset/subagents/reviewer/hooks/own.json": ["agent:reviewer", "{}\n"],
+  ".skillset/tests.yaml": ["plugin:kit", "tests: {}\n"],
+  ".skillset/tests/probe.yaml": ["plugin:kit", "{}\n"],
+} as const satisfies Record<string, readonly [unit: string, content: string]>;
+
+describe("every kind of source selects its unit", () => {
+  // Selection depends on where a file is, so files whose content is checked elsewhere are only named here.
+  const UNWRITTEN = [
+    ".skillset/hooks/root.json",
+    ".skillset/subagents/reviewer/hooks/own.json",
+    ".skillset/tests.yaml",
+    ".skillset/tests/probe.yaml",
+    ".skillset/plugins/kit/skills/cut/evals/evals.json",
+  ];
+  const files = Object.fromEntries(
+    Object.entries(LAYOUT).filter(([path]) => !UNWRITTEN.includes(path)).map(([path, [, content]]) => [path, content])
+  );
+
+  test.each(Object.entries(LAYOUT).map(([path, [unit]]) => [path, unit] as const))("%s selects %s", async (path, unit) => {
+    const { report, selection } = await select([path], files);
+    expect(selection.units).toContain(unit);
+    expect(selection).toMatchObject({ changedPaths: [path], missingEvidence: [], unownedPaths: [] });
+    expect(report.status).not.toBe("incomplete");
+  });
+
+  test("a native AGENTS.md is source, though it is outside the source root", async () => {
+    const { ".skillset/RULES.md": _rules, ...rest } = files;
+    const { selection } = await select(["AGENTS.md"], {
+      ...rest,
+      "AGENTS.md": "Guidance.\n",
+      "skillset.yaml": "skillset:\n  name: layout\nworkspace:\n  nativeAgents: true\n",
+    });
+    expect(selection).toMatchObject({ changedPaths: ["AGENTS.md"], everything: "AGENTS.md changed" });
+  });
+});
+
 describe("explaining a path", () => {
+  test("a skill's evals belong to it, though they don't render", async () => {
+    const graph = await load({
+      ...WORKSPACE,
+      ".skillset/skills/d/evals/evals.json": JSON.stringify({ evals: [{ expected_output: "Done.", id: 1, prompt: "Try it." }], skill_name: "d" }),
+    });
+    expect(await explainWithLint(graph.rootPath, ".skillset/skills/d/evals/evals.json")).toMatchObject({
+      kind: "source-skill",
+      lint: { state: "observed", value: { units: ["skill:d"] } },
+    });
+  });
+
   const files = {
     ...WORKSPACE,
     ".skillset/shared/inner.md": `${"x".repeat(10_001)}\n`,

@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, rename, rm, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { LintReport } from "@skillset/schema";
 
 import { runTestGit } from "../../../../scripts/test-helpers/git-remote";
+import { readWorkingChanges } from "../git-changes";
 import { commitFixture, contractFixture, runGit, runSkillsetCli } from "./contract-test-helpers";
 
 const skill = (name: string, body = "Body.") => `---\nname: ${name}\ndescription: Use ${name}.\n---\n\n${body}\n`;
@@ -53,7 +54,9 @@ describe("check --only lint", () => {
     expect(text.stdout).toContain("warning eval/skill-coverage (3)");
     expect(text.stdout).toContain(".skillset/skills/alpha/SKILL.md");
     expect(text.stdout).toContain("skillset: lint passed with 3 warnings");
-    expect(text.stdout).toMatch(/off, with no limit set: .*workspace\/plugin-count/);
+    // Rules that are off, and units a rule skips, are only in the JSON.
+    expect(text.stdout).not.toMatch(/plugin-count|skipped/);
+    expect(result.report.coverage).toContainEqual({ ruleId: "workspace/plugin-count", skipped: [], state: "disabled" });
     expect(Math.max(...text.stdout.split("\n").map((line) => line.length))).toBeLessThanOrEqual(80);
   });
 
@@ -80,6 +83,8 @@ describe("check --only lint", () => {
     expect(result.report.findings.map(({ severity }) => severity)).toContain("error");
     expect(result.envelope.diagnostics.map(({ code }: { code: string }) => code)).toContain("lint.rule-incomplete");
     expect(result.envelope.kind).not.toBe("failure");
+    // Findings don't name the program; the terminal's summary line does.
+    expect(result.stdout).not.toContain("skillset: ");
     expectNoDuplicates(result);
     const text = await human(root);
     expect(text.exitCode).toBe(2);
@@ -106,6 +111,13 @@ describe("check --only lint", () => {
     await commitFixture(root);
     await lint(root, "--since", "HEAD");
     await runSkillsetCli("explain", ".skillset/shared/inner.md", "--root", root);
+    // A touched file makes Git refresh its index on a plain `git diff`.
+    const later = new Date(Date.now() + 60_000);
+    await utimes(join(root, ".skillset/skills/beta/SKILL.md"), later, later);
+    const index = join(root, ".git/index");
+    const before = [Bun.hash(await Bun.file(index).bytes()), (await stat(index)).mtimeMs];
+    await lint(root, "--since", "HEAD");
+    expect([Bun.hash(await Bun.file(index).bytes()), (await stat(index)).mtimeMs]).toEqual(before);
     expect(await runTestGit(root, "status", "--porcelain")).toBe("");
   });
 
@@ -124,6 +136,12 @@ describe("check --only lint", () => {
     const result = await runSkillsetCli("check", "--only", "lint", ...flags, "--json");
     expect(result.exitCode).toBe(2);
     expect(JSON.parse(result.stdout)).toMatchObject({ diagnostics: [{ code: "cli.usage" }], exitCode: 2, ok: false });
+  });
+
+  test("an empty --since is a usage error, not a missing baseline", async () => {
+    const result = await runSkillsetCli("check", "--only", "lint", "--since=", "--json");
+    expect(result.exitCode).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({ diagnostics: [{ code: "cli.usage" }] });
   });
 
   test("the retired command and an unselected --since are still usage errors", async () => {
@@ -236,17 +254,78 @@ describe("check --only lint --since", () => {
     // A ref that looks like an option is a value, never a Git flag.
     expect((await lint(root, "--since=--all")).exitCode).toBe(2);
 
-    await write(root, ".skillset/shared/unread.md", "Nobody reads this.\n");
-    const unmapped = await lint(root, "--since", "HEAD");
-    expect(unmapped.exitCode).toBe(2);
-    expect(unmapped.report.selection?.missingEvidence).toMatchObject([
-      { code: "unmapped-path", path: ".skillset/shared/unread.md" },
-    ]);
-
     const tree = await runTestGit(root, "rev-parse", "HEAD^{tree}");
     await runGit(root, "branch", "unrelated", await runTestGit(root, "commit-tree", tree, "-m", "unrelated"));
     const unrelated = await lint(root, "--since", "unrelated");
     expect(unrelated.report.selection?.missingEvidence[0]?.message).toContain("no merge base");
+  });
+
+  test("a changed file that nothing reads selects nothing, and is named", async () => {
+    const root = await repository();
+    await write(root, ".skillset/shared/unread.md", "Nobody reads this.\n");
+    const result = await lint(root, "--since", "HEAD");
+    expect(result.exitCode).toBe(0);
+    expect(result.report.selection).toMatchObject({ units: [], unownedPaths: [".skillset/shared/unread.md"] });
+    const text = await human(root, "--since", "HEAD");
+    expect(text.stdout).toContain("1 changed source file belongs to no unit\n    .skillset/shared/unread.md");
+  });
+
+  test("source that Git ignores always counts as changed", async () => {
+    const root = await repository({
+      ...FILES,
+      ".gitignore": ".skillset/skills/beta/\n.skillset/cache/\n",
+      ".skillset/cache/run.json": "{}\n",
+      ".skillset/skills/beta/SKILL.md": skill("beta", "!`a; b`"),
+    });
+    const result = await lint(root, "--since", "HEAD");
+    expect(result.exitCode).toBe(1);
+    expect(result.report.selection).toMatchObject({ changedPaths: [".skillset/skills/beta/SKILL.md"], ignoredPaths: 1 });
+    expect((await human(root, "--since", "HEAD")).stdout.replaceAll(/\s+/g, " ")).toContain(
+      "0 files changed since HEAD 1 source file counted as changed because Git ignores it"
+    );
+  });
+
+  test("a workspace that Git ignores altogether selects everything", async () => {
+    const root = await repository({
+      ".gitignore": "scratch/\n",
+      ...Object.fromEntries(Object.entries(BLOCKED).map(([path, text]) => [`scratch/${path}`, text])),
+    });
+    const { exitCode, report } = await lint(join(root, "scratch"), "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection?.everything).toContain("Git ignores");
+  });
+
+  test("a file added or deleted outside the source root selects the rules that read the tree", async () => {
+    const root = await repository({
+      ...FILES,
+      ".skillset/rules/docs/guide.md": "Guidance.\n",
+      "docs/page.md": "Page.\n",
+    });
+    await write(root, "docs/page.md", "Edited.\n");
+    expect((await lint(root, "--since", "HEAD")).report.selection).toMatchObject({ otherChangedPaths: 1, units: [] });
+
+    await runGit(root, "rm", "-rqf", "docs");
+    const removed = await lint(root, "--since", "HEAD");
+    expect(removed.report.findings.map(({ ruleId }) => ruleId)).toContain("rules/scope-directory-missing");
+
+    await runGit(root, "reset", "-q", "--hard");
+    await write(root, "docs/AGENTS.override.md", "Override.\n");
+    const shadowed = await lint(root, "--since", "HEAD");
+    expect(shadowed.report.findings.map(({ ruleId }) => ruleId)).toContain("rules/override-shadow");
+  });
+
+  test("a missing Git is named", async () => {
+    const root = await repository();
+    const path = process.env.PATH;
+    process.env.PATH = join(root, "no-such-directory");
+    try {
+      expect(await readWorkingChanges(root, "HEAD", [])).toEqual({
+        reason: "Git is not installed, or is not on PATH",
+        state: "unavailable",
+      });
+    } finally {
+      process.env.PATH = path;
+    }
   });
 
   test("a workspace outside Git has no baseline", async () => {
@@ -282,8 +361,9 @@ describe("explain", () => {
     const text = await runSkillsetCli("explain", ".skillset/skills/alpha/SKILL.md", "--root", root);
     expect(text.exitCode).toBe(0);
     expect(text.stdout).toContain("warning skill/body-characters");
-    expect(text.stdout).toMatch(/\+\d+ characters from \.skillset\/shared\/outer\.md/);
-    expect(text.stdout).toContain("measured .skillset/skills/alpha/SKILL.md");
+    expect(text.stdout).toMatch(/\+[\d,]+ characters from\s+\.skillset\/shared\/outer\.md/);
+    expect(text.stdout).toMatch(/body is 11,\d{3} characters; the limit is 10,000/);
+    expect(text.stdout).toMatch(/measured \.skillset\/skills\/alpha\/SKILL\.md\n\s+description characters \d+, body characters \d+, body lines \d+/);
   });
 
   test("answers when lint cannot finish, and keeps unknown paths unknown", async () => {

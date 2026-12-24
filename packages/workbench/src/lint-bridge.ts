@@ -66,8 +66,7 @@ export function workbenchDiagnosticsFromLintDiagnostics(
  * known only from a rendered file points there instead.
  */
 export function workbenchDiagnosticFromLintFinding(
-  finding: LintFinding,
-  { ruleLevel, rulePrefix = "lint", scope, subject }: LintDiagnosticBridgeOptions = {}
+  finding: LintFinding
 ): WorkbenchDiagnostic {
   const [artifact] = finding.artifacts ?? [];
   const location = finding.range ?? (artifact === undefined ? undefined : { path: artifact });
@@ -77,11 +76,10 @@ export function workbenchDiagnosticFromLintFinding(
     ...(finding.remediation === undefined ? {} : { help: [finding.remediation] }),
     ...(location === undefined ? {} : { location }),
     message: finding.message,
-    ruleId: `${rulePrefix}/${finding.ruleId}`,
-    ...(ruleLevel === undefined ? {} : { ruleLevel }),
-    scope: scope ?? (finding.range === undefined ? "generated" : "source"),
+    ruleId: `lint/${finding.ruleId}`,
+    scope: finding.range === undefined ? "generated" : "source",
     severity: finding.severity,
-    subject: subject ?? {
+    subject: {
       ...(owner === undefined ? {} : { id: owner }),
       kind: finding.scope,
       ...(location === undefined ? {} : { path: location.path }),
@@ -90,10 +88,9 @@ export function workbenchDiagnosticFromLintFinding(
 }
 
 export function workbenchDiagnosticsFromLintFindings(
-  findings: readonly LintFinding[],
-  options: LintDiagnosticBridgeOptions = {}
+  findings: readonly LintFinding[]
 ): readonly WorkbenchDiagnostic[] {
-  return findings.map((finding) => workbenchDiagnosticFromLintFinding(finding, options));
+  return findings.map(workbenchDiagnosticFromLintFinding);
 }
 
 function lintHelp(diagnostic: WorkbenchLintDiagnosticInput): readonly string[] {

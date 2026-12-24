@@ -6,14 +6,17 @@ import { gitReadOnlyEnv } from "./git-env";
 /**
  * Every file under `rootPath` that differs from where `HEAD` left `since`:
  * committed, staged, unstaged and untracked. Paths are relative to `rootPath`.
- * `readChangedFilesFromGit` compares commits only, so it cannot see edits that
- * are still in the working tree.
+ * Git has no history for a file it ignores, so an ignored file in one of the
+ * `sources` is listed as `ignored`. `readChangedFilesFromGit` compares commits
+ * only, so it cannot see edits that are still in the working tree.
  */
 export async function readWorkingChanges(
   rootPath: string,
-  since: string
+  since: string,
+  sources: readonly string[]
 ): Promise<LintObservation<readonly LintChangedPath[]>> {
   const unavailable = (reason: string) => ({ reason, state: "unavailable" }) as const;
+  if (Bun.which("git", { PATH: process.env.PATH ?? "" }) === null) return unavailable("Git is not installed, or is not on PATH");
   if ((await git(rootPath, ["rev-parse", "--is-inside-work-tree"])) === undefined) {
     return unavailable("the workspace is not in a Git working tree");
   }
@@ -23,24 +26,33 @@ export async function readWorkingChanges(
   if (mergeBase === undefined) {
     return unavailable(`HEAD has no merge base with ${JSON.stringify(since)}; a shallow clone may need more history`);
   }
-  const [tracked, untracked] = await Promise.all([
-    git(rootPath, ["diff", "--name-status", "--no-renames", "--relative", "-z", mergeBase.trim(), "--"]),
-    git(rootPath, ["ls-files", "--others", "--exclude-standard", "-z"]),
+  const list = ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z"];
+  const [tracked, untracked, ignored] = await Promise.all([
+    // By default `git diff` rewrites the index when a file was touched but not edited.
+    git(rootPath, ["-c", "diff.autoRefreshIndex=false", "diff", "--name-status", "--no-renames", "--relative", "-z", mergeBase.trim(), "--"]),
+    git(rootPath, list),
+    git(rootPath, [...list, "--ignored", "--", ...sources]),
   ]);
-  if (tracked === undefined || untracked === undefined) return unavailable("Git could not list the changed files");
+  if (tracked === undefined || untracked === undefined || ignored === undefined) return unavailable("Git could not list the changed files");
 
   const changes = new Map<string, LintChangedPath>();
   const fields = tracked.split("\0");
   for (let index = 0; index + 1 < fields.length; index += 2) {
     const path = fields[index + 1] ?? "";
-    changes.set(path, { deleted: fields[index] === "D", path });
+    const status = fields[index];
+    changes.set(path, { kind: status === "A" ? "added" : status === "D" ? "deleted" : "modified", path });
   }
-  // A file removed from the index but still on disk is untracked, not gone.
-  for (const path of untracked.split("\0").filter((entry) => entry !== "")) changes.set(path, { deleted: false, path });
+  // A file removed from the index but still on disk is untracked or ignored, not gone.
+  for (const path of entries(untracked)) changes.set(path, { kind: changes.has(path) ? "modified" : "added", path });
+  for (const path of entries(ignored)) changes.set(path, { kind: "ignored", path });
   return { state: "observed", value: [...changes.values()] };
 }
 
-/** Standard output, or `undefined` when Git fails or is not installed. */
+function entries(output: string): readonly string[] {
+  return output.split("\0").filter((entry) => entry !== "");
+}
+
+/** Standard output, or `undefined` when Git fails. */
 async function git(rootPath: string, args: readonly string[]): Promise<string | undefined> {
   try {
     const child = Bun.spawn(["git", "-C", rootPath, ...args], {

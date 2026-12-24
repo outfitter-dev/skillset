@@ -23,5 +23,5 @@ skillset diff [--updated|--all] [--isolated] [--only <skills|plugins|instruction
 | `--isolated` | Use the isolated generated-output mirror instead of live output roots. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds, or lint for the lint report on its own. |
+| `--only <value>...` | Select output kinds with skills, plugins, or instructions. |
 | `--updated` | Select only generated output affected by current source, the default build mode. |

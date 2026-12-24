@@ -69,7 +69,7 @@ export type ExplainKind =
   | "source-island"
   | "source-project-agent"
   | "source-plugin"
-  /** A shared file that units read, known from lint's references. */
+  /** A shared file that units read. Only `explainWithLint` tells it from an unknown path. */
   | "source-shared"
   | "generated"
   | "unknown";
@@ -181,7 +181,16 @@ export async function explainPath(
   inputPath: string,
   options: SkillsetOptions = {}
 ): Promise<ExplainResult> {
-  const graph = await loadBuildGraph(rootPath, options);
+  return explainGraphPath(await loadBuildGraph(rootPath, options), rootPath, inputPath, options);
+}
+
+/** `explainPath` for a caller that already holds the graph. */
+export async function explainGraphPath(
+  graph: BuildGraph,
+  rootPath: string,
+  inputPath: string,
+  options: SkillsetOptions = {}
+): Promise<ExplainResult> {
   const projectCopies = createProjectCopyPlan(graph);
   const allRendered = await renderBuildGraph(graph, undefined, options.scopes, projectCopies);
   const renderResults = collectRenderResults(graph, allRendered, {

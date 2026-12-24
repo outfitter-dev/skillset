@@ -3,7 +3,6 @@ import type {
   LintFact,
   LintFinding,
   LintReport,
-  LintSkip,
   SkillsetCliDiagnostic,
 } from "@skillset/schema";
 
@@ -13,13 +12,11 @@ import {
   type TerminalRenderOptions,
 } from "./terminal-renderer";
 
-const SKIP_LABELS: Readonly<Record<Exclude<LintSkip["reason"], "unavailable">, string>> = {
-  absent: "with nothing to measure",
-  draft: "in draft",
-  "explicit-only": "loaded only on request",
-};
-
-/** The report as text: problems first, then what was not judged, then one summary line. */
+/**
+ * The report as text: problems first, then what could not finish, then what
+ * `--since` left out, then one summary line. Units that a rule skips, and rules
+ * that are off, are only in the JSON report.
+ */
 export function renderLintReport(report: LintReport, options: TerminalRenderOptions = {}): string {
   const renderer = createTerminalRenderer(options);
   return [
@@ -33,10 +30,7 @@ export function renderLintReport(report: LintReport, options: TerminalRenderOpti
     ),
     ...renderIncomplete(renderer, report),
     ...renderSelection(renderer, report),
-    [
-      ...renderNotJudged(renderer, report),
-      renderer.wrap(`skillset: ${summarize(report)}`),
-    ].join("\n"),
+    renderer.wrap(`skillset: ${summarize(report)}`),
   ].join("\n\n");
 }
 
@@ -70,7 +64,7 @@ function renderFinding(renderer: TerminalRenderer, finding: LintFinding, indent:
   return [
     `${" ".repeat(indent)}${location}`,
     renderer.wrap(message, indent + 2),
-    ...contributors.map(({ amount, path }) => `${" ".repeat(indent + 2)}+${amount} ${threshold?.unit ?? "units"} from ${path}`),
+    ...contributors.map(({ amount, path }) => renderer.wrap(`+${number(amount)} ${threshold?.unit ?? "units"} from ${path}`, indent + 2)),
   ];
 }
 
@@ -94,47 +88,43 @@ function renderIncomplete(renderer: TerminalRenderer, { coverage }: LintReport):
 
 function renderSelection(renderer: TerminalRenderer, { selection, summary }: LintReport): readonly string[] {
   if (selection === undefined) return [];
-  const { changedPaths, everything, missingEvidence, notSelected, since, units } = selection;
+  const {
+    changedPaths, everyRule, everything, ignoredPaths, missingEvidence, notSelected, otherChangedPaths, since, units,
+    unownedPaths,
+  } = selection;
+  const changed = changedPaths.length - ignoredPaths + otherChangedPaths;
   const total = units.length + notSelected.units;
   const hidden = notSelected.errors + notSelected.warnings === 0
     ? ""
     : `, with ${problems(notSelected)} not shown`;
   const known = missingEvidence.every(({ code }) => code !== "baseline-unavailable");
   return [
-    ...missingEvidence.map(({ code, message, path }) =>
-      [
-        `${renderer.bold("missing evidence")} ${code}`,
-        ...(path === undefined ? [] : [`  ${path}`]),
-        renderer.wrap(message, 4),
-      ].join("\n")
+    ...missingEvidence.map(({ code, message }) =>
+      [`${renderer.bold("missing evidence")} ${code}`, renderer.wrap(message, 4)].join("\n")
     ),
     [
-      ...(known ? [renderer.wrap(`${count(changedPaths.length, "file")} changed since ${since}`)] : []),
+      ...(known ? [renderer.wrap(`${count(changed, "file")} changed since ${since}`)] : []),
+      ...(ignoredPaths === 0
+        ? []
+        : [renderer.wrap(`${count(ignoredPaths, "source file")} counted as changed because Git ignores ${ignoredPaths === 1 ? "it" : "them"}`, 2)]),
+      ...(everyRule === undefined ? [] : [renderer.wrap(`every rule selected: ${everyRule}`, 2)]),
       renderer.wrap(
         everything === undefined
-          ? `selected ${units.length} of ${count(total, "unit")}; ${notSelected.units} not selected${hidden}`
+          ? `selected ${number(units.length)} of ${count(total, "unit")}; ${number(notSelected.units)} not selected${hidden}`
           : `selected every unit: ${everything}`,
         2
       ),
       ...(everything === undefined && units.length > 0 ? [renderer.wrap(units.join(", "), 4)] : []),
+      ...(unownedPaths.length === 0
+        ? []
+        : [
+            renderer.wrap(`${count(unownedPaths.length, "changed source file")} ${unownedPaths.length === 1 ? "belongs" : "belong"} to no unit`, 2),
+            renderer.wrap(unownedPaths.join(", "), 4),
+          ]),
       ...(units.length === 0 && summary.warnings + summary.errors > 0
         ? [renderer.wrap("problems above have no known unit, so they always show", 2)]
         : []),
     ].join("\n"),
-  ];
-}
-
-function renderNotJudged(renderer: TerminalRenderer, { coverage }: LintReport): readonly string[] {
-  const disabled = coverage.filter(({ state }) => state === "disabled").map(({ ruleId }) => ruleId);
-  const skipped = Object.entries(SKIP_LABELS).flatMap(([reason, label]) => {
-    const units = new Set(
-      coverage.flatMap((entry) => entry.skipped.filter((skip) => skip.reason === reason).map(({ unit }) => unit))
-    );
-    return units.size === 0 ? [] : [`${units.size} ${label}`];
-  });
-  return [
-    ...(skipped.length === 0 ? [] : [renderer.wrap(`some rules skipped units: ${skipped.join(", ")}`)]),
-    ...(disabled.length === 0 ? [] : [renderer.wrap(`off, with no limit set: ${disabled.join(", ")}`)]),
   ];
 }
 
@@ -164,7 +154,11 @@ function problems({ errors, warnings }: { readonly errors: number; readonly warn
 }
 
 function count(value: number, noun: string): string {
-  return `${value} ${noun}${value === 1 ? "" : "s"}`;
+  return `${number(value)} ${noun}${value === 1 ? "" : "s"}`;
+}
+
+function number(value: number): string {
+  return value.toLocaleString("en-US");
 }
 
 /** The report's problems, and whatever kept it from finishing, as envelope diagnostics. */
@@ -193,10 +187,9 @@ export function lintDiagnostics(report: LintReport): readonly SkillsetCliDiagnos
       message: `${ruleId} could not finish: ${skipped.find(({ reason }) => reason === "unavailable")?.detail ?? "no reason given"}`,
       severity: "error",
     })),
-    ...(report.selection?.missingEvidence ?? []).map(({ code, message, path }): SkillsetCliDiagnostic => ({
+    ...(report.selection?.missingEvidence ?? []).map(({ code, message }): SkillsetCliDiagnostic => ({
       code: `lint.${code}`,
       message,
-      ...(path === undefined ? {} : { path }),
       severity: "error",
     })),
   ];
@@ -225,13 +218,11 @@ export function renderLintExplanation(
     ...(readers.state === "observed"
       ? [
           renderer.wrap(
-            `read by ${count(readers.value.transitive.length, "unit")}, ${readers.value.direct.length} directly${readers.value.characters === undefined ? "" : `; adds ${readers.value.characters} characters and ${count(readers.value.lines ?? 0, "line")}`}`,
+            `read by ${count(readers.value.transitive.length, "unit")}, ${readers.value.direct.length} directly${readers.value.characters === undefined ? "" : `; adds ${number(readers.value.characters)} characters and ${count(readers.value.lines ?? 0, "line")}`}`,
             4
           ),
           renderer.wrap(readers.value.transitive.join(", "), 6),
         ]
-      : readers.state === "unavailable"
-      ? ["    readers unknown: the render failed"]
       : []),
     ...[...measured].flatMap(([from, values]) => [`    measured ${from}`, renderer.wrap(values.join(", "), 6)]),
   ].join("\n");
@@ -242,6 +233,8 @@ function measurement({ id, observation, target }: LintFact): string | undefined 
   if (observation.state === "absent" || (observation.state === "observed" && typeof observation.value !== "number")) {
     return undefined;
   }
-  const name = `${id.split("/")[1]}${target === undefined ? "" : ` [${target}]`}`;
-  return `${name} ${observation.state === "observed" ? observation.value : "unknown"}`;
+  // "skill/bodyCharacters" reads as "body characters".
+  const name = (id.split("/")[1] ?? id).replaceAll(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
+  const value = observation.state === "observed" ? number(Number(observation.value)) : "unknown";
+  return `${name}${target === undefined ? "" : ` for ${target}`} ${value}`;
 }

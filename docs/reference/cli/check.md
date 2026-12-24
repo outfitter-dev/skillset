@@ -23,10 +23,10 @@ skillset check [--write|--only <kind>... [--isolated]|--only lint [--since <ref>
 | `--fix` | With check --ci, repair the ordinary drift allowed by local check --write. |
 | `--isolated` | Use the isolated generated-output mirror instead of live output roots. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
-| `--only <value>...` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds, or lint for the lint report on its own. |
+| `--only <value>...` | Check only output kinds (skills, plugins, or instructions), outputs for all kinds, or lint for the lint report. |
 | `--report <value>` | Write an additional command-owned report artifact without changing source truth. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--since <value>` | Select the Git baseline for change-aware checks, lint, or ledgers. |
+| `--since <value>` | Git ref that --ci and --only lint compare changes against. |
 | `--write` | Enable deterministic ordinary output writes for a route whose default is continuous or comprehensive preview. |
 
 ## Examples

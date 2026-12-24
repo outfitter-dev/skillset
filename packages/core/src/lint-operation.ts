@@ -143,7 +143,12 @@ export async function lintWithFacts(
       skipped: entry.skipped.map((skip) => skip.detail === render.reason ? { ...skip, detail: RENDER_FAILED } : skip),
     }),
   ].toSorted((left, right) => left.ruleId < right.ruleId ? -1 : 1);
-  const selected = changes === undefined ? undefined : selectChanged(graph, facts, changes);
+  const selected = changes === undefined ? undefined : selectChanged(
+    graph,
+    facts,
+    new Set(render.state === "observed" ? render.value.map((file) => file.path) : []),
+    changes
+  );
   const units = selected === undefined ? undefined : new Set(selected.units);
   // A finding without an owner cannot be ruled out, so it always shows.
   const shown = units === undefined
@@ -190,10 +195,19 @@ function renderFailure(
   rootPath: string
 ): Emitted {
   if (!(error instanceof SkillsetFeatureDiagnosticError)) {
-    return { code: "render-failed", message: reason.replaceAll(`${rootPath}${path.sep}`, ""), severity: "error" };
+    return {
+      code: "render-failed",
+      message: withoutPrefix(reason).replaceAll(`${rootPath}${path.sep}`, ""),
+      severity: "error",
+    };
   }
   const { code, featureId, message, path: source } = error;
-  return { code, featureId, message, ...(source === undefined ? {} : { path: source }), severity: "error" };
+  return { code, featureId, message: withoutPrefix(message), ...(source === undefined ? {} : { path: source }), severity: "error" };
+}
+
+/** Errors name the program for the terminal, once for each error they wrap. A finding does not. */
+function withoutPrefix(message: string): string {
+  return message.replaceAll(/(^|: )(?:skillset: )+/gu, "$1");
 }
 
 /**

@@ -5,22 +5,18 @@ import type {
 } from "@skillset/core";
 import { targetNames } from "@skillset/core";
 import {
-  explainPath,
   listFeatureCapabilities,
   listGeneratedEntries,
   listSourceSkills,
 } from "@skillset/core/internal/authoring";
 import { diffSkillsetResult } from "@skillset/core/internal/build";
-import { explainLint } from "@skillset/core/internal/lint-explain";
-import { loadBuildGraph } from "@skillset/core/internal/resolver";
+import { explainWithLint, type ExplainedPath } from "@skillset/core/internal/lint-explain";
 import type {
   SkillsetOptions,
   SourceOrigin,
   TargetName,
 } from "@skillset/core/internal/types";
 import type {
-  LintExplanation,
-  LintObservation,
   SkillsetCliDiagnostic,
 } from "@skillset/schema";
 
@@ -230,47 +226,8 @@ export async function runExplainCommand(
   });
 }
 
-type ExplainedPath = Awaited<ReturnType<typeof explainPath>> & {
-  readonly lint: LintObservation<LintExplanation>;
-};
-
-/** Lint adds to the explanation and never replaces it, so its failure is only recorded. */
-async function explainWithLint(
-  rootPath: string,
-  path: string,
-  options: SkillsetOptions
-): Promise<ExplainedPath> {
-  const result = await explainPath(rootPath, path, options);
-  let lint: ExplainedPath["lint"];
-  try {
-    const value = await explainLint(
-      await loadBuildGraph(rootPath, options),
-      result.path,
-      result.entries.map(({ sourcePath }) => sourcePath)
-    );
-    const isKnown = value.readers.state === "observed" ||
-      (value.units.length > 0 && result.kind !== "unknown");
-    lint = isKnown
-      ? { state: "observed", value }
-      : { reason: "lint does not measure this path", state: "absent" };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    lint = { reason: message.replace(/^skillset: /, ""), state: "unavailable" };
-  }
-  // A shared file renders only inside its readers, so no lock entry names it.
-  if (result.kind === "unknown" && lint.state === "observed" && lint.value.readers.state === "observed") {
-    return {
-      ...result,
-      kind: "source-shared",
-      lint,
-      notes: ["Shared source; it renders inside the units that read it."],
-    };
-  }
-  return { ...result, lint };
-}
-
 function explainDiagnostics(
-  result: Awaited<ReturnType<typeof explainPath>>
+  result: ExplainedPath
 ): readonly SkillsetCliDiagnostic[] {
   return result.kind === "unknown"
     ? result.notes.map(
@@ -456,8 +413,6 @@ function printExplainResult(
   }
   if (result.lint.state === "observed") {
     writeLine(writer, renderLintExplanation(result.lint.value));
-  } else if (result.lint.state === "unavailable") {
-    writeLine(writer, `  lint: unavailable; ${result.lint.reason}`);
   }
   for (const note of result.notes) {
     writeLine(writer, `  note: ${note}`);

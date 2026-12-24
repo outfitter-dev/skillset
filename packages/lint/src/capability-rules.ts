@@ -11,7 +11,7 @@ import type {
   LintUnitSource,
 } from "@skillset/schema";
 
-import { describeExcess } from "./count-policy";
+import { exceeds } from "./count-policy";
 
 type BudgetRuleId = keyof typeof countRules;
 export type CapabilityRuleId =
@@ -25,6 +25,20 @@ export interface CapabilityRule {
   readonly description: string;
   readonly remediation: string;
 }
+
+const format = (value: number): string => value.toLocaleString("en-US");
+
+const quantity = (value: number, noun: string): string => `${format(value)} ${noun}${value === 1 ? "" : "s"}`;
+
+/** How a finding states a measured value, such as "body is 12,000 characters". */
+const measured: Readonly<Record<BudgetRuleId, (value: number) => string>> = {
+  "plugin/discovery-budget": (value) => `skill descriptions add up to ${quantity(value, "character")}`,
+  "plugin/skill-count": (value) => `plugin has ${quantity(value, "skill")}`,
+  "skill/body-characters": (value) => `body is ${quantity(value, "character")}`,
+  "skill/body-lines": (value) => `body is ${quantity(value, "line")}`,
+  "skill/description-budget": (value) => `description is ${quantity(value, "character")}`,
+  "workspace/plugin-count": (value) => `workspace has ${quantity(value, "plugin")}`,
+};
 
 /**
  * Rules over lint facts. The default maximums are hypotheses chosen from
@@ -108,14 +122,14 @@ const judgeBudget = (
   }
   const { fact: name, subject } = countRules[ruleId];
   const factId = `${subject}/${name}` as LintFact["id"];
-  const measured = set.facts.filter(({ id }) => id === factId);
+  const values = set.facts.filter(({ id }) => id === factId);
   const findings: LintFinding[] = [];
   const skipped: LintSkip[] = ruleId === "plugin/discovery-budget"
     ? explicitOnlySkips(set).filter(({ unit }) => findUnit(set, unit)?.plugin !== undefined)
     : [];
   let evaluated = 0;
   for (const unit of set.units) {
-    const own = measured.filter(({ owners }) => owners.includes(unit.id));
+    const own = values.filter(({ owners }) => owners.includes(unit.id));
     if (own.length === 0) continue;
     if (unit.draft) {
       skipped.push({ reason: "draft", unit: unit.id });
@@ -132,10 +146,7 @@ const judgeBudget = (
       continue;
     }
     if (gap === undefined) evaluated += 1;
-    const over = read.flatMap(({ fact, value }) => {
-      const message = describeExcess(name, value, max);
-      return message === undefined ? [] : [{ fact, message, value }];
-    }).toSorted((left, right) => right.value - left.value);
+    const over = read.filter(({ value }) => exceeds(value, max)).toSorted((left, right) => right.value - left.value);
     const [largest] = over;
     if (largest === undefined) continue;
     const authored = over.find(({ fact }) => fact.phase === "source");
@@ -148,13 +159,13 @@ const judgeBudget = (
     const reported = over.filter(({ fact }) => fact.phase === phase).map(({ fact }) => fact);
     const targets = targetsOf(reported);
     const artifacts = reported.flatMap(({ artifact }) => artifact?.path ?? []).toSorted();
-    const asAuthored = authored === undefined || authored === worst ? "" : ` (${authored.value} before includes)`;
+    const asAuthored = authored === undefined || authored === worst ? "" : ` (${format(authored.value)} before includes)`;
     findings.push({
       ...findingFor(ruleId, severity),
       actual: worst.value,
       ...(artifacts.length === 0 ? {} : { artifacts }),
       ...(contributors.length === 0 ? {} : { contributors }),
-      message: `${worst.message}${asAuthored}`,
+      message: `${measured[ruleId](worst.value)}${asAuthored}; the limit is ${format(max)}`,
       owners: [unit.id],
       phase,
       range: contributors[0]?.reference ?? { path: unit.path },

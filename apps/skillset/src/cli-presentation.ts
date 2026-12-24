@@ -116,6 +116,10 @@ const PRESENTATION = {
       "check [--write|--only <kind>... [--isolated]|--only lint [--since <ref>]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]",
     ],
     examples: ["skillset check", "skillset check --only outputs --isolated", "skillset check --only lint --since main", "skillset check --ci"],
+    flagMeanings: {
+      "--only": "Check only output kinds (skills, plugins, or instructions), outputs for all kinds, or lint for the lint report.",
+      "--since": "Git ref that --ci and --only lint compare changes against.",
+    },
   },
   dev: {
     group: "Build",
@@ -167,7 +171,8 @@ const PRESENTATION = {
   },
   explain: {
     group: "Inspect",
-    summary: "Explain ownership and provenance for a path.",
+    summary: "Explain a path's ownership, provenance, and lint findings, or a shared file's readers.",
+    examples: ["skillset explain .skillset/skills/demo/SKILL.md", "skillset explain .skillset/shared/tone.md --json"],
     synopses: ["explain <path> [--activation] [--json] [--only <skills|plugins|instructions>...] [--root <path>]"],
   },
   "hooks setup": {

@@ -124,6 +124,9 @@ export const parseCheckCommandRequest = (
       "skillset: check --only lint only combines with --since, --json, and --root"
     );
   }
+  if (lintOnly && changeSince?.trim() === "") {
+    throw new CliUsageError("skillset: check --only lint --since needs a Git ref");
+  }
   if (lintOnly) checkOnly = "lint";
   if (allOutputs && scopes !== undefined) {
     throw new CliUsageError("skillset: --only outputs cannot be combined with output kinds");

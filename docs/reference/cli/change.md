@@ -29,7 +29,7 @@ skillset change add <source-unit>... --bump <bump> [--group <group>] [--reason <
 | `--reason <value>` | Provide change or release reason text, with '-' meaning stdin. |
 | `--reason-file <value>` | Read change or release reason text from a file. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--since <value>` | Select the Git baseline for change-aware checks, lint, or ledgers. |
+| `--since <value>` | Select the Git baseline for change-aware checks or ledgers. |
 
 ## `skillset change amend`
 
@@ -68,7 +68,7 @@ skillset change check [@ref|--ref <ref>] [--since <ref>] [--staged] [--json] [--
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--ref <value>` | Select a change or release record by reference. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--since <value>` | Select the Git baseline for change-aware checks, lint, or ledgers. |
+| `--since <value>` | Select the Git baseline for change-aware checks or ledgers. |
 | `--staged` | Restrict a change check or status read to staged changes. |
 
 ## `skillset change history`
@@ -182,7 +182,7 @@ skillset change refresh [@ref] [--ref <ref>] [--since <ref>] [--yes] [--json] [-
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--ref <value>` | Select a change or release record by reference. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--since <value>` | Select the Git baseline for change-aware checks, lint, or ledgers. |
+| `--since <value>` | Select the Git baseline for change-aware checks or ledgers. |
 | `--yes` | Confirm a fully specified plan-first mutation without prompting. |
 
 ## `skillset change show`
@@ -219,5 +219,5 @@ skillset change status [--since <ref>] [--staged] [--json] [--root <path>]
 | --- | --- |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
-| `--since <value>` | Select the Git baseline for change-aware checks, lint, or ledgers. |
+| `--since <value>` | Select the Git baseline for change-aware checks or ledgers. |
 | `--staged` | Restrict a change check or status read to staged changes. |
