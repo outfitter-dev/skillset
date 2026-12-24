@@ -163,6 +163,28 @@ run = ["brew bundle"]
       /absolute/u
     );
   });
+  test("rejects a leading ./ in share.copy and shows the pattern that works", () => {
+    for (const [pattern, corrected] of [
+      ["./.env.local", "/.env.local"],
+      ["./config/*.local", "/config/*.local"],
+      ["!./.env.example", "!/.env.example"],
+    ]) {
+      const result = parseBinerConfig(
+        `version = 1\ntargets = ["claude"]\n[share]\ncopy = ["${pattern}"]\n`
+      );
+      expect(result.ok).toBe(false);
+      expect(result.ok ? "" : result.errors.join("\n")).toContain(
+        `use "${corrected}"`
+      );
+    }
+    for (const pattern of [".env.local", "/.env.local", ".config/x"]) {
+      expect(
+        parseBinerConfig(
+          `version = 1\ntargets = ["claude"]\n[share]\ncopy = ["${pattern}"]\n`
+        ).ok
+      ).toBe(true);
+    }
+  });
   test("rejects traversal in share.copy patterns", () => {
     expectErrors(
       parseBinerConfig(
