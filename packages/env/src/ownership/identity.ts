@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
  * remote identity AND the checkout's git common-directory identity, with an
  * explicit local-only fallback when no remote exists.
  */
-import { existsSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import { isolatedGitEnv } from "../git-env";
@@ -123,13 +123,26 @@ const git = (
   return { code: proc.status, kind: "exit", reason };
 };
 
-/** Whether `root` or a parent directory holds a `.git` entry. */
+/** Whether a `.git` directory entry is missing, as opposed to unreadable. */
+const missingGitEntry = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
+
+/**
+ * Whether `root` or a parent directory holds a `.git` entry. Uses `lstat` so a
+ * dangling symlink still counts as present, and rethrows operational errors
+ * instead of treating them as absence.
+ */
 const hasGitEntry = (root: string): boolean => {
+  try {
+    lstatSync(path.join(root, ".git"));
+    return true;
+  } catch (error) {
+    if (!missingGitEntry(error)) {
+      throw error;
+    }
+  }
   const parent = path.dirname(root);
-  return (
-    existsSync(path.join(root, ".git")) ||
-    (parent !== root && hasGitEntry(parent))
-  );
+  return parent !== root && hasGitEntry(parent);
 };
 
 const gitDirectory = (
