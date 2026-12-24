@@ -1,18 +1,27 @@
 import {
   inspectWorkspaceTransactions,
   recoverWorkspaceTransactions,
+  WorkspaceTransactionBlockedError,
 } from "@skillset/core/internal/workspace-transaction";
-import type { WorkspaceTransactionJournalFinding } from "@skillset/core/internal/workspace-transaction-journal";
+import {
+  describeUnresolvedJournal,
+  isBlockingJournal,
+} from "@skillset/core/internal/workspace-transaction-leftover";
 
 import type { CliRequest } from "./cli-request";
 
+/** Entries listed per directory on commands that only report. */
+const REPORTED_ENTRY_LIMIT = 10;
 /** Flags with which the user has confirmed that the command may write. */
 const WRITE_CONFIRMATIONS = new Set(["--fix", "--write", "--yes"]);
 /** Commands whose output another program reads, or that never touch workspace files. */
 const UNCHECKED_COMMANDS = new Set<CliRequest["command"]>(["eval", "hooks", "lookup", "test"]);
 
 export interface InterruptedWriteSummary {
-  /** An interrupted write is still waiting to be rolled back. */
+  /**
+   * An unfinished write still holds workspace files: either the next
+   * confirmed write rolls it back, or it has to be dealt with by hand first.
+   */
   readonly pending: boolean;
 }
 
@@ -20,8 +29,10 @@ export interface InterruptedWriteSummary {
  * Looks for a workspace write that an earlier command never finished.
  *
  * A command the user confirmed for writing rolls it back before doing
- * anything else, so it plans from a whole workspace. Any other command
- * changes nothing and says what it found on stderr.
+ * anything else, so it plans from a whole workspace. When the leftover
+ * cannot be rolled back automatically and still holds workspace files, the
+ * confirmed command stops before it writes. Any other command changes
+ * nothing and says what it found on stderr.
  */
 export async function settleInterruptedWorkspaceWrites(
   route: CliRequest,
@@ -39,7 +50,9 @@ export async function settleInterruptedWorkspaceWrites(
         `skillset: rolled back an interrupted skillset operation; the workspace is back in its earlier state (${journal})\n`
       );
     }
-    for (const finding of report.unresolved) stderr.write(renderUnresolved(finding));
+    const blocking = report.unresolved.filter(isBlockingJournal);
+    if (blocking.length > 0) throw new WorkspaceTransactionBlockedError(blocking);
+    for (const finding of report.unresolved) stderr.write(describeUnresolvedJournal(finding));
     return { pending: false };
   }
   let pending = false;
@@ -51,31 +64,21 @@ export async function settleInterruptedWorkspaceWrites(
     } else if (finding.state === "interrupted") {
       pending = true;
       stderr.write(
-        `skillset: an earlier skillset operation was interrupted and ${finding.journal} holds the files it had set aside\n${renderEntries(finding)}  run a confirmed write, for example \`skillset build --yes\`, to roll it back\n`
+        `skillset: an earlier skillset operation was interrupted and ${finding.journal} holds the files it had set aside\n${renderEntries(finding.entries)}  run a confirmed write, for example \`skillset build --yes\`, to roll it back\n`
       );
     } else if (finding.state !== "settled") {
-      stderr.write(renderUnresolved(finding));
+      pending ||= isBlockingJournal(finding);
+      stderr.write(describeUnresolvedJournal(finding, { entryLimit: REPORTED_ENTRY_LIMIT }));
     }
   }
   return { pending };
 }
 
-function renderUnresolved(finding: WorkspaceTransactionJournalFinding): string {
-  const mapped = finding.manifest !== undefined;
-  return (
-    `skillset: ${finding.journal} was left by an unfinished skillset operation and is not rolled back automatically because ${finding.reason ?? "it cannot be verified"}\n` +
-    renderEntries(finding) +
-    (mapped
-      ? "  move each entry back to the path shown if it is missing there, then delete the directory\n"
-      : "  it does not record where its entries came from; compare with `git status`, move back what is missing, then delete the directory\n")
-  );
-}
-
-function renderEntries(finding: WorkspaceTransactionJournalFinding): string {
-  if (finding.entries.length === 0) return "  it holds no workspace files\n";
-  const lines = finding.entries.map((entry) => `    ${entry}\n`).join("");
-  const omitted = finding.entriesOmitted > 0 ? `    and ${finding.entriesOmitted} more\n` : "";
-  return `  it holds:\n${lines}${omitted}`;
+function renderEntries(entries: readonly string[]): string {
+  if (entries.length === 0) return "  it holds no workspace files\n";
+  const lines = entries.slice(0, REPORTED_ENTRY_LIMIT).map((entry) => `    ${entry}\n`).join("");
+  const omitted = entries.length - Math.min(entries.length, REPORTED_ENTRY_LIMIT);
+  return `  it holds:\n${lines}${omitted > 0 ? `    and ${omitted} more\n` : ""}`;
 }
 
 function requestRootPath(route: CliRequest): string | undefined {

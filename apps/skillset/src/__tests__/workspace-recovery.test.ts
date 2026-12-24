@@ -10,6 +10,8 @@ import {
 } from "../../../../packages/core/src/__tests__/workspace-transaction-crash-child";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { expectProcessGone } from "../../../../scripts/test-helpers/process";
+import { WorkspaceTransactionBlockedError } from "@skillset/core/internal/workspace-transaction";
+
 import { parseCliRequest } from "../cli-args";
 import { settleInterruptedWorkspaceWrites } from "../workspace-recovery";
 
@@ -71,7 +73,7 @@ test("a confirmed write rolls the interrupted write back before it starts and sa
   }
 });
 
-test("a journal without a manifest is reported, not rolled back and not treated as pending", async () => {
+test("a leftover without a record is reported by read-only commands and stops a confirmed write", async () => {
   const root = await createTestFixtureRoot("workspace-recovery-");
   try {
     await seedCrashWorkspace(root);
@@ -79,15 +81,62 @@ test("a journal without a manifest is reported, not rolled back and not treated 
     await mkdir(join(root, journal, "preimages"), { recursive: true });
     await writeFile(join(root, journal, "preimages/000251-settings.json"), "stranded\n");
     const before = await snapshotTree(root);
-    for (const args of [["status", "--root", root], ["build", "--yes", "--root", root]]) {
-      const stderr = capture();
-      const summary = await settleInterruptedWorkspaceWrites(parseCliRequest(args), args, stderr);
-      expect(summary).toEqual({ pending: false });
-      expect(stderr.text()).toContain(`${journal} was left by an unfinished skillset operation`);
-      expect(stderr.text()).toContain("it has no manifest");
-      expect(stderr.text()).toContain("preimages/000251-settings.json");
-      expect(stderr.text()).toContain("git status");
-    }
+    const stderr = capture();
+    const status = ["status", "--root", root];
+    expect(await settleInterruptedWorkspaceWrites(parseCliRequest(status), status, stderr)).toEqual({ pending: true });
+    expect(stderr.text()).toContain(`${journal} holds files that an unfinished skillset operation set aside`);
+    expect(stderr.text()).toContain("it has no manifest");
+    expect(stderr.text()).toContain("preimages/000251-settings.json");
+    expect(stderr.text()).toContain("git status");
+    const build = ["build", "--yes", "--root", root];
+    const failure = await settleInterruptedWorkspaceWrites(parseCliRequest(build), build, capture()).catch(
+      (error: unknown) => error
+    );
+    expect(failure).toBeInstanceOf(WorkspaceTransactionBlockedError);
+    expect(String((failure as Error).message)).toContain(`delete ${journal} and run the command again`);
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a leftover whose record cannot be verified stops a confirmed write and names every held file", async () => {
+  const { root } = await interruptedWorkspace();
+  try {
+    const [journal] = await journalsAt(root);
+    const manifestPath = join(root, journal ?? "", "journal.json");
+    const document = JSON.parse(await readFile(manifestPath, "utf8")) as { seal?: string };
+    delete document.seal;
+    await writeFile(manifestPath, JSON.stringify(document));
+    const during = await snapshotTree(root);
+    const stderr = capture();
+    const check = ["check", "--root", root];
+    expect(await settleInterruptedWorkspaceWrites(parseCliRequest(check), check, stderr)).toEqual({ pending: true });
+    expect(stderr.text()).toContain("skillset does not write to this workspace until the directory is gone");
+    const build = ["build", "--yes", "--root", root];
+    const failure = await settleInterruptedWorkspaceWrites(parseCliRequest(build), build, capture()).catch(
+      (error: unknown) => error
+    );
+    expect(failure).toBeInstanceOf(WorkspaceTransactionBlockedError);
+    const message = String((failure as Error).message);
+    expect(message).toContain("preimages/000000-settings.json -> .claude/settings.json");
+    expect(message).toContain("could not be verified, so check each one");
+    expect(await snapshotTree(root)).toEqual(during);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a leftover that holds nothing is removed by a confirmed write without a report", async () => {
+  const root = await createTestFixtureRoot("workspace-recovery-");
+  try {
+    await seedCrashWorkspace(root);
+    const before = await snapshotTree(root);
+    await mkdir(join(root, ".skillset-workspace-transaction-empty1"));
+    const stderr = capture();
+    const build = ["build", "--yes", "--root", root];
+    expect(await settleInterruptedWorkspaceWrites(parseCliRequest(build), build, stderr)).toEqual({ pending: false });
+    expect(stderr.text()).toBe("");
     expect(await snapshotTree(root)).toEqual(before);
   } finally {
     await rm(root, { force: true, recursive: true });

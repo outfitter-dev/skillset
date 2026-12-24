@@ -32,8 +32,17 @@ import {
   listCaseStagingDirectories,
 } from "./workspace-transaction-recovery";
 import {
+  describeUnresolvedJournal,
+  entriesHaveSameContent,
+  isBlockingJournal,
+  removeAbandonedJournal,
+  removeJournalDirectory,
+} from "./workspace-transaction-leftover";
+import {
   createJournalOwner,
   inspectWorkspaceTransactionJournals,
+  isAbandonedUnverifiedJournal,
+  isOwnerProcessRunning,
   JOURNAL_APPENDS_DIRECTORY,
   JOURNAL_SETTLED_FILE,
   JOURNAL_STAGED_FILE,
@@ -258,10 +267,30 @@ export class WorkspaceTransactionBusyError extends Error {
     super(
       `skillset: another skillset operation is writing this workspace${
         owner === undefined ? "" : ` (process ${owner.pid}, started ${owner.startedAt})`
-      }; wait for it to finish, then run the command again (journal ${journal})`
+      }; wait for it to finish, then run the command again (journal ${journal})${
+        owner === undefined
+          ? ""
+          : `\n  if process ${owner.pid} is not a skillset command, that operation ended early and its process id was given to another program: run the command again once process ${owner.pid} has ended, or move the files under ${journal}/preimages back to the paths recorded in ${journal}/journal.json and delete ${journal}`
+      }`
     );
     this.name = "WorkspaceTransactionBusyError";
     this.journal = journal;
+  }
+}
+
+/**
+ * A directory left by an unfinished operation holds workspace files and
+ * cannot be rolled back automatically. Nothing is written until the user has
+ * dealt with it; the message names each directory, what it holds and what to
+ * do.
+ */
+export class WorkspaceTransactionBlockedError extends Error {
+  public readonly journals: readonly string[];
+
+  public constructor(findings: readonly WorkspaceTransactionJournalFinding[]) {
+    super(findings.map((finding) => describeUnresolvedJournal(finding).trimEnd()).join("\n"));
+    this.name = "WorkspaceTransactionBlockedError";
+    this.journals = findings.map((finding) => finding.journal);
   }
 }
 
@@ -303,9 +332,15 @@ export class WorkspaceTransactionRecoveryError extends Error {
 export interface WorkspaceTransactionRecoveryReport {
   /** Journals of interrupted operations that were rolled back. */
   readonly rolledBack: readonly string[];
-  /** Journals of finished operations that only needed removing. */
+  /**
+   * Journals that only needed removing: those of finished operations, and
+   * those without a usable record that held no workspace entries.
+   */
   readonly settled: readonly string[];
-  /** Journals left untouched because they cannot be verified on this host. */
+  /**
+   * Journals left untouched because they cannot be verified on this host.
+   * One that still holds entries stops the next transaction.
+   */
   readonly unresolved: readonly WorkspaceTransactionJournalFinding[];
   readonly workspaceRoot: string;
 }
@@ -602,7 +637,9 @@ export async function inspectWorkspaceTransactions(
  * every entry it had set aside returns to its path. A journal of a finished
  * operation is removed. A running owner refuses with
  * `WorkspaceTransactionBusyError`. A journal without a manifest this user
- * sealed, or from another host, is returned in `unresolved` and left alone.
+ * sealed, or from another host, is never acted on: it is returned in
+ * `unresolved` and left alone, except that one which holds no workspace
+ * entries and whose owner is not running here is removed.
  */
 export function recoverWorkspaceTransactions(
   workspaceRoot: string
@@ -627,7 +664,15 @@ async function recoverResolvedWorkspace(
   for (const finding of findings) {
     const journalPath = nodePath.join(workspaceRoot, finding.journal);
     if (finding.manifest === undefined || (finding.state !== "settled" && finding.state !== "interrupted")) {
-      unresolved.push(finding);
+      if (isAbandonedUnverifiedJournal(finding)) {
+        if (!(await removeAbandonedJournal(journalPath))) {
+          // Entries arrived while it was being removed: a write is starting.
+          throw new WorkspaceTransactionBusyError(finding.journal, undefined);
+        }
+        settled.push(finding.journal);
+      } else {
+        unresolved.push(finding);
+      }
       continue;
     }
     const release = await claimJournalRecovery(journalPath, finding.journal);
@@ -678,7 +723,18 @@ async function claimJournalRecovery(
         typeof holder === "object" && holder !== null && "pid" in holder && typeof holder.pid === "number"
           ? holder.pid
           : undefined;
-      if (pid !== undefined && pid !== process.pid && isProcessRunning(pid)) {
+      const processStart =
+        typeof holder === "object" &&
+        holder !== null &&
+        "processStart" in holder &&
+        typeof holder.processStart === "string"
+          ? holder.processStart
+          : undefined;
+      if (
+        pid !== undefined &&
+        pid !== process.pid &&
+        isOwnerProcessRunning({ pid, ...(processStart === undefined ? {} : { processStart }) })
+      ) {
         throw new WorkspaceTransactionBusyError(journal, undefined);
       }
       await rm(claimPath, { force: true });
@@ -694,15 +750,6 @@ async function claimJournalRecovery(
   };
 }
 
-function isProcessRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(error instanceof Error && "code" in error && error.code === "ESRCH");
-  }
-}
-
 async function removeSettledJournal(
   workspaceRoot: string,
   journalPath: string,
@@ -716,7 +763,7 @@ async function removeSettledJournal(
       await rmdir(directory).catch(() => undefined);
     }
   }
-  await rm(journalPath, { force: true, recursive: true });
+  await removeJournalDirectory(journalPath);
 }
 
 /** Rebuilds the in-memory state the rollback needs from the manifest and the disk. */
@@ -884,10 +931,16 @@ async function describeJournal(
  * one starts. A running owner refuses the new transaction. A finished journal
  * is removed. An interrupted one is rolled back, and the new transaction then
  * stops: its plan was made from the interrupted state, so the caller runs
- * again. Journals that cannot be verified are left for the caller to report.
+ * again. A journal that cannot be verified and still holds workspace entries
+ * refuses the new transaction: writing on would leave those entries stranded
+ * while the workspace moves on without them.
  */
 async function settleEarlierTransactions(workspaceRoot: string): Promise<void> {
   const report = await recoverResolvedWorkspace(workspaceRoot);
+  const blocking = report.unresolved.filter(isBlockingJournal);
+  if (blocking.length > 0) {
+    throw new WorkspaceTransactionBlockedError(blocking);
+  }
   if (report.rolledBack.length > 0) {
     throw new WorkspaceTransactionRecoveredError(report.rolledBack);
   }
@@ -2041,7 +2094,7 @@ async function cleanupCommittedTransaction(
   for (const path of [...state.caseStagingDirectories].toReversed()) {
     await removeEmptyDirectory(path);
   }
-  await rm(state.journalPath, { force: true, recursive: true });
+  await removeJournalDirectory(state.journalPath);
 }
 
 async function removeEmptyOperationAncestors(
@@ -2219,7 +2272,7 @@ async function rollbackTransaction(
       // Removing a directory tree is not atomic. The marker tells a later run
       // that nothing is left to restore if this removal stops part-way.
       await publishJournalMarker(state.journalPath, JOURNAL_SETTLED_FILE);
-      await rm(state.journalPath, { force: true, recursive: true });
+      await removeJournalDirectory(state.journalPath);
     }
   );
   return failures;
@@ -2287,6 +2340,12 @@ async function restorePreimageWithoutOverwrite(
     preimage.path
   );
   if (outcome === "occupied") {
+    if (await entriesHaveSameContent(preimage.journalPath, preimage.path.absolute)) {
+      // The path already holds what the journal would put there, for example
+      // because the user restored it by hand. The held copy is spare.
+      await rm(preimage.journalPath, { force: true, recursive: true });
+      return;
+    }
     throw transactionError(
       `rollback target is occupied; preserved preimage at ${nodePath.relative(
         state.workspaceRoot,

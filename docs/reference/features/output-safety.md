@@ -70,16 +70,23 @@ A confirmed write moves each file it replaces into a `.skillset-workspace-transa
 
 Ctrl-C, `SIGTERM`, and `SIGHUP` stop a write between steps. Skillset puts every file back, removes the directory, and then exits by that signal. Repeating the signal while files are being put back changes nothing.
 
-A process that ends without that chance, such as one stopped with `SIGKILL` or by a power loss, leaves the directory behind. Files it replaced are inside it, not lost. Read-only commands such as `skillset status`, `skillset diff`, and `skillset check` report the directory and list where its files belong; `check` exits with status 1 while one is pending. The next confirmed write (`--yes`, `--write`, or `--fix`) puts the files back and reports that it did before it continues. A write that was not confirmed on the command line stops with a message to run it again once the files are back.
+A process that ends without that chance, such as one stopped with `SIGKILL` or by a power loss, leaves the directory behind. Files it replaced are inside it, not lost. Read-only commands such as `skillset status`, `skillset diff`, and `skillset check` report the directory and list where its files belong; `check` exits with status 1 while a directory is waiting to be rolled back or refuses writes. The next confirmed write (`--yes`, `--write`, or `--fix`) puts the files back and reports that it did before it continues. A write that was not confirmed on the command line stops with a message to run it again once the files are back. A path that already holds the same content as the held file, for example because you restored it from version control, counts as put back.
 
-Skillset puts files back only when the record was written by the same user on the same host and its owning process has ended. It reports the directory and leaves it alone when:
+Skillset puts files back only when the record was written by the same user, on the same host, for the same workspace path, and its owning process has ended. The record is sealed with a key in the Skillset state directory, `$XDG_STATE_HOME/skillset/workspace-transaction.key` (by default `~/.local/state/skillset/`). A record that arrives with a checkout or was edited carries no valid seal and is never acted on. The same holds when the key is lost, the state directory does not persist between runs, or the workspace was moved or is mounted at another path.
 
-- the owning process is still running, in which case a second write is refused until it ends;
-- the directory was written on another host, or by a Skillset release that kept no record;
-- the record cannot be verified as written by this user;
-- a path it would restore now holds something the interrupted write did not put there.
+When Skillset cannot put the files back itself, the directory decides what happens next:
 
-For a reported directory, compare `preimages/` inside it with `git status`, move back what belongs to you, and remove the directory. A process id can be reused by an unrelated program, which makes an ended owner look alive until that program exits.
+| Directory | Read-only commands | Next write |
+| --- | --- | --- |
+| The owning process is still running | Report it | Refused until that process ends |
+| The record cannot be verified, was written on another host, or is missing (older releases kept none), and the directory holds workspace files | Report it and list the files; `check` exits 1 | Refused, with every held file listed, until you remove the directory |
+| No usable record, the directory holds no workspace files, and its process is not running on this host | Report it | Removes the directory and continues |
+| Written on another host, and the directory holds no workspace files | Report it | Reports it and continues |
+| A path it would restore holds different content | Report it | Puts back everything else, then stops and names the path |
+
+To clear a directory that refuses writes, move each held file under `preimages/` and `late-preimages/` back to its path if the file is missing there, delete the directory, and run the command again. The message lists a path for each held file when the record names one. Paths from a record that could not be verified are shown as recorded, so check each one first; without a record, compare the held files with `git status`.
+
+The owning process is identified by its process id together with its start time, so an unrelated program that later receives the same id does not hold writes up. On Windows, and wherever the start time cannot be read, the process id alone decides; if the message names a process that is not a Skillset command, wait for it to end or clear the directory by hand as above.
 
 A marketplace update that is stopped the same way leaves each file either as it was or fully replaced; rerun the update to finish it.
 

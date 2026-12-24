@@ -2,12 +2,13 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Stats } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
+import { link, lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import nodePath from "node:path";
 
 import { publishAtomicFile } from "./atomic-file-publication";
 import { compareStrings } from "./path";
+import { readProcessStart } from "./process-start";
 import { resolveSkillsetXdgPaths } from "./xdg";
 
 /**
@@ -28,8 +29,9 @@ import { resolveSkillsetXdgPaths } from "./xdg";
  *
  * The manifest is sealed with a key kept in the user's Skillset state
  * directory. A journal directory that arrives with a checkout, or one copied
- * from another account, cannot carry a valid seal, so it is reported and
- * never acted on.
+ * from another account, cannot carry a valid seal, so its record is never
+ * acted on. While such a directory holds entries it stops the next write;
+ * once it holds none it is removed.
  */
 export const WORKSPACE_TRANSACTION_JOURNAL_PREFIX = ".skillset-workspace-transaction-";
 export const WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX = ".skillset-workspace-case-";
@@ -39,11 +41,15 @@ export const JOURNAL_SETTLED_FILE = "settled";
 export const JOURNAL_APPENDS_DIRECTORY = "appends";
 const JOURNAL_SCHEMA_VERSION = 1;
 const SEAL_KEY_FILE = "workspace-transaction.key";
-const LISTED_ENTRY_LIMIT = 10;
 
 export interface WorkspaceTransactionJournalOwner {
   readonly hostname: string;
   readonly pid: number;
+  /**
+   * When the owning process started, as `readProcessStart` reports it. A
+   * process id is reused after its process ends; the pair is not.
+   */
+  readonly processStart?: string;
   readonly startedAt: string;
   readonly token: string;
 }
@@ -110,14 +116,20 @@ export type WorkspaceTransactionJournalState =
   | "unverified";
 
 export interface WorkspaceTransactionJournalFinding {
-  /** Files the journal holds, as `journal name -> workspace path` when known. */
+  /**
+   * Every entry the journal took out of the workspace and still holds, as
+   * `journal name -> workspace path` when the manifest names the path.
+   */
   readonly entries: readonly string[];
-  /** Entries left out of `entries` because the list is capped. */
-  readonly entriesOmitted: number;
   /** Journal directory name, relative to the workspace root. */
   readonly journal: string;
   readonly manifest?: WorkspaceTransactionJournalManifest;
   readonly owner?: WorkspaceTransactionJournalOwner;
+  /**
+   * The manifest could be read, so `entries` carry workspace paths. For an
+   * `unverified` journal those paths are unchecked text.
+   */
+  readonly pathsRecorded: boolean;
   readonly reason?: string;
   readonly state: WorkspaceTransactionJournalState;
 }
@@ -126,9 +138,11 @@ export interface WorkspaceTransactionJournalFinding {
 const inFlightTokens = new Set<string>();
 
 export function createJournalOwner(): WorkspaceTransactionJournalOwner {
+  const processStart = readProcessStart(process.pid);
   const owner = {
     hostname: hostname(),
     pid: process.pid,
+    ...(processStart === undefined ? {} : { processStart }),
     startedAt: new Date().toISOString(),
     token: randomBytes(16).toString("hex"),
   };
@@ -244,7 +258,10 @@ async function inspectJournal(
 ): Promise<WorkspaceTransactionJournalFinding> {
   const journalPath = nodePath.join(workspaceRoot, journal);
   const read = await readSealedManifest(workspaceRoot, journalPath);
-  const held = await listHeldEntries(journalPath, read.manifest);
+  const held = {
+    entries: await listHeldEntries(journalPath, read.manifest),
+    pathsRecorded: read.manifest !== undefined,
+  };
   if (read.manifest === undefined || read.reason !== undefined) {
     return {
       ...held,
@@ -278,12 +295,38 @@ function isJournalOwnerAlive(owner: WorkspaceTransactionJournalOwner): boolean {
     // running transaction behind it any more.
     return inFlightTokens.has(owner.token);
   }
+  return isOwnerProcessRunning(owner);
+}
+
+/**
+ * Whether the process that wrote `owner` is still running on this host. A
+ * running process with the same id that started at another time is a
+ * different program, so the owner has ended. Where the host cannot report a
+ * start time, the process id alone decides.
+ */
+export function isOwnerProcessRunning(owner: {
+  readonly pid: number;
+  readonly processStart?: string;
+}): boolean {
   try {
     process.kill(owner.pid, 0);
-    return true;
   } catch (error) {
-    return !(error instanceof Error && "code" in error && error.code === "ESRCH");
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
   }
+  if (owner.processStart === undefined) return true;
+  const current = readProcessStart(owner.pid);
+  return current === undefined || current === owner.processStart;
+}
+
+/**
+ * A journal with no record this user can check, whose own process is not
+ * running here as far as the directory can tell. Once such a journal holds no
+ * entries it has nothing to give back and is removed.
+ */
+export function isAbandonedUnverifiedJournal(finding: WorkspaceTransactionJournalFinding): boolean {
+  if (finding.state !== "unverified" || finding.entries.length > 0) return false;
+  const { owner } = finding;
+  return owner === undefined || (owner.hostname === hostname() && !isOwnerProcessRunning(owner));
 }
 
 async function readSealedManifest(
@@ -337,8 +380,8 @@ function sealManifest(
 /**
  * The seal key lives outside every workspace. Without a usable state
  * directory the journal is still written, only unsealed: an interrupted
- * transaction is then reported with its path mapping and not rolled back
- * automatically.
+ * transaction is then not rolled back automatically, and its directory
+ * stops the next write until the user has dealt with the entries it holds.
  */
 async function readSealKey(mode: "create" | "read"): Promise<Buffer | undefined> {
   try {
@@ -347,15 +390,26 @@ async function readSealKey(mode: "create" | "read"): Promise<Buffer | undefined>
     const existing = await readKeyFile(keyPath);
     if (existing !== undefined || mode === "read") return existing;
     await mkdir(directory, { recursive: true });
+    // The key appears at its path complete or not at all, so a second first
+    // writer never reads it half-written: whoever links first wins and both
+    // read the same key.
+    const candidatePath = `${keyPath}.${randomBytes(8).toString("hex")}.tmp`;
     try {
-      const handle = await open(keyPath, "wx", 0o600);
+      const handle = await open(candidatePath, "wx", 0o600);
       try {
         await handle.writeFile(randomBytes(32).toString("hex"), "utf8");
       } finally {
         await handle.close();
       }
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+      await link(candidatePath, keyPath).catch(async (error: unknown) => {
+        if (error instanceof Error && "code" in error && error.code === "EEXIST") return;
+        // Volumes without hard links: exclusive create still lets one writer win.
+        await writeFile(keyPath, await readFile(candidatePath), { flag: "wx", mode: 0o600 }).catch(
+          () => undefined
+        );
+      });
+    } finally {
+      await rm(candidatePath, { force: true });
     }
     return await readKeyFile(keyPath);
   } catch {
@@ -368,10 +422,10 @@ async function readKeyFile(keyPath: string): Promise<Buffer | undefined> {
   return text !== undefined && /^[0-9a-f]{64}$/u.test(text) ? Buffer.from(text, "hex") : undefined;
 }
 
-async function listHeldEntries(
+export async function listHeldEntries(
   journalPath: string,
   manifest: WorkspaceTransactionJournalManifest | undefined
-): Promise<{ readonly entries: readonly string[]; readonly entriesOmitted: number }> {
+): Promise<readonly string[]> {
   const known = new Map<string, string>();
   for (const preimage of manifest?.preimages ?? []) {
     known.set(`preimages/${preimage.name}`, preimage.path);
@@ -391,10 +445,7 @@ async function listHeldEntries(
       entries.push(original === undefined ? held : `${held} -> ${original}`);
     }
   }
-  return {
-    entries: entries.slice(0, LISTED_ENTRY_LIMIT),
-    entriesOmitted: Math.max(0, entries.length - LISTED_ENTRY_LIMIT),
-  };
+  return entries;
 }
 
 function parseManifest(value: unknown): WorkspaceTransactionJournalManifest | undefined {
@@ -407,7 +458,8 @@ function parseManifest(value: unknown): WorkspaceTransactionJournalManifest | un
     !Number.isSafeInteger(owner.pid) ||
     owner.pid <= 0 ||
     typeof owner.startedAt !== "string" ||
-    typeof owner.token !== "string"
+    typeof owner.token !== "string" ||
+    (owner.processStart !== undefined && typeof owner.processStart !== "string")
   ) {
     return;
   }
@@ -459,6 +511,7 @@ function parseManifest(value: unknown): WorkspaceTransactionJournalManifest | un
     owner: {
       hostname: owner.hostname,
       pid: owner.pid,
+      ...(owner.processStart === undefined ? {} : { processStart: owner.processStart }),
       startedAt: owner.startedAt,
       token: owner.token,
     },

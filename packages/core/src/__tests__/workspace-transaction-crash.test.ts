@@ -8,6 +8,7 @@ import {
   applyWorkspaceTransaction,
   inspectWorkspaceTransactions,
   recoverWorkspaceTransactions,
+  WorkspaceTransactionBlockedError,
   WorkspaceTransactionBusyError,
   WorkspaceTransactionRecoveredError,
   WorkspaceTransactionRecoveryError,
@@ -206,7 +207,7 @@ test("recovery keeps a file that appeared at a target and keeps the journal that
   }
 });
 
-test("a journal without a manifest is reported and left untouched", async () => {
+test("a journal without a manifest is reported, never acted on, and stops the next write", async () => {
   const root = await seededRoot();
   try {
     const journal = ".skillset-workspace-transaction-abc123";
@@ -217,8 +218,10 @@ test("a journal without a manifest is reported and left untouched", async () => 
     expect(report.unresolved).toMatchObject([
       { entries: ["preimages/000004-settings.json"], journal, state: "unverified" },
     ]);
-    await applyWorkspaceTransaction(root, { writes: [{ content: "a later\n", path: "out/a.md" }] });
-    expect(await snapshotTree(root)).toEqual({ ...before, "out/a.md": "a later\n" });
+    await expect(
+      applyWorkspaceTransaction(root, { writes: [{ content: "a later\n", path: "out/a.md" }] })
+    ).rejects.toBeInstanceOf(WorkspaceTransactionBlockedError);
+    expect(await snapshotTree(root)).toEqual(before);
   } finally {
     await rm(root, { force: true, recursive: true });
   }
