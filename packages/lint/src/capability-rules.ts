@@ -17,7 +17,7 @@ type BudgetRuleId = keyof typeof countRules;
 export type CapabilityRuleId =
   | BudgetRuleId
   | "eval/skill-coverage"
-  | "plugin/duplicate-description";
+  | "skill/duplicate-description";
 
 export interface CapabilityRule {
   /** Used when the policy sets no maximum. Without either, the rule is disabled. */
@@ -39,29 +39,29 @@ export const capabilityRules: Readonly<Record<CapabilityRuleId, CapabilityRule>>
     description: "Descriptions that one target loads up front for a plugin stay within a budget.",
     remediation: "Shorten the longest descriptions, or turn off implicit invocation for skills people call by name.",
   },
-  "plugin/duplicate-description": {
-    description: "No two skills in one plugin, or two standalone skills, offer a target the same description.",
-    remediation: "Say in each description what tells the skills apart, or merge them.",
-  },
   "plugin/skill-count": {
     defaultMax: 30,
     description: "A plugin stays small enough to choose from.",
     remediation: "Split the plugin, or merge skills that overlap.",
+  },
+  "skill/body-characters": {
+    defaultMax: 10_000,
+    description: "A skill body, with its shared text expanded, stays small enough to load whole.",
+    remediation: "Move detail into files under references/ and link them, or link shared text instead of including it.",
   },
   "skill/body-lines": {
     defaultMax: 500,
     description: "A skill body stays short enough to load whole.",
     remediation: "Move detail into files under references/ and link them.",
   },
-  "skill/body-size": {
-    defaultMax: 10_000,
-    description: "A skill body, with its shared text expanded, stays small enough to load whole.",
-    remediation: "Move detail into files under references/ and link them, or link shared text instead of including it.",
-  },
   "skill/description-budget": {
     defaultMax: 500,
     description: "A skill description stays short enough to load for every task.",
     remediation: "Keep what the skill does and when to use it, and move the rest into the body.",
+  },
+  "skill/duplicate-description": {
+    description: "No two skills in one plugin, or two standalone skills, offer a target the same description.",
+    remediation: "Say in each description what tells the skills apart, or merge them.",
   },
   "workspace/plugin-count": {
     description: "A workspace stays within a chosen number of plugins.",
@@ -78,7 +78,7 @@ type Severity = LintFinding["severity"];
 type Targets = NonNullable<LintFinding["targets"]>;
 type Unavailable = Extract<LintFact["observation"], { state: "unavailable" }>;
 
-/** Judge every capability rule. A strict policy makes each breach an error. */
+/** Judge every capability rule. A strict policy makes an error of each breach of a limit it can set. */
 export const runCapabilityRules = (
   set: LintFactSet,
   policy?: LintPolicy
@@ -88,8 +88,8 @@ export const runCapabilityRules = (
     ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) =>
       judgeBudget(set, ruleId, policy?.rules[ruleId]?.max ?? capabilityRules[ruleId].defaultMax, severity)
     ),
-    judgeDuplicateDescriptions(set, severity),
-    judgeEvalCoverage(set, severity),
+    judgeDuplicateDescriptions(set),
+    judgeEvalCoverage(set),
   ];
   return {
     coverage: judgements.map(({ coverage }) => coverage),
@@ -132,23 +132,29 @@ const judgeBudget = (
       continue;
     }
     if (gap === undefined) evaluated += 1;
-    const over = read.filter(({ value }) => value > max);
-    // An authored breach explains the rendered ones, so report only that.
-    const authored = over.filter(({ fact }) => fact.phase === "source");
-    const reported = (authored.length > 0 ? authored : over)
-      .toSorted((left, right) => right.value - left.value);
-    const [worst] = reported;
-    if (worst === undefined) continue;
+    const over = read.flatMap(({ fact, value }) => {
+      const message = describeExcess(name, value, max);
+      return message === undefined ? [] : [{ fact, message, value }];
+    }).toSorted((left, right) => right.value - left.value);
+    const [largest] = over;
+    if (largest === undefined) continue;
+    const authored = over.find(({ fact }) => fact.phase === "source");
+    const included = largest.fact.phase === "source" ? [] : contributorsTo(set, unit, largest.fact);
+    // One finding covers both phases. The rendered value says more only when
+    // included text adds to an authored breach.
+    const worst = authored !== undefined && included.length === 0 ? authored : largest;
     const { phase } = worst.fact;
-    const targets = targetsOf(reported.map(({ fact }) => fact));
-    const artifacts = reported.flatMap(({ fact }) => fact.artifact?.path ?? []).toSorted();
-    const contributors = phase === "source" ? [] : contributorsTo(set, unit, worst.fact);
+    const contributors = worst === largest ? included : [];
+    const reported = over.filter(({ fact }) => fact.phase === phase).map(({ fact }) => fact);
+    const targets = targetsOf(reported);
+    const artifacts = reported.flatMap(({ artifact }) => artifact?.path ?? []).toSorted();
+    const asAuthored = authored === undefined || authored === worst ? "" : ` (${authored.value} before includes)`;
     findings.push({
       ...findingFor(ruleId, severity),
       actual: worst.value,
       ...(artifacts.length === 0 ? {} : { artifacts }),
       ...(contributors.length === 0 ? {} : { contributors }),
-      message: describeExcess(name, worst.value, max) ?? "",
+      message: `${worst.message}${asAuthored}`,
       owners: [unit.id],
       phase,
       range: contributors[0]?.reference ?? { path: unit.path },
@@ -160,8 +166,8 @@ const judgeBudget = (
 };
 
 /** Compare what each target loads: trimmed, and with runs of whitespace as one space. */
-const judgeDuplicateDescriptions = (set: LintFactSet, severity: Severity): Judgement => {
-  const ruleId = "plugin/duplicate-description";
+const judgeDuplicateDescriptions = (set: LintFactSet): Judgement => {
+  const ruleId = "skill/duplicate-description";
   const offered = set.facts.filter(({ id }) => id === "skill/discoveryCharacters");
   const texts = new Map(
     set.facts.flatMap(({ artifact, id, observation }) =>
@@ -171,31 +177,31 @@ const judgeDuplicateDescriptions = (set: LintFactSet, severity: Severity): Judge
     )
   );
   const evaluated = new Set<string>();
-  const groups = new Map<string, { readonly facts: LintFact[]; readonly owners: Set<string> }>();
+  const groups = new Map<string, { readonly facts: LintFact[]; readonly owners: Set<string>; readonly text: string }>();
   for (const fact of offered) {
     const { artifact, observation, owners: [owner], target } = fact;
     if (owner === undefined || artifact === undefined || observation.state !== "observed") continue;
     evaluated.add(owner);
     const text = texts.get(artifact.path);
     if (text === undefined || text === "") continue;
-    const key = JSON.stringify([target, findUnit(set, owner)?.plugin ?? "", text]);
-    const group = groups.get(key) ?? { facts: [], owners: new Set() };
+    const shared = JSON.stringify([findUnit(set, owner)?.plugin ?? "", text]);
+    const key = JSON.stringify([target, shared]);
+    const group = groups.get(key) ?? { facts: [], owners: new Set(), text: shared };
     group.facts.push(fact);
     group.owners.add(owner);
     groups.set(key, group);
   }
-  // The same skills usually collide on every target, which is still one problem.
+  // One text is one problem, even when the skills that share it differ by target.
   const collisions = new Map<string, LintFact[]>();
-  for (const { facts, owners } of groups.values()) {
+  for (const { facts, owners, text } of groups.values()) {
     if (owners.size < 2) continue;
-    const key = JSON.stringify([...owners].toSorted());
-    collisions.set(key, [...(collisions.get(key) ?? []), ...facts]);
+    collisions.set(text, [...(collisions.get(text) ?? []), ...facts]);
   }
   const findings = [...collisions.values()].map((facts): LintFinding => {
     const owners = [...new Set(facts.flatMap((fact) => fact.owners))].toSorted();
     const path = findUnit(set, owners[0] ?? "")?.path;
     return {
-      ...findingFor(ruleId, severity),
+      ...findingFor(ruleId, "warning"),
       artifacts: [...new Set(facts.flatMap(({ artifact }) => artifact?.path ?? []))].toSorted(),
       message: `${owners.join(", ")} have the same description`,
       owners,
@@ -215,7 +221,7 @@ const judgeDuplicateDescriptions = (set: LintFactSet, severity: Severity): Judge
   return { coverage: coverageOf(ruleId, evaluated.size, skipped), findings };
 };
 
-const judgeEvalCoverage = (set: LintFactSet, severity: Severity): Judgement => {
+const judgeEvalCoverage = (set: LintFactSet): Judgement => {
   const ruleId = "eval/skill-coverage";
   const findings: LintFinding[] = [];
   const skipped: LintSkip[] = [];
@@ -235,7 +241,7 @@ const judgeEvalCoverage = (set: LintFactSet, severity: Severity): Judgement => {
     evaluated += 1;
     if (covered) continue;
     findings.push({
-      ...findingFor(ruleId, severity),
+      ...findingFor(ruleId, "warning"),
       actual: 0,
       message: `${unit.id} has no eval case or activation probe`,
       owners: [unit.id],
@@ -298,31 +304,33 @@ const explicitOnlySkips = ({ facts }: LintFactSet): LintSkip[] => {
   return [...byUnit].map(([unit, own]) => ({ reason: "explicit-only", targets: targetsOf(own), unit }));
 };
 
-/** What pushes a rendered value past its source, largest first. */
+/** What pushes a rendered value past its source, in the unit of the fact, largest first. */
 const contributorsTo = (
   set: LintFactSet,
   unit: LintUnitSource,
   { id, target }: LintFact
 ): readonly LintContributor[] => {
-  const bySize = (left: LintContributor, right: LintContributor) => right.characters - left.characters;
+  const bySize = (left: LintContributor, right: LintContributor) => right.amount - left.amount;
   if (id === "plugin/discoveryCharacters") {
     return set.facts.flatMap((fact): LintContributor[] => {
       const owner = findUnit(set, fact.owners[0] ?? "");
-      const characters = numberIn(fact);
+      const amount = numberIn(fact);
       return fact.id === "skill/discoveryCharacters" && fact.target === target &&
-          owner?.plugin === unit.id && characters !== undefined
-        ? [{ characters, path: owner.path }]
+          owner?.plugin === unit.id && amount !== undefined
+        ? [{ amount, path: owner.path }]
         : [];
     }).toSorted(bySize);
   }
   if (id !== "skill/bodyCharacters" && id !== "skill/bodyLines") return [];
+  const sizeOf = ({ characters = 0, lines = 0 }: LintReferenceEdge) =>
+    id === "skill/bodyLines" ? lines : characters;
   const inlined = set.references.edges.filter(({ kind, owner }) => kind === "inline" && owner === unit.id);
   return inlined.flatMap((edge): LintContributor[] => {
     if (edge.chain.length !== 1 || edge.chain[0] !== unit.path || !("path" in edge.to)) return [];
     const { path } = edge.to;
     return [{
-      characters: [edge, ...inlined.filter((nested) => reaches(nested, path))]
-        .reduce((total, { characters = 0 }) => total + characters, 0),
+      amount: [edge, ...inlined.filter((nested) => reaches(nested, path))]
+        .reduce((total, nested) => total + sizeOf(nested), 0),
       path,
       reference: { ...edge.position, path: unit.path },
     }];

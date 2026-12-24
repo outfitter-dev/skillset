@@ -543,11 +543,12 @@ async function referenceEdges(
     // new path there.
     if (home !== undefined && !ownsFile(await realpath(home), files[0] ?? owner, unit.kind)) chain.unshift(unit.path);
     const position = tokenPosition(await readText(holder), reference);
+    const inlined = reference.kind === "inline" && "path" in reference.to
+      ? await readText(reference.to.path)
+      : undefined;
     add({
       chain,
-      ...(reference.kind === "inline" && "path" in reference.to
-        ? { characters: countCharacters(await readText(reference.to.path)) }
-        : {}),
+      ...(inlined === undefined ? {} : { characters: countCharacters(inlined), lines: countLines(inlined) }),
       kind: reference.kind,
       owner: unit.id,
       ...(position === undefined ? {} : { position }),

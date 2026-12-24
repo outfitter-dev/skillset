@@ -61,6 +61,12 @@ const wrapped = ({ findings: list, unrecognized }: LintReport) =>
     ...unrecognized.map(({ code, message, path, severity }) => ({ code, message, path, severity })),
   ].map((item) => JSON.stringify(item)).toSorted();
 
+/**
+ * What build reports and lint leaves out on purpose: loss under the
+ * unsupported-destination policy, and managed output already on disk.
+ */
+const BUILD_ONLY = new Set(["claude-instructions-duplicate-root", "unsupported-destination-warn"]);
+
 const NOISY = {
   ...PLUGIN,
   ".skillset/plugins/demo/hooks/hooks.json": "{",
@@ -78,8 +84,10 @@ describe("existing checks", () => {
     const { issues } = await inspectSkillset(graph);
     const report = await lintWorkspace(graph);
     expect(new Set(issues.map(({ code }) => code)).size).toBeGreaterThan(8);
-    // The render fails here too. Its escape is the one a source check already lists.
-    const listed = wrapped(report);
+    // The render fails here too, which is the one thing check does not list.
+    expect(report.unrecognized.filter(({ code }) => code === "render-failed")).toHaveLength(1);
+    expect(JSON.stringify(report)).not.toContain(graph.rootPath);
+    const listed = wrapped({ ...report, unrecognized: report.unrecognized.filter(({ code }) => code !== "render-failed") });
     expect(listed).toEqual(
       issues.map(({ code, message, path, severity }) =>
         JSON.stringify({ code, message, path, severity: severity === "warn" ? "warning" : severity })
@@ -97,7 +105,7 @@ describe("existing checks", () => {
       const root = join(REPO, "fixtures", name);
       const graph = await loadBuildGraph(root);
       const { issues } = await inspectSkillset(graph);
-      const build = (await diffSkillsetResult(root)).diagnostics.filter(({ code }) => /^(?:codex-|rule-|skill-)/u.test(code));
+      const build = (await diffSkillsetResult(root)).diagnostics.filter(({ code }) => !BUILD_ONLY.has(code));
       expect(issues.length + build.length).toBeGreaterThan(0);
       expect(wrapped(await lintWorkspace(graph))).toEqual(
         [...issues, ...build].map((item) => {
@@ -112,6 +120,33 @@ describe("existing checks", () => {
       );
     }
   );
+
+  test("include the source warnings that build prints", async () => {
+    const graph = await load({ ".skillset/skills/s/SKILL.md": skill("s", "Body.", { extra: "model: opus\n" }) });
+    expect(graph.warnings).toHaveLength(1);
+    const report = await lintWorkspace(graph);
+    expect(findings(report, "workspace/source-warning")).toMatchObject([
+      { code: "source-warning", message: graph.warnings[0], severity: "warning" },
+    ]);
+    expect(coverage(report, "workspace/source-warning")?.state).toBe("ran");
+  });
+
+  test("drop the description budget when the description is past what providers accept", async () => {
+    const describe = (length: number) => lint({
+      ".skillset/skills/s/SKILL.md": skill("s", "Body.", { description: "x".repeat(length) }),
+    });
+    const over = await describe(1025);
+    expect(findings(over, "skill/description-length")).toHaveLength(1);
+    expect(findings(over, "skill/description-budget")).toEqual([]);
+    expect(findings(await describe(1024), "skill/description-budget")).toHaveLength(1);
+  });
+
+  test("do not claim to have run over rules a workspace does not have", async () => {
+    const files = { ".skillset/skills/s/SKILL.md": skill("s", "Body.") };
+    expect(coverage(await lint(files), "rules/import-size")?.state).toBe("not-applicable");
+    const ruled = await lint({ ...files, ".skillset/rules/a.md": "Guidance.\n" });
+    expect(coverage(ruled, "rules/import-size")?.state).toBe("ran");
+  });
 
   test("carry the authored line and the rule's advice", async () => {
     const report = await lint({ ".skillset/skills/shell/SKILL.md": skill("shell", "Body.\n\n!`a; b`") });
@@ -160,21 +195,55 @@ describe("a failed render", () => {
     expect(report.unrecognized).toEqual([]);
   });
 
+  test("lists the link it stopped on beside an escape elsewhere in the same file", async () => {
+    const report = await lint({
+      ".skillset/skills/s/SKILL.md": skill("s", "[gone](references/none.md)\n\n[a](../other/a.md)"),
+    });
+    expect(report.findings.filter(({ severity }) => severity === "error").map(({ message, ruleId }) => [ruleId, message]))
+      .toEqual([
+        ["skill/file-reference-escape", expect.stringContaining("../other/a.md")],
+        ["skill/bundle-link-missing", expect.stringContaining("references/none.md")],
+      ]);
+  });
+
+  test("lists an error that is not a diagnostic once, with its message", async () => {
+    const report = await lint({ ".skillset/skills/s/SKILL.md": skill("s", "{{> nothere}}") });
+    expect(report.unrecognized).toEqual([
+      { code: "render-failed", message: expect.stringContaining("nothere"), severity: "error" },
+    ]);
+    expect(report).toMatchObject({ status: "incomplete", summary: { errors: 1 } });
+    expect(JSON.stringify(report).split(report.unrecognized[0]?.message ?? "").length - 1).toBe(1);
+  });
+
+  test("names the plugin rule for a missing link in a plugin's own file", async () => {
+    const report = await lint({
+      ...PLUGIN,
+      ...pluginSkill("s", "Body."),
+      ".skillset/plugins/demo/README.md": "[a](none.md)\n",
+    });
+    expect(findings(report, "plugin/bundle-link-missing")).toMatchObject([{ owners: ["plugin:demo"], scope: "plugin" }]);
+  });
+
   test("lists an escape in a companion file, which only the compiler checks", async () => {
     const report = await lint({
       ".skillset/skills/s/SKILL.md": skill("s", "Body."),
       ".skillset/skills/s/references/a.md": "[a](../../other/a.md)\n",
     });
     expect(findings(report, "skill/file-reference-escape")).toMatchObject([
-      { code: "skill-file-reference-escape", range: { path: ".skillset/skills/s/references/a.md" }, severity: "error" },
+      {
+        code: "skill-file-reference-escape",
+        owners: ["skill:s"],
+        range: { path: ".skillset/skills/s/references/a.md" },
+        severity: "error",
+      },
     ]);
   });
 
   test("is incomplete, which wins over the error it still lists", async () => {
     const report = await lint(files);
     expect(report).toMatchObject({ status: "incomplete", summary: { errors: 1 } });
-    expect(coverage(report, "skill/body-size")).toMatchObject({
-      skipped: [{ detail: expect.stringContaining("../other/a.md"), reason: "unavailable", unit: "skill:escape" }],
+    expect(coverage(report, "skill/body-characters")).toMatchObject({
+      skipped: [{ detail: expect.stringContaining("the render failed"), reason: "unavailable", unit: "skill:escape" }],
       state: "incomplete",
     });
     expect(coverage(report, "rules/import-size")).toMatchObject({ skipped: [{ unit: "workspace" }], state: "incomplete" });
@@ -183,7 +252,7 @@ describe("a failed render", () => {
 
   test("reports a problem that only the compiler finds", async () => {
     const report = await lint({ ".skillset/skills/s/SKILL.md": skill("s", "[a](references/none.md)") });
-    expect(findings(report, "workspace/bundle-link-missing")).toMatchObject([
+    expect(findings(report, "skill/bundle-link-missing")).toMatchObject([
       { code: "bundle-markdown-link-missing", owners: ["skill:s"], severity: "error" },
     ]);
     expect(report.status).toBe("incomplete");
@@ -191,6 +260,21 @@ describe("a failed render", () => {
 });
 
 describe("capability rules on a real workspace", () => {
+  test("point a line budget at the longest include, not the largest", async () => {
+    const report = await lint({
+      ".skillset/shared/partials/tall.md": "line\n".repeat(600),
+      ".skillset/shared/partials/wide.md": "x".repeat(5000),
+      ".skillset/skills/s/SKILL.md": skill("s", "{{> wide}}\n\n{{> tall}}"),
+    });
+    expect(findings(report, "skill/body-lines")).toMatchObject([{
+      contributors: [
+        { amount: 600, path: ".skillset/shared/partials/tall.md" },
+        { amount: 1, path: ".skillset/shared/partials/wide.md" },
+      ],
+      range: { line: 8 },
+    }]);
+  });
+
   test("measure rendered text at 10,000 and 10,001 characters", async () => {
     const include = "{{> plugin:note}}";
     // A rendered body starts with a blank line and ends with a newline.
@@ -199,9 +283,9 @@ describe("capability rules on a real workspace", () => {
       ...pluginSkill("s", `Intro.\n\n${include}`),
       ".skillset/plugins/demo/shared/partials/note.md": "x".repeat(size - "\nIntro.\n\n\n".length),
     });
-    expect(findings(await build(10_000), "skill/body-size")).toEqual([]);
+    expect(findings(await build(10_000), "skill/body-characters")).toEqual([]);
     const report = await build(10_001);
-    expect(findings(report, "skill/body-size")).toMatchObject([{
+    expect(findings(report, "skill/body-characters")).toMatchObject([{
       actual: 10_001,
       artifacts: ["plugins/demo/skills/s/SKILL.md"],
       contributors: [{ path: ".skillset/plugins/demo/shared/partials/note.md" }],
@@ -233,7 +317,7 @@ describe("capability rules on a real workspace", () => {
       ".skillset/skills/x/SKILL.md": skill("x", "Body.", { description: "Ship it." }),
       ".skillset/skills/y/SKILL.md": skill("y", "Body.", { description: "Ship it." }),
     });
-    expect(findings(report, "plugin/duplicate-description").map(({ owners }) => owners).toSorted())
+    expect(findings(report, "skill/duplicate-description").map(({ owners }) => owners).toSorted())
       .toEqual([["plugin.demo.skill:a", "plugin.demo.skill:b"], ["skill:x", "skill:y"]]);
   });
 
@@ -246,17 +330,17 @@ describe("capability rules on a real workspace", () => {
       ...pluginSkill("b", "Body.", { ...same, extra: "implicit_invocation: false\n" }),
     }, policy);
     const skipped = [{ reason: "explicit-only", targets: [...targetNames()].toSorted(), unit: "plugin.demo.skill:b" }];
-    for (const ruleId of ["plugin/discovery-budget", "plugin/duplicate-description"]) {
+    for (const ruleId of ["plugin/discovery-budget", "skill/duplicate-description"]) {
       expect(findings(manual, ruleId)).toEqual([]);
       expect(coverage(manual, ruleId)).toMatchObject({ evaluated: 1, skipped, state: "ran" });
     }
     const automatic = await lint({ ...PLUGIN, ...pluginSkill("a", "Body.", same), ...pluginSkill("b", "Body.", same) }, policy);
     expect(findings(automatic, "plugin/discovery-budget")).toMatchObject([{
       actual: 32,
-      contributors: [{ characters: 16 }, { characters: 16 }],
+      contributors: [{ amount: 16 }, { amount: 16 }],
       targets: [...targetNames()].toSorted(),
     }]);
-    expect(findings(automatic, "plugin/duplicate-description")).toHaveLength(1);
+    expect(findings(automatic, "skill/duplicate-description")).toHaveLength(1);
   });
 
   test("an unknown test declaration makes eval coverage incomplete", async () => {

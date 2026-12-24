@@ -118,6 +118,8 @@ export interface LintReferenceEdge {
   readonly characters?: number;
   /** `inline` expands text, `link` ships a linked file, `resource` is declared in frontmatter. */
   readonly kind: "inline" | "link" | "resource";
+  /** Lines in the same file as `characters`. */
+  readonly lines?: number;
   readonly owner: string;
   /**
    * One-based place of the token in the file that holds it. Missing for a

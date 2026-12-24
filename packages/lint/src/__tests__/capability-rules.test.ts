@@ -37,6 +37,23 @@ const facts = (
   edges: readonly LintReferenceEdge[] = []
 ): LintFactSet => ({ facts: list, references: { edges }, units });
 
+const inline = (
+  chain: string[],
+  path: string,
+  size: Pick<LintReferenceEdge, "characters" | "lines">,
+  line: number
+): LintReferenceEdge =>
+  ({ chain, ...size, kind: "inline", owner: "s", position: { column: 1, line }, specifier: path, to: { path } });
+
+/** What one target loads for a skill described as every other one here. */
+const offered = (name: string, target: "claude" | "codex") => {
+  const file = rendered(`${target}/${name}/SKILL.md`, target);
+  return [
+    fact("skill/description", name, seen("Same."), file),
+    fact("skill/discoveryCharacters", name, seen(5), { ...file, target }),
+  ];
+};
+
 const judge = (ruleId: CapabilityRuleId, ...input: Parameters<typeof runCapabilityRules>) => {
   const { coverage, findings } = runCapabilityRules(...input);
   return {
@@ -82,43 +99,73 @@ describe("budget rules", () => {
     expect(findings).toEqual([]);
   });
 
-  test("a strict policy makes every breach an error", () => {
-    const set = facts([skillUnit("s")], [fact("skill/bodyLines", "s", seen(501))]);
-    expect(judge("skill/body-lines", set, { preset: "strict", rules: {}, version: 1 }).findings)
-      .toMatchObject([{ severity: "error", threshold: { max: 500 } }]);
+  test("a strict policy makes an error of a budget breach, but not of a rule it cannot name", () => {
+    const strict = { preset: "strict", rules: {}, version: 1 } as const;
+    const described = ["a", "b"].flatMap((name) => offered(name, "claude"));
+    const set = facts([skillUnit("a"), skillUnit("b")], [fact("skill/bodyLines", "a", seen(501)), ...described]);
+    expect(judge("skill/body-lines", set, strict).findings).toMatchObject([{ severity: "error", threshold: { max: 500 } }]);
+    expect(judge("skill/duplicate-description", set, strict).findings).toMatchObject([{ severity: "warning" }]);
+    expect(judge("eval/skill-coverage", set, strict).findings).toMatchObject([{ severity: "warning" }, { severity: "warning" }]);
   });
 
   test("report an authored breach once and leave its rendered copies out", () => {
-    const { findings } = judge("skill/body-size", facts([skillUnit("s")], [
+    const { findings } = judge("skill/body-characters", facts([skillUnit("s")], [
       fact("skill/bodyCharacters", "s", seen(10_001)),
-      fact("skill/bodyCharacters", "s", seen(20_000), rendered("a/SKILL.md")),
+      fact("skill/bodyCharacters", "s", seen(10_002), rendered("a/SKILL.md")),
     ]));
-    expect(findings).toMatchObject([{ actual: 10_001, phase: "source" }]);
+    expect(findings).toMatchObject([{ actual: 10_001, message: "bodyCharacters is 10001, maximum is 10000", phase: "source" }]);
     expect(findings[0]).not.toHaveProperty("artifacts");
   });
 
+  test("report the rendered size of an authored breach that includes make worse", () => {
+    const { findings } = judge("skill/body-characters", facts([skillUnit("s")], [
+      fact("skill/bodyCharacters", "s", seen(10_013)),
+      fact("skill/bodyCharacters", "s", seen(30_000), rendered("a/SKILL.md")),
+    ], [inline(["s/SKILL.md"], "note.md", { characters: 20_000 }, 3)]));
+    expect(findings).toMatchObject([{
+      actual: 30_000,
+      artifacts: ["a/SKILL.md"],
+      contributors: [{ amount: 20_000, path: "note.md" }],
+      message: "bodyCharacters is 30000, maximum is 10000 (10013 before includes)",
+      phase: "rendered",
+      range: { line: 3, path: "s/SKILL.md" },
+    }]);
+  });
+
+  test("rank includes by the unit the rule measures", () => {
+    const set = facts([skillUnit("s")], [
+      fact("skill/bodyLines", "s", seen(601), rendered("a/SKILL.md")),
+    ], [
+      inline(["s/SKILL.md"], "wide.md", { characters: 5000, lines: 1 }, 3),
+      inline(["s/SKILL.md"], "tall.md", { characters: 1200, lines: 600 }, 5),
+    ]);
+    expect(judge("skill/body-lines", set).findings).toMatchObject([{
+      contributors: [{ amount: 600, path: "tall.md" }, { amount: 1, path: "wide.md" }],
+      range: { line: 5 },
+      threshold: { unit: "lines" },
+    }]);
+  });
+
   test("report a rendered breach at its largest include, with every file over", () => {
-    const inline = (chain: string[], path: string, characters: number, line: number): LintReferenceEdge =>
-      ({ chain, characters, kind: "inline", owner: "s", position: { column: 1, line }, specifier: path, to: { path } });
-    const { findings } = judge("skill/body-size", facts([skillUnit("s")], [
+    const { findings } = judge("skill/body-characters", facts([skillUnit("s")], [
       fact("skill/bodyCharacters", "s", seen(900)),
       fact("skill/bodyCharacters", "s", seen(11_000), rendered("a/SKILL.md")),
       fact("skill/bodyCharacters", "s", seen(12_000), rendered("b/SKILL.md", "codex")),
       fact("skill/bodyCharacters", "s", seen(10_000), rendered("c/SKILL.md")),
     ], [
-      inline(["s/SKILL.md"], "small.md", 4000, 3),
-      inline(["s/SKILL.md"], "nesting.md", 100, 9),
-      inline(["s/SKILL.md", "nesting.md"], "nested.md", 7000, 1),
+      inline(["s/SKILL.md"], "small.md", { characters: 4000 }, 3),
+      inline(["s/SKILL.md"], "nesting.md", { characters: 100 }, 9),
+      inline(["s/SKILL.md", "nesting.md"], "nested.md", { characters: 7000 }, 1),
       // Text in a companion file never reaches the body.
-      inline(["s/guide.md"], "elsewhere.md", 90_000, 1),
-      { ...inline(["s/SKILL.md"], "linked.md", 0, 12), kind: "link" },
+      inline(["s/guide.md"], "elsewhere.md", { characters: 90_000 }, 1),
+      { ...inline(["s/SKILL.md"], "linked.md", { characters: 0 }, 12), kind: "link" },
     ]));
     expect(findings).toMatchObject([{
       actual: 12_000,
       artifacts: ["a/SKILL.md", "b/SKILL.md"],
       contributors: [
-        { characters: 7100, path: "nesting.md", reference: { column: 1, line: 9, path: "s/SKILL.md" } },
-        { characters: 4000, path: "small.md", reference: { line: 3 } },
+        { amount: 7100, path: "nesting.md", reference: { column: 1, line: 9, path: "s/SKILL.md" } },
+        { amount: 4000, path: "small.md", reference: { line: 3 } },
       ],
       phase: "rendered",
       range: { column: 1, line: 9, path: "s/SKILL.md" },
@@ -159,6 +206,15 @@ describe("budget rules", () => {
       state: "not-applicable",
     });
   });
+});
+
+test("one shared description is one finding, whichever skills each target loads", () => {
+  const units = ["a", "b", "c"].map((name) => skillUnit(name));
+  const { findings } = judge("skill/duplicate-description", facts(units, [
+    ...["a", "b", "c"].flatMap((name) => offered(name, "claude")),
+    ...["a", "b"].flatMap((name) => offered(name, "codex")),
+  ]));
+  expect(findings).toMatchObject([{ owners: ["a", "b", "c"], scope: "skill", targets: ["claude", "codex"] }]);
 });
 
 describe("eval coverage", () => {

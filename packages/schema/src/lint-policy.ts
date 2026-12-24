@@ -12,8 +12,8 @@ export type CountRule = {
 export const countRules = {
   "plugin/discovery-budget": { fact: "discoveryCharacters", subject: "plugin" },
   "plugin/skill-count": { fact: "skillCount", subject: "plugin" },
+  "skill/body-characters": { fact: "bodyCharacters", subject: "skill" },
   "skill/body-lines": { fact: "bodyLines", subject: "skill" },
-  "skill/body-size": { fact: "bodyCharacters", subject: "skill" },
   "skill/description-budget": { fact: "descriptionCharacters", subject: "skill" },
   "workspace/plugin-count": { fact: "pluginCount", subject: "workspace" },
 } as const satisfies Record<string, CountRule>;

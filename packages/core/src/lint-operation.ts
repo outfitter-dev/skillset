@@ -16,7 +16,11 @@ import {
 import { diagnoseRenderedOutput } from "./build";
 import { inspectWithDetail } from "./lint";
 import { observeWorkspace } from "./lint-facts";
-import { SkillsetFeatureDiagnosticError, type SkillsetDiagnostic } from "./operation-result";
+import {
+  SkillsetFeatureDiagnosticError,
+  sourceWarningDiagnostic,
+  type SkillsetDiagnostic,
+} from "./operation-result";
 import { isPathInside } from "./path";
 import { targetNames } from "./targets";
 import type { BuildGraph, TargetName } from "./types";
@@ -46,12 +50,18 @@ const SOURCE_CHECKS: Readonly<Record<string, LintRuleId>> = {
   "resource-undeclared-link": "skill/resource-undeclared-link",
   "skill-plugin-root-script": "skill/plugin-root-script",
   "skill-tools-invalid": "skill/tools-invalid",
+  "source-warning": "workspace/source-warning",
   [ALLOWED_TOOLS_SUFFIX]: "skill/allowed-tools-unsupported",
 };
 
-/** Codes that need a render, whether it emits them or fails with them. */
+/**
+ * Codes that need a render, whether it emits them or fails with them. A check
+ * that also covers files outside skills lists those as `code:featureId`.
+ */
 const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
-  "bundle-markdown-link-missing": "workspace/bundle-link-missing",
+  "bundle-markdown-link-missing": "skill/bundle-link-missing",
+  "bundle-markdown-link-missing:plugin-agents": "plugin/bundle-link-missing",
+  "bundle-markdown-link-missing:plugin-readme": "plugin/bundle-link-missing",
   "codex-agents-override-shadow": "rules/override-shadow",
   "codex-agents-size": "rules/instruction-file-size",
   "codex-code-review-rules-duplicate": "rules/code-review-duplicate",
@@ -63,6 +73,9 @@ const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
   "skill-resource-size": "skill/resource-size",
 };
 
+/** Stands in for the render's error, which the report lists once in full. */
+const RENDER_FAILED = "the render failed with an error listed in this report";
+
 /**
  * Lint one resolved workspace: every existing check once, plus the capability
  * rules, from a single render. Like `inspectSkillset`, this takes a loaded
@@ -72,35 +85,46 @@ const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
 export async function lintWorkspace(graph: BuildGraph, policy?: LintPolicy): Promise<LintReport> {
   const inspected = await inspectWithDetail(graph);
   const { facts, render } = await observeWorkspace(graph);
-  const emitted: Emitted[] = inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail }));
+  const emitted: Emitted[] = [
+    ...graph.warnings.map(sourceWarningDiagnostic),
+    ...inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail })),
+  ];
   if (render.state === "observed") emitted.push(...(await diagnoseRenderedOutput(graph, render.value)));
 
   const findings: LintFinding[] = [];
   const unrecognized: LintUnrecognized[] = [];
   const record = (item: Emitted) => {
-    const ruleId = ruleFor(item.code);
+    const ruleId = ruleFor(item);
     if (ruleId === undefined) unrecognized.push(unrecognizedFrom(item));
     else findings.push(findingFrom(item, ruleId, facts));
   };
   for (const item of emitted) record(item);
-  if (render.state === "unavailable" && render.error instanceof SkillsetFeatureDiagnosticError) {
-    const { code, featureId, message, path: source } = render.error;
-    // An escaping link in a skill body is one mistake, listed once: the source rule
-    // finds every one, and the render stops on the first. The render's own words
-    // stay in the coverage detail.
-    const listed = code === "bundle-markdown-link-missing" &&
-      findings.some(({ range, ruleId }) => ruleId === "skill/file-reference-escape" && range?.path === source);
-    if (!listed) record({ code, featureId, message, ...(source === undefined ? {} : { path: source }), severity: "error" });
+  if (render.state === "unavailable") {
+    const failure = renderFailure(render, graph.rootPath);
+    if (!findings.some((finding) => isSameEscape(finding, failure))) record(failure);
   }
 
   const capability = runCapabilityRules(facts, policy);
-  findings.push(...capability.findings);
+  // Past the providers' own maximum, the budget has nothing to add.
+  const tooLong = new Set(
+    findings.filter(({ ruleId }) => ruleId === "skill/description-length").flatMap(({ owners }) => owners)
+  );
+  findings.push(...capability.findings.filter(({ owners, ruleId }) =>
+    ruleId !== "skill/description-budget" || !owners.some((owner) => tooLong.has(owner))
+  ));
   const coverage = [
     ...wrappedCoverage(
-      { plugin: graph.plugins.length, skill: inspected.checkedSkills },
-      render.state === "unavailable" ? render.reason : undefined
+      {
+        plugin: graph.plugins.length,
+        rules: graph.rules.length + (graph.nativeRootRuleSource === undefined ? 0 : 1),
+        skill: inspected.checkedSkills,
+      },
+      render.state === "unavailable"
     ),
-    ...capability.coverage,
+    ...capability.coverage.map((entry) => render.state === "observed" ? entry : {
+      ...entry,
+      skipped: entry.skipped.map((skip) => skip.detail === render.reason ? { ...skip, detail: RENDER_FAILED } : skip),
+    }),
   ].toSorted((left, right) => left.ruleId < right.ruleId ? -1 : 1);
   const count = (severity: LintFinding["severity"]) =>
     [...findings, ...unrecognized].filter((item) => item.severity === severity).length;
@@ -121,13 +145,35 @@ export async function lintWorkspace(graph: BuildGraph, policy?: LintPolicy): Pro
   };
 }
 
+function renderFailure(
+  { error, reason }: { readonly error: unknown; readonly reason: string },
+  rootPath: string
+): Emitted {
+  if (!(error instanceof SkillsetFeatureDiagnosticError)) {
+    return { code: "render-failed", message: reason.replaceAll(`${rootPath}${path.sep}`, ""), severity: "error" };
+  }
+  const { code, featureId, message, path: source } = error;
+  return { code, featureId, message, ...(source === undefined ? {} : { path: source }), severity: "error" };
+}
+
+/**
+ * Whether the render stopped on a link that a source rule already lists. The
+ * source rule finds every escaping link in a skill body, and the render stops
+ * on its first bad one, which can be a different link in the same file.
+ */
+function isSameEscape({ message, range, ruleId }: LintFinding, failure: Emitted): boolean {
+  const link = /^links to (.+), which escapes/u.exec(message)?.[1];
+  return ruleId === "skill/file-reference-escape" && range?.path === failure.path &&
+    link !== undefined && failure.message.includes(JSON.stringify(link));
+}
+
 /** Rules registered in `@skillset/lint` are named `skill-<name>` for the scope they check. */
 function registeredRuleId(name: string): LintRuleId | undefined {
   return name.startsWith("skill-") ? `skill/${name.slice("skill-".length)}` : undefined;
 }
 
-function ruleFor(code: string): LintRuleId | undefined {
-  const mapped = lookup(SOURCE_CHECKS, code) ?? lookup(RENDER_CHECKS, code);
+function ruleFor({ code, featureId }: Emitted): LintRuleId | undefined {
+  const mapped = lookup(SOURCE_CHECKS, code) ?? lookup(RENDER_CHECKS, `${code}:${featureId}`) ?? lookup(RENDER_CHECKS, code);
   if (mapped !== undefined) return mapped;
   if (targetNames().some((target) => code === `${target}${ALLOWED_TOOLS_SUFFIX}`)) {
     return SOURCE_CHECKS[ALLOWED_TOOLS_SUFFIX];
@@ -178,11 +224,12 @@ function severityOf({ severity }: Emitted): LintFinding["severity"] {
   return severity === "error" ? "error" : "warning";
 }
 
-/** The unit authored at `source`, else the plugin around it, else whoever renders `output`. */
+/** The unit authored at `source`, else the skill or plugin around it, else whoever renders `output`. */
 function ownersOf(facts: LintFactSet, source: string | undefined, output: string | undefined): readonly string[] {
   if (source !== undefined) {
-    const owner = facts.units.find((unit) => unit.path === source) ??
-      facts.units.find((unit) => unit.kind === "plugin" && isPathInside(path.posix.dirname(unit.path), source));
+    const around = (kind: "plugin" | "skill") =>
+      facts.units.find((unit) => unit.kind === kind && isPathInside(path.posix.dirname(unit.path), source));
+    const owner = facts.units.find((unit) => unit.path === source) ?? around("skill") ?? around("plugin");
     if (owner !== undefined) return [owner.id];
   }
   return output === undefined
@@ -190,9 +237,13 @@ function ownersOf(facts: LintFactSet, source: string | undefined, output: string
     : facts.facts.find(({ artifact }) => artifact?.path === output)?.owners ?? [];
 }
 
+/**
+ * These checks do not say what they looked at, so `ran` claims only that. A
+ * workspace without the kind of source a check reads makes it not applicable.
+ */
 function wrappedCoverage(
-  subjects: { readonly plugin: number; readonly skill: number },
-  renderFailure: string | undefined
+  subjects: Readonly<Record<"plugin" | "rules" | "skill", number>>,
+  renderFailed: boolean
 ): LintRuleCoverage[] {
   const rendered = new Set(Object.values(RENDER_CHECKS));
   const ruleIds = new Set([
@@ -201,12 +252,11 @@ function wrappedCoverage(
     ...listLintRules().flatMap(({ name }) => registeredRuleId(name) ?? []),
   ]);
   return [...ruleIds].map((ruleId): LintRuleCoverage => {
-    if (renderFailure !== undefined && rendered.has(ruleId)) {
-      const skipped = [{ detail: renderFailure, reason: "unavailable" as const, unit: "workspace" }];
+    if (renderFailed && rendered.has(ruleId)) {
+      const skipped = [{ detail: RENDER_FAILED, reason: "unavailable" as const, unit: "workspace" }];
       return { ruleId, skipped, state: "incomplete" };
     }
-    const idle = (ruleId.startsWith("skill/") && subjects.skill === 0) ||
-      (ruleId.startsWith("plugin/") && subjects.plugin === 0);
+    const idle = Object.entries(subjects).some(([scope, count]) => ruleId.startsWith(`${scope}/`) && count === 0);
     return { ruleId, skipped: [], state: idle ? "not-applicable" : "ran" };
   });
 }

@@ -17,7 +17,8 @@ export interface LintRange {
 
 /** One file that adds to a measured value, and the reference that pulls it in. */
 export interface LintContributor {
-  readonly characters: number;
+  /** In the unit of the finding's threshold. */
+  readonly amount: number;
   readonly path: string;
   readonly reference?: LintRange;
 }
@@ -31,7 +32,7 @@ export interface LintFinding {
   readonly artifacts?: readonly string[];
   /** The code the check emits, which for a rule with no older check is its id. */
   readonly code: string;
-  /** What adds up to `actual`, largest first. */
+  /** What adds the most to `actual`, largest first. */
   readonly contributors?: readonly LintContributor[];
   readonly featureId?: string;
   readonly message: string;
@@ -63,7 +64,7 @@ export interface LintSkip {
 }
 
 export interface LintRuleCoverage {
-  /** Units judged; missing when the check does not count them. */
+  /** Units judged. Missing for a check older than the report, which counts none. */
   readonly evaluated?: number;
   readonly ruleId: LintRuleId;
   readonly skipped: readonly LintSkip[];
@@ -71,7 +72,7 @@ export interface LintRuleCoverage {
   readonly state: "disabled" | "incomplete" | "not-applicable" | "ran";
 }
 
-/** Output of a check that no rule id covers yet. It still counts by severity. */
+/** Output that no rule id covers, or an error that stopped the render. It still counts by severity. */
 export interface LintUnrecognized {
   readonly code: string;
   readonly featureId?: string;
