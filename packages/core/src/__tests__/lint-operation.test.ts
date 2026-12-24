@@ -258,6 +258,22 @@ describe("a failed render", () => {
     expect(coverage(report, "skill/name-directory-mismatch")?.state).toBe("ran");
   });
 
+  test("still reports the rule scopes that need no render", async () => {
+    const report = await lint({
+      ...files,
+      ".skillset/rules/gone/a.md": "---\npaths: [gone/x.ts]\n---\nText.\n",
+    });
+    expect(findings(report, "rules/scope-path-double-prefix")).toHaveLength(1);
+    expect(findings(report, "rules/scope-directory-missing")).toHaveLength(1);
+    expect(coverage(report, "rules/scope-directory-missing")?.state).toBe("ran");
+  });
+
+  test("reports a `paths:` value the compiler cannot read, without throwing", async () => {
+    const report = await lint({ ".skillset/rules/gone/a.md": "---\npaths: [/abs]\n---\nText.\n" });
+    expect(report.status).toBe("incomplete");
+    expect(report.unrecognized).toMatchObject([{ message: expect.stringContaining("paths"), severity: "error" }]);
+  });
+
   test("reports a problem that only the compiler finds", async () => {
     const report = await lint({ ".skillset/skills/s/SKILL.md": skill("s", "[a](references/none.md)") });
     expect(findings(report, "skill/bundle-link-missing")).toMatchObject([
@@ -268,6 +284,30 @@ describe("a failed render", () => {
 });
 
 describe("capability rules on a real workspace", () => {
+  test("do not read a lock that a skill ships as an example", async () => {
+    const report = await lint({
+      ".skillset/skills/s/SKILL.md": skill("s", "Body."),
+      ".skillset/skills/s/examples/skillset.lock": JSON.stringify({ items: [], schemaVersion: 99 }),
+    });
+    expect(report.status).toBe("passed");
+  });
+
+  test("point a line budget at included text, not at text behind a link", async () => {
+    const report = await lint({
+      ".skillset/shared/partials/overview.md": "See @{{shared:references/page.md}}.\n",
+      ".skillset/shared/partials/long.md": "line\n".repeat(1000),
+      ".skillset/shared/partials/tutorial.md": "line\n".repeat(600),
+      ".skillset/shared/references/page.md": "{{> long}}\n",
+      ".skillset/skills/s/SKILL.md": skill("s", "{{> overview}}\n\n{{> tutorial}}"),
+    });
+    expect(findings(report, "skill/body-lines")).toMatchObject([{
+      contributors: [
+        { amount: 600, path: ".skillset/shared/partials/tutorial.md" },
+        { amount: 1, path: ".skillset/shared/partials/overview.md" },
+      ],
+    }]);
+  });
+
   test("point a line budget at the longest include, not the largest", async () => {
     const report = await lint({
       ".skillset/shared/partials/tall.md": "line\n".repeat(600),

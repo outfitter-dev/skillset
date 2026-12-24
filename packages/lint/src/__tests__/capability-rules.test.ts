@@ -158,7 +158,12 @@ describe("budget rules", () => {
       inline(["s/SKILL.md", "nesting.md"], "nested.md", { characters: 7000 }, 1),
       // Text in a companion file never reaches the body.
       inline(["s/guide.md"], "elsewhere.md", { characters: 90_000 }, 1),
+      inline(["s/guide.md"], "small.md", { characters: 1 }, 2),
+      inline(["s/guide.md", "small.md"], "elsewhere.md", { characters: 90_000 }, 1),
       { ...inline(["s/SKILL.md"], "linked.md", { characters: 0 }, 12), kind: "link" },
+      // Nor does text that an included file only links to.
+      { ...inline(["s/SKILL.md", "small.md"], "page.md", { characters: 0 }, 2), kind: "link" },
+      inline(["s/SKILL.md", "small.md", "page.md"], "long.md", { characters: 90_000 }, 1),
     ]));
     expect(findings).toMatchObject([{
       actual: 12_000,

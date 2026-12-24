@@ -14,7 +14,7 @@ import {
   type LintUnrecognized,
 } from "@skillset/schema";
 
-import { diagnoseRenderedOutput } from "./build";
+import { diagnoseAuthoredScopes, diagnoseRenderedOutput } from "./build";
 import { inspectWithDetail } from "./lint";
 import { observeWorkspace } from "./lint-facts";
 import {
@@ -49,6 +49,9 @@ const SOURCE_CHECKS: Readonly<Record<string, LintRuleId>> = {
   "prompt-arguments-disabled": "skill/prompt-arguments-disabled",
   "resource-script-not-executable": "skill/resource-script-not-executable",
   "resource-undeclared-link": "skill/resource-undeclared-link",
+  "rule-scope-directory-missing": "rules/scope-directory-missing",
+  "rule-scope-path-double-prefix": "rules/scope-path-double-prefix",
+  "rule-wildcard-scope-no-match": "rules/scope-wildcard-no-match",
   "skill-plugin-root-script": "skill/plugin-root-script",
   "skill-tools-invalid": "skill/tools-invalid",
   "source-warning": "workspace/source-warning",
@@ -67,9 +70,6 @@ const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
   "codex-agents-size": "rules/instruction-file-size",
   "codex-code-review-rules-duplicate": "rules/code-review-duplicate",
   "rule-import-size": "rules/import-size",
-  "rule-scope-directory-missing": "rules/scope-directory-missing",
-  "rule-scope-path-double-prefix": "rules/scope-path-double-prefix",
-  "rule-wildcard-scope-no-match": "rules/scope-wildcard-no-match",
   "skill-file-reference-escape": "skill/file-reference-escape",
   "skill-resource-size": "skill/resource-size",
 };
@@ -90,7 +90,9 @@ export async function lintWorkspace(graph: BuildGraph, policy?: LintPolicy): Pro
     ...graph.warnings.map(sourceWarningDiagnostic),
     ...inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail })),
   ];
-  if (render.state === "observed") emitted.push(...(await diagnoseRenderedOutput(graph, render.value)));
+  emitted.push(...(render.state === "observed"
+    ? await diagnoseRenderedOutput(graph, render.value)
+    : diagnoseAuthoredScopes(graph)));
 
   const findings: LintFinding[] = [];
   const unrecognized: LintUnrecognized[] = [];

@@ -325,11 +325,15 @@ const contributorsTo = (
   const sizeOf = ({ characters = 0, lines = 0 }: LintReferenceEdge) =>
     id === "skill/bodyLines" ? lines : characters;
   const inlined = set.references.edges.filter(({ kind, owner }) => kind === "inline" && owner === unit.id);
+  const expanded = new Set(inlined.flatMap(({ chain, to }) => "path" in to ? [stepKey([...chain, to.path])] : []));
+  // Text below a link, or in a companion file, never enters the body.
+  const inBody = ({ chain }: LintReferenceEdge) =>
+    chain[0] === unit.path && chain.slice(1).every((_file, index) => expanded.has(stepKey(chain.slice(0, index + 2))));
   return inlined.flatMap((edge): LintContributor[] => {
     if (edge.chain.length !== 1 || edge.chain[0] !== unit.path || !("path" in edge.to)) return [];
     const { path } = edge.to;
     return [{
-      amount: [edge, ...inlined.filter((nested) => reaches(nested, path))]
+      amount: [edge, ...inlined.filter((nested) => nested.chain[1] === path && inBody(nested))]
         .reduce((total, nested) => total + sizeOf(nested), 0),
       path,
       reference: { ...edge.position, path: unit.path },
@@ -337,5 +341,4 @@ const contributorsTo = (
   }).toSorted(bySize);
 };
 
-/** Whether `edge` sits in text that `path` brought into the owner's own file. */
-const reaches = ({ chain }: LintReferenceEdge, path: string): boolean => chain[1] === path;
+const stepKey = (files: readonly string[]): string => JSON.stringify(files);
