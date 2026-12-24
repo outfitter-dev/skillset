@@ -663,8 +663,8 @@ export const testDeclarationContract = contract(
               },
               expect: {
                 ...strictObjectSchema({
-                  contains: nonEmptyStringSchema(),
-                  notContains: nonEmptyStringSchema(),
+                  contains: nonBlankStringSchema(),
+                  notContains: nonBlankStringSchema(),
                 }),
                 anyOf: [
                   { required: ["contains"] },
@@ -689,8 +689,8 @@ export const testDeclarationContract = contract(
           files: arraySchema(
             {
               ...strictObjectSchema({
-                contains: nonEmptyStringSchema(),
-                path: nonEmptyStringSchema(),
+                contains: nonBlankStringSchema(),
+                path: nonBlankStringSchema(),
               }),
               required: ["path"],
             },
@@ -1621,19 +1621,19 @@ function resourceDeclarationSchema(): SchemaJsonRecord {
 
 function hookAttachmentSchema(): SchemaJsonRecord {
   const attachmentObject = strictObjectSchema({
-    hook: nonEmptyStringSchema(),
+    hook: nonBlankStringSchema(),
     match: {
-      anyOf: [nonEmptyStringSchema(), { type: "object" }],
+      anyOf: [nonBlankStringSchema(), { type: "object" }],
     },
     providers: arraySchema(enumSchema(TARGET_NAMES), {
       minItems: 1,
       uniqueItems: true,
     }),
-    status: nonEmptyStringSchema(),
+    status: nonBlankStringSchema(),
   });
   const attachmentEntry: SchemaJsonRecord = {
     anyOf: [
-      nonEmptyStringSchema(),
+      nonBlankStringSchema(),
       { ...attachmentObject, required: ["hook"] },
     ],
   };
@@ -1642,6 +1642,7 @@ function hookAttachmentSchema(): SchemaJsonRecord {
     properties: {
       auto: arraySchema(attachmentEntry, { minItems: 1 }),
     },
+    propertyNames: { minLength: 1, pattern: "\\S" },
     type: "object",
   };
 }
@@ -1761,8 +1762,8 @@ function toolsPolicySchema(): SchemaJsonRecord {
   const rulesOrFlag = (flag: SchemaJsonRecord): SchemaJsonRecord => ({
     anyOf: [
       flag,
-      nonEmptyStringSchema(),
-      arraySchema(nonEmptyStringSchema(), { minItems: 1 }),
+      nonBlankStringSchema(),
+      arraySchema(nonBlankStringSchema(), { minItems: 1 }),
     ],
   });
   const portable: Record<string, SchemaJsonRecord> = {
@@ -1771,7 +1772,7 @@ function toolsPolicySchema(): SchemaJsonRecord {
         { const: false },
         {
           additionalProperties: rulesOrFlag({ type: "boolean" }),
-          propertyNames: { minLength: 1, pattern: "^[^*]+$" },
+          propertyNames: { minLength: 1, pattern: "^[^*]*[^*\\s][^*]*$" },
           type: "object",
         },
       ],
@@ -2477,6 +2478,11 @@ function requiredObjectSchema(
 
 function nonEmptyStringSchema(): SchemaJsonRecord {
   return { minLength: 1, type: "string" };
+}
+
+/** For values whose validator trims before it checks for content. */
+function nonBlankStringSchema(): SchemaJsonRecord {
+  return { ...nonEmptyStringSchema(), pattern: "\\S" };
 }
 
 function nonNegativeSafeIntegerSchema(): SchemaJsonRecord {

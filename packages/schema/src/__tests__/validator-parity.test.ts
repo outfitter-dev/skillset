@@ -182,7 +182,7 @@ const runtimeExpectationFixtures = (expectations: readonly SchemaJsonValue[]) =>
     activation: [{ expect: { skill: "demo" }, prompt: "Say demo.", runtime: { expect } }],
     checks: { projection: true },
   }));
-const invalidExpectationTexts: readonly SchemaJsonValue[] = [500, true, null, "", ["forbidden", "secret"]];
+const invalidExpectationTexts: readonly SchemaJsonValue[] = [500, true, null, "", " \t", ["forbidden", "secret"]];
 
 const invalidPortableTools: readonly SchemaJsonRecord[] = [
   { x: 1 },
@@ -191,12 +191,17 @@ const invalidPortableTools: readonly SchemaJsonRecord[] = [
   { search: 1 },
   { write: null },
   { shell: "" },
+  { shell: " " },
+  { shell: ["git *", " "] },
   { shell: [] },
   { shell: { allow: true } },
   { mcp: true },
   { mcp: { "*": true } },
   { mcp: { docs: [] } },
   { mcp: { docs: 1 } },
+  { mcp: { " ": true } },
+  { mcp: { docs: " " } },
+  { mcp: { docs: ["get_*", " "] } },
 ];
 const validPortableTools: readonly SchemaJsonRecord[] = [
   {},
@@ -221,6 +226,11 @@ const attachmentCase = (
     { auto: [{}] },
     { auto: [{ match: "Bash" }] },
     { PreToolUse: [{ providers: ["claude"] }] },
+    { " ": ["guard"] },
+    { auto: [" "] },
+    { PreToolUse: [{ hook: " " }] },
+    { PreToolUse: [{ hook: "guard", match: " " }] },
+    { PreToolUse: [{ hook: "guard", status: " " }] },
   ].map((hooks) => ({ ...base, hooks })),
   valid: [
     {},
@@ -248,6 +258,8 @@ const cases: Record<string, ParityCase> = {
       ...TARGET_NAMES.flatMap((target) => [
         { [target]: true },
         { [target]: { allow: "" } },
+        { [target]: { allow: " " } },
+        { [target]: { deny: ["Read", " "] } },
         { [target]: { deny: [] } },
         { [target]: { allow: true } },
         ...invalidPortableTools.map((policy) => ({ [target]: policy })),
@@ -352,6 +364,19 @@ const cases: Record<string, ParityCase> = {
       { drafts: ["skill:standalone", "plugin.demo.skill:future", "plugin.demo-kit.skill:future"] },
     ],
     validators: [validateSingleFileRootConfig, validateWorkspaceConfig],
+  },
+  "test declaration file checks": {
+    contract: testDeclarationContract,
+    invalid: [
+      { path: " " },
+      { contains: " ", path: "dist/plugin.json" },
+      { contains: 500, path: "dist/plugin.json" },
+    ].map((file) => ({ checks: { files: [file] } })),
+    valid: [
+      { path: "dist/plugin.json" },
+      { contains: "500", path: "dist/plugin.json" },
+    ].map((file) => ({ checks: { files: [file] } })),
+    validators: [validateTestDeclaration],
   },
   "test declaration runtime expectation": {
     contract: testDeclarationContract,

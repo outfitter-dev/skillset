@@ -328,6 +328,7 @@
           "anyOf": [
             {
               "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             {
@@ -335,12 +336,14 @@
               "properties": {
                 "hook": {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "match": {
                   "anyOf": [
                     {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     },
                     {
@@ -363,6 +366,7 @@
                 },
                 "status": {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 }
               },
@@ -382,6 +386,7 @@
             "anyOf": [
               {
                 "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -389,12 +394,14 @@
                 "properties": {
                   "hook": {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   "match": {
                     "anyOf": [
                       {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       {
@@ -417,6 +424,7 @@
                   },
                   "status": {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   }
                 },
@@ -430,6 +438,10 @@
           "minItems": 1,
           "type": "array"
         }
+      },
+      "propertyNames": {
+        "minLength": 1,
+        "pattern": "\\S"
       },
       "type": "object"
     },
