@@ -46,11 +46,15 @@ const OVERRIDE_FILE = "AGENTS.override.md";
  * source, and the files that would shadow a rule's output.
  */
 export function lintedLocations(graph: BuildGraph): readonly string[] {
-  const scopes = ruleScopes(graph);
   return [...new Set([
     ...sourceInputs(graph),
-    ...["", ...scopes].map((scope) => path.posix.join(scope, OVERRIDE_FILE)),
+    ...overrideFiles(graph),
   ])];
+}
+
+/** Where a file would shadow a rule's output. */
+function overrideFiles(graph: BuildGraph): readonly string[] {
+  return ["", ...ruleScopes(graph)].map((scope) => path.posix.join(scope, OVERRIDE_FILE));
 }
 
 function ruleScopes(graph: BuildGraph): readonly string[] {
@@ -61,9 +65,9 @@ function sourceInputs(graph: BuildGraph): readonly string[] {
   return [logicalDiagnosticPath(graph.rootPath, graph.sourceRootPath), ...configInputs(graph)];
 }
 
-/** A link in the source, or on the way to a directory that a rule covers. */
+/** A link in the source, or on the way to a directory or override file that rules check. */
 function linkInSource(graph: BuildGraph): string | undefined {
-  return findLink(graph.rootPath, ruleScopes(graph), sourceInputs(graph), (file) =>
+  return findLink(graph.rootPath, [...ruleScopes(graph), ...overrideFiles(graph)], sourceInputs(graph), (file) =>
     STATE_ENTRIES.has(sourceEntry(graph, file) ?? "")
   );
 }

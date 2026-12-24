@@ -442,6 +442,16 @@ describe("check --only lint --since", () => {
     expect(report.selection?.everything).toContain(".skillset/skills/beta/repo is a symbolic link");
   });
 
+  test("an override file that is a link selects everything", async () => {
+    const root = await repository({ ...FILES, ".gitignore": "local.md\n", ".skillset/rules/docs/guide.md": "Guidance.\n", "docs/a.md": "A.\n" });
+    await symlink("../local.md", join(root, "docs/AGENTS.override.md"));
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "link");
+    await write(root, "local.md", "Override.\n");
+    const { report } = await lint(root, "--since", "HEAD");
+    expect(report.findings.map(({ ruleId }) => ruleId)).toContain("rules/override-shadow");
+  });
+
   test("a rule that covers a directory behind a link selects everything", async () => {
     const root = await repository({
       ...FILES,

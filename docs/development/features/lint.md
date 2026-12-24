@@ -69,7 +69,7 @@ The whole workspace is still linted, and `selection` then decides which findings
 | The workspace manifest or config, a file outside the source root that a source file names, native `AGENTS.md`, the workspace `LICENSE.txt`, a test declaration, or a workspace hook | Everything |
 | A deleted source file outside a surviving skill | Everything, because nothing left says who used it |
 | A submodule or nested repository in the source, because Git doesn't list the files that changed in it | Everything |
-| Any file or none, when the source holds a symbolic link or a rule covers a directory behind one, because Git doesn't report what changed behind a link | Everything |
+| Any file or none, when the source holds a symbolic link, or one leads to a directory a rule covers or to an `AGENTS.override.md`, because Git doesn't report what changed behind a link | Everything |
 | Outside the source root: a file added or deleted, an `AGENTS.override.md` that Git ignores, or a changed submodule or nested repository | Every rule, because rules check that directories exist and that nothing shadows them. A new generated file doesn't count. |
 | A source file that no unit owns or reads, such as `.gitkeep` | None. `unownedPaths` lists it. |
 | New or edited generated output, change records, or an edit to any other file outside the source root | None |
