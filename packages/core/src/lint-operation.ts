@@ -1,0 +1,270 @@
+import path from "node:path";
+
+import { Parser } from "commonmark";
+import { listLintRules, runCapabilityRules } from "@skillset/lint";
+import {
+  LINT_REPORT_SCHEMA,
+  type LintFactSet,
+  type LintFinding,
+  type LintPolicy,
+  type LintReport,
+  type LintRuleCoverage,
+  type LintRuleId,
+  type LintScope,
+  type LintUnrecognized,
+} from "@skillset/schema";
+
+import { diagnoseAuthoredScopes, diagnoseRenderedOutput } from "./build";
+import { inspectWithDetail } from "./lint";
+import { observeWorkspace } from "./lint-facts";
+import {
+  SkillsetFeatureDiagnosticError,
+  sourceWarningDiagnostic,
+  type SkillsetDiagnostic,
+} from "./operation-result";
+import { isPathInside } from "./path";
+import { targetNames } from "./targets";
+import type { BuildGraph, TargetName } from "./types";
+
+/** One message from an existing check, before it has a rule id. */
+interface Emitted {
+  readonly code: string;
+  readonly featureId?: string;
+  readonly line?: number;
+  readonly message: string;
+  readonly outputPath?: string;
+  readonly path?: string;
+  readonly remediation?: string;
+  readonly severity: SkillsetDiagnostic["severity"] | "warn";
+  readonly target?: string;
+}
+
+const ALLOWED_TOOLS_SUFFIX = "-allowed-tools-unsupported";
+
+/** Codes that checks over the resolved source emit. */
+const SOURCE_CHECKS: Readonly<Record<string, LintRuleId>> = {
+  "codex-claude-dynamic-context": "skill/dynamic-context-unsupported",
+  "hook-invalid-json": "plugin/hook-invalid-json",
+  "hook-target-incompatible": "plugin/hook-target-incompatible",
+  "prompt-arguments-disabled": "skill/prompt-arguments-disabled",
+  "resource-script-not-executable": "skill/resource-script-not-executable",
+  "resource-undeclared-link": "skill/resource-undeclared-link",
+  "rule-scope-directory-missing": "rules/scope-directory-missing",
+  "rule-scope-path-double-prefix": "rules/scope-path-double-prefix",
+  "rule-wildcard-scope-no-match": "rules/scope-wildcard-no-match",
+  "skill-plugin-root-script": "skill/plugin-root-script",
+  "skill-tools-invalid": "skill/tools-invalid",
+  "source-warning": "workspace/source-warning",
+  [ALLOWED_TOOLS_SUFFIX]: "skill/allowed-tools-unsupported",
+};
+
+/**
+ * Codes that need a render, whether it emits them or fails with them. A check
+ * that also covers files outside skills lists those as `code:featureId`.
+ */
+const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
+  "bundle-markdown-link-missing": "skill/bundle-link-missing",
+  "bundle-markdown-link-missing:plugin-agents": "plugin/bundle-link-missing",
+  "bundle-markdown-link-missing:plugin-readme": "plugin/bundle-link-missing",
+  "codex-agents-override-shadow": "rules/override-shadow",
+  "codex-agents-size": "rules/instruction-file-size",
+  "codex-code-review-rules-duplicate": "rules/code-review-duplicate",
+  "rule-import-size": "rules/import-size",
+  "skill-file-reference-escape": "skill/file-reference-escape",
+  "skill-resource-size": "skill/resource-size",
+};
+
+/** Stands in for the render's error, which the report lists once in full. */
+const RENDER_FAILED = "the render failed with an error listed in this report";
+
+/**
+ * Lint one resolved workspace: every existing check once, plus the capability
+ * rules, from a single render. Like `inspectSkillset`, this takes a loaded
+ * graph, so a workspace that cannot load throws in `loadBuildGraph`. A render
+ * that fails gives an incomplete report instead.
+ */
+export async function lintWorkspace(graph: BuildGraph, policy?: LintPolicy): Promise<LintReport> {
+  const inspected = await inspectWithDetail(graph);
+  const { facts, render } = await observeWorkspace(graph);
+  const emitted: Emitted[] = [
+    ...graph.warnings.map(sourceWarningDiagnostic),
+    ...inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail })),
+  ];
+  emitted.push(...(render.state === "observed"
+    ? await diagnoseRenderedOutput(graph, render.value)
+    : diagnoseAuthoredScopes(graph)));
+
+  const findings: LintFinding[] = [];
+  const unrecognized: LintUnrecognized[] = [];
+  const record = (item: Emitted) => {
+    const ruleId = ruleFor(item);
+    if (ruleId === undefined) unrecognized.push(unrecognizedFrom(item));
+    else findings.push(findingFrom(item, ruleId, facts));
+  };
+  for (const item of emitted) record(item);
+  if (render.state === "unavailable") {
+    const failure = renderFailure(render, graph.rootPath);
+    if (!findings.some((finding) => isSameEscape(finding, failure))) record(failure);
+  }
+
+  const capability = runCapabilityRules(facts, policy);
+  // Past the providers' own maximum, the budget has nothing to add.
+  const tooLong = new Set(
+    findings.filter(({ ruleId }) => ruleId === "skill/description-length").flatMap(({ owners }) => owners)
+  );
+  findings.push(...capability.findings.filter(({ owners, ruleId }) =>
+    ruleId !== "skill/description-budget" || !owners.some((owner) => tooLong.has(owner))
+  ));
+  const coverage = [
+    ...wrappedCoverage(
+      {
+        plugin: graph.plugins.length,
+        rules: graph.rules.length + (graph.nativeRootRuleSource === undefined ? 0 : 1),
+        skill: inspected.checkedSkills,
+      },
+      render.state === "unavailable"
+    ),
+    ...capability.coverage.map((entry) => render.state === "observed" ? entry : {
+      ...entry,
+      skipped: entry.skipped.map((skip) => skip.detail === render.reason ? { ...skip, detail: RENDER_FAILED } : skip),
+    }),
+  ].toSorted((left, right) => left.ruleId < right.ruleId ? -1 : 1);
+  const count = (severity: LintFinding["severity"]) =>
+    [...findings, ...unrecognized].filter((item) => item.severity === severity).length;
+  const errors = count("error");
+  const rulesIncomplete = coverage.filter(({ state }) => state === "incomplete").length;
+  return {
+    coverage,
+    findings,
+    schema: LINT_REPORT_SCHEMA,
+    status: rulesIncomplete > 0 ? "incomplete" : errors > 0 ? "blocked" : "passed",
+    summary: {
+      errors,
+      rulesIncomplete,
+      rulesRun: coverage.filter(({ state }) => state === "ran").length,
+      warnings: count("warning"),
+    },
+    unrecognized,
+  };
+}
+
+function renderFailure(
+  { error, reason }: { readonly error: unknown; readonly reason: string },
+  rootPath: string
+): Emitted {
+  if (!(error instanceof SkillsetFeatureDiagnosticError)) {
+    return { code: "render-failed", message: reason.replaceAll(`${rootPath}${path.sep}`, ""), severity: "error" };
+  }
+  const { code, featureId, message, path: source } = error;
+  return { code, featureId, message, ...(source === undefined ? {} : { path: source }), severity: "error" };
+}
+
+/**
+ * Whether the render stopped on a link that a source rule already lists. The
+ * source rule finds every escaping link in a skill body, and the render stops
+ * on its first bad one, which can be a different link in the same file.
+ */
+function isSameEscape({ message, range, ruleId }: LintFinding, failure: Emitted): boolean {
+  const link = /^links to (.+), which escapes/u.exec(message)?.[1];
+  return ruleId === "skill/file-reference-escape" && range?.path === failure.path &&
+    link !== undefined && failure.message.includes(JSON.stringify(parsedDestination(link)));
+}
+
+/** The render names links as the Markdown parser reads them, with entities decoded and characters escaped. */
+function parsedDestination(link: string): string {
+  return new Parser().parse(`[link](<${link}>)`).firstChild?.firstChild?.destination ?? link;
+}
+
+/** Rules registered in `@skillset/lint` are named `skill-<name>` for the scope they check. */
+function registeredRuleId(name: string): LintRuleId | undefined {
+  return name.startsWith("skill-") ? `skill/${name.slice("skill-".length)}` : undefined;
+}
+
+function ruleFor({ code, featureId }: Emitted): LintRuleId | undefined {
+  const mapped = lookup(SOURCE_CHECKS, code) ?? lookup(RENDER_CHECKS, `${code}:${featureId}`) ?? lookup(RENDER_CHECKS, code);
+  if (mapped !== undefined) return mapped;
+  if (targetNames().some((target) => code === `${target}${ALLOWED_TOOLS_SUFFIX}`)) {
+    return SOURCE_CHECKS[ALLOWED_TOOLS_SUFFIX];
+  }
+  // A registered rule can add its own detail as `rule:detail`.
+  const rule = listLintRules().find(({ name }) => code === name || code.startsWith(`${name}:`));
+  return rule === undefined ? undefined : registeredRuleId(rule.name);
+}
+
+function lookup(checks: Readonly<Record<string, LintRuleId>>, code: string): LintRuleId | undefined {
+  return Object.hasOwn(checks, code) ? checks[code] : undefined;
+}
+
+function findingFrom(item: Emitted, ruleId: LintRuleId, facts: LintFactSet): LintFinding {
+  const { code, featureId, line, message, outputPath, path: source, remediation } = item;
+  // Codes about one target start with its name.
+  const target: TargetName | undefined = targetNames().find((name) =>
+    name === item.target || code.startsWith(`${name}-`)
+  );
+  return {
+    ...(outputPath === undefined ? {} : { artifacts: [outputPath] }),
+    code,
+    ...(featureId === undefined ? {} : { featureId }),
+    message,
+    owners: ownersOf(facts, source, outputPath),
+    phase: outputPath === undefined ? "source" : "rendered",
+    ...(source === undefined ? {} : { range: { ...(line === undefined ? {} : { line }), path: source } }),
+    ...(remediation === undefined ? {} : { remediation }),
+    ruleId,
+    scope: ruleId.split("/")[0] as LintScope,
+    severity: severityOf(item),
+    ...(target === undefined ? {} : { targets: [target] }),
+  };
+}
+
+function unrecognizedFrom(item: Emitted): LintUnrecognized {
+  const source = item.path ?? item.outputPath;
+  return {
+    code: item.code,
+    ...(item.featureId === undefined ? {} : { featureId: item.featureId }),
+    message: item.message,
+    ...(source === undefined ? {} : { path: source }),
+    severity: severityOf(item),
+  };
+}
+
+function severityOf({ severity }: Emitted): LintFinding["severity"] {
+  return severity === "error" ? "error" : "warning";
+}
+
+/** The unit authored at `source`, else the skill or plugin around it, else whoever renders `output`. */
+function ownersOf(facts: LintFactSet, source: string | undefined, output: string | undefined): readonly string[] {
+  if (source !== undefined) {
+    const around = (kind: "plugin" | "skill") =>
+      facts.units.find((unit) => unit.kind === kind && isPathInside(path.posix.dirname(unit.path), source));
+    const owner = facts.units.find((unit) => unit.path === source) ?? around("skill") ?? around("plugin");
+    if (owner !== undefined) return [owner.id];
+  }
+  return output === undefined
+    ? []
+    : facts.facts.find(({ artifact }) => artifact?.path === output)?.owners ?? [];
+}
+
+/**
+ * These checks do not say what they looked at, so `ran` claims only that. A
+ * workspace without the kind of source a check reads makes it not applicable.
+ */
+function wrappedCoverage(
+  subjects: Readonly<Record<"plugin" | "rules" | "skill", number>>,
+  renderFailed: boolean
+): LintRuleCoverage[] {
+  const rendered = new Set(Object.values(RENDER_CHECKS));
+  const ruleIds = new Set([
+    ...Object.values(SOURCE_CHECKS),
+    ...rendered,
+    ...listLintRules().flatMap(({ name }) => registeredRuleId(name) ?? []),
+  ]);
+  return [...ruleIds].map((ruleId): LintRuleCoverage => {
+    if (renderFailed && rendered.has(ruleId)) {
+      const skipped = [{ detail: RENDER_FAILED, reason: "unavailable" as const, unit: "workspace" }];
+      return { ruleId, skipped, state: "incomplete" };
+    }
+    const idle = Object.entries(subjects).some(([scope, count]) => ruleId.startsWith(`${scope}/`) && count === 0);
+    return { ruleId, skipped: [], state: idle ? "not-applicable" : "ran" };
+  });
+}

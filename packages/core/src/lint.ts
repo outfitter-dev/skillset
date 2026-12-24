@@ -90,13 +90,32 @@ export async function inspectSkillset(
 }
 
 async function inspectBuildGraph(graph: BuildGraph): Promise<LintResult> {
+  const { checkedSkills, issues } = await inspectWithDetail(graph);
+  return { checkedSkills, issues: issues.map(({ issue }) => issue) };
+}
+
+/** An issue with what its rule knows beyond the reported fields. */
+export interface DetailedLintIssue {
+  readonly issue: LintIssue;
+  /** One-based line in the authored file. */
+  readonly line?: number;
+  readonly remediation?: string;
+}
+
+/** `inspectSkillset` for the lint operation, which also reports lines and remediation. */
+export async function inspectWithDetail(
+  graph: BuildGraph
+): Promise<{ readonly checkedSkills: number; readonly issues: readonly DetailedLintIssue[] }> {
   const result = lintBuildGraph(graph);
   const hookIssues = await lintPluginHooks(graph);
   const resourceIssues = await lintResourceUsage(graph);
   const ruleIssues = await lintSkillRules(graph);
   return {
     checkedSkills: result.checkedSkills,
-    issues: [...result.issues, ...hookIssues, ...resourceIssues, ...ruleIssues],
+    issues: [
+      ...[...result.issues, ...hookIssues, ...resourceIssues].map((issue) => ({ issue })),
+      ...ruleIssues,
+    ],
   };
 }
 
@@ -104,15 +123,29 @@ async function inspectBuildGraph(graph: BuildGraph): Promise<LintResult> {
  * Run the registered `@skillset/lint` rules over every source skill
  * (plugin-bound and standalone) and map their diagnostics into LintIssues.
  */
-async function lintSkillRules(graph: BuildGraph): Promise<readonly LintIssue[]> {
-  const subjects: Array<{ readonly featureId: SkillFeatureId; readonly subject: LintSubject }> = [];
+async function lintSkillRules(graph: BuildGraph): Promise<readonly DetailedLintIssue[]> {
+  const subjects: Array<{
+    readonly featureId: SkillFeatureId;
+    readonly skill: SourceSkill;
+    readonly subject: LintSubject;
+  }> = [];
   for (const { featureId, skill } of lintedSkills(graph)) {
-    subjects.push({ featureId, subject: await lintSubjectForSkill(graph, skill) });
+    subjects.push({ featureId, skill, subject: await lintSubjectForSkill(graph, skill) });
   }
 
-  return subjects.flatMap(({ featureId, subject }) =>
-    runLintRules([subject]).map((diagnostic) => lintIssueFromDiagnostic(diagnostic, featureId))
+  return subjects.flatMap(({ featureId, skill, subject }) =>
+    runLintRules([subject]).map((diagnostic) => ({
+      issue: lintIssueFromDiagnostic(diagnostic, featureId),
+      ...(diagnostic.line === undefined ? {} : { line: documentLine(skill, subject, diagnostic.line) }),
+      ...(diagnostic.guidance === undefined ? {} : { remediation: diagnostic.guidance.summary }),
+    }))
   );
+}
+
+/** The body ends the document, so the lines before it are the difference in length. */
+function documentLine({ bodySourceLines }: SourceSkill, { body, raw }: LintSubject, line: number): number {
+  const lines = (text: string) => text.split(/\r\n|\n|\r/u).length;
+  return bodySourceLines?.[line - 1] ?? lines(raw) - lines(body) + line;
 }
 
 async function lintSubjectForSkill(graph: BuildGraph, skill: SourceSkill): Promise<LintSubject> {

@@ -271,3 +271,16 @@ export type {
   LintUnit,
   LintUnitSource,
 } from "./lint-facts";
+
+export { LINT_REPORT_SCHEMA } from "./lint-report";
+export type {
+  LintContributor,
+  LintFinding,
+  LintFindingSeverity,
+  LintRange,
+  LintReport,
+  LintRuleCoverage,
+  LintRuleId,
+  LintSkip,
+  LintUnrecognized,
+} from "./lint-report";

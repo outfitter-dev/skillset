@@ -603,7 +603,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:948dea236db7709716db9a7f7e1a69ec3f66c738886428a5fb8489d1de38fbea",
+      // Reviewed the split of the authored rule-scope warnings. Import and adoption are untouched and build order is unchanged.
+      "sha256:2de46d3f23f6f1d85214e8d7242c975b3186f4c7aa2174839cf0f59f273d5793",
     path: "packages/core/src/build.ts",
   },
   {

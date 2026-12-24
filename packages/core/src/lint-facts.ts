@@ -82,21 +82,34 @@ interface RecordedReference {
  * rendered facts unavailable and leaves source facts in place.
  */
 export async function collectLintFacts(graph: BuildGraph): Promise<LintFactSet> {
+  return (await observeWorkspace(graph)).facts;
+}
+
+/** The facts together with the one render they came from. */
+export interface WorkspaceObservation {
+  readonly facts: LintFactSet;
+  readonly render:
+    | { readonly error: unknown; readonly reason: string; readonly state: "unavailable" }
+    | { readonly state: "observed"; readonly value: readonly RenderedFile[] };
+}
+
+/** `collectLintFacts` for a caller that also checks the rendered files. */
+export async function observeWorkspace(graph: BuildGraph): Promise<WorkspaceObservation> {
   const inventory = listUnits(graph);
   const recorded: RecordedReference[] = [];
-  let output: LintObservation<readonly RenderedFile[]>;
+  let output: WorkspaceObservation["render"];
   try {
     output = observed(await renderBuildGraph({
       ...graph,
       recordReference: (owner, reference) => recorded.push({ owner, reference }),
     }));
   } catch (error) {
-    output = { reason: errorMessage(error), state: "unavailable" };
+    output = { error, reason: errorMessage(error), state: "unavailable" };
   }
-  const rendered = output.state === "observed"
+  const rendered: LintObservation<RenderedWorkspace> = output.state === "observed"
     ? observed(await describeRender(graph, inventory, output.value))
-    : output;
-  return {
+    : { reason: output.reason, state: "unavailable" };
+  const facts: LintFactSet = {
     facts: [
       ...sourceFacts(graph, inventory),
       ...(await activationProbeFacts(graph, inventory, rendered)),
@@ -114,6 +127,7 @@ export async function collectLintFacts(graph: BuildGraph): Promise<LintFactSet> 
       ...inventory.others.map(({ unit }) => unit),
     ],
   };
+  return { facts, render: output };
 }
 
 function listUnits(graph: BuildGraph): Inventory {
@@ -390,7 +404,7 @@ function renderedFacts(
     rendered.state === "observed" ? observed(read(rendered.value)) : rendered;
   const missing = (reason: string): LintObservation<never> =>
     rendered.state === "observed" ? absent(reason) : rendered;
-  const output = rendered.state === "observed" ? rendered.value : { rules: [], skills: [] };
+  const output = rendered.state === "observed" ? rendered.value : { files: new Map(), rules: [], skills: [] };
   const from = ({ id, path: source }: LintUnitSource) =>
     ({ owners: [id], phase: "rendered", sources: [source] }) as const;
   const fromArtifact = <Unit extends { readonly unit: LintUnitSource }>({ artifact, units }: RenderedArtifact<Unit>) => ({
@@ -421,6 +435,14 @@ function renderedFacts(
     ...output.skills.flatMap((item): LintFact[] => [
       ...textFacts(fromArtifact(item), item.frontmatter, item.body),
       { ...fromArtifact(item), id: "skill/fileCount", observation: observed(item.files.size) },
+      ...discoveryTargets(item).map((target): LintFact => ({
+        ...fromArtifact(item),
+        id: "skill/discoveryCharacters",
+        observation: isExplicitOnly(item, output.files, target)
+          ? absent("only a person can invoke the skill")
+          : observed(descriptionCharacters(item)),
+        target,
+      })),
     ]),
     ...withoutArtifact(skills, output.skills).flatMap(({ unit }): LintFact[] => {
       const observation = missing("no enabled destination renders the skill");
@@ -429,6 +451,7 @@ function renderedFacts(
         { ...from(unit), id: "skill/descriptionCharacters", observation },
         { ...from(unit), id: "skill/bodyCharacters", observation },
         { ...from(unit), id: "skill/bodyLines", observation },
+        { ...from(unit), id: "skill/discoveryCharacters", observation },
         { ...from(unit), id: "skill/fileCount", observation },
       ];
     }),
@@ -446,16 +469,25 @@ function renderedFacts(
   ];
 }
 
+/** Targets that list a live skill's package or standalone file, not a copy for this workspace. */
+function discoveryTargets({ artifact, projectUse, units }: RenderedArtifact<SkillUnit>): readonly TargetName[] {
+  if (projectUse || units.every(({ unit }) => unit.draft)) return [];
+  return artifact.consumers.flatMap((consumer) => consumer.phase === "delta" ? [consumer.target] : []);
+}
+
+function descriptionCharacters({ frontmatter }: RenderedArtifact<SkillUnit>): number {
+  return countCharacters(readString(frontmatter, "description") ?? "");
+}
+
 /** Descriptions `target` loads up front; skills only a person can invoke cost nothing. */
 function discoveryCharacters({ files, skills }: RenderedWorkspace, plugin: string, target: TargetName): number {
   return skills
-    .filter(({ artifact, projectUse, units }) =>
-      !projectUse &&
-      units.some(({ unit }) => unit.plugin === plugin && !unit.draft) &&
-      artifact.consumers.some((consumer) => consumer.phase === "delta" && consumer.target === target)
+    .filter((item) =>
+      item.units.some(({ unit }) => unit.plugin === plugin) &&
+      discoveryTargets(item).includes(target) &&
+      !isExplicitOnly(item, files, target)
     )
-    .filter((item) => !isExplicitOnly(item, files, target))
-    .reduce((total, { frontmatter }) => total + countCharacters(readString(frontmatter, "description") ?? ""), 0);
+    .reduce((total, item) => total + descriptionCharacters(item), 0);
 }
 
 function isExplicitOnly(
@@ -511,8 +543,12 @@ async function referenceEdges(
     // new path there.
     if (home !== undefined && !ownsFile(await realpath(home), files[0] ?? owner, unit.kind)) chain.unshift(unit.path);
     const position = tokenPosition(await readText(holder), reference);
+    const inlined = reference.kind === "inline" && "path" in reference.to
+      ? await readText(reference.to.path)
+      : undefined;
     add({
       chain,
+      ...(inlined === undefined ? {} : { characters: countCharacters(inlined), lines: countLines(inlined) }),
       kind: reference.kind,
       owner: unit.id,
       ...(position === undefined ? {} : { position }),

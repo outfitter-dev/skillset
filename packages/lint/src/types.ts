@@ -13,6 +13,7 @@ export interface LintDiagnostic {
   readonly severity: LintSeverity;
   readonly message: string;
   readonly path: string;
+  /** One-based line of the subject's body, which starts after its frontmatter. */
   readonly line?: number;
   readonly guidance?: LintGuidance;
 }
