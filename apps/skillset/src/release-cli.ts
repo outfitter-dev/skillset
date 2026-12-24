@@ -168,8 +168,17 @@ function printReleaseApply(
   files: readonly string[],
   renderedFiles: number
 ): void {
-  if (plan.entries.length === 0) {
+  if (plan.entries.length === 0 && files.length === 0) {
     console.log("skillset: no pending changes to release");
+    return;
+  }
+  if (plan.entries.length === 0) {
+    console.log(
+      `skillset: finished an earlier release apply that ended early; its release was already recorded (${renderedFiles} generated files refreshed)`
+    );
+    for (const file of files) {
+      console.log(`  ${file}`);
+    }
     return;
   }
   console.log(
