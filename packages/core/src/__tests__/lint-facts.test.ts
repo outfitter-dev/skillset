@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import { directReaders, transitiveReaders } from "@skillset/lint";
 import { lintFacts, type LintFact, type LintFactId, type LintFactSet } from "@skillset/schema";
@@ -174,6 +174,14 @@ describe("lint facts", () => {
     expect(observations(set, "rules/scope", "source", "rule:src/one")).toEqual([seen("src")]);
     const whole = await facts({ ".skillset/RULES.md": "Root guidance.\n" });
     expect(observations(whole, "rules/scope", "source", "rule:RULES")[0]?.state).toBe("absent");
+  });
+
+  test.skipIf(sep !== "/")("keep a literal POSIX backslash in lint fact paths", async () => {
+    const sourcePath = ".skillset/skills/demo\\child/SKILL.md";
+    const set = await facts({ [sourcePath]: skill("demo-child", "Body.") });
+    expect(set.units.find(({ kind }) => kind === "skill")?.path).toBe(sourcePath);
+    expect(find(set, "skill/bodyLines", "rendered", "skill:demo-child").map(({ sources }) => sources))
+      .toEqual(targetNames().map(() => [sourcePath]));
   });
 
   test("tell a wildcard scope that matches nothing from a scope without wildcards", async () => {

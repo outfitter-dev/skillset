@@ -12,7 +12,7 @@ import type {
 
 import { collectLockItems } from "./authoring";
 import { readString } from "./config";
-import { compareStrings, isPathInside } from "./path";
+import { compareStrings, isPathInside, logicalDiagnosticPath } from "./path";
 import type { PreprocessReferenceObservation } from "./preprocess";
 import { renderBuildGraph } from "./render";
 import { planRuleInstructionProjections } from "./render-rules";
@@ -126,7 +126,7 @@ function listUnits(graph: BuildGraph): Inventory {
         draft,
         id: draft ? `${selector}#draft` : selector,
         kind: "skill",
-        path: workspacePath(graph.rootPath, skill.sourcePath),
+        path: logicalDiagnosticPath(graph.rootPath, skill.sourcePath),
         ...(plugin === undefined ? {} : { plugin: pluginUnitId(plugin) }),
       },
     };
@@ -148,7 +148,7 @@ function listUnits(graph: BuildGraph): Inventory {
           draft: false,
           id: selectorForProjectAgent(name),
           kind: "agent" as const,
-          path: workspacePath(graph.rootPath, sourcePath),
+          path: logicalDiagnosticPath(graph.rootPath, sourcePath),
         },
       })),
       ...graph.projectIslands.map(({ plugin, relativePath, sourcePath, target }) => ({
@@ -157,7 +157,7 @@ function listUnits(graph: BuildGraph): Inventory {
           draft: false,
           id: selectorForTargetNativeIsland(target, plugin === undefined ? "project" : `plugin:${plugin}`, relativePath),
           kind: "island" as const,
-          path: workspacePath(graph.rootPath, sourcePath),
+          path: logicalDiagnosticPath(graph.rootPath, sourcePath),
           ...(plugin === undefined ? {} : { plugin: `plugin:${plugin}` }),
         },
       })),
@@ -168,7 +168,7 @@ function listUnits(graph: BuildGraph): Inventory {
         draft: false,
         id: pluginUnitId(plugin),
         kind: "plugin",
-        path: workspacePath(graph.rootPath, plugin.configPath),
+        path: logicalDiagnosticPath(graph.rootPath, plugin.configPath),
       },
     })),
     rules: graph.rules.map((rule) => ({
@@ -177,7 +177,7 @@ function listUnits(graph: BuildGraph): Inventory {
         draft: false,
         id: selectorForRule(rule.id),
         kind: "rule",
-        path: workspacePath(graph.rootPath, rule.sourcePath),
+        path: logicalDiagnosticPath(graph.rootPath, rule.sourcePath),
       },
     })),
     skills: [...standaloneSkills, ...pluginSkills],
@@ -185,7 +185,7 @@ function listUnits(graph: BuildGraph): Inventory {
       draft: false,
       id: WORKSPACE_UNIT,
       kind: "workspace",
-      path: workspacePath(graph.rootPath, graph.rootConfigPath),
+      path: logicalDiagnosticPath(graph.rootPath, graph.rootConfigPath),
     },
   };
 }
@@ -214,7 +214,7 @@ function sourceFacts(graph: BuildGraph, { plugins, rules, skills, workspace }: I
             : observed(evals.cases.length),
           sources: evals === undefined
             ? []
-            : [workspacePath(graph.rootPath, path.join(path.dirname(skill.sourcePath), evals.relativePath))],
+            : [logicalDiagnosticPath(graph.rootPath, path.join(path.dirname(skill.sourcePath), evals.relativePath))],
         },
       ];
     }),
@@ -309,7 +309,7 @@ async function describeRender(
   const composed = new Map(
     (await planRuleInstructionProjections(graph)).map(({ destination, rules }) => [
       destination,
-      rules.map((rule) => workspacePath(graph.rootPath, rule.sourcePath)),
+      rules.map((rule) => logicalDiagnosticPath(graph.rootPath, rule.sourcePath)),
     ])
   );
   const skills: RenderedArtifact<SkillUnit>[] = [];
@@ -483,7 +483,7 @@ async function referenceEdges(
     const { home, unit } = entry;
     const files = await Promise.all(reference.chain.map((file) => realpath(file)));
     const holder = files.at(-1) ?? owner;
-    const chain = files.map((file) => workspacePath(rootPath, file));
+    const chain = files.map((file) => logicalDiagnosticPath(rootPath, file));
     // Files beside SKILL.md belong to the skill, and package files to the
     // plugin. A shared or declared file does not, though the compiler starts a
     // new path there.
@@ -499,7 +499,7 @@ async function referenceEdges(
       owner: unit.id,
       ...(position === undefined ? {} : { position }),
       specifier: reference.specifier,
-      to: "path" in reference.to ? { path: workspacePath(rootPath, reference.to.path) } : reference.to,
+      to: "path" in reference.to ? { path: logicalDiagnosticPath(rootPath, reference.to.path) } : reference.to,
     });
   }
 
@@ -514,7 +514,7 @@ async function referenceEdges(
           kind: "resource",
           owner: unit.id,
           specifier: resource.from,
-          to: { path: workspacePath(rootPath, await realpath(file)) },
+          to: { path: logicalDiagnosticPath(rootPath, await realpath(file)) },
         });
       }
     }
@@ -564,10 +564,6 @@ function ruleRoot(graph: BuildGraph, target: TargetName): string {
 
 function pluginUnitId(plugin: SourcePlugin): string {
   return `plugin:${plugin.id}`;
-}
-
-function workspacePath(rootPath: string, file: string): string {
-  return path.relative(rootPath, file).replaceAll("\\", "/");
 }
 
 function observed<Value>(value: Value): { readonly state: "observed"; readonly value: Value } {
