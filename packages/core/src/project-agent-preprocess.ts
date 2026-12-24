@@ -12,13 +12,19 @@ export const preprocessProjectAgentText = async (
   target: TargetName,
   inputs: Pick<
     PreprocessContext,
-    "rootPath" | "sourceRoot" | "preprocessDependencies" | "renderPathReference"
+    | "preprocessDependencies"
+    | "recordReference"
+    | "renderPathReference"
+    | "rootPath"
+    | "sourceRoot"
   >
 ) => {
   const { options } = agent.targets[target];
   const context = {
     ...inputs,
     frontmatter: agent.frontmatter,
+    // The prompt and the body are separate extracts of one agent file.
+    isFragment: true,
     sourcePath: agent.sourcePath,
   };
   const prompt =

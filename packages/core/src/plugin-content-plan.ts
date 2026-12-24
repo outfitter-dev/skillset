@@ -23,6 +23,7 @@ export function createPluginContentPlan(
     consumer?: TargetName,
     resourceInventory: readonly SourceResource[] = []
   ) => createResourceContentPlan(graph, plugin, [], plugin.configPath, consumer, {
+    referenceOwner: plugin.configPath,
     resourcePrefix: "shared",
     seedResources: resourceInventory.map(resource => ({
       ...resource,
@@ -56,6 +57,7 @@ export function createPluginContentPlan(
     const pluginRoot = rootVariables.includes("CLAUDE_PLUGIN_ROOT") ? "CLAUDE_PLUGIN_ROOT" : rootVariables[0];
     if (pluginRoot === undefined) throw new Error(`skillset: ${target} has no documented plugin root for marked hook arguments`);
     return plan.processBody(command, {}, source, "hooks/hooks.json", undefined, {
+      isFragment: true,
       markedLinksOnly: true,
       validateMarkedReference: offset => assertHookReferenceQuote(command, offset, source),
       renderPath: destination => "${" + pluginRoot + "}/" + scriptReferencePath(destination, source),

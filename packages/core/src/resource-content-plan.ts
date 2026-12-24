@@ -4,6 +4,7 @@ import { readFile, realpath } from "./workspace-fs";
 import { isPreprocessDisabled, preprocessText, resolveOpaqueMarkedPathReferences, type ResolvedPreprocessPathReference } from "./preprocess";
 import { createEffectiveSkillResourcePlanner, rewriteResourceLinks } from "./resources";
 import { parseMarkdown } from "./yaml";
+import { recordReferencesFor } from "./reference-recorder";
 import type { BuildGraph, JsonRecord, SourcePlugin, SourceResource, TargetName } from "./types";
 
 /** One resource inventory and active traversal shared by an emitted unit. */
@@ -12,12 +13,14 @@ export function createResourceContentPlan(
   plugin: SourcePlugin | undefined,
   declaredResources: readonly SourceResource[],
   label: string,
-  target?: TargetName,
+  target: TargetName | undefined,
   options: {
+    /** Source unit the plan renders; the graph's recorder files its references here. */
+    readonly referenceOwner: string;
     readonly resourcePrefix?: string;
     readonly seedResources?: readonly SourceResource[];
     readonly validateReference?: (reference: ResolvedPreprocessPathReference) => Promise<void>;
-  } = {}
+  }
 ) {
   const resourcePrefix = options.resourcePrefix ?? "";
   const preprocessDependencies = new Set<string>();
@@ -34,6 +37,7 @@ export function createResourceContentPlan(
     promptArguments: graph.root.compile.features.promptArguments,
     ...(target === undefined ? {} : { target }),
     ...(plugin === undefined ? {} : { pluginPath: plugin.path }),
+    ...recordReferencesFor(graph, options.referenceOwner),
   };
   const nestedFiles = new Map<string, Uint8Array>();
   const pending: { output: string; source: string; prefix: string; body: string }[] = [];
@@ -57,6 +61,7 @@ export function createResourceContentPlan(
     pending.push({ output, source, prefix: markdownPrefix(text, bom.length), body: processed });
   }
   async function processBody(body: string, frontmatter: JsonRecord, source: string, output: string, chain?: readonly string[], referenceOptions: {
+    readonly isFragment?: boolean;
     readonly markedLinksOnly?: boolean;
     readonly validateMarkedReference?: (offset: number) => void;
     readonly renderPath?: (destination: string) => string;
@@ -64,6 +69,7 @@ export function createResourceContentPlan(
     const bodyContext = {
       ...context, frontmatter, sourcePath: source,
       includeChain: chain ?? [await realpath(source)],
+      isFragment: referenceOptions.isFragment === true,
       renderPathReference: (reference: ResolvedPreprocessPathReference) => renderReference(reference, output, referenceOptions.renderPath),
     };
     return referenceOptions.markedLinksOnly

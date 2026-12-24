@@ -29,6 +29,7 @@ import {
 import { defineRenderResult, SkillsetRenderResultError, type SkillsetRenderResult } from "./render-result";
 import { renderValidatedMarkdown } from "./structured-output";
 import { planAgentInstructionProjections } from "./render-standard-instructions";
+import { recordReferencesFor } from "./reference-recorder";
 import { rebaseRuleLinks } from "./rule-links";
 import { selectorForRule } from "./source-unit-selector";
 import { CLAUDE_RULES_OUTPUT_ROOT, targetDescriptor, targetNames } from "./targets";
@@ -731,6 +732,7 @@ async function renderRuleBody(
     transformPartialContent: transformLinks,
     frontmatter: rule.frontmatter,
     preprocessDependencies,
+    ...recordReferencesFor(graph, rule.sourcePath),
     rootPath: graph.rootPath,
     sourcePath: rule.sourcePath,
     sourceRoot: graph.sourceRoot,

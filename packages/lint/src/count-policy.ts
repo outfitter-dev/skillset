@@ -3,7 +3,7 @@ import type { CountFacts, CountRule, LintPolicy } from "@skillset/schema";
 import type { LintDiagnostic } from "./types";
 
 export type CountSubject = {
-  [K in keyof CountFacts]: { kind: K; path: string; facts: CountFacts[K] };
+  [K in keyof CountFacts]: { kind: K; path: string; facts: Partial<CountFacts[K]> };
 }[keyof CountFacts];
 
 export const runCountPolicy = <R extends Record<string, CountRule>>(

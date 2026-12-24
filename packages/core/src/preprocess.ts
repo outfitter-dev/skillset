@@ -33,6 +33,10 @@ export interface PreprocessContext {
   readonly sourceRoot: string;
   readonly target?: TargetName;
   readonly promptArguments?: boolean;
+  /** The content is an extract of the source file, such as one command in a hook file. */
+  readonly isFragment?: boolean;
+  /** Observes each inline or linked reference; it never changes the result. */
+  readonly recordReference?: (observation: PreprocessReferenceObservation) => void;
   readonly renderPathReference?: (
     reference: ResolvedPreprocessPathReference
   ) => Promise<string> | string;
@@ -50,6 +54,23 @@ export interface ResolvedPreprocessPathReference {
   readonly resolvedPath: string;
   readonly scheme?: "plugin" | "shared";
   readonly specifier: string;
+}
+
+/** One reference the compiler followed, or the reason it could not. */
+export interface PreprocessReferenceObservation {
+  /** Files on the active path, ending with the one that holds the token. */
+  readonly chain: readonly string[];
+  /** The compiler expanded only an extract of the file that holds the token. */
+  readonly isFragment: boolean;
+  readonly kind: "inline" | "link";
+  readonly specifier: string;
+  readonly to: { readonly path: string } | { readonly unresolved: string };
+  readonly token: string;
+  /**
+   * Same tokens after this one in its file. Counting from the end finds the
+   * authored occurrence even when frontmatter was removed before it.
+   */
+  readonly tokensAfter: number;
 }
 
 export interface PreprocessReferenceToken {
@@ -108,7 +129,10 @@ export async function resolveOpaqueMarkedPathReferences(
       } else if (specifier !== undefined) {
         assertCurrentLinkSpecifier(token, specifier, context);
         validate?.(match.index);
-        result += `@${await renderPathReference(specifier, context)}`;
+        result += `@${await renderPathReference(specifier, context, {
+          token,
+          rest: content.slice(match.index + token.length),
+        })}`;
       }
       cursor = match.index + token.length;
     }
@@ -214,9 +238,10 @@ async function expandPartials(
   mode: "all" | "references-only" = "all"
 ): Promise<string> {
   const protectedContent = escapeTripleBraceTokens(content, context.escapedTokens, context);
-  return transformPreprocessReferences(protectedContent, context, async (reference) => {
+  return transformPreprocessReferences(protectedContent, context, async (reference, end) => {
+    const site = { rest: protectedContent.slice(end), token: reference.token };
     if (reference.kind === "link") {
-      return `@${await renderPathReference(reference.specifier, context)}`;
+      return `@${await renderPathReference(reference.specifier, context, site)}`;
     }
     if (mode === "references-only") {
       return reference.token;
@@ -224,7 +249,8 @@ async function expandPartials(
     return readPartial(
       reference.specifier,
       context,
-      reference.kind === "inline-named" ? "named" : "path"
+      reference.kind === "inline-named" ? "named" : "path",
+      site
     );
   });
 }
@@ -233,7 +259,8 @@ async function transformPreprocessReferences(
   content: string,
   context: PreprocessContext,
   rewrite: (
-    reference: PreprocessReferenceToken
+    reference: PreprocessReferenceToken,
+    end: number
   ) => Promise<string> | string
 ): Promise<string> {
   const partialPattern =
@@ -266,7 +293,7 @@ async function transformPreprocessReferences(
         kind: "link",
         specifier: linkSpecifier,
         token,
-      });
+      }, match.index + token.length);
     } else if (inlineSpecifier !== undefined) {
       assertCurrentInlineSpecifier(token, inlineSpecifier, context);
       expanded += await rewrite({
@@ -275,7 +302,7 @@ async function transformPreprocessReferences(
           : "inline-path",
         specifier: inlineSpecifier,
         token,
-      });
+      }, match.index + token.length);
     } else if (
       bareSpecifier !== undefined &&
       (await isRetiredBareReferenceSpecifier(bareSpecifier, context))
@@ -370,11 +397,46 @@ function unsupportedReferenceSyntax(
   );
 }
 
+/** Where a reference sits: its token and the text that follows it in the file. */
+interface ReferenceSite {
+  readonly rest: string;
+  readonly token: string;
+}
+
+function referenceRecorder(
+  kind: PreprocessReferenceObservation["kind"],
+  specifier: string,
+  context: PreprocessContext,
+  site: ReferenceSite
+): (to: PreprocessReferenceObservation["to"]) => void {
+  const record = context.recordReference;
+  if (record === undefined) return () => {};
+  let recorded = false;
+  // A failure below a reference that already resolved belongs to a nested one.
+  return (to) => {
+    if (recorded) return;
+    recorded = true;
+    const chain = context.includeChain ?? [context.sourcePath, ...(context.partialStack ?? [])];
+    record({
+      chain,
+      // A file included from a fragment is itself read whole.
+      isFragment: context.isFragment === true && chain.length === 1,
+      kind,
+      specifier,
+      to,
+      token: site.token,
+      tokensAfter: site.rest.split(site.token).length - 1,
+    });
+  };
+}
+
 async function renderPathReference(
   specifier: string,
-  context: PreprocessContext
+  context: PreprocessContext,
+  site: ReferenceSite
 ): Promise<string> {
   const source = relative(context.rootPath, context.sourcePath);
+  const record = referenceRecorder("link", specifier, context, site);
   try {
     const resolvedPath = resolvePreprocessPathReference(
       specifier,
@@ -385,6 +447,7 @@ async function renderPathReference(
     }
     const canonical = await assertCanonicalPartialContainment(resolvedPath, specifier, context, "path");
     const includeChain = advanceIncludeChain(canonical, context);
+    record({ path: canonical });
     const [rawScheme] = splitSpecifier(specifier);
     const scheme =
       rawScheme === "root"
@@ -406,6 +469,7 @@ async function renderPathReference(
   } catch (error) {
     if (!(error instanceof PreprocessInputError)) throw error;
     const message = error.message;
+    record({ unresolved: message });
     throw new PreprocessInputError(
       `skillset: failed to resolve path reference ${specifier} in ${source}: ${message}`,
       { cause: error }
@@ -430,9 +494,11 @@ export async function resolvePreprocessNamedPartialReference(
 async function readPartial(
   specifier: string,
   context: PartialExpansionContext,
-  kind: "named" | "path"
+  kind: "named" | "path",
+  site: ReferenceSite
 ): Promise<string> {
   const source = relative(context.rootPath, context.sourcePath);
+  const record = referenceRecorder("inline", specifier, context, site);
   try {
     const resolved =
       kind === "named"
@@ -449,6 +515,7 @@ async function readPartial(
     );
     const includeChain = advanceIncludeChain(canonical, context);
     assertNoPartialCycle(canonical, specifier, context);
+    record({ path: canonical });
     const raw = normalizeText(await readFile(canonical, "utf8"));
     let content: string;
     try {
@@ -465,6 +532,7 @@ async function readPartial(
   } catch (error) {
     if (!(error instanceof PreprocessInputError)) throw error;
     const message = error.message;
+    record({ unresolved: message });
     throw new PreprocessInputError(`skillset: failed to read partial ${specifier} in ${source}: ${message}`, { cause: error });
   }
 }

@@ -1,5 +1,6 @@
 import type { SkillsetRenderResult } from "./render-result";
 import type { NativeRootRuleSource } from "./native-root-rules";
+import type { PreprocessReferenceObservation } from "./preprocess";
 
 import type { StandardProfileId } from "@skillset/provider-evidence";
 
@@ -468,6 +469,8 @@ export interface BuildGraph {
   readonly configuredBuildMode: CompileBuildMode;
   /** Repository-local compiler inputs resolved outside the canonical source root. */
   readonly externalInputPaths: readonly string[];
+  /** Observes what each source unit reads while it renders; set only to collect lint facts. */
+  readonly recordReference?: (sourcePath: string, reference: PreprocessReferenceObservation) => void;
   /** Complete discovered skill inventory, including drafts excluded from projections. */
   readonly discoveredSkills?: readonly SourceSkill[];
   readonly hookAttachments: readonly SourceHookAttachment[];
@@ -523,6 +526,8 @@ export interface RenderedFile {
   readonly content: Uint8Array;
   /** UTF-8 offset after the authored BOM and frontmatter, known before Markdown expansion. */
   readonly markdownBodyOffset?: number;
+  /** A lock this render wrote, as opposed to a lock-named file copied from source. */
+  readonly isGeneratedLock?: true;
   /** Evidence captured with these bytes; scoped and mapped by result collection, never emitted into the file. */
   readonly renderResults?: readonly SkillsetRenderResult[];
   /** Normalized portable file mode applied to generated Unix outputs. */
