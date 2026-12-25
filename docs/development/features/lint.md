@@ -204,7 +204,7 @@ A skill that stops waiting for a person gives a finding like `claude, codex: no 
 
 A unit or target that is new since the baseline has nothing to compare with, so coverage lists it as `absent`, and the text report names it. Review a new skill's access when you add it. Without `--since` the rule is `not-applicable`. A baseline that can't be rendered, or that has a symbolic link or submodule in its source or config, makes the rule `incomplete`.
 
-The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and the repository's hooks don't run. Skillset fetches nothing, but a content filter that you set up in Git runs as it does on checkout.
+The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and nothing is fetched. Git runs there without your settings, so no hook or content filter runs. A file that needs a filter, such as an encrypted one, is compared as Git stores it, and one that can't be read makes the rule `incomplete`.
 
 Not compared yet:
 
@@ -212,7 +212,7 @@ Not compared yet:
 - MCP servers that are added or changed
 - Agents that a plugin ships
 - Other settings on a Claude agent, such as `isolation`
-- Codex approval settings, or access set by a target's own settings files
+- Codex approval settings, the `exclude_*` options in `sandbox_workspace_write`, or access set by a target's own settings files
 - A renamed skill, which counts as new
 
 ## Policy

@@ -73,6 +73,9 @@ describe("access", () => {
       claude("  tools: Read\n  disallowedTools: Write, Edit\n"),
       claude("  tools: Read\n  disallowedTools: Write, Edit\n  memory: project\n")
     )).toEqual({});
+    // A list leaves out the denied tools too, unless it names one.
+    expect(await agent(claude("  disallowedTools: Write, Edit\n"), claude("  tools: Read\n"))).toEqual({});
+    expect(await agent(claude("  disallowedTools: Write, Edit\n"), claude("  tools: Read, Write\n"))).toEqual({ claude: ["no longer denies Write"] });
     expect(await agent("", claude("  color: blue\n"))).toEqual({});
   });
 
@@ -82,9 +85,12 @@ describe("access", () => {
     expect(await agent("", codex("danger-full-access"))).toEqual({ codex: ["now allows everything"] });
     const network = `${codex("workspace-write")}  sandbox_workspace_write:\n    network_access: true\n    writable_roots: [/srv]\n`;
     expect(await agent(codex("workspace-write"), network)).toEqual({
-      codex: ["now allows network access for commands, writing in /srv", "no longer kept from writing outside the workspace"],
+      codex: ["now allows network access for commands, writing in /srv"],
     });
     expect(await agent(codex("danger-full-access"), network)).toEqual({});
+    expect(await agent(network, network.replace("/srv", "/srv/app/"))).toEqual({});
+    expect(await agent(network, network.replace("/srv", "/srv(prod)"))).toEqual({ codex: ["now allows writing in /srv(prod)"] });
+    expect(await agent(network, "")).toEqual({ codex: ["no longer kept from writing outside the workspace"] });
     expect(await agent("cursor:\n  readonly: true\n", "")).toEqual({ cursor: ["no longer limited to reading"] });
   });
 });
@@ -118,6 +124,17 @@ describe("losses", () => {
     const result = await collectLosses(graph, await observeWorkspace(graph));
     if (result.state !== "observed") throw new Error(result.reason);
     expect(result.value.flatMap(({ target }) => target ?? []).filter((target) => target !== "claude")).toEqual([]);
+  });
+
+  test("a skill that opts in to a target the workspace turns off can lose something there", async () => {
+    const root = await createTestFixtureRoot("lint-evidence-");
+    await mkdir(join(root, ".skillset/skills/x"), { recursive: true });
+    await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [claude]\n");
+    await writeFile(join(root, ".skillset/skills/x/SKILL.md"), "---\nname: x\ndescription: Use x.\ncodex: true\ntools:\n  mcp: false\n---\n\nBody.\n");
+    const graph = await loadBuildGraph(root);
+    expect(await collectLosses(graph, await observeWorkspace(graph))).toMatchObject({
+      value: [{ ruleId: "workspace/output-unproven", target: "codex", unit: "skill:x" }],
+    });
   });
 
   test("a tool policy that Codex and Cursor only record is unproven there", async () => {

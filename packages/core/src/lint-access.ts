@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { widestAccess, type LintAccess, type LintAccessByUnit } from "@skillset/lint";
+import { widestAccess, writingIn, type LintAccess, type LintAccessByUnit } from "@skillset/lint";
 import type { LintObservation } from "@skillset/schema";
 
 import { readString } from "./config";
@@ -71,7 +71,8 @@ function agentAccess(text: string, file: string, target: TargetName): LintAccess
         ...(MEMORY_SCOPES.has(memory) ? ["Read", "Write", "Edit"] : []),
       ];
       return {
-        denials,
+        // A list leaves out every other tool.
+        denials: tools === undefined ? denials : ["*"],
         grants: [...new Set(listed)].filter((entry) => !denials.includes(toolName(entry))),
         limits: MODE_LIMITS[mode] ?? ASKS,
       };
@@ -87,11 +88,11 @@ function agentAccess(text: string, file: string, target: TargetName): LintAccess
         denials: [],
         grants: sandbox === "danger-full-access" ? ["*"] : [
           ...(workspace.network_access === true ? ["network access for commands"] : []),
-          ...roots.map((root) => `writing in ${String(root)}`),
+          ...roots.map((root) => writingIn(String(root))),
         ],
         limits: [
           ...(sandbox === "read-only" ? ["limited to reading"] : []),
-          ...(sandbox === "read-only" || (sandbox === "workspace-write" && roots.length === 0) ? ["kept from writing outside the workspace"] : []),
+          ...(sandbox === "read-only" || sandbox === "workspace-write" ? ["kept from writing outside the workspace"] : []),
         ],
       };
     }

@@ -51,6 +51,9 @@ describe("access compared with a baseline", () => {
     const hook = join(root, ".git/hooks/post-index-change");
     await Bun.write(hook, "#!/bin/sh\ntouch written-by-hook\n");
     await chmod(hook, 0o755);
+    // Newer Git also takes hooks from its config, and any Git can run a file monitor or a filter from there.
+    await runGit(root, "config", "hook.extra.command", "touch written-by-config-hook");
+    await runGit(root, "config", "hook.extra.event", "post-index-change");
     const { leftovers, result: { exitCode, findings } } = await tempEntriesLeftBy("skillset-baseline-", () => lint(root));
     expect(leftovers).toEqual([]);
     expect(exitCode).toBe(1);
@@ -62,6 +65,7 @@ describe("access compared with a baseline", () => {
     }]);
     // Reading the baseline leaves the index and the working tree alone.
     await rm(hook);
+    await runGit(root, "config", "--remove-section", "hook.extra");
     expect(await runTestGit(root, "status", "--porcelain")).toBe(`M  ${DEPLOY}`);
   });
 
@@ -77,7 +81,7 @@ describe("access compared with a baseline", () => {
     await rename(join(root, ".skillset/skills/deploy"), join(root, ".skillset/skills/ship"));
     await Bun.write(join(root, ".skillset/skills/ship/SKILL.md"), skill("ship"));
     const { stdout } = await runSkillsetCli("check", "--only", "lint", "--root", root, "--since", "HEAD");
-    expect(stdout).toContain("access not compared for 1 unit not live at the baseline\n    skill:ship");
+    expect(stdout).toContain("access not compared for what is new since the baseline\n    skill:ship");
   });
 
   test("a config that is a symbolic link at the baseline makes the comparison incomplete", async () => {

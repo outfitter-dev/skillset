@@ -4,6 +4,18 @@ import type { LintAccess } from "./evidence";
 const normalize = (entry: string): string =>
   entry.replace(/:\*\)$/u, " *)").replace(/^mcp__(?:(?!__)[^*])+$/u, "$&__*");
 
+const WRITING_IN = "writing in ";
+
+/** A grant to write anywhere below a directory. */
+export const writingIn = (directory: string): string => `${WRITING_IN}${directory}`;
+
+const isWithin = (directory: string, path: string): boolean => {
+  const segments = (value: string) => value.split("/").filter((segment) => segment !== "" && segment !== ".");
+  const inner = segments(path);
+  return directory.startsWith("/") === path.startsWith("/") && !inner.includes("..") &&
+    segments(directory).every((segment, index) => segment === inner[index]);
+};
+
 /**
  * Whether every call that `entry` matches, `pattern` matches too. When that is
  * not certain the answer is no, so a doubtful change is reported.
@@ -12,6 +24,9 @@ const covers = (pattern: string, entry: string): boolean => {
   const wide = normalize(pattern);
   const narrow = normalize(entry);
   if (wide === "*" || wide === narrow) return true;
+  if (wide.startsWith(WRITING_IN)) {
+    return narrow.startsWith(WRITING_IN) && isWithin(wide.slice(WRITING_IN.length), narrow.slice(WRITING_IN.length));
+  }
   if (wide.startsWith("mcp__")) {
     const prefix = wide.slice(0, -1);
     return wide.endsWith("*") && !prefix.includes("*") && narrow.startsWith(prefix);
@@ -32,7 +47,10 @@ const missingFrom = (entries: readonly string[], kept: readonly string[]): reado
 /** Each way `after` allows more than `before`, in words. Empty when it allows the same or less. */
 export const widenedAccess = (before: LintAccess, after: LintAccess): readonly string[] => {
   const allowed = missingFrom(after.grants, before.grants);
-  const undenied = missingFrom(before.denials, after.denials);
+  // When only the grants are left, a denial that is gone matters if a grant now reaches the tool.
+  const undenied = after.denials.includes("*")
+    ? before.denials.filter((entry) => entry !== "*" && after.grants.some((grant) => covers(grant, entry) || covers(entry, grant)))
+    : missingFrom(before.denials.filter((entry) => entry !== "*"), after.denials);
   return [
     ...(allowed.length === 0 ? [] : [`now allows ${allowed.map((entry) => entry === "*" ? "everything" : entry).join(", ")}`]),
     ...(undenied.length === 0 ? [] : [`no longer denies ${undenied.join(", ")}`]),

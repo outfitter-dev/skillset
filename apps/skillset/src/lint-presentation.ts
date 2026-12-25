@@ -92,12 +92,12 @@ function renderIncomplete(renderer: TerminalRenderer, { coverage }: LintReport):
   );
 }
 
-/** Units that a comparison with the baseline left out. A renamed unit is one of them, so its access needs a look. */
+/** What a comparison with the baseline left out. A renamed unit is there too, so its access needs a look. */
 function renderNew(renderer: TerminalRenderer, { coverage }: LintReport): readonly string[] {
   const skipped = coverage.find(({ ruleId }) => ruleId === "workspace/grant-widened")?.skipped ?? [];
-  const units = skipped.flatMap(({ reason, targets, unit }) => reason === "absent" && targets === undefined ? [unit] : []);
+  const units = skipped.flatMap(({ reason, targets, unit }) => reason === "absent" ? [targets === undefined ? unit : `${unit} (${targets.join(", ")})`] : []);
   return units.length === 0 ? [] : [[
-    renderer.wrap(`access not compared for ${count(units.length, "unit")} not live at the baseline`),
+    renderer.wrap(`access not compared for what is new since the baseline`),
     renderer.wrap(units.join(", "), 4),
   ].join("\n")];
 }

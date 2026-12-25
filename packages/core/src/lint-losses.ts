@@ -34,10 +34,10 @@ export async function collectLosses(
     value: results.flatMap((result): LintLoss[] => {
       const ruleId = lossRuleFor(result);
       const { featureId, sourcePath, sourceUnit, target } = result;
-      // The shared plugin package can record a target that the workspace doesn't build.
+      if (ruleId === undefined) return [];
+      // Hooks in the shared plugin package are graded for every target, also one that the plugin doesn't build.
       const plugin = graph.plugins.find(({ id }) => sourceUnit === selectorForPluginFeature(id, "hooks"));
-      const targets = (plugin ?? graph.root).targets;
-      if (ruleId === undefined || (target !== undefined && !targets[target].enabled)) return [];
+      if (plugin !== undefined && target !== undefined && !plugin.targets[target].enabled) return [];
       const unit = facts.units.find(({ draft, id }) => !draft && id === sourceUnit) ??
         (sourcePath === undefined ? undefined : unitAt(facts, sourcePath));
       return [{

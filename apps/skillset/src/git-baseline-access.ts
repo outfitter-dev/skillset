@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 import { MISSING_PATH_ENOENT_OR_ENOTDIR, pathExists } from "@skillset/core/internal/fs-existence";
 import { accessOf } from "@skillset/core/internal/lint-access";
@@ -74,25 +74,38 @@ async function accessIn(
   }
 }
 
-/** Write a commit's files under `files`, and list its symbolic links and submodules. */
+/**
+ * Write a commit's files under `files`, and list its symbolic links and
+ * submodules. Git runs in an empty repository that borrows the objects, so
+ * hooks, filters, and other settings of the real one have no part in it.
+ */
 async function checkOut(
   top: string,
   commit: string,
   directory: string,
   files: string
 ): Promise<readonly string[] | undefined> {
+  const isolated = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const [objects, format] = await Promise.all([
+    git(top, ["rev-parse", "--git-path", "objects"]),
+    git(top, ["rev-parse", "--show-object-format"]),
+  ]);
+  if (objects === undefined || format === undefined) return undefined;
+  const repository = join(directory, "repository");
+  const created = await git(directory, ["init", "--quiet", "--bare", "--template=", `--object-format=${format.trim()}`, repository], isolated);
+  if (created === undefined) return undefined;
   const env = {
-    GIT_INDEX_FILE: join(directory, "index"),
-    // Linting makes no network calls, so files that were never fetched stay missing.
-    GIT_LFS_SKIP_SMUDGE: "1",
+    ...isolated,
+    GIT_DIR: repository,
+    // Linting makes no network calls, so objects that were never fetched stay missing.
     GIT_NO_LAZY_FETCH: "1",
+    GIT_OBJECT_DIRECTORY: resolve(top, objects.replace(/\r?\n$/u, "")),
+    GIT_WORK_TREE: files,
   };
-  // Git runs the repository's hook after it writes any index, this one included.
-  const run = (...args: readonly string[]) => git(top, ["-c", "core.hooksPath=/dev/null", ...args], env);
-  if ((await run("read-tree", commit)) === undefined) return undefined;
-  const entries = await run("ls-files", "--stage", "-z");
+  if ((await git(files, ["read-tree", commit], env)) === undefined) return undefined;
+  const entries = await git(files, ["ls-files", "--stage", "-z"], env);
   if (entries === undefined) return undefined;
-  if ((await run("checkout-index", "--all", `--prefix=${files}/`)) === undefined) return undefined;
+  if ((await git(files, ["checkout-index", "--all"], env)) === undefined) return undefined;
   return entries.split("\0").flatMap((entry) =>
     /^1[26]0000 /u.test(entry) ? [entry.slice(entry.indexOf("\t") + 1)] : []
   );
