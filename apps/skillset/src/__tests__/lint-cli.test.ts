@@ -561,7 +561,7 @@ describe("lint policy", () => {
     const alpha = flat((await runSkillsetCli("explain", ".skillset/skills/alpha/SKILL.md", "--root", root)).stdout);
     expect(alpha).toContain("skill/body-lines: error over 1 (severity: preset strict; limit: policies/team.yaml)");
     const beta = flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", root)).stdout);
-    expect(beta).toContain("skill/body-lines: off (skillset.lint.yaml overrides[0])");
+    expect(beta).toContain("skill/body-lines: off (skillset.lint.yaml overrides[0]); keeps a limit of 1 (policies/team.yaml)");
     // A policy that leaves this path alone still says so.
     const elsewhere = await contractFixture({
       ...FILES,

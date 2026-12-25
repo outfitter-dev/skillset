@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "./fs-existence";
 import { InputValidationError } from "./input-validation-error";
 import { findLink } from "./lint-source-links";
+import { isRelativePathInside } from "./path";
 import { readFile } from "./workspace-fs";
 
 const EXTENSIONS = ["yaml", "json"] as const;
@@ -54,7 +55,7 @@ export async function loadLintPolicy(
     return await orderPolicyLayers(parse(root.file, root.text), async (reference, from) => {
       if (reference.includes("\\")) throw new LintPolicyError(`${from} extends ${reference}; separate directories with /`);
       const file = path.posix.join(path.posix.dirname(from), reference);
-      if (file === ".." || file.startsWith("../")) {
+      if (!isRelativePathInside(file, { path: path.posix })) {
         throw new LintPolicyError(`${from} extends ${reference}, which is outside the workspace`);
       }
       const text = await read(file);

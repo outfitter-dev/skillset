@@ -158,7 +158,13 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
 function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSetting): string {
   const { max, origins, severity } = setting;
   const severityFrom = describeOrigin(origins.severity);
-  if (severity === "off") return `off (${severityFrom})`;
+  if (severity === "off") {
+    // The limit it would have if a later setting turned it on again.
+    const kept = max === undefined || origins.max === undefined
+      ? ""
+      : `; keeps a limit of ${number(max)} (${describeOrigin(origins.max)})`;
+    return `off (${severityFrom})${kept}`;
+  }
   const inactive = inactiveReason(ruleId, setting);
   if (inactive !== undefined) return `does not run, because ${inactive} (severity ${severity}: ${severityFrom})`;
   const maxFrom = origins.max === undefined ? severityFrom : describeOrigin(origins.max);

@@ -180,24 +180,25 @@ export const parseLintPolicy = <R extends PolicyRules>(input: unknown, registry:
   if (policy.version !== 1) {
     throw new LintPolicyError("the policy must have version: 1");
   }
-  const { overrides = [] } = policy;
+  // A default only stands in for a missing key: a blank one is null, and an error.
+  const { extends: parents = [], overrides = [], rules = {} } = policy;
   if (!Array.isArray(overrides)) {
     throw new LintPolicyError("overrides must be a list");
   }
   return {
-    extends: parseStrings(policy.extends ?? [], "extends"),
+    extends: parseStrings(parents, "extends"),
     overrides: overrides.map((item: unknown, index) => {
       const where = `overrides[${index}]`;
       const override = checkKeys(item, where, ["files", "exclude", "rules"]);
       const patterns = (key: "exclude" | "files") =>
-        parseStrings(override[key] ?? [], `${where}.${key}`).map((pattern) => parsePattern(pattern, `${where}.${key}`));
+        parseStrings(override[key] === undefined ? [] : override[key], `${where}.${key}`).map((pattern) => parsePattern(pattern, `${where}.${key}`));
       const files = patterns("files");
       if (files.length === 0) {
         throw new LintPolicyError(`${where}.files must list at least one pattern`);
       }
       return { exclude: patterns("exclude"), files, rules: parseRules(override.rules, `${where}.rules`, registry) };
     }),
-    rules: parseRules(policy.rules ?? {}, "rules", registry),
+    rules: parseRules(rules, "rules", registry),
     version: 1,
   };
 };
