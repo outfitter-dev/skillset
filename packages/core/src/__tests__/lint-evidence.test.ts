@@ -144,6 +144,18 @@ describe("losses", () => {
     });
   });
 
+  test("a lock that a skill ships as an example is not read as this workspace's", async () => {
+    const root = await createTestFixtureRoot("lint-evidence-");
+    await mkdir(join(root, ".skillset/skills/x/examples"), { recursive: true });
+    await writeFile(join(root, "skillset.yaml"), "compile:\n  targets: [claude, codex]\n");
+    await writeFile(join(root, ".skillset/skills/x/SKILL.md"), "---\nname: x\ndescription: Use x.\ntools:\n  mcp: false\n---\n\nBody.\n");
+    await writeFile(join(root, ".skillset/skills/x/examples/skillset.lock"), JSON.stringify({ items: [], schemaVersion: 99 }));
+    const graph = await loadBuildGraph(root);
+    expect(await collectLosses(graph, await observeWorkspace(graph))).toMatchObject({
+      value: [{ ruleId: "workspace/output-unproven", target: "codex", unit: "skill:x" }],
+    });
+  });
+
   test("a tool policy that Codex and Cursor only record is unproven there", async () => {
     const root = await createTestFixtureRoot("lint-evidence-");
     await mkdir(join(root, ".skillset/skills/x"), { recursive: true });

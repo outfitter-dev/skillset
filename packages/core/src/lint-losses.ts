@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import type { LintLoss, LintLossRuleId } from "@skillset/lint";
 import type { LintObservation } from "@skillset/schema";
 
@@ -26,9 +28,11 @@ export async function collectLosses(
   { facts, render }: WorkspaceObservation
 ): Promise<LintObservation<readonly LintLoss[]>> {
   if (render.state !== "observed") return { reason: render.reason, state: "unavailable" };
-  const results = collectRenderResults(graph, render.value, {
+  // The collector reads every lock it is given, and a skill can ship another workspace's lock as an example.
+  const files = render.value.filter(({ isGeneratedLock, path: file }) => isGeneratedLock === true || path.posix.basename(file) !== "skillset.lock");
+  const results = collectRenderResults(graph, files, {
     claudeMarketplacePlugins: await claudeMarketplaceSourcePlugins(graph),
-    includedPaths: new Set(render.value.map((file) => file.path)),
+    includedPaths: new Set(files.map((file) => file.path)),
   });
   return {
     state: "observed",
