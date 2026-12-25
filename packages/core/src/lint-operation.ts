@@ -2,10 +2,12 @@ import path from "node:path";
 
 import { Parser } from "commonmark";
 import {
+  canRun,
   comparePolicies,
   listLintRules,
   runCapabilityRules,
   summarizePolicy,
+  type LintEvidence,
   type ResolvedLintPolicy,
 } from "@skillset/lint";
 import {
@@ -21,7 +23,9 @@ import {
 
 import { diagnoseAuthoredScopes, diagnoseRenderedOutput } from "./build";
 import { inspectWithDetail } from "./lint";
-import { observeWorkspace } from "./lint-facts";
+import { accessOf } from "./lint-access";
+import { observeWorkspace, type WorkspaceObservation } from "./lint-facts";
+import { collectLosses, LOSS_RULES } from "./lint-losses";
 import { selectChanged, unitAt, type LintChanges } from "./lint-selection";
 import {
   SkillsetFeatureDiagnosticError,
@@ -105,7 +109,8 @@ export async function lintWithFacts(
   { changes, policy }: LintWorkspaceOptions = {}
 ): Promise<{ readonly facts: LintFactSet; readonly report: LintReport }> {
   const inspected = await inspectWithDetail(graph);
-  const { facts, render } = await observeWorkspace(graph);
+  const observation = await observeWorkspace(graph);
+  const { facts, render } = observation;
   const emitted: Emitted[] = [
     ...graph.warnings.map(sourceWarningDiagnostic),
     ...inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail })),
@@ -127,7 +132,7 @@ export async function lintWithFacts(
     if (!findings.some((finding) => isSameEscape(finding, failure))) record(failure);
   }
 
-  const capability = runCapabilityRules(facts, policy);
+  const capability = runCapabilityRules(facts, policy, await gatherEvidence(graph, observation, changes, policy));
   // Past the providers' own maximum, the budget has nothing to add.
   const tooLong = new Set(
     findings.filter(({ ruleId }) => ruleId === "skill/description-length").flatMap(({ owners }) => owners)
@@ -195,6 +200,23 @@ export async function lintWithFacts(
     unrecognized,
   };
   return { facts, report };
+}
+
+/** What rules that are off by default read, collected only when the policy can turn one on. */
+async function gatherEvidence(
+  graph: BuildGraph,
+  observation: WorkspaceObservation,
+  changes: LintChanges | undefined,
+  policy: ResolvedLintPolicy = []
+): Promise<LintEvidence> {
+  return {
+    ...(changes?.access === undefined || !canRun(policy, "workspace/grant-widened")
+      ? {}
+      : { access: { after: accessOf(graph, observation), before: changes.access } }),
+    ...(LOSS_RULES.some((ruleId) => canRun(policy, ruleId))
+      ? { losses: await collectLosses(graph, observation) }
+      : {}),
+  };
 }
 
 function countOf(

@@ -4,7 +4,7 @@ description: A lint policy sets the severity, limits, and scope of lint rules, a
 
 # Lint Policy
 
-A lint policy changes what `skillset check --only lint` and `skillset explain` report: how severe a rule is, the limit it uses, and the paths it covers. Without a policy, every rule keeps its default. Other commands don't read the policy.
+A lint policy changes what `skillset check --only lint` and `skillset explain` report: how severe a rule is, the limit it uses, and the paths it covers. Without a policy, every rule keeps its default, and the defaults are the recommended policy. Other commands don't read the policy.
 
 Put it at the workspace root, next to `skillset.yaml`, as `skillset.lint.yaml` or `skillset.lint.json`:
 
@@ -34,14 +34,20 @@ Each rule takes a severity, `off`, `warning`, or `error`, or a mapping:
 
 | Rule | Default | Has a limit |
 | --- | --- | --- |
-| `skill/body-characters` | `warning` over 10,000 | Yes |
+| `skill/body-characters` | `warning` over 20,000 | Yes |
 | `skill/body-lines` | `warning` over 500 | Yes |
 | `skill/description-budget` | `warning` over 500 | Yes |
 | `skill/duplicate-description` | `warning` | No |
 | `plugin/skill-count` | `warning` over 30 | Yes |
 | `plugin/discovery-budget` | No limit, so it doesn't run | Yes |
 | `workspace/plugin-count` | No limit, so it doesn't run | Yes |
-| `eval/skill-coverage` | `warning` | No |
+| `eval/skill-coverage` | `off` | No |
+| `workspace/output-unsupported` | `off` | No |
+| `workspace/output-degraded` | `off` | No |
+| `workspace/output-unproven` | `off` | No |
+| `workspace/grant-widened` | `off` | No |
+
+The [rule reference](../development/features/lint.md#capability-rules) says what each one judges, and [how the defaults were chosen](../development/features/lint.md#default-limits). `workspace/grant-widened` compares with an earlier commit, so it only reports under `--since`.
 
 A policy can't set the other checks in the report. They find source that doesn't build or doesn't work for a target, and turning one off would report a pass for a workspace that then fails to build.
 
@@ -63,7 +69,10 @@ A file that is extended more than once applies once, at its first place. A file 
 
 `extends` lists presets by name and policy files by path:
 
-- `strict` makes every breach of a limit an error. It adds no limit, and leaves `skill/duplicate-description` and `eval/skill-coverage` as they are.
+- `lean` tightens four limits: 10,000 characters for a body, 400 for a description, 20 skills in a plugin, and 8,000 characters for all the descriptions a plugin adds to discovery. A breach stays a warning.
+- `portable` turns on the three `workspace/output-*` rules, for a workspace that should work the same on every target. Unsupported output is an error, and degraded or unproven output is a warning.
+- `strict` makes every breach of a limit an error. It adds no limit, and leaves the rules without a limit as they are.
+- Presets combine, so `extends: [lean, strict]` makes the tighter limits errors.
 - A path starts with `./` or `../`, is relative to the file that names it, and ends in `.yaml` or `.json`. The file must be inside the workspace, and can't be or be behind a symbolic link.
 
 ## Overrides
@@ -81,6 +90,33 @@ A file that is extended more than once applies once, at its first place. A file 
 A pattern with brackets, backslashes, a leading `!` or `/`, `..`, a slash inside braces, or braces that don't match is an error. Matching is case-sensitive.
 
 An override of the workspace's own policy that applies to no unit is listed in the report, because it usually means a path was renamed.
+
+## Exempt One Unit
+
+Turn a rule off, or raise its limit, for one path. The file is the record, so put the reason next to the setting. YAML has comments for that; JSON doesn't.
+
+```yaml
+version: 1
+extends: [lean]
+overrides:
+  # The API table is read on every call, so a reference file would save nothing.
+  - files: [.skillset/skills/api/]
+    rules:
+      skill/body-characters: { max: 14000 }
+```
+
+A raised limit is better than `off`, because the skill can still outgrow it. When the path is renamed, the report lists the override as unused.
+
+## Keep the Earlier Defaults
+
+These rules started with a body limit of 10,000 characters and with `eval/skill-coverage` on. To keep both:
+
+```yaml
+version: 1
+rules:
+  skill/body-characters: { max: 10000 }
+  eval/skill-coverage: warning
+```
 
 ## See What Applies
 

@@ -61,7 +61,7 @@ describe("extends", () => {
       .rejects.toThrow("a.yaml extends b.yaml extends a.yaml, which is a cycle");
     await expect(layersOf({ [ROOT]: { extends: ["./root.yaml"] } })).rejects.toThrow("root.yaml extends root.yaml");
     for (const name of ["recommended", "toString", "team.yaml"]) {
-      await expect(layersOf({ [ROOT]: { extends: [name] } })).rejects.toThrow(`root.yaml extends "${name}", which is not a preset; expected strict`);
+      await expect(layersOf({ [ROOT]: { extends: [name] } })).rejects.toThrow(`root.yaml extends "${name}", which is not a preset; expected lean, portable, strict, or a path`);
     }
   });
 });
@@ -96,6 +96,9 @@ describe("rule settings", () => {
     expect(rulesFor([], plugin)).toEqual([
       { origins: { severity: { kind: "default" } }, ruleId: "plugin/discovery-budget", severity: "warning" },
       { max: 30, origins: { max: { kind: "default" }, severity: { kind: "default" } }, ruleId: "plugin/skill-count", severity: "warning" },
+      ...(["grant-widened", "output-degraded", "output-unproven", "output-unsupported"] as const).map((name) => ({
+        origins: { severity: { kind: "default" as const } }, ruleId: `workspace/${name}` as const, severity: "off" as const,
+      })),
     ]);
   });
 
@@ -135,7 +138,7 @@ describe("comparison", () => {
   });
 
   test("a changed scope lists only the units it moves", async () => {
-    const scoped = (files: string[]) => ({ [ROOT]: { overrides: [{ files, rules: { [EVALS]: "off" as const } }] } });
+    const scoped = (files: string[]) => ({ [ROOT]: { overrides: [{ files, rules: { [EVALS]: "off" as const } }], rules: { [EVALS]: "warning" as const } } });
     expect(await compare(scoped(["skills/a/**"]), scoped(["skills/b/**"]))).toMatchObject([
       { after: { severity: "warning" }, before: { severity: "off" }, ruleId: EVALS, units: ["skill:a"] },
       { after: { severity: "off" }, before: { severity: "warning" }, ruleId: EVALS, units: ["skill:b"] },

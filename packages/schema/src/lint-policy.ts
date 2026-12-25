@@ -18,8 +18,11 @@ export const countRules = {
   "workspace/plugin-count": { fact: "pluginCount", subject: "workspace" },
 } as const satisfies Record<string, CountRule>;
 
-/** A rule a policy can set. One without a `fact` has no limit, only a severity. */
-export type PolicyRule = CountRule | { readonly fact?: never; readonly subject: keyof CountFacts };
+/**
+ * A rule a policy can set. One without a `fact` has no limit, only a severity.
+ * The subject `any` is every kind of unit.
+ */
+export type PolicyRule = CountRule | { readonly fact?: never; readonly subject: "any" | keyof CountFacts };
 type PolicyRules = Readonly<Record<string, PolicyRule>>;
 
 /** Every rule a policy can set, by the kind of unit it judges. */
@@ -27,6 +30,10 @@ export const policyRules = {
   ...countRules,
   "eval/skill-coverage": { subject: "skill" },
   "skill/duplicate-description": { subject: "skill" },
+  "workspace/grant-widened": { subject: "any" },
+  "workspace/output-degraded": { subject: "any" },
+  "workspace/output-unproven": { subject: "any" },
+  "workspace/output-unsupported": { subject: "any" },
 } as const satisfies PolicyRules;
 
 export const LINT_POLICY_SEVERITIES = ["off", "warning", "error"] as const;

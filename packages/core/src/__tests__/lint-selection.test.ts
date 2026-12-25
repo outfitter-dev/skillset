@@ -27,6 +27,8 @@ const WORKSPACE = {
   ".skillset/shared/inner.md": "Inner.\n",
   ".skillset/shared/outer.md": "Outer.\n\n{{> shared:inner.md}}\n",
   ".skillset/skills/d/SKILL.md": skill("d", "{{> shared:inner.md}}"),
+  // One finding for every skill, so that a selection has something to leave out.
+  "skillset.lint.yaml": "version: 1\nrules: { eval/skill-coverage: warning }\n",
 };
 
 async function load(files: Record<string, string>) {
@@ -62,7 +64,9 @@ const changes = (...paths: string[]): LintChanges => ({
 });
 
 async function select(paths: readonly string[], files: Record<string, string> = WORKSPACE) {
-  const report = await lintWorkspace(await load(files), { changes: changes(...paths) });
+  const graph = await load(files);
+  const policy = await loadLintPolicy(graph.rootPath);
+  const report = await lintWorkspace(graph, { changes: changes(...paths), ...(policy === undefined ? {} : { policy }) });
   if (report.selection === undefined) throw new Error("expected a selection");
   return { report, selection: report.selection };
 }
@@ -360,14 +364,14 @@ describe("explaining a path", () => {
 
   const files = {
     ...WORKSPACE,
-    ".skillset/shared/inner.md": `${"x".repeat(10_001)}\n`,
+    ".skillset/shared/inner.md": `${"x".repeat(20_001)}\n`,
   };
 
   test("a nested shared file lists its readers and what it adds to", async () => {
     const found = await explainLint(await load(files), ".skillset/shared/inner.md");
     expect(found.readers).toEqual({
       state: "observed",
-      value: { characters: 10_002, direct: ["skill:d"], lines: 1, transitive: [A, "skill:d"] },
+      value: { characters: 20_002, direct: ["skill:d"], lines: 1, transitive: [A, "skill:d"] },
     });
     expect(found.units).toEqual([]);
     expect(found.findings.map(({ owners, ruleId }) => [ruleId, owners[0]]).toSorted()).toEqual([
@@ -377,7 +381,8 @@ describe("explaining a path", () => {
   });
 
   test("a skill gives its own measurements and findings", async () => {
-    const found = await explainLint(await load(files), ".skillset/plugins/one/skills/b/SKILL.md");
+    const { graph, policy } = await loadWithPolicy(files);
+    const found = await explainLint(graph, ".skillset/plugins/one/skills/b/SKILL.md", { policy });
     expect(found.units).toEqual([B]);
     expect(found.readers.state).toBe("absent");
     expect(found.facts.every(({ owners }) => owners.includes(B))).toBe(true);
@@ -388,7 +393,7 @@ describe("explaining a path", () => {
     const graph = await load({
       ...WORKSPACE,
       ".skillset/shared/inner.md": "Inner.\n",
-      ".skillset/shared/outer.md": `${"x".repeat(10_001)}\n\n@{{shared:references/page.md}}\n`,
+      ".skillset/shared/outer.md": `${"x".repeat(20_001)}\n\n@{{shared:references/page.md}}\n`,
       ".skillset/shared/references/page.md": "Page.\n\n{{> shared:inner.md}}\n",
       ".skillset/skills/d/SKILL.md": skill("d"),
     });
@@ -431,7 +436,7 @@ describe("explaining a path", () => {
     if (lint?.state !== "observed") throw new Error("expected an explanation");
     const override = { kind: "policy", override: 0, path: "skillset.lint.yaml" };
     const unit = "skill:d";
-    expect(lint.value.policy).toHaveLength(5);
+    expect(lint.value.policy).toHaveLength(9);
     expect(lint.value.policy).toEqual(expect.arrayContaining([
       { origins: { severity: override }, ruleId: "eval/skill-coverage", severity: "off", unit },
       { max: 7, origins: { max: override, severity: { kind: "preset", name: "strict" } }, ruleId: "skill/body-lines", severity: "error", unit },

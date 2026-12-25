@@ -5,16 +5,20 @@ export type CapabilityRuleId = keyof typeof policyRules;
 export interface CapabilityRule {
   /** Used when the policy sets no maximum. Without either, the rule is disabled. */
   readonly defaultMax?: number;
+  /** Set for a rule that runs only when a policy turns it on. The others start as warnings. */
+  readonly defaultSeverity?: "off";
   readonly description: string;
   readonly remediation: string;
 }
 
 /**
- * Rules over lint facts. The default maximums are hypotheses chosen from
- * published authoring advice and our own workspaces, not measured limits.
+ * Rules over lint facts and render evidence. The defaults are the recommended
+ * policy: they flag outliers in the collections we measured, listed in
+ * docs/development/features/lint.md. They are not measured quality limits.
  */
 export const capabilityRules: Readonly<Record<CapabilityRuleId, CapabilityRule>> = {
   "eval/skill-coverage": {
+    defaultSeverity: "off",
     description: "Each live skill has an eval case or an activation probe.",
     remediation: "Add a case to the skill's evals, or an activation probe that expects the skill.",
   },
@@ -28,7 +32,7 @@ export const capabilityRules: Readonly<Record<CapabilityRuleId, CapabilityRule>>
     remediation: "Split the plugin, or merge skills that overlap.",
   },
   "skill/body-characters": {
-    defaultMax: 10_000,
+    defaultMax: 20_000,
     description: "A skill body, with its shared text expanded, stays small enough to load whole.",
     remediation: "Move detail into files under references/ and link them, or link shared text instead of including it.",
   },
@@ -49,5 +53,25 @@ export const capabilityRules: Readonly<Record<CapabilityRuleId, CapabilityRule>>
   "workspace/plugin-count": {
     description: "A workspace stays within a chosen number of plugins.",
     remediation: "Merge plugins that ship together, or move some to another workspace.",
+  },
+  "workspace/grant-widened": {
+    defaultSeverity: "off",
+    description: "No skill or project agent gains access that it did not have at the baseline.",
+    remediation: "Confirm the wider access is intended, or restore the limit.",
+  },
+  "workspace/output-degraded": {
+    defaultSeverity: "off",
+    description: "What a target receives behaves as the source asks.",
+    remediation: "Check that the approximation is good enough there, or author that target's own form.",
+  },
+  "workspace/output-unproven": {
+    defaultSeverity: "off",
+    description: "A target acts on every policy the source states, and does not only receive a record of it.",
+    remediation: "Enforce the policy in the target's own settings, or say why the record is enough.",
+  },
+  "workspace/output-unsupported": {
+    defaultSeverity: "off",
+    description: "Everything the source asks for has a place on each target.",
+    remediation: "Limit the source to targets that support it, or author that target's own form.",
   },
 };

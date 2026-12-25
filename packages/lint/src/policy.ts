@@ -28,6 +28,25 @@ export interface LintPolicySource {
 const RULE_IDS = Object.keys(capabilityRules).toSorted() as CapabilityRuleId[];
 
 const presets: Readonly<Record<string, PolicyLayer["policy"]>> = {
+  /** Smaller budgets for what a target loads. It changes no severity. */
+  lean: {
+    overrides: [],
+    rules: {
+      "plugin/discovery-budget": { max: 8000 },
+      "plugin/skill-count": { max: 20 },
+      "skill/body-characters": { max: 10_000 },
+      "skill/description-budget": { max: 400 },
+    },
+  },
+  /** Report what a target drops, approximates, or only records. */
+  portable: {
+    overrides: [],
+    rules: {
+      "workspace/output-degraded": { severity: "warning" },
+      "workspace/output-unproven": { severity: "warning" },
+      "workspace/output-unsupported": { severity: "error" },
+    },
+  },
   /** Every limit is an error to break. It adds no limit. */
   strict: {
     overrides: [],
@@ -89,18 +108,23 @@ const applies = (
   path: string
 ): boolean => matches(files, path) && !matches(exclude, path);
 
+const judgesKind = (ruleId: CapabilityRuleId, kind: LintUnitSource["kind"]): boolean => {
+  const { subject } = policyRules[ruleId];
+  return subject === "any" || subject === kind;
+};
+
 /** Rules never judge a draft, so no setting matters to one. */
-const judges = (ruleId: CapabilityRuleId, { draft, kind }: LintUnitSource): boolean =>
-  !draft && kind === policyRules[ruleId].subject;
+export const judges = (ruleId: CapabilityRuleId, { draft, kind }: LintUnitSource): boolean =>
+  !draft && judgesKind(ruleId, kind);
 
 /** What a rule does for the unit authored at `path`, or without one, before any override. */
 export const settingFor = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId, path?: string): LintRuleSetting => {
-  const { defaultMax } = capabilityRules[ruleId];
+  const { defaultMax, defaultSeverity = "warning" } = capabilityRules[ruleId];
   const unset: LintPolicyOrigin = { kind: "default" };
   let setting: LintRuleSetting = {
     ...(defaultMax === undefined ? {} : { max: defaultMax }),
     origins: { ...(defaultMax === undefined ? {} : { max: unset }), severity: unset },
-    severity: "warning",
+    severity: defaultSeverity,
   };
   const apply = (options: LintRuleOptions | undefined, origin: LintPolicyOrigin) => {
     if (options === undefined) return;
@@ -130,12 +154,22 @@ export const inactiveReason = (ruleId: CapabilityRuleId, { max, severity }: Lint
   return max === undefined && "fact" in policyRules[ruleId] ? "no limit is set" : undefined;
 };
 
+/** Whether any path can have the rule on, for a caller that must gather evidence for it. */
+export const canRun = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId): boolean =>
+  inactiveReason(ruleId, settingFor(policy, ruleId)) === undefined ||
+  policy.some(({ policy: { overrides, rules } }) =>
+    [rules, ...overrides.map((override) => override.rules)].some((set) => {
+      const severity = set[ruleId]?.severity;
+      return severity !== undefined && severity !== "off";
+    })
+  );
+
 /** Every rule that judges a unit of this kind, with its settings there. */
 export const rulesFor = (
   policy: ResolvedLintPolicy,
   { kind, path }: LintUnitSource
 ): readonly (LintRuleSetting & { readonly ruleId: CapabilityRuleId })[] =>
-  RULE_IDS.filter((ruleId) => policyRules[ruleId].subject === kind)
+  RULE_IDS.filter((ruleId) => judgesKind(ruleId, kind))
     .map((ruleId) => ({ ruleId, ...settingFor(policy, ruleId, path) }));
 
 export const summarizePolicy = (policy: ResolvedLintPolicy, units: readonly LintUnitSource[]): LintPolicySummary => ({

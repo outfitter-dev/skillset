@@ -121,13 +121,13 @@ export async function smokeNativeExecutable(
     assertSuccess(lint, "read-only lint");
     const lintResult = JSON.parse(lint.stdout) as {
       readonly data?: {
-        readonly findings?: readonly { readonly ruleId?: string }[];
+        readonly coverage?: readonly { readonly ruleId?: string; readonly state?: string }[];
         readonly status?: string;
       };
     };
     if (
       lintResult.data?.status !== "passed" ||
-      lintResult.data.findings?.[0]?.ruleId !== "eval/skill-coverage" ||
+      lintResult.data.coverage?.some(({ ruleId, state }) => ruleId === "skill/body-lines" && state === "ran") !== true ||
       lint.stderr !== ""
     ) {
       throw new Error(

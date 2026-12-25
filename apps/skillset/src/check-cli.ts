@@ -13,7 +13,7 @@ import { lintedLocations, type LintChanges } from "@skillset/core/internal/lint-
 import { toLogicalDiagnosticPath } from "@skillset/core/internal/path";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import type { BuildGraph, SkillsetOptions } from "@skillset/core/internal/types";
-import type { ResolvedLintPolicy } from "@skillset/lint";
+import { canRun, type ResolvedLintPolicy } from "@skillset/lint";
 import type { LintReport, SkillsetCliDiagnostic } from "@skillset/schema";
 
 import {
@@ -30,6 +30,7 @@ import { printCliJsonData } from "./cli-output";
 import {
   printDiagnostics,
 } from "./cli-renderers";
+import { readBaselineAccess } from "./git-baseline-access";
 import { readBaselinePolicy, readWorkingChanges } from "./git-changes";
 import { lintDiagnostics, renderLintReport } from "./lint-presentation";
 
@@ -128,16 +129,19 @@ async function readChanges(
   policy: ResolvedLintPolicy | undefined,
   since: string
 ): Promise<LintChanges> {
-  const [paths, baseline] = await Promise.all([
+  const [paths, baseline, access] = await Promise.all([
     readWorkingChanges(graph.rootPath, since, lintedLocations(graph, policy)),
     readBaselinePolicy(graph.rootPath, since),
+    // It renders the workspace as it was, so only a policy that asks for it pays for it.
+    canRun(policy ?? [], "workspace/grant-widened") ? readBaselineAccess(graph, since) : undefined,
   ]);
+  const shared = { ...(access === undefined ? {} : { access }), paths, since };
   if (baseline.state !== "observed") {
     // Without a baseline commit, the paths already say why.
-    return { paths, ...(paths.state === "observed" ? { policy: baseline } : {}), since };
+    return { ...shared, ...(paths.state === "observed" ? { policy: baseline } : {}) };
   }
-  if (baseline.value === undefined && policy === undefined) return { paths, since };
-  return { paths, policy: { state: "observed", value: baseline.value ?? [] }, since };
+  if (baseline.value === undefined && policy === undefined) return shared;
+  return { ...shared, policy: { state: "observed", value: baseline.value ?? [] } };
 }
 
 /** A workspace that cannot load fails as it does for `--only outputs`, before there is a report. */

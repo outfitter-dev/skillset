@@ -31,15 +31,15 @@ import type { BuildGraph, JsonRecord, RenderedFile, SourcePlugin, SourceRule, So
 import { readFile, realpath } from "./workspace-fs";
 import { isJsonRecord, parseMarkdown, parseYamlRecord } from "./yaml";
 
-const WORKSPACE_UNIT = "workspace";
+export const WORKSPACE_UNIT = "workspace";
 
-interface SkillUnit {
+export interface SkillUnit {
   readonly plugin?: SourcePlugin;
   readonly skill: SourceSkill;
   readonly unit: LintUnitSource;
 }
 
-interface RuleUnit {
+export interface RuleUnit {
   readonly rule: SourceRule;
   readonly unit: LintUnitSource;
 }
@@ -54,7 +54,7 @@ interface Inventory {
 }
 
 /** A rendered file together with the units it was rendered from. */
-interface RenderedArtifact<Unit> {
+export interface RenderedArtifact<Unit> {
   readonly artifact: LintArtifact;
   readonly body: string;
   readonly files: ReadonlySet<string>;
@@ -64,7 +64,7 @@ interface RenderedArtifact<Unit> {
   readonly units: readonly Unit[];
 }
 
-interface RenderedWorkspace {
+export interface RenderedWorkspace {
   readonly files: ReadonlyMap<string, RenderedFile>;
   readonly rules: readonly RenderedArtifact<RuleUnit>[];
   readonly skills: readonly RenderedArtifact<SkillUnit>[];
@@ -88,6 +88,8 @@ export async function collectLintFacts(graph: BuildGraph): Promise<LintFactSet> 
 /** The facts together with the one render they came from. */
 export interface WorkspaceObservation {
   readonly facts: LintFactSet;
+  /** The rendered files, matched to the units they come from. */
+  readonly described: LintObservation<RenderedWorkspace>;
   readonly render:
     | { readonly error: unknown; readonly reason: string; readonly state: "unavailable" }
     | { readonly state: "observed"; readonly value: readonly RenderedFile[] };
@@ -127,7 +129,7 @@ export async function observeWorkspace(graph: BuildGraph): Promise<WorkspaceObse
       ...inventory.others.map(({ unit }) => unit),
     ],
   };
-  return { facts, render: output };
+  return { described: rendered, facts, render: output };
 }
 
 function listUnits(graph: BuildGraph): Inventory {
@@ -490,7 +492,8 @@ function discoveryCharacters({ files, skills }: RenderedWorkspace, plugin: strin
     .reduce((total, item) => total + descriptionCharacters(item), 0);
 }
 
-function isExplicitOnly(
+/** Whether only a person can invoke the skill on a target. */
+export function isExplicitOnly(
   { artifact, frontmatter }: RenderedArtifact<SkillUnit>,
   files: ReadonlyMap<string, RenderedFile>,
   target: TargetName

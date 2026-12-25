@@ -30,7 +30,10 @@ export type {
 export { directReaders, transitiveReaders } from "./facts";
 export { capabilityRules, type CapabilityRule, type CapabilityRuleId } from "./capability-catalog";
 export { bodyIncludes, runCapabilityRules } from "./capability-rules";
+export { widenedAccess, widestAccess, writingIn } from "./access";
+export type { LintAccess, LintAccessByUnit, LintEvidence, LintLoss, LintLossRuleId } from "./evidence";
 export {
+  canRun,
   comparePolicies,
   inactiveReason,
   orderPolicyLayers,

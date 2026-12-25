@@ -169,7 +169,7 @@ describe("existing checks", () => {
     const report = await lint({ ".skillset/skills/s/SKILL.md": skill("s", "UNMAPPED-error UNMAPPED-warn") });
     expect(report.unrecognized.map(({ code, severity }) => [code, severity]))
       .toEqual([[UNKNOWN_RULE, "error"], [UNKNOWN_RULE, "warning"]]);
-    expect(report).toMatchObject({ status: "blocked", summary: { errors: 1, warnings: 2 } });
+    expect(report).toMatchObject({ status: "blocked", summary: { errors: 1, warnings: 1 } });
   });
 
   test("report rule scope problems under their own rules", async () => {
@@ -328,7 +328,7 @@ describe("capability rules on a real workspace", () => {
     }]);
   });
 
-  test("measure rendered text at 10,000 and 10,001 characters", async () => {
+  test("measure rendered text at 20,000 and 20,001 characters", async () => {
     const include = "{{> plugin:note}}";
     // A rendered body starts with a blank line and ends with a newline.
     const build = (size: number) => lint({
@@ -336,10 +336,10 @@ describe("capability rules on a real workspace", () => {
       ...pluginSkill("s", `Intro.\n\n${include}`),
       ".skillset/plugins/demo/shared/partials/note.md": "x".repeat(size - "\nIntro.\n\n\n".length),
     });
-    expect(findings(await build(10_000), "skill/body-characters")).toEqual([]);
-    const report = await build(10_001);
+    expect(findings(await build(20_000), "skill/body-characters")).toEqual([]);
+    const report = await build(20_001);
     expect(findings(report, "skill/body-characters")).toMatchObject([{
-      actual: 10_001,
+      actual: 20_001,
       artifacts: ["plugins/demo/skills/s/SKILL.md"],
       contributors: [{ path: ".skillset/plugins/demo/shared/partials/note.md" }],
       phase: "rendered",
@@ -427,6 +427,7 @@ describe("capability rules on a real workspace", () => {
     const report = await lint({
       ".skillset/skills/s/SKILL.md": skill("s", "Body."),
       ".skillset/tests/smoke.yaml": "vibes: true\n",
+      "skillset.lint.yaml": "version: 1\nrules: { eval/skill-coverage: warning }\n",
     });
     expect(coverage(report, "eval/skill-coverage")).toMatchObject({
       skipped: [{ detail: expect.stringContaining("vibes"), reason: "unavailable", unit: "skill:s" }],
@@ -441,7 +442,7 @@ test("a clean report survives JSON, lists every rule once and makes no request",
   expect(request).not.toHaveBeenCalled();
   request.mockRestore();
   expect(JSON.parse(JSON.stringify(report))).toEqual(report);
-  expect(report).toMatchObject({ schema: "skillset.lint.report@1", status: "passed", summary: { errors: 0, warnings: 1 } });
+  expect(report).toMatchObject({ schema: "skillset.lint.report@1", status: "passed", summary: { errors: 0, warnings: 0 } });
   const ruleIds = report.coverage.map(({ ruleId }) => ruleId);
   expect(new Set(ruleIds).size).toBe(ruleIds.length);
   expect(report.summary.rulesRun).toBe(report.coverage.filter(({ state }) => state === "ran").length);

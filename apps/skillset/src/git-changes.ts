@@ -85,7 +85,7 @@ async function readCommitted(rootPath: string, commit: string, file: string): Pr
 }
 
 /** The commit where `HEAD` left `since`. */
-async function findBaseline(rootPath: string, since: string): Promise<LintObservation<string>> {
+export async function findBaseline(rootPath: string, since: string): Promise<LintObservation<string>> {
   const unavailable = (reason: string) => ({ reason, state: "unavailable" }) as const;
   if (Bun.which("git", { PATH: process.env.PATH ?? "" }) === null) return unavailable("Git is not installed, or is not on PATH");
   if ((await git(rootPath, ["rev-parse", "--is-inside-work-tree"])) === undefined) {
@@ -112,11 +112,15 @@ function entries(output: string): readonly string[] {
   return output.split("\0").filter((entry) => entry !== "");
 }
 
-/** Standard output, or `undefined` when Git fails. */
-async function git(rootPath: string, args: readonly string[]): Promise<string | undefined> {
+/** Standard output, or `undefined` when Git fails. `extra` adds to a clean environment. */
+export async function git(
+  rootPath: string,
+  args: readonly string[],
+  extra: Readonly<Record<string, string>> = {}
+): Promise<string | undefined> {
   try {
     const child = Bun.spawn(["git", "-C", rootPath, ...args], {
-      env: gitReadOnlyEnv(),
+      env: { ...gitReadOnlyEnv(), ...extra },
       stderr: "ignore",
       stdout: "pipe",
     });

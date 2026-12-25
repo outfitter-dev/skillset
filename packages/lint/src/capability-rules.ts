@@ -1,4 +1,4 @@
-import { countRules, lintFacts, policyRules } from "@skillset/schema";
+import { countRules, lintFacts } from "@skillset/schema";
 import type {
   LintContributor,
   LintFact,
@@ -12,9 +12,13 @@ import type {
 } from "@skillset/schema";
 
 import { capabilityRules, type CapabilityRuleId } from "./capability-catalog";
-import { inactiveReason, settingFor, type ResolvedLintPolicy } from "./policy";
+import { widenedAccess } from "./access";
+import type { LintEvidence, LintLoss, LintLossRuleId } from "./evidence";
+import { inactiveReason, judges, settingFor, type ResolvedLintPolicy } from "./policy";
 
 type BudgetRuleId = keyof typeof countRules;
+
+const WORKSPACE_UNIT = "workspace";
 
 const format = (value: number): string => value.toLocaleString("en-US");
 
@@ -42,12 +46,15 @@ type Unavailable = Extract<LintFact["observation"], { state: "unavailable" }>;
 /** Judge every capability rule, each unit by the settings that apply to its path. */
 export const runCapabilityRules = (
   set: LintFactSet,
-  policy: ResolvedLintPolicy = []
+  policy: ResolvedLintPolicy = [],
+  evidence: LintEvidence = {}
 ): { readonly coverage: readonly LintRuleCoverage[]; readonly findings: readonly LintFinding[] } => {
   const judgements = [
     ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) => judgeBudget(set, ruleId, policy)),
     judgeDuplicateDescriptions(set, policy),
     judgeEvalCoverage(set, policy),
+    judgeGrants(set, policy, evidence),
+    ...LOSS_RULES.map((ruleId) => judgeLosses(set, ruleId, policy, evidence)),
   ];
   return {
     coverage: judgements.map(({ coverage }) => coverage),
@@ -67,7 +74,7 @@ const scopeOf = (
   const settings = new Map<string, LintRuleSetting>();
   const skipped: LintSkip[] = [];
   for (const unit of units) {
-    if (unit.kind !== policyRules[ruleId].subject || unit.draft) continue;
+    if (!judges(ruleId, unit)) continue;
     const setting = settingFor(policy, ruleId, unit.path);
     const detail = inactiveReason(ruleId, setting);
     if (detail === undefined) settings.set(unit.id, setting);
@@ -243,6 +250,101 @@ const judgeEvalCoverage = (set: LintFactSet, policy: ResolvedLintPolicy): Judgem
       phase: "source",
       range: { path: unit.path },
     });
+  }
+  return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
+};
+
+const LOSS_RULES = [
+  "workspace/output-degraded",
+  "workspace/output-unproven",
+  "workspace/output-unsupported",
+] as const satisfies readonly LintLossRuleId[];
+
+/** One loss is one finding for its unit, with every target that has it. */
+const judgeLosses = (
+  set: LintFactSet,
+  ruleId: LintLossRuleId,
+  policy: ResolvedLintPolicy,
+  { losses }: LintEvidence
+): Judgement => {
+  const scope = scopeOf(set, ruleId, policy);
+  if (scope === undefined) return disabled(ruleId);
+  if (losses?.state !== "observed") {
+    const detail = losses?.reason ?? "no render results were collected";
+    return { coverage: coverageOf(ruleId, 0, [...scope.skipped, { detail, reason: "unavailable", unit: WORKSPACE_UNIT }]), findings: [] };
+  }
+  const groups = new Map<string, [LintLoss, ...LintLoss[]]>();
+  for (const loss of losses.value) {
+    if (loss.ruleId !== ruleId || !scope.settings.has(loss.unit)) continue;
+    const key = JSON.stringify([loss.unit, loss.featureId, loss.path, loss.reason]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [loss]);
+    else group.push(loss);
+  }
+  const findings = [...groups.values()].map((group): LintFinding => {
+    const [{ featureId, path, reason, unit }] = group;
+    const targets = [...new Set(group.flatMap(({ target }) => target ?? []))].toSorted();
+    return {
+      ...findingFor(ruleId, severityOf([scope.settings.get(unit)])),
+      featureId,
+      message: `${targets.length === 0 ? "" : `${targets.join(", ")}: `}${reason}`,
+      owners: [unit],
+      phase: "rendered",
+      range: { path },
+      ...(targets.length === 0 ? {} : { targets }),
+    };
+  });
+  return { coverage: coverageOf(ruleId, scope.settings.size, scope.skipped), findings };
+};
+
+const judgeGrants = (set: LintFactSet, policy: ResolvedLintPolicy, { access }: LintEvidence): Judgement => {
+  const ruleId = "workspace/grant-widened";
+  const scope = scopeOf(set, ruleId, policy);
+  if (scope === undefined) return disabled(ruleId);
+  const skipped: LintSkip[] = [...scope.skipped];
+  // Without a baseline there is nothing to compare with, which is not a gap.
+  if (access === undefined) return { coverage: coverageOf(ruleId, 0, skipped), findings: [] };
+  const { after, before } = access;
+  for (const side of [before, after]) {
+    if (side.state === "observed") continue;
+    skipped.push({ detail: side.reason, reason: "unavailable", unit: WORKSPACE_UNIT });
+    return { coverage: coverageOf(ruleId, 0, skipped), findings: [] };
+  }
+  if (before.state !== "observed" || after.state !== "observed") return disabled(ruleId);
+  const findings: LintFinding[] = [];
+  let evaluated = 0;
+  for (const [unit, targets] of after.value) {
+    const setting = scope.settings.get(unit);
+    const path = findUnit(set, unit)?.path;
+    if (setting === undefined || path === undefined) continue;
+    const earlier = before.value.get(unit);
+    if (earlier === undefined) {
+      skipped.push({ detail: "it isn't live at the baseline", reason: "absent", unit });
+      continue;
+    }
+    const added = [...targets.keys()].filter((target) => !earlier.has(target)).toSorted();
+    if (added.length > 0) skipped.push({ detail: "it doesn't render there at the baseline", reason: "absent", targets: added, unit });
+    if (added.length < targets.size) evaluated += 1;
+    const byChange = new Map<string, Targets[number][]>();
+    for (const [target, now] of targets) {
+      const then = earlier.get(target);
+      if (then === undefined) continue;
+      const changes = widenedAccess(then, now);
+      if (changes.length === 0) continue;
+      const message = changes.join("; ");
+      byChange.set(message, [...(byChange.get(message) ?? []), target]);
+    }
+    for (const [message, affected] of byChange) {
+      const names = affected.toSorted();
+      findings.push({
+        ...findingFor(ruleId, severityOf([setting])),
+        message: `${names.join(", ")}: ${message}`,
+        owners: [unit],
+        phase: "rendered",
+        range: { path },
+        targets: names,
+      });
+    }
   }
   return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
 };

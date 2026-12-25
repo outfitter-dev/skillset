@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { transitiveReaders, type ResolvedLintPolicy } from "@skillset/lint";
+import { transitiveReaders, type LintAccessByUnit, type ResolvedLintPolicy } from "@skillset/lint";
 import type {
   LintFactSet,
   LintMissingEvidence,
@@ -26,6 +26,8 @@ export interface LintChangedPath {
 }
 
 export interface LintChanges {
+  /** What each unit could do at the baseline. Needed only when `workspace/grant-widened` can run. */
+  readonly access?: LintObservation<LintAccessByUnit>;
   readonly paths: LintObservation<readonly LintChangedPath[]>;
   /**
    * The policy at the baseline, empty when it had none. Missing when neither

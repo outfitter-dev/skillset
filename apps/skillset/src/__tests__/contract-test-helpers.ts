@@ -72,6 +72,8 @@ export async function runSkillsetCli(...args: readonly string[]): Promise<{
 }> {
   const proc = Bun.spawn({
     cmd: [...skillsetCliArgv(), ...args],
+    // Bun otherwise passes on the environment it started with, not later changes such as a redirected TMPDIR.
+    env: process.env,
     stderr: "pipe",
     stdout: "pipe",
   });
