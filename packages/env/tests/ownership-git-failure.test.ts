@@ -120,6 +120,28 @@ describeWithGit("when Git cannot say which repository this is", () => {
   }
 
   test(
+    "keeps a hand-edited generated file when .git is a dangling symlink",
+    () => {
+      using fixture = createScratch({ layers: [] });
+      const root = fixture.repo.dir;
+      const env = checkoutEnv(root, fixture.env);
+      applyValue(root, env, config("one"));
+      const file = path.join(root, OUTPUT);
+      const edited = `${readFileSync(file, "utf-8")}\n# authored edit\n`;
+      writeFileSync(file, edited);
+
+      rmSync(path.join(root, ".git"), { force: true, recursive: true });
+      symlinkSync("missing-git-target", path.join(root, ".git"));
+
+      const report = checkValue(root, env, config("two"));
+      expect(report.report.refusals.join("\n")).toMatch(/rev-parse/u);
+      expect(() => applyValue(root, env, config("two"))).toThrow(/rev-parse/u);
+      expect(readFileSync(file, "utf-8")).toBe(edited);
+    },
+    SLOW
+  );
+
+  test(
     "still updates generated files where there is no history to miss",
     () => {
       using fixture = createScratch({ layers: [] });
