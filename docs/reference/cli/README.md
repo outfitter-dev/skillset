@@ -29,7 +29,7 @@ These pages are generated from the same typed presentation and flag contracts us
 ## Inspect
 
 - [`skillset eval`](./eval.md) — List, run, and inspect portable skill evals.
-- [`skillset explain`](./explain.md) — Explain ownership and provenance for a path.
+- [`skillset explain`](./explain.md) — Explain a path's ownership, provenance, lint findings, and readers.
 - [`skillset list`](./list.md) — List authored units and their generated outputs.
 - [`skillset lookup`](./lookup.md) — Look up schema, provider facts, and scoped capability fidelity.
 - [`skillset report`](./report.md) — Inspect immutable operational reports.
@@ -81,6 +81,16 @@ explicitly in its result or through `CliOutputError`. The report command uses
 `3` for an unreadable owned bundle. Report and structured-output invariant
 failures use `4`.
 Interactive prompt cancellation uses `130`.
+
+`check --only lint` reports three outcomes of its own, so its `2` has two meanings:
+
+| Exit | Outcome | With `--json` |
+| --- | --- | --- |
+| `0` | Lint finished, and nothing blocks. Warnings can remain. | `data.status` is `passed` |
+| `1` | Lint finished with a blocking finding | `data.status` is `blocked` |
+| `1` | The workspace could not load | `cli.failure`, with no report |
+| `2` | Lint is incomplete: a rule could not finish, or `--since` lacks the evidence to choose what to report | `data.status` is `incomplete`, and a diagnostic code starts with `lint.` |
+| `2` | Usage error, such as an unknown flag or an empty `--since` | `cli.usage`, with no report |
 
 The accepted [ADR-0023 exit-code contract](../../adrs/0023-versioned-structured-output-for-cli-automation.md#exit-codes-classify-outcomes)
 assigns unexpected unclassified exceptions to `4`, while the current shared

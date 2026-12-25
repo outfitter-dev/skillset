@@ -7,10 +7,14 @@ import {
   resolveOperationalPath,
   verifySkillsetResult,
 } from "@skillset/core";
+import { lintWorkspace } from "@skillset/core/internal/lint-operation";
+import { loadLintPolicy } from "@skillset/core/internal/lint-policy-files";
+import { lintedLocations, type LintChanges } from "@skillset/core/internal/lint-selection";
 import { toLogicalDiagnosticPath } from "@skillset/core/internal/path";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
-import type { SkillsetOptions } from "@skillset/core/internal/types";
-import type { SkillsetCliDiagnostic } from "@skillset/schema";
+import type { BuildGraph, SkillsetOptions } from "@skillset/core/internal/types";
+import type { ResolvedLintPolicy } from "@skillset/lint";
+import type { LintReport, SkillsetCliDiagnostic } from "@skillset/schema";
 
 import {
   ciSkillset,
@@ -21,14 +25,17 @@ import {
 import type { CiReport } from "./ci";
 import { serializeDiagnostics } from "./cli-diagnostics";
 import { rememberKnownSkillsetWorkspace } from "./cli-known-workspaces";
+import { runFiniteCommand } from "./cli-finite-command";
 import { printCliJsonData } from "./cli-output";
 import {
   printDiagnostics,
 } from "./cli-renderers";
+import { readBaselinePolicy, readWorkingChanges } from "./git-changes";
+import { lintDiagnostics, renderLintReport } from "./lint-presentation";
 
 export interface CheckCommandRequest {
   readonly changeSince: string | undefined;
-  readonly checkOnly: "outputs" | undefined;
+  readonly checkOnly: "lint" | "outputs" | undefined;
   readonly checkWrite: boolean;
   readonly ciFix: boolean;
   readonly ciMode: boolean;
@@ -49,6 +56,9 @@ export async function runCheckCommand({
   options,
   rootPath,
 }: CheckCommandRequest): Promise<void> {
+  if (checkOnly === "lint") {
+    return runLintCheck({ jsonOutput, options, rootPath, since: changeSince });
+  }
   if (checkOnly === "outputs") {
     const result = await verifySkillsetResult(rootPath, options);
     if (jsonOutput) {
@@ -105,6 +115,59 @@ export async function runCheckCommand({
     await rememberKnownSkillsetWorkspace(rootPath, options);
   }
   return;
+}
+
+const LINT_EXIT_CODES: Readonly<Record<LintReport["status"], number>> = {
+  blocked: 1,
+  incomplete: 2,
+  passed: 0,
+};
+
+async function readChanges(
+  graph: BuildGraph,
+  policy: ResolvedLintPolicy | undefined,
+  since: string
+): Promise<LintChanges> {
+  const [paths, baseline] = await Promise.all([
+    readWorkingChanges(graph.rootPath, since, lintedLocations(graph, policy)),
+    readBaselinePolicy(graph.rootPath, since),
+  ]);
+  if (baseline.state !== "observed") {
+    // Without a baseline commit, the paths already say why.
+    return { paths, ...(paths.state === "observed" ? { policy: baseline } : {}), since };
+  }
+  if (baseline.value === undefined && policy === undefined) return { paths, since };
+  return { paths, policy: { state: "observed", value: baseline.value ?? [] }, since };
+}
+
+/** A workspace that cannot load fails as it does for `--only outputs`, before there is a report. */
+function runLintCheck({ jsonOutput, options, rootPath, since }: {
+  readonly jsonOutput: boolean;
+  readonly options: SkillsetOptions;
+  readonly rootPath: string;
+  readonly since: string | undefined;
+}): Promise<void> {
+  return runFiniteCommand({
+    execute: async () => {
+      const graph = await loadBuildGraph(rootPath, options);
+      const policy = await loadLintPolicy(graph.rootPath);
+      return lintWorkspace(graph, {
+        ...(since === undefined ? {} : { changes: await readChanges(graph, policy, since) }),
+        ...(policy === undefined ? {} : { policy }),
+      });
+    },
+    exitCode: ({ status }) => LINT_EXIT_CODES[status],
+    json: (report) => ({
+      command: "check",
+      data: report,
+      diagnostics: lintDiagnostics(report),
+      kind: "diagnostics",
+    }),
+    jsonOutput,
+    renderHuman: (report, writer) => {
+      writer.stdout.write(`${renderLintReport(report)}\n`);
+    },
+  });
 }
 
 function ciReportDiagnostics(

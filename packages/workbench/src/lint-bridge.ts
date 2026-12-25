@@ -1,3 +1,5 @@
+import type { LintFinding } from "@skillset/schema";
+
 import { createWorkbenchDiagnostic } from "./diagnostics";
 import type {
   WorkbenchDiagnostic,
@@ -57,6 +59,38 @@ export function workbenchDiagnosticsFromLintDiagnostics(
   return diagnostics.map((diagnostic) =>
     workbenchDiagnosticFromLintDiagnostic(diagnostic, options)
   );
+}
+
+/**
+ * A finding from the lint report, at the place the CLI reports. A finding
+ * known only from a rendered file points there instead.
+ */
+export function workbenchDiagnosticFromLintFinding(
+  finding: LintFinding
+): WorkbenchDiagnostic {
+  const [artifact] = finding.artifacts ?? [];
+  const location = finding.range ?? (artifact === undefined ? undefined : { path: artifact });
+  const [owner] = finding.owners;
+  return createWorkbenchDiagnostic({
+    ...(finding.featureId === undefined ? {} : { featureId: finding.featureId }),
+    ...(finding.remediation === undefined ? {} : { help: [finding.remediation] }),
+    ...(location === undefined ? {} : { location }),
+    message: finding.message,
+    ruleId: `lint/${finding.ruleId}`,
+    scope: finding.range === undefined ? "generated" : "source",
+    severity: finding.severity,
+    subject: {
+      ...(owner === undefined ? {} : { id: owner }),
+      kind: finding.scope,
+      ...(location === undefined ? {} : { path: location.path }),
+    },
+  });
+}
+
+export function workbenchDiagnosticsFromLintFindings(
+  findings: readonly LintFinding[]
+): readonly WorkbenchDiagnostic[] {
+  return findings.map(workbenchDiagnosticFromLintFinding);
 }
 
 function lintHelp(diagnostic: WorkbenchLintDiagnosticInput): readonly string[] {

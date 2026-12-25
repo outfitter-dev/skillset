@@ -28,4 +28,15 @@ export type {
   LintSubject,
 } from "./types";
 export { directReaders, transitiveReaders } from "./facts";
-export { runCountPolicy, type CountSubject } from "./count-policy";
+export { capabilityRules, type CapabilityRule, type CapabilityRuleId } from "./capability-catalog";
+export { bodyIncludes, runCapabilityRules } from "./capability-rules";
+export {
+  comparePolicies,
+  inactiveReason,
+  orderPolicyLayers,
+  rulesFor,
+  settingFor,
+  summarizePolicy,
+  type LintPolicySource,
+  type ResolvedLintPolicy,
+} from "./policy";

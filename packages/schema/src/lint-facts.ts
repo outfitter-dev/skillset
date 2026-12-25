@@ -41,6 +41,11 @@ export const lintFacts = {
   "skill/bodyLines": { phases: ["source", "rendered"], scope: "skill", unit: "lines" },
   "skill/description": { phases: ["source", "rendered"], scope: "skill", unit: "text" },
   "skill/descriptionCharacters": { phases: ["source", "rendered"], scope: "skill", unit: "characters" },
+  /**
+   * Description one target loads up front for one rendered skill. Absent with an
+   * artifact means only a person can invoke the skill there, so it costs nothing.
+   */
+  "skill/discoveryCharacters": { phases: ["rendered"], scope: "skill", unit: "characters" },
   /** Files in one rendered skill directory. */
   "skill/fileCount": { phases: ["rendered"], scope: "skill", unit: "count" },
   /** Files the workspace renders, each path counted once. */
@@ -109,8 +114,12 @@ export interface LintReferenceEdge {
    * reference. One entry means the owner's own files hold it.
    */
   readonly chain: readonly string[];
+  /** Size of the file an `inline` reference expands, before its own references expand. */
+  readonly characters?: number;
   /** `inline` expands text, `link` ships a linked file, `resource` is declared in frontmatter. */
   readonly kind: "inline" | "link" | "resource";
+  /** Lines in the same file as `characters`. */
+  readonly lines?: number;
   readonly owner: string;
   /**
    * One-based place of the token in the file that holds it. Missing for a

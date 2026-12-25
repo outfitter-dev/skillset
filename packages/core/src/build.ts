@@ -90,7 +90,7 @@ import {
   scopeOutputRepairWrite,
 } from "./output-repair-plan";
 import { SkillsetRenderResultError, defineRenderResult, parseRenderResult, type SkillsetRenderResult, type SkillsetRenderResultPolicy } from "./render-result";
-import type { BuildGraph, BuildScope, CheckResult, JsonRecord, JsonValue, OutputConfig, RenderedFile, SkillsetOptions, SkillsetRepairOptions, UnsupportedDestinationPolicy } from "./types";
+import type { BuildGraph, BuildScope, CheckResult, JsonRecord, JsonValue, OutputConfig, RenderedFile, SkillsetOptions, SkillsetRepairOptions, SourceRule, UnsupportedDestinationPolicy } from "./types";
 import { isJsonRecord, parseMarkdown } from "./yaml";
 import { applyWorkspaceTransaction } from "./workspace-transaction";
 import type { WorkspaceTransactionOptions } from "./workspace-transaction";
@@ -289,10 +289,16 @@ function diagnoseRuleScopes(graph: BuildGraph, rendered: readonly RenderedFile[]
       target: "codex",
     }));
   }
+  return [...diagnostics, ...diagnoseAuthoredScopes(graph)];
+}
+
+/** The rule-scope warnings that need no render, so lint can report them when it fails. */
+export function diagnoseAuthoredScopes(graph: BuildGraph): readonly SkillsetDiagnostic[] {
+  const diagnostics: SkillsetDiagnostic[] = [];
   for (const rule of graph.rules) {
     if (rule.scopeDir === "") continue;
     const sourcePath = posix.normalize(relative(graph.rootPath, rule.sourcePath).replaceAll("\\", "/"));
-    for (const path of readRulePaths(rule)) {
+    for (const path of readablePaths(rule)) {
       if (path !== rule.scopeDir && !path.startsWith(`${rule.scopeDir}/`)) continue;
       diagnostics.push(skillsetDiagnostic({
         code: "rule-scope-path-double-prefix",
@@ -323,6 +329,27 @@ function diagnoseRuleScopes(graph: BuildGraph, rendered: readonly RenderedFile[]
     }));
   }
   return diagnostics;
+}
+
+/** A `paths:` value the compiler cannot read fails the render, which reports it. */
+function readablePaths(rule: SourceRule): readonly string[] {
+  try {
+    return readRulePaths(rule);
+  } catch {
+    return [];
+  }
+}
+
+/** Every advisory read from a finished render; `skillset build` and lint share it. */
+export async function diagnoseRenderedOutput(
+  graph: BuildGraph,
+  rendered: readonly RenderedFile[]
+): Promise<readonly SkillsetDiagnostic[]> {
+  return [
+    ...diagnoseLargeInstructionFiles(rendered),
+    ...await diagnosePreprocessSizes(graph, rendered),
+    ...diagnoseRuleScopes(graph, rendered),
+  ];
 }
 
 const AGENTS_SECTION_PATTERN =
@@ -546,11 +573,7 @@ async function runBuildProjection(
   enforceRenderResultPolicy(policyAdjustedRenderResults, graph.root.compile.unsupportedDestination);
   diagnostics.push(...unsupportedDestinationPolicyDiagnostics(policyAdjustedRenderResults, graph.root.compile.unsupportedDestination));
   const renderedWithoutOutcomeMetadata = mirroredRenderedFiles(scopedRendered, outPath);
-  const instructionDiagnostics = [
-    ...diagnoseLargeInstructionFiles(renderedWithoutOutcomeMetadata),
-    ...await diagnosePreprocessSizes(graph, renderedWithoutOutcomeMetadata),
-    ...diagnoseRuleScopes(graph, renderedWithoutOutcomeMetadata),
-  ];
+  const instructionDiagnostics = await diagnoseRenderedOutput(graph, renderedWithoutOutcomeMetadata);
   diagnostics.push(...instructionDiagnostics);
   const renderResultsWithDiagnostics = attachDiagnosticsToRenderResults(policyAdjustedRenderResults, instructionDiagnostics);
   const rendered = withPersistedRenderResults(
@@ -1563,11 +1586,7 @@ export async function diffSkillsetResult(
   }
   diagnostics.push(...unsupportedDestinationPolicyDiagnostics(policyAdjustedRenderResults, graph.root.compile.unsupportedDestination));
   const renderedWithoutOutcomeMetadata = mirroredRenderedFiles(scopedRendered, outPath);
-  const instructionDiagnostics = [
-    ...diagnoseLargeInstructionFiles(renderedWithoutOutcomeMetadata),
-    ...await diagnosePreprocessSizes(graph, renderedWithoutOutcomeMetadata),
-    ...diagnoseRuleScopes(graph, renderedWithoutOutcomeMetadata),
-  ];
+  const instructionDiagnostics = await diagnoseRenderedOutput(graph, renderedWithoutOutcomeMetadata);
   diagnostics.push(...instructionDiagnostics);
   const renderResultsWithDiagnostics = attachDiagnosticsToRenderResults(policyAdjustedRenderResults, instructionDiagnostics);
   const rendered = withPersistedRenderResults(
@@ -1666,11 +1685,7 @@ export async function verifySkillsetResult(
   enforceRenderResultPolicy(policyAdjustedRenderResults, graph.root.compile.unsupportedDestination);
   diagnostics.push(...unsupportedDestinationPolicyDiagnostics(policyAdjustedRenderResults, graph.root.compile.unsupportedDestination));
   const renderedWithoutOutcomeMetadata = mirroredRenderedFiles(scopedRendered, outPath);
-  const instructionDiagnostics = [
-    ...diagnoseLargeInstructionFiles(renderedWithoutOutcomeMetadata),
-    ...await diagnosePreprocessSizes(graph, renderedWithoutOutcomeMetadata),
-    ...diagnoseRuleScopes(graph, renderedWithoutOutcomeMetadata),
-  ];
+  const instructionDiagnostics = await diagnoseRenderedOutput(graph, renderedWithoutOutcomeMetadata);
   diagnostics.push(...instructionDiagnostics);
   const renderResultsWithDiagnostics = attachDiagnosticsToRenderResults(policyAdjustedRenderResults, instructionDiagnostics);
   const rendered = withPersistedRenderResults(

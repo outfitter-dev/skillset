@@ -1,11 +1,15 @@
 import type { LintPolicy } from "@skillset/schema";
 
 export const policy = {
-  preset: "strict",
-  rules: {
-    "plugin/skill-count": { max: 30 },
-    "workspace/plugin-count": { max: 30 },
-  },
+  extends: ["strict", "./policies/team.yaml"],
+  overrides: [
+    {
+      exclude: ["./.skillset/plugins/p-3/"],
+      files: ["./.skillset/plugins/"],
+      rules: { "plugin/skill-count": { max: 30 } },
+    },
+  ],
+  rules: { "workspace/plugin-count": { max: 30 } },
   version: 1,
 } satisfies LintPolicy;
 

@@ -18,7 +18,8 @@ export const parseCheckCommandRequest = (
 ): CheckCommandRequest => {
   let buildMode: "all" | "updated" | undefined;
   let changeSince: string | undefined;
-  let checkOnly: "outputs" | undefined;
+  let checkOnly: CheckCommandRequest["checkOnly"];
+  let lintOnly = false;
   let allOutputs = false;
   let checkWrite = false;
   let ciFix = false;
@@ -49,6 +50,10 @@ export const parseCheckCommandRequest = (
         break;
       case "--only": {
         const value = reader.readRequiredOptionValue(option);
+        if (value === "lint") {
+          lintOnly = true;
+          break;
+        }
         if (value === "outputs") allOutputs = true;
         else scopes = addOutputKind(scopes, value);
         checkOnly = "outputs";
@@ -105,6 +110,24 @@ export const parseCheckCommandRequest = (
     }
   }
 
+  if (
+    lintOnly &&
+    (checkOnly !== undefined ||
+      buildMode !== undefined ||
+      checkWrite ||
+      ciFix ||
+      ciMode ||
+      ciReportPath !== undefined ||
+      isolated)
+  ) {
+    throw new CliUsageError(
+      "skillset: check --only lint only combines with --since, --json, and --root"
+    );
+  }
+  if (lintOnly && changeSince?.trim() === "") {
+    throw new CliUsageError("skillset: check --only lint --since needs a Git ref");
+  }
+  if (lintOnly) checkOnly = "lint";
   if (allOutputs && scopes !== undefined) {
     throw new CliUsageError("skillset: --only outputs cannot be combined with output kinds");
   }
@@ -119,11 +142,15 @@ export const parseCheckCommandRequest = (
   if (checkWrite && ciMode) {
     throw new CliUsageError("skillset: check --ci uses --fix instead of --write");
   }
-  if ((ciReportPath !== undefined || changeSince !== undefined) && !ciMode) {
-    throw new CliUsageError("skillset: --report and --since require check --ci");
+  if (
+    (ciReportPath !== undefined || changeSince !== undefined) &&
+    !ciMode &&
+    !lintOnly
+  ) {
+    throw new CliUsageError("skillset: --report and --since require check --ci; --since also works with check --only lint");
   }
   if (
-    checkOnly !== undefined &&
+    checkOnly === "outputs" &&
     (ciMode ||
       ciFix ||
       checkWrite ||

@@ -23,7 +23,7 @@ Workbench is Skillset's private authoring-diagnostics package. The public [`skil
 | `markdown.ts` | Code-fence and template-placeholder diagnostics |
 | `compatibility.ts` | Feature-registry and adapter conformance/coverage diagnostics |
 | `resource-runtime.ts` | Resource lint and runtime-support diagnostic bridges |
-| `lint-bridge.ts` | Core lint-diagnostic conversion |
+| `lint-bridge.ts` | Conversion of lint diagnostics and lint report findings |
 | `presets.ts` | Preset, scope, level, and exact-rule selection |
 | `diagnostics.ts` and `types.ts` | Stable internal diagnostic shape, sorting, formatting, and summaries |
 

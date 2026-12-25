@@ -20,7 +20,8 @@ export async function diagnosePreprocessSizes(
   const sharedPrefix = `${relative(graph.rootPath, resolve(graph.sourceRootPath, "shared")).replaceAll("\\", "/")}/`;
   const dependencySizes = new Map<string, number>();
   for (const lockFile of rendered) {
-    if (lockFile.path !== "skillset.lock" && !lockFile.path.endsWith("/skillset.lock")) continue;
+    // A skill can ship another workspace's lock as an example.
+    if (lockFile.isGeneratedLock !== true) continue;
     const lock = parseGeneratedLock(JSON.parse(new TextDecoder().decode(lockFile.content)), lockFile.path);
     // The physical lock placement follows scoped/mirrored output. Its stored
     // outputRoot remains the logical destination and must not undo mirroring.

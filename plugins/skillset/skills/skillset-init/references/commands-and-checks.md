@@ -8,7 +8,7 @@
 | Add source | `skillset new skill\|plugin\|agent\|rule\|hook`, `skillset import <path> [--from <provider>] [--name <name>]` |
 | Reorganize source | `skillset draft`, `skillset promote`, `skillset move`, `skillset rename` |
 | Build output | `skillset build` (preview), `skillset build --yes`, `skillset dev [--write]`, `skillset update` |
-| Verify | `skillset check`, `skillset check --only outputs`, `skillset check --ci [--fix] [--report <path>]`, `skillset test` |
+| Verify | `skillset check`, `skillset check --only outputs`, `skillset check --only lint [--since <ref>]`, `skillset check --ci [--fix] [--report <path>]`, `skillset test` |
 | Inspect | `skillset diff`, `skillset explain <path>`, `skillset list`, `skillset status`, `skillset lookup [features\|hooks\|...]` |
 | Repair output | `skillset build --repair`, `skillset resolve`, `skillset restore --list`, `skillset restore <backup-id>`, `skillset reconcile` |
 | Record changes | `skillset change add\|list\|show\|status\|check\|refresh` |
@@ -62,6 +62,8 @@ skillset hooks run stop           # blocking runtime guardrail, source-gated
 When `skillset change check --since <ref>` reports stale or missing evidence, preview `skillset change refresh --since <ref>` with the exact same baseline, then rerun it with `--yes` to append the planned evidence. Reusing the baseline matters for removed scopes and renames; the default release-state or trunk baseline can select a different historical source hash.
 
 `skillset check --only outputs` is generated-output freshness. Run it after `skillset build --yes`, before handoff, and whenever you need to prove managed outputs still match source. It reports missing or stale managed files and version drift; it is not a source-authoring linter.
+
+`skillset check --only lint` is that linter. It reports skill size, description length, duplicate descriptions, plugin size, and missing evals beside the existing source and render checks, and names the shared files that push a rendered skill over a limit. It writes nothing. Exit `0` means nothing blocks, though warnings can remain; `1` means a finding blocks; `2` means lint is incomplete, so do not report it as clean. Add `--since <ref>` to report only the skills, rules, and plugins that changed files affect, including every reader of a changed shared file. A summary that says problems are "not shown" means they sit in units that were not selected. Plain `check` does not run these rules. A `skillset.lint.yaml` or `skillset.lint.json` at the workspace root can change a rule's severity and limit, or turn it off for some paths. Do not loosen a policy to clear a finding unless the user asks for that. Use `skillset explain <path>` to see one unit's findings, measurements, and the policy file behind each rule setting, or a shared file's readers and the size it adds.
 
 Skillset diagnostics carry a stable scope, severity, and rule id. Scopes are `source`, `workspace`, `provider`, `resource`, `runtime`, `generated`, and `release`. Parser and schema checks cover YAML, TOML, JSON, Markdown frontmatter, workspace config, skills, agents, and hook definitions. Resource, runtime, and provider diagnostics only report facts; they never install hooks, trust plugins, execute scripts, or change provider settings.
 

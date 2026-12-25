@@ -1,6 +1,8 @@
 export {
   workbenchDiagnosticFromLintDiagnostic,
+  workbenchDiagnosticFromLintFinding,
   workbenchDiagnosticsFromLintDiagnostics,
+  workbenchDiagnosticsFromLintFindings,
   type LintDiagnosticBridgeOptions,
   type WorkbenchLintDiagnosticInput,
   type WorkbenchLintGuidanceInput,

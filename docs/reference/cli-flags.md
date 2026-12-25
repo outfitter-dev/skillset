@@ -59,7 +59,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--lines <value>` | `selection` | `value` | Limit retained run output lines. |
 | `--list` | `output` | `boolean` | List integrity-checked generated-output backups without restoring them. |
 | `--name <value>` | `input` | `value` | Set a route-specific human or stable name where the route permits it. |
-| `--only <value>...` | `selection` | `repeatable-value` | Select output kinds with skills, plugins, or instructions; check also accepts outputs for all kinds. |
+| `--only <value>...` | `selection` | `repeatable-value` | Select output kinds with skills, plugins, or instructions. |
 | `--plugin <value>...` | `selection` | `repeatable-value` | Select plugins for an ad hoc test rendering. |
 | `--pre-commit` | `selection` | `boolean` | Select the pre-commit hook snippet. |
 | `--pre-push` | `selection` | `boolean` | Select the pre-push hook snippet. |

@@ -6,7 +6,7 @@ description: Lint facts are the typed measurements of skills, plugins, evals, ru
 
 A lint fact is one measured value with an owner, a phase, and an availability state. Lint rules read facts instead of opening files, so two rules can't measure the same thing differently.
 
-No command reports facts yet. `skillset check` is unchanged.
+The [lint operation](lint.md) reads them. `skillset explain <path>` shows the facts for the unit that owns a path.
 
 ## Ownership
 
@@ -16,7 +16,7 @@ No command reports facts yet. `skillset check` is unchanged.
 | Collecting facts from a resolved [workspace](../../glossary.md#workspace) | `collectLintFacts` in `packages/core/src/lint-facts.ts` |
 | Reader queries over reference edges | `packages/lint/src/facts.ts` |
 
-`collectLintFacts` is a private core internal, imported as `@skillset/core/internal/lint-facts`, until a consumer needs a public contract.
+`collectLintFacts` is a private core internal, imported as `@skillset/core/internal/lint-facts`, until a consumer needs a public contract. `observeWorkspace` in the same file also returns the render behind the facts, so a caller that needs both renders once.
 
 The `lintFacts` catalog is the single list. `CountFacts`, which limits what a count rule can name, is derived from its numeric entries.
 
@@ -29,7 +29,7 @@ Rendered facts describe what renders. A build can still refuse that output by po
 
 A rendered fact describes one physical file and lists every consumer of that file. A plugin skill has one shared file for all [targets](../../glossary.md#target), so it's counted once. A standalone skill has one file for each skill root, and those bodies can differ. An `AGENTS.md` composed from several rules is one fact with several owners.
 
-`skill/fileCount` counts every file in the rendered skill directory, including a Codex sidecar. `plugin/discoveryCharacters` counts only the plugin's own package, not the copies this workspace renders for its own use.
+`skill/fileCount` counts every file in the rendered skill directory, including a Codex sidecar. `plugin/discoveryCharacters` counts only the plugin's own package, not the copies this workspace renders for its own use. `skill/discoveryCharacters` is one skill's part of that budget for each target. It's `absent` for a target that loads the skill only on explicit request.
 
 ## Values
 
@@ -70,6 +70,7 @@ Each edge names:
 - the owner
 - the reference as authored
 - the line and column of the token
+- for expanded text, the size of the authored file it names
 - the chain of files from the owner to the file that holds the token
 
 A chain with one entry means the owner's own files hold the reference. Files beside `SKILL.md` count as the skill's own. Files in a plugin's `shared/` directory don't count as the plugin's own, so a reference inside one is a step further away.
