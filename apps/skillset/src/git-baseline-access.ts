@@ -36,6 +36,8 @@ export async function readBaselineAccess(
     const special = await checkOut(top, baseline.value, directory, files);
     if (special === undefined) return unavailable(`Git could not write out the files at ${JSON.stringify(since)}`);
     const workspace = join(files, relative(await realpath(top), await realpath(graph.rootPath)));
+    // Git can be set up with a working tree elsewhere, and the live files must not stand in for the baseline.
+    if (!isPathInside(files, workspace, { allowEqual: true })) return unavailable("the workspace is outside Git's working tree");
     // The workspace itself can be new.
     const config = logicalDiagnosticPath(graph.rootPath, graph.rootConfigPath);
     const source = logicalDiagnosticPath(graph.rootPath, graph.sourceRootPath);
