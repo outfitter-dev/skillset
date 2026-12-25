@@ -1,88 +1,69 @@
-import { lstat, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { lintWorkspace } from "@skillset/core/internal/lint-operation";
+import {
+  loadLintPolicy,
+  type ReadPolicyFile,
+} from "@skillset/core/internal/lint-policy-files";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
-import { runCountPolicy } from "@skillset/lint";
-import { countRules, parseLintPolicy } from "@skillset/schema";
-import { parseDocument } from "yaml";
 
+const TYPED = "skillset.lint.ts";
 const prefix =
   'import type { LintPolicy } from "@skillset/schema";\n\nexport default ';
 const suffix = " satisfies LintPolicy;";
 
-const readData = (body: string, json: boolean): unknown => {
-  const data = json ? JSON.parse(body) : undefined;
-  const document = parseDocument(body);
-  const issue = document.errors[0] ?? document.warnings[0];
-  if (issue) {
-    throw issue;
-  }
-  return json ? data : document.toJS({ maxAliasCount: 0 });
-};
-
-export const readLiteral = (source: string): unknown => {
+/** The JSON inside a typed policy, which is found without running the file. */
+export const readLiteral = (source: string): string => {
   const text = source.trim().replaceAll("\r\n", "\n");
   if (!text.startsWith(prefix) || !text.endsWith(suffix)) {
     throw new Error(
       "Unsupported TypeScript: expected a default JSON literal satisfying LintPolicy"
     );
   }
-  const body = text.slice(prefix.length, -suffix.length);
-  // JSON.parse rejects expressions. YAML's unique-key check catches duplicate budgets.
-  return readData(body, true);
+  return text.slice(prefix.length, -suffix.length);
 };
 
-export const inspect = async (root: string) => {
-  const names = [
-    "skillset.lint.ts",
-    "skillset.lint.yaml",
-    "skillset.lint.json",
-  ];
-  const candidates = await Promise.all(
-    names.map(async (name) => {
-      const file = path.join(root, name);
-      const stat = await lstat(file).catch((error) => {
+/** Give the production loader a typed policy as the JSON one it stands for. */
+const readTypedToo =
+  (root: string): ReadPolicyFile =>
+  async (file) => {
+    const read = (name: string) =>
+      readFile(path.join(root, name), "utf-8").catch((error): undefined => {
         if (error.code !== "ENOENT") {
           throw error;
         }
       });
-      if (!stat) {
-        return;
-      }
-      if (!stat.isFile()) {
-        throw new Error(`Expected a regular file: ${name}`);
-      }
-      return file;
-    })
-  );
-  const files = candidates.filter(Boolean);
-  const [file] = files;
-  if (!file || files.length !== 1) {
-    throw new Error("Expected exactly one lint policy file");
-  }
-  const text = await readFile(file, "utf-8");
-  const policy = parseLintPolicy(
-    file.endsWith(".ts")
-      ? readLiteral(text)
-      : readData(text, file.endsWith(".json")),
-    countRules
-  );
+    const text = await read(file);
+    if (file === TYPED) {
+      return undefined;
+    }
+    if (file !== "skillset.lint.json" || text !== undefined) {
+      return text;
+    }
+    const typed = await read(TYPED);
+    return typed === undefined ? undefined : readLiteral(typed);
+  };
+
+export const inspect = async (root: string) => {
   const graph = await loadBuildGraph(root);
-  const diagnostics = runCountPolicy(countRules, policy, [
-    {
-      facts: { pluginCount: graph.plugins.length },
-      kind: "workspace",
-      path: "skillset.yaml",
-    },
-    ...graph.plugins.map((plugin) => ({
-      facts: { skillCount: plugin.skills.length },
-      kind: "plugin" as const,
-      path: path
-        .relative(graph.rootPath, plugin.configPath)
-        .replaceAll("\\", "/"),
-    })),
-  ]);
-  return { diagnostics, policy };
+  const policy = await loadLintPolicy(root, readTypedToo(root));
+  if (policy === undefined) {
+    throw new Error("Expected a lint policy");
+  }
+  const { findings, status } = await lintWorkspace(graph, { policy });
+  return {
+    findings: findings
+      .filter(({ ruleId }) => ruleId.endsWith("-count"))
+      .map(({ message, range, ruleId, severity }) => ({
+        message,
+        path: range?.path,
+        ruleId,
+        severity,
+      })),
+    layers: policy.map((layer) => layer.policy),
+    status,
+  };
 };
 
 if (import.meta.main) {

@@ -1,5 +1,6 @@
 import type { TARGET_NAMES } from "./contracts";
 import type { LintFact, LintObservation, LintPhase, LintScope, LintUnit } from "./lint-facts";
+import type { LintPolicySeverity, policyRules } from "./lint-policy";
 
 type TargetName = (typeof TARGET_NAMES)[number];
 
@@ -56,9 +57,10 @@ export interface LintSkip {
   readonly detail?: string;
   /**
    * `unavailable` makes the rule incomplete. The others are settled: a draft, a
-   * skill only a person can invoke, or a unit with nothing to measure.
+   * skill only a person can invoke, a unit with nothing to measure, or one for
+   * which the policy turns the rule off or sets no limit.
    */
-  readonly reason: "absent" | "draft" | "explicit-only" | "unavailable";
+  readonly reason: "absent" | "disabled" | "draft" | "explicit-only" | "unavailable";
   readonly targets?: readonly TargetName[];
   readonly unit: string;
 }
@@ -68,7 +70,7 @@ export interface LintRuleCoverage {
   readonly evaluated?: number;
   readonly ruleId: LintRuleId;
   readonly skipped: readonly LintSkip[];
-  /** `disabled` means no threshold is set, so nothing was compared. */
+  /** `disabled` means the rule is off or has no limit everywhere, so nothing was compared. */
   readonly state: "disabled" | "incomplete" | "not-applicable" | "ran";
 }
 
@@ -79,6 +81,36 @@ export interface LintUnrecognized {
   readonly message: string;
   readonly path?: string;
   readonly severity: LintFindingSeverity;
+}
+
+/** Where a setting was written. `override` is its zero-based index in the policy's `overrides`. */
+export type LintPolicyOrigin =
+  | { readonly kind: "default" }
+  | { readonly kind: "policy"; readonly override?: number; readonly path: string }
+  | { readonly kind: "preset"; readonly name: string; readonly override?: number };
+
+/** What a rule does for one unit, and where each option was last set. */
+export interface LintRuleSetting {
+  readonly max?: number;
+  readonly origins: { readonly max?: LintPolicyOrigin; readonly severity: LintPolicyOrigin };
+  readonly severity: LintPolicySeverity;
+}
+
+/** One rule that works differently under two policies, for the units where it does. */
+export interface LintPolicyChange {
+  readonly after: LintRuleSetting;
+  readonly before: LintRuleSetting;
+  readonly ruleId: keyof typeof policyRules;
+  /** Empty when the workspace has no unit that the rule judges. */
+  readonly units: readonly string[];
+}
+
+/** The policy a report was made with. */
+export interface LintPolicySummary {
+  /** Presets and policy files, first to last. Each one can replace what an earlier one set. */
+  readonly layers: readonly Exclude<LintPolicyOrigin, { readonly kind: "default" }>[];
+  /** Indexes of the workspace policy's own overrides that apply to no unit. */
+  readonly unusedOverrides: readonly number[];
 }
 
 /** Something a changed-only run needed and could not have. Each makes the report incomplete. */
@@ -110,6 +142,8 @@ export interface LintSelection {
   };
   /** How many other files changed, such as generated output and files outside the source root. */
   readonly otherChangedPaths: number;
+  /** What the policy does differently since then. Missing when there was no policy then or now. */
+  readonly policyChanges?: LintObservation<readonly LintPolicyChange[]>;
   /** The Git ref the changes are measured from. */
   readonly since: string;
   /** Selected unit ids: changed units, readers of changed files, and the plugins and workspace around them. */
@@ -122,6 +156,8 @@ export interface LintReport {
   /** Every known rule once, including those that did not run. */
   readonly coverage: readonly LintRuleCoverage[];
   readonly findings: readonly LintFinding[];
+  /** Missing when the workspace has no policy, so every rule keeps its default. */
+  readonly policy?: LintPolicySummary;
   readonly schema: typeof LINT_REPORT_SCHEMA;
   /** Set for a changed-only run. `coverage` still describes the whole workspace. */
   readonly selection?: LintSelection;
@@ -142,6 +178,10 @@ export interface LintExplanation {
   readonly facts: readonly LintFact[];
   /** Findings about `units`, and those that the path's text adds to. */
   readonly findings: readonly LintFinding[];
+  /** What each rule a policy can set does for `units`. */
+  readonly policy: readonly (LintRuleSetting & { readonly ruleId: keyof typeof policyRules; readonly unit: string })[];
+  /** Where the workspace's policy comes from, as in the report. Empty without one. */
+  readonly policyLayers: readonly LintPolicyOrigin[];
   /** Units that read the path as shared text, or why they are unknown. */
   readonly readers: LintObservation<{
     /** Size of the text each reader includes. Missing when no unit includes it. */

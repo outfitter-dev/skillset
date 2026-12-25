@@ -7,7 +7,8 @@ import type { LintReport } from "@skillset/schema";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { explainLint, explainWithLint } from "../lint-explain";
 import { lintWorkspace } from "../lint-operation";
-import type { LintChanges } from "../lint-selection";
+import { loadLintPolicy } from "../lint-policy-files";
+import { lintedLocations, type LintChanges } from "../lint-selection";
 import { loadBuildGraph } from "../resolver";
 import { targetNames } from "../targets";
 
@@ -35,6 +36,13 @@ async function load(files: Record<string, string>) {
     await writeFile(join(root, path), content);
   }
   return loadBuildGraph(root);
+}
+
+async function loadWithPolicy(files: Record<string, string>) {
+  const graph = await load({ ...WORKSPACE, ...files });
+  const policy = await loadLintPolicy(graph.rootPath);
+  if (policy === undefined) throw new Error("expected a policy");
+  return { graph, policy };
 }
 
 const KINDS = { "!": "ignored", "+": "added", "-": "deleted" } as const;
@@ -216,12 +224,65 @@ describe("changed-only selection", () => {
   );
 
   test("a plugin total is reported when one member changed", async () => {
-    const graph = await load(WORKSPACE);
-    const report = await lintWorkspace(graph, {
-      changes: changes(".skillset/plugins/one/skills/b/SKILL.md"),
-      policy: { preset: "standard", rules: { "plugin/skill-count": { max: 1 } }, version: 1 },
+    const { graph, policy } = await loadWithPolicy({
+      "skillset.lint.yaml": "version: 1\nrules:\n  plugin/skill-count: { max: 1 }\n",
     });
+    const report = await lintWorkspace(graph, { changes: changes(".skillset/plugins/one/skills/b/SKILL.md"), policy });
     expect(report.findings.map(({ ruleId }) => ruleId)).toContain("plugin/skill-count");
+  });
+
+  test("a policy file can affect everything, wherever it is", async () => {
+    const { graph, policy } = await loadWithPolicy({
+      "policies/team.yaml": "version: 1\n",
+      "skillset.lint.yaml": "version: 1\nextends: [./policies/team.yaml]\n",
+    });
+    expect(lintedLocations(graph, policy)).toEqual(
+      expect.arrayContaining(["policies/team.yaml", "skillset.lint.json", "skillset.lint.yaml"])
+    );
+    for (const [path, everything] of [
+      ["policies/team.yaml", "policies/team.yaml changed"],
+      ["-skillset.lint.json", "skillset.lint.json was deleted"],
+      ["!skillset.lint.yaml", "Git ignores skillset.lint.yaml, so whether it changed is unknown"],
+      ["policies/other.yaml", undefined],
+    ] as const) {
+      const { selection } = await lintWorkspace(graph, { changes: changes(path), policy });
+      expect(selection?.everything).toBe(everything);
+    }
+  });
+
+  test("a policy file in Skillset's own cache still counts when Git ignores it", async () => {
+    const { graph, policy } = await loadWithPolicy({
+      ".skillset/cache/team.yaml": "version: 1\n",
+      "skillset.lint.yaml": "version: 1\nextends: [./.skillset/cache/team.yaml]\n",
+    });
+    for (const [path, everything] of [
+      ["!.skillset/cache/team.yaml", "Git ignores .skillset/cache/team.yaml, so whether it changed is unknown"],
+      ["!.skillset/cache/", "Git lists .skillset/cache/ but not what changed inside it"],
+      ["!.skillset/cache/other.yaml", undefined],
+    ] as const) {
+      const { selection } = await lintWorkspace(graph, { changes: changes(path), policy });
+      expect(selection?.everything).toBe(everything);
+    }
+  });
+
+  test("the comparison covers every unit, whichever ones are selected", async () => {
+    const { graph, policy } = await loadWithPolicy({
+      "skillset.lint.yaml": "version: 1\noverrides:\n  - files: ['.skillset/plugins/two/**']\n    rules: { eval/skill-coverage: error }\n",
+    });
+    const compare = async (before: LintChanges["policy"]) =>
+      (await lintWorkspace(graph, { changes: { ...changes(), ...(before === undefined ? {} : { policy: before }) }, policy })).selection;
+    expect(await compare({ state: "observed", value: [] })).toMatchObject({
+      policyChanges: { state: "observed", value: [{ ruleId: "eval/skill-coverage", units: ["plugin.two.skill:c"] }] },
+      units: [],
+    });
+    expect((await compare({ state: "observed", value: policy }))?.policyChanges).toEqual({ state: "observed", value: [] });
+    const gone = { reason: "gone", state: "unavailable" } as const;
+    expect(await compare(gone)).toMatchObject({
+      everything: "the lint policy at main can't be read, so what it changed is unknown",
+      missingEvidence: [],
+      policyChanges: gone,
+    });
+    expect(await compare(undefined)).not.toHaveProperty("policyChanges");
   });
 });
 
@@ -357,8 +418,31 @@ describe("explaining a path", () => {
     });
   });
 
+  test("explain shows what a path's rules do and where each option comes from", async () => {
+    const { graph } = await loadWithPolicy({
+      "skillset.lint.yaml": [
+        "version: 1",
+        "extends: [strict]",
+        "overrides:",
+        "  - { files: ['.skillset/skills/'], rules: { skill/body-lines: { max: 7 }, eval/skill-coverage: off } }",
+      ].join("\n"),
+    });
+    const { lint } = await explainWithLint(graph.rootPath, ".skillset/skills/d/SKILL.md");
+    if (lint?.state !== "observed") throw new Error("expected an explanation");
+    const override = { kind: "policy", override: 0, path: "skillset.lint.yaml" };
+    const unit = "skill:d";
+    expect(lint.value.policy).toHaveLength(5);
+    expect(lint.value.policy).toEqual(expect.arrayContaining([
+      { origins: { severity: override }, ruleId: "eval/skill-coverage", severity: "off", unit },
+      { max: 7, origins: { max: override, severity: { kind: "preset", name: "strict" } }, ruleId: "skill/body-lines", severity: "error", unit },
+      { origins: { severity: { kind: "default" } }, ruleId: "skill/duplicate-description", severity: "warning", unit },
+    ]));
+  });
+
   test("a rendered path uses the sources it came from", async () => {
-    const found = await explainLint(await load(files), "plugins/one/skills/b/SKILL.md", [".skillset/plugins/one/skills/b/SKILL.md"]);
+    const found = await explainLint(await load(files), "plugins/one/skills/b/SKILL.md", {
+      sources: [".skillset/plugins/one/skills/b/SKILL.md"],
+    });
     expect(found.units).toEqual([B]);
   });
 });

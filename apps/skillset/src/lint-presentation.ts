@@ -1,8 +1,12 @@
+import { inactiveReason } from "@skillset/lint";
 import type {
   LintExplanation,
   LintFact,
   LintFinding,
+  LintPolicyChange,
+  LintPolicyOrigin,
   LintReport,
+  LintRuleSetting,
   SkillsetCliDiagnostic,
 } from "@skillset/schema";
 
@@ -30,6 +34,7 @@ export function renderLintReport(report: LintReport, options: TerminalRenderOpti
     ),
     ...renderIncomplete(renderer, report),
     ...renderSelection(renderer, report),
+    ...renderPolicy(renderer, report),
     renderer.wrap(`skillset: ${summarize(report)}`),
   ].join("\n\n");
 }
@@ -128,6 +133,51 @@ function renderSelection(renderer: TerminalRenderer, { selection, summary }: Lin
   ];
 }
 
+function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintReport): readonly string[] {
+  const changes = selection?.policyChanges;
+  if (policy === undefined && changes === undefined) return [];
+  const own = policy?.layers.slice(-1) ?? [];
+  return [
+    [
+      ...(policy === undefined ? ["no lint policy"] : [renderer.wrap(`policy: ${policy.layers.map(describeOrigin).join(", ")}`)]),
+      ...own.flatMap((origin) => (policy?.unusedOverrides ?? []).map((override) =>
+        renderer.wrap(`${describeOrigin({ ...origin, override })} applies to no unit`, 2)
+      )),
+      ...(changes === undefined || changes.state === "observed"
+        ? []
+        : [renderer.wrap(`changes since ${selection?.since} unknown: ${changes.reason}`, 2)]),
+      ...(changes?.state === "observed" ? changes.value : []).flatMap(({ after, before, ruleId, units }) => [
+        renderer.wrap(`${ruleId}: ${describeSetting(ruleId, before)}, now ${describeSetting(ruleId, after)}`, 2),
+        ...(units.length === 0 ? [] : [renderer.wrap(units.join(", "), 4)]),
+      ]),
+    ].join("\n"),
+  ];
+}
+
+/** Such as "warning over 500 (severity: default; limit: skillset.lint.yaml overrides[0])". */
+function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSetting): string {
+  const { max, origins, severity } = setting;
+  const severityFrom = describeOrigin(origins.severity);
+  if (severity === "off") {
+    // The limit it would have if a later setting turned it on again.
+    const kept = max === undefined || origins.max === undefined
+      ? ""
+      : `; keeps a limit of ${number(max)} (${describeOrigin(origins.max)})`;
+    return `off (${severityFrom})${kept}`;
+  }
+  const inactive = inactiveReason(ruleId, setting);
+  if (inactive !== undefined) return `does not run, because ${inactive} (severity ${severity}: ${severityFrom})`;
+  const maxFrom = origins.max === undefined ? severityFrom : describeOrigin(origins.max);
+  const from = severityFrom === maxFrom ? severityFrom : `severity: ${severityFrom}; limit: ${maxFrom}`;
+  return `${severity}${max === undefined ? "" : ` over ${number(max)}`} (${from})`;
+}
+
+function describeOrigin(origin: LintPolicyOrigin): string {
+  if (origin.kind === "default") return "default";
+  const name = origin.kind === "preset" ? `preset ${origin.name}` : origin.path;
+  return origin.override === undefined ? name : `${name} overrides[${origin.override}]`;
+}
+
 function summarize({ selection, status, summary }: LintReport): string {
   const found = summary.errors + summary.warnings === 0 ? "no problems" : problems(summary);
   switch (status) {
@@ -197,7 +247,7 @@ export function lintDiagnostics(report: LintReport): readonly SkillsetCliDiagnos
 
 /** Lint's part of `explain`, indented to sit under the path it describes. */
 export function renderLintExplanation(
-  { facts, findings, readers }: LintExplanation,
+  { facts, findings, policy, policyLayers, readers }: LintExplanation,
   options: TerminalRenderOptions = {}
 ): string {
   const renderer = createTerminalRenderer(options);
@@ -215,6 +265,15 @@ export function renderLintExplanation(
       ...renderFinding(renderer, finding, 6),
       ...(finding.remediation === undefined ? [] : [renderer.wrap(`fix: ${finding.remediation}`, 8)]),
     ]),
+    // Without a policy, every rule keeps its default.
+    ...(policyLayers.length > 0 && policy.length > 0
+      ? [
+          "    policy",
+          ...policy.map(({ ruleId, unit, ...setting }) =>
+            renderer.wrap(`${ruleId}${policy.some((other) => other.unit !== unit) ? ` for ${unit}` : ""}: ${describeSetting(ruleId, setting)}`, 6)
+          ),
+        ]
+      : []),
     ...(readers.state === "observed"
       ? [
           renderer.wrap(

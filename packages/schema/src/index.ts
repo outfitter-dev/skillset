@@ -250,9 +250,17 @@ export { validateImportCapabilityAssessments } from "./report";
 
 export {
   countRules,
+  LINT_POLICY_SEVERITIES,
+  LintPolicyError,
   parseLintPolicy,
+  policyRules,
   type CountRule,
   type LintPolicy,
+  type LintPolicyOverride,
+  type LintPolicySeverity,
+  type LintRuleOptions,
+  type ParsedLintPolicy,
+  type PolicyRule,
 } from "./lint-policy";
 
 export { lintFacts } from "./lint-facts";
@@ -279,10 +287,14 @@ export type {
   LintFinding,
   LintFindingSeverity,
   LintMissingEvidence,
+  LintPolicyChange,
+  LintPolicyOrigin,
+  LintPolicySummary,
   LintRange,
   LintReport,
   LintRuleCoverage,
   LintRuleId,
+  LintRuleSetting,
   LintSelection,
   LintSkip,
   LintUnrecognized,

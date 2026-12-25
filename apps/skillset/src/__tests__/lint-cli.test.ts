@@ -529,6 +529,153 @@ describe("check --only lint --since", () => {
   });
 });
 
+describe("lint policy", () => {
+  const TEAM = "version: 1\nrules:\n  skill/body-lines: { max: 1 }\n";
+  const POLICY = {
+    ...FILES,
+    "policies/team.yaml": TEAM,
+    "skillset.lint.yaml": [
+      "version: 1",
+      "extends: [strict, ./policies/team.yaml]",
+      "rules: { eval/skill-coverage: off }",
+      "overrides:",
+      "  - files: [.skillset/skills/beta/, .skillset/skills/gamma/]",
+      "    rules: { skill/body-lines: off }",
+      "  - files: [nowhere/]",
+      "    rules: { skill/body-lines: off }",
+    ].join("\n"),
+  };
+  const flat = (text: string) => text.replaceAll(/\s+/g, " ");
+
+  test("sets severity, limits and scope, and says which files it came from", async () => {
+    const root = await contractFixture(POLICY);
+    const { exitCode, report } = await lint(root);
+    expect(exitCode).toBe(1);
+    expect(report.findings).toMatchObject([{ owners: ["skill:alpha"], ruleId: "skill/body-lines", severity: "error", threshold: { max: 1 } }]);
+    const text = await human(root);
+    expect(text.stdout).toContain("policy: preset strict, policies/team.yaml, skillset.lint.yaml\n  skillset.lint.yaml overrides[1] applies to no unit");
+  });
+
+  test("explain shows the settings for a path and where each came from", async () => {
+    const root = await contractFixture(POLICY);
+    const alpha = flat((await runSkillsetCli("explain", ".skillset/skills/alpha/SKILL.md", "--root", root)).stdout);
+    expect(alpha).toContain("skill/body-lines: error over 1 (severity: preset strict; limit: policies/team.yaml)");
+    const beta = flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", root)).stdout);
+    expect(beta).toContain("skill/body-lines: off (skillset.lint.yaml overrides[0]); keeps a limit of 1 (policies/team.yaml)");
+    // A policy that leaves this path alone still says so.
+    const elsewhere = await contractFixture({
+      ...FILES,
+      "skillset.lint.yaml": "version: 1\noverrides:\n  - files: [.skillset/skills/alpha/]\n    rules: { skill/body-lines: off }\n",
+    });
+    expect(flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", elsewhere)).stdout))
+      .toContain("skill/body-lines: warning over 500 (default)");
+    const plain = await contractFixture(FILES);
+    expect((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", plain)).stdout).not.toContain("policy");
+  });
+
+  test("--since compares the policy with the one at the baseline, below the repository root too", async () => {
+    const root = await contractFixture(Object.fromEntries(Object.entries(POLICY).map(([path, text]) => [`nested/${path}`, text])));
+    await commitFixture(root);
+    const workspace = join(root, "nested");
+    const same = await lint(workspace, "--since", "HEAD");
+    expect(same.report.selection).toMatchObject({ policyChanges: { state: "observed", value: [] }, units: [] });
+
+    await Bun.write(join(workspace, "policies/team.yaml"), TEAM.replace("max: 1", "max: 400, severity: warning"));
+    const { exitCode, report } = await lint(workspace, "--since", "HEAD");
+    expect(exitCode).toBe(0);
+    expect(report.selection).toMatchObject({
+      changedPaths: ["policies/team.yaml"],
+      everything: "policies/team.yaml changed",
+      policyChanges: { value: [{ after: { max: 400, severity: "warning" }, before: { max: 1, severity: "error" }, ruleId: "skill/body-lines", units: ["skill:alpha"] }] },
+    });
+    expect(flat((await human(workspace, "--since", "HEAD")).stdout)).toContain(
+      "skill/body-lines: error over 1 (severity: preset strict; limit: policies/team.yaml), now warning over 400 (policies/team.yaml) skill:alpha"
+    );
+  });
+
+  test("a rule without a limit reads as one that does not run", async () => {
+    const root = await contractFixture({ ...FILES, "skillset.lint.yaml": "version: 1\nextends: [strict]\n" });
+    await commitFixture(root);
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nextends: [strict]\nrules: { workspace/plugin-count: { max: 5 } }\n");
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(
+      "workspace/plugin-count: does not run, because no limit is set (severity error: preset strict), now error over 5 (severity: preset strict; limit: skillset.lint.yaml)"
+    );
+  });
+
+  test("--since sees a policy that was added, and one that was deleted", async () => {
+    const root = await contractFixture(FILES);
+    await commitFixture(root);
+    await Bun.write(join(root, "skillset.lint.json"), `{ "version": 1, "rules": { "eval/skill-coverage": "off" } }`);
+    const added = await lint(root, "--since", "HEAD");
+    expect(added.report.selection).toMatchObject({
+      everything: "skillset.lint.json changed",
+      policyChanges: { value: [{ after: { severity: "off" }, before: { severity: "warning" }, ruleId: "eval/skill-coverage" }] },
+    });
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "policy");
+    await rm(join(root, "skillset.lint.json"));
+    const deleted = await lint(root, "--since", "HEAD");
+    expect(deleted.report.policy).toBeUndefined();
+    expect(deleted.report.selection).toMatchObject({
+      everything: "skillset.lint.json was deleted",
+      policyChanges: { value: [{ after: { severity: "warning" }, before: { severity: "off" } }] },
+    });
+    expect((await human(root, "--since", "HEAD")).stdout).toContain("no lint policy\n  eval/skill-coverage: off (skillset.lint.json), now warning (default)");
+  });
+
+  test("--since compares with the policy where the branch left the ref", async () => {
+    const root = await contractFixture(FILES);
+    await commitFixture(root);
+    await runGit(root, "branch", "base");
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nrules: { skill/body-lines: { max: 1 } }\n");
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "branch policy");
+    await runGit(root, "branch", "topic");
+    await runGit(root, "checkout", "-q", "base");
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nrules: { skill/body-lines: { max: 2 } }\n");
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "later policy");
+    await runGit(root, "checkout", "-q", "topic");
+    const { report } = await lint(root, "--since", "base");
+    expect(report.selection).toMatchObject({
+      policyChanges: { value: [{ after: { max: 1 }, before: { max: 500, origins: { max: { kind: "default" } } } }] },
+    });
+  });
+
+  test("a baseline policy that cannot be read selects everything, so that no problem is hidden", async () => {
+    const root = await contractFixture({
+      ...FILES,
+      "skillset.lint.ts": "",
+      "skillset.lint.yaml": "version: 1\nrules: { skill/body-lines: { max: 1, severity: error } }\n",
+    });
+    await commitFixture(root);
+    await rm(join(root, "skillset.lint.ts"));
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection).toMatchObject({
+      everything: "the lint policy at HEAD can't be read, so what it changed is unknown",
+      missingEvidence: [],
+      policyChanges: { state: "unavailable" },
+    });
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(
+      "changes since HEAD unknown: lint policy: found skillset.lint.yaml and skillset.lint.ts; keep one lint policy"
+    );
+  });
+
+  test("a policy that cannot be used stops lint and explain, and nothing else", async () => {
+    const root = await contractFixture({ ...FILES, "skillset.lint.yaml": "version: 1\nrules: { skill/typo: off }\n" });
+    const message = `skillset: lint policy: skillset.lint.yaml: rules names "skill/typo", which a policy cannot set`;
+    const result = await runSkillsetCli("check", "--only", "lint", "--json", "--root", root);
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.stdout).diagnostics).toMatchObject([{ code: "cli.failure", message: expect.stringContaining(message) }]);
+    const explained = await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", root);
+    expect(explained.exitCode).toBe(1);
+    expect(explained.stderr).toContain(message);
+    expect((await runSkillsetCli("build", "--yes", "--root", root)).exitCode).toBe(0);
+    expect((await runSkillsetCli("check", "--root", root)).exitCode).toBe(0);
+  });
+});
+
 describe("explain", () => {
   const explain = async (root: string, path: string) => {
     const result = await runSkillsetCli("explain", path, "--json", "--root", root);
