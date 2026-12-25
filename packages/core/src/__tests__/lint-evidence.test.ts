@@ -1,0 +1,116 @@
+import { describe, expect, test } from "bun:test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+import { widenedAccess } from "@skillset/lint";
+
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { accessOf } from "../lint-access";
+import { observeWorkspace } from "../lint-facts";
+import { collectLosses } from "../lint-losses";
+import { lintWorkspace } from "../lint-operation";
+import { loadLintPolicy } from "../lint-policy-files";
+import { loadBuildGraph } from "../resolver";
+import { targetNames } from "../targets";
+
+const REPO = join(import.meta.dir, "../../../..");
+
+async function access(files: Record<string, string>) {
+  const root = await createTestFixtureRoot("lint-evidence-");
+  for (const [path, content] of Object.entries({ "skillset.yaml": `compile:\n  targets: ${JSON.stringify(targetNames())}\n`, ...files })) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+  }
+  const graph = await loadBuildGraph(root);
+  const result = accessOf(graph, await observeWorkspace(graph));
+  if (result.state !== "observed") throw new Error(result.reason);
+  return result.value;
+}
+
+/** What each target gains when one unit's frontmatter changes. */
+async function gains(path: string, id: string, before: string, after: string) {
+  const at = (extra: string) => access({ [path]: `---\nname: x\ndescription: Use x.\n${extra}---\n\nBody.\n` });
+  const [then, now] = [(await at(before)).get(id), (await at(after)).get(id)];
+  if (then === undefined || now === undefined) throw new Error(`no access for ${id}`);
+  return Object.fromEntries([...now].flatMap(([target, value]) => {
+    const earlier = then.get(target);
+    const widened = earlier === undefined ? ["new"] : widenedAccess(earlier, value);
+    return widened.length === 0 ? [] : [[target, widened]];
+  }));
+}
+
+const skill = (before: string, after: string) => gains(".skillset/skills/x/SKILL.md", "skill:x", before, after);
+const agent = (before: string, after: string) => gains(".skillset/subagents/x.md", "agent:x", before, after);
+
+describe("access", () => {
+  test("a skill that only a person could start, and an agent now can", async () => {
+    const manual = "implicit_invocation: false\n";
+    expect(await skill(manual, "")).toEqual(
+      Object.fromEntries(targetNames().map((name) => [name, ["no longer waits for a person to invoke it"]]))
+    );
+    expect(await skill("", manual)).toEqual({});
+  });
+
+  test("a skill's tools count where they grant something", async () => {
+    expect(await skill("tools:\n  read: true\n", "tools:\n  read: true\n  write: true\n")).toHaveProperty("claude");
+    expect(await skill("tools:\n  mcp: false\n", "")).toEqual({ claude: ["no longer denies mcp__*"] });
+    expect(await skill("tools:\n  read: true\n", "tools:\n  read: true\n")).toEqual({});
+  });
+
+  test("an agent's Claude tools and permission mode", async () => {
+    const claude = (lines: string) => `claude:\n${lines}`;
+    expect(await agent(claude("  tools: Read, Grep\n"), claude("  tools: Read, Grep, Bash\n"))).toEqual({ claude: ["now allows Bash"] });
+    // Without a list, an agent inherits every tool.
+    expect(await agent(claude("  tools: Read\n"), "")).toEqual({ claude: ["now allows every tool"] });
+    expect(await agent("", claude("  permissionMode: bypassPermissions\n"))).toEqual({
+      claude: ["no longer asks before edits", "no longer asks before commands", "no longer has its calls approved or checked"],
+    });
+    expect(await agent(claude("  permissionMode: plan\n"), "")).toEqual({ claude: ["no longer runs in plan mode"] });
+    expect(await agent(claude("  disallowedTools: Bash(rm *)\n"), "")).toEqual({ claude: ["no longer denies Bash"] });
+    expect(await agent("", claude("  color: blue\n"))).toEqual({});
+  });
+
+  test("an agent's Codex sandbox and Cursor read-only flag", async () => {
+    const codex = (mode: string) => `codex:\n  sandbox_mode: ${mode}\n`;
+    expect(await agent(codex("read-only"), codex("workspace-write"))).toEqual({ codex: ["no longer limited to reading"] });
+    expect(await agent("", codex("danger-full-access"))).toEqual({ codex: ["now allows access outside the sandbox"] });
+    expect(await agent("cursor:\n  readonly: true\n", "")).toEqual({ cursor: ["no longer limited to reading"] });
+  });
+});
+
+describe("losses", () => {
+  const losses = async (fixture: string) => {
+    const graph = await loadBuildGraph(join(REPO, "fixtures", fixture));
+    const result = await collectLosses(graph, await observeWorkspace(graph));
+    if (result.state !== "observed") throw new Error(result.reason);
+    return result.value;
+  };
+
+  test("a fixture that asks for more than its targets have names each gap", async () => {
+    const found = await losses("authoring-model");
+    const hooks = found.filter(({ featureId }) => featureId === "adaptive-hooks");
+    expect(hooks.map(({ ruleId, target }) => [ruleId, target]).toSorted()).toEqual([
+      ["workspace/output-degraded", "codex"],
+      ["workspace/output-degraded", "cursor"],
+    ]);
+    expect(found.some(({ ruleId }) => ruleId === "workspace/output-unsupported")).toBe(true);
+    expect(found.every(({ reason }) => reason.length > 0)).toBe(true);
+  });
+
+  test("a tool policy that Codex and Cursor only record is unproven there", async () => {
+    const root = await createTestFixtureRoot("lint-evidence-");
+    await mkdir(join(root, ".skillset/skills/x"), { recursive: true });
+    await writeFile(join(root, "skillset.yaml"), `compile:\n  targets: ${JSON.stringify(targetNames())}\n`);
+    await writeFile(join(root, ".skillset/skills/x/SKILL.md"), "---\nname: x\ndescription: Use x.\ntools:\n  mcp: false\n---\n\nBody.\n");
+    await writeFile(join(root, "skillset.lint.yaml"), "version: 1\nextends: [portable]\n");
+    const graph = await loadBuildGraph(root);
+    const policy = await loadLintPolicy(root);
+    if (policy === undefined) throw new Error("expected a policy");
+    const report = await lintWorkspace(graph, { policy });
+    expect(report.status).toBe("passed");
+    const unproven = { owners: ["skill:x"], ruleId: "workspace/output-unproven", severity: "warning" };
+    expect(report.findings).toMatchObject([{ ...unproven, targets: ["codex"] }, { ...unproven, targets: ["cursor"] }]);
+    // The same workspace says nothing about it by default.
+    expect((await lintWorkspace(graph)).findings).toEqual([]);
+  });
+});

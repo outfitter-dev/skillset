@@ -24,12 +24,15 @@ Three readers share it, so they can't disagree about a problem:
 | The policy contract and the rules a policy can set | `packages/schema/src/lint-policy.ts` |
 | The capability rules' default limits and advice | `packages/lint/src/capability-catalog.ts` |
 | Judging the capability rules | `packages/lint/src/capability-rules.ts` |
+| Deciding whether one set of access is wider than another | `packages/lint/src/access.ts` |
+| What each skill and project agent may do on each target | `packages/core/src/lint-access.ts` |
+| Where a target gets less than the source asks for | `packages/core/src/lint-losses.ts` |
 | Presets, policy order, the setting for a path, and comparing two policies | `packages/lint/src/policy.ts` |
 | Finding and reading policy files | `loadLintPolicy` in `packages/core/src/lint-policy-files.ts` |
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
 | Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
 | What lint knows about one path | `explainWithLint` in `packages/core/src/lint-explain.ts` |
-| Git, text output, and exit codes | `check-cli.ts`, `git-changes.ts`, and `lint-presentation.ts` in `apps/skillset/src/` |
+| Git, text output, and exit codes | `check-cli.ts`, `git-changes.ts`, `git-baseline-access.ts`, and `lint-presentation.ts` in `apps/skillset/src/` |
 
 `lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph, and optionally the changed files and a policy from `loadLintPolicy`. It doesn't run Git or look for a policy file, so a caller that leaves the policy out gets the defaults.
 
@@ -106,16 +109,20 @@ With a policy, `lint.policy` gives the setting of each rule for the units that o
 
 | Rule | Default | What it judges |
 | --- | --- | --- |
-| `skill/body-characters` | 10,000 characters | The authored body and each rendered body |
+| `skill/body-characters` | 20,000 characters | The authored body and each rendered body |
 | `skill/body-lines` | 500 lines | The authored body and each rendered body |
 | `skill/description-budget` | 500 characters | The skill's description |
 | `skill/duplicate-description` | On | Skills with the same description |
 | `plugin/skill-count` | 30 skills | Skills in one plugin, without drafts |
-| `eval/skill-coverage` | On | A skill with no eval case and no activation probe |
+| `eval/skill-coverage` | Off | A skill with no eval case and no activation probe |
 | `plugin/discovery-budget` | No limit | Every description a plugin adds to discovery, for each [target](../../glossary.md#target) |
 | `workspace/plugin-count` | No limit | Plugins in the workspace |
+| `workspace/output-unsupported` | Off | Source that a target has no place for |
+| `workspace/output-degraded` | Off | Source that a target receives as an approximation |
+| `workspace/output-unproven` | Off | A policy that a target receives only as a record, with no known way to enforce it |
+| `workspace/grant-widened` | Off | A skill or project agent that may do more than it could at the baseline |
 
-The default limits are hypotheses, not provider limits or measured quality thresholds. Every default is a warning. A [lint policy](../../configuration/lint-policy.md) can change all of them, for the whole workspace or for some paths.
+Every rule that is on by default is a warning. A [lint policy](../../configuration/lint-policy.md) can change all of them, for the whole workspace or for some paths.
 
 Under a policy, each unit is judged by its own setting. A finding that several skills share, for one description, is as severe as the strictest setting among them, and a skill with that rule off isn't compared at all.
 
@@ -131,6 +138,79 @@ A finding is reported once for each mistake:
 Duplicate descriptions are compared within one plugin, and separately among standalone skills. The comparison trims the text and collapses whitespace, and it's case-sensitive.
 
 A skill that a target loads only on explicit request is left out of that target's discovery budget and duplicate comparison. Coverage lists it as `explicit-only`.
+
+## Default Limits
+
+The defaults are the recommended policy. They flag outliers in the collections we measured. They aren't provider limits, and nothing here measures whether a shorter skill works better.
+
+We counted what each limit flags in two groups, in December 2026:
+
+- **Ours:** 60 skills from eight Outfitter repositories, with 6 plugins among them. A ninth repository didn't load, so it isn't counted.
+- **Independent:** 73 skills in 14 installed plugins that don't come from those repositories. Only their source was measured, because they aren't Skillset workspaces.
+
+| Limit | Ours | Independent | Decision |
+| --- | --- | --- | --- |
+| Description over 300 characters | 27 | 35 | |
+| Description over 400 | 3 | 17 | `lean` |
+| Description over 500 | 1 | 15 | Default |
+| Body over 10,000 characters, authored | 3 | 24 | |
+| Body over 10,000, rendered | 5 | Not measured | `lean` |
+| Body over 15,000, authored | 0 | 14 | |
+| Body over 20,000, authored | 0 | 9 | Default |
+| Body over 500 lines | 0 | 1 | Default |
+| Plugins over 20 skills | 1 | 0 | `lean` |
+| Plugins over 30 skills | 0 | 0 | Default |
+| Plugins over 50 skills | 0 | 0 | |
+
+- **Body characters** went from 10,000 to 20,000. The old limit flagged a third of the independent skills. The [Agent Skills specification](https://agentskills.io/specification) recommends under 5,000 tokens and 500 lines, and 20,000 characters is about 5,000 tokens at four characters each, which is an estimate.
+- **Eval coverage** went from on to off. In our eight repositories it gave 28 of 34 findings, about half of all skills, which buried the other six. Turn it on where evals are expected.
+- **Skill count** stays at 30. The one plugin that has been over it had 48 skills, and was later consolidated to 29. A limit of 20 would still flag it, and 50 would never have.
+- **Discovery budget** stays off. `lean` sets 8,000 characters. [Claude Code](https://code.claude.com/docs/en/skills) gives its skill listing 1% of the context window, which is about that for a 200,000-token window. The number is our inference, and the listing is shared by every installed plugin.
+
+In the same eight repositories, the old defaults gave 34 budget and coverage findings and the new ones give 1.
+
+Findings that can be false positives:
+
+- A long body that a skill needs on every use, such as a reference table. The nine independent bodies over 20,000 characters are all long guides to one tool. Raise the limit for that skill.
+- A description that lists many trigger phrases on purpose. That is most of the independent ones over 500.
+- `workspace/output-unsupported` for a project-use copy of a plugin skill. It reports that the plugin's hooks or MCP servers aren't in the copy, also when the skill doesn't use them.
+
+To try a different limit on a workspace, set it in a policy and run `skillset check --only lint`. When you change a default, measure at least one collection that isn't ours, update this table, and say in the Changeset how to keep the old value.
+
+## Output Loss
+
+The three `workspace/output-*` rules read the render results that a build records, before the [unsupported-destination policy](render-results.md) decides whether to stop. The list is the same whatever that policy says. They cover hooks, tool and MCP policies, rules, and plugin manifests.
+
+| Rule | Render results | Example |
+| --- | --- | --- |
+| `workspace/output-unsupported` | `unsupported`, `lossy`, `failed` | A project-use copy without its plugin's hooks |
+| `workspace/output-degraded` | `degraded` | A hook attached to one skill, where Codex has only plugin hooks |
+| `workspace/output-unproven` | `metadata_only`, for a target | `tools: { mcp: false }`, which Codex and Cursor get as a file that nothing there enforces |
+
+A finding belongs to the unit that asked, so an override can exempt one skill. One loss with the same reason on several targets is one finding.
+
+## Wider Access
+
+`workspace/grant-widened` renders the workspace as it was at the merge base with the `--since` ref, and compares what each unit may do on each target. It works on rendered files, so it also sees a change in a plugin's or the workspace's defaults.
+
+| Unit | What is compared |
+| --- | --- |
+| Skill | Whether only a person can start it, on every target. On Claude, also `allowed-tools` and `disallowed-tools`. |
+| Project agent | Claude `tools`, `disallowedTools`, and `permissionMode`. Codex `sandbox_mode`. Cursor `readonly`. |
+
+A skill that stops waiting for a person gives a finding like `claude, codex: no longer waits for a person to invoke it`. An edit to its body gives none, and neither does a narrower grant. When it isn't certain that an old grant covers a new one, such as two path patterns, the change is reported.
+
+A unit or target that is new since the baseline has nothing to compare with, so coverage lists it as `absent`. Review a new skill's access when you add it. Without `--since` the rule is `not-applicable`. A baseline that can't be rendered, or that has a symbolic link or submodule in its source, makes the rule `incomplete`.
+
+The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and nothing is fetched.
+
+Not compared yet:
+
+- Hooks, such as a matcher that covers more tools
+- MCP servers that are added or changed
+- Agents that a plugin ships
+- Codex approval settings, or access set by a target's own settings files
+- A renamed skill, which counts as new
 
 ## Policy
 
@@ -158,11 +238,11 @@ A link in a skill body that escapes its skill is found by a source rule and also
 
 A render error without a diagnostic code is listed in `unrecognized` as `render-failed`. A source rule can list the same mistake in its own words, because such an error has nothing to match on.
 
-The report doesn't include checks that need managed output on disk, such as a duplicate root `CLAUDE.md`, or loss that the unsupported-destination policy reports.
+The report doesn't include checks that need managed output on disk, such as a duplicate root `CLAUDE.md`. Loss that the unsupported-destination policy reports is there only when a policy turns on the [output rules](#output-loss).
 
 ## Adding a Rule
 
-1. For a limit on a numeric fact, add the rule to `countRules` in `@skillset/schema` and to `capabilityRules` in `@skillset/lint`. For a capability rule without a limit, add it to `policyRules` instead of `countRules`. List it in [Lint Policy](../../configuration/lint-policy.md#rules).
+1. For a limit on a numeric fact, add the rule to `countRules` in `@skillset/schema` and to `capabilityRules` in `@skillset/lint`. For a capability rule without a limit, add it to `policyRules` instead of `countRules`. A rule that reads something other than facts takes it from `LintEvidence`, which is gathered only when the policy can turn the rule on. List it in [Lint Policy](../../configuration/lint-policy.md#rules).
 2. For a new compiler diagnostic, add its code to `SOURCE_CHECKS` or `RENDER_CHECKS`.
 3. Cover the limit and one above it, and each reason the rule can skip a unit.
 
@@ -173,6 +253,9 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 ## Evidence
 
 - `packages/lint/src/__tests__/capability-rules.test.ts` covers the boundary of every limit, unavailable values, contributors in the unit of the limit, and the single finding for source and rendered breaches.
+- `packages/lint/src/__tests__/evidence-rules.test.ts` covers the presets, when one grant covers another, and the output and access rules, with exemptions and unknown evidence.
+- `packages/core/src/__tests__/lint-evidence.test.ts` covers the access each target's files give, a user-only skill that opens up, and the losses of a real fixture.
+- `apps/skillset/src/__tests__/lint-access-cli.test.ts` compares access with a Git baseline, with a harmless edit, a new skill, and baselines that can't be used.
 - `packages/lint/src/__tests__/policy.test.ts` covers shared ancestors, collisions, turning a rule off and on, inherited options, cycles, origins, and the comparison.
 - `packages/schema/src/__tests__/lint-policy.test.ts` and `packages/core/src/__tests__/lint-policy-files.test.ts` cover invalid settings, patterns, and files, and that YAML and JSON agree.
 - `scripts/__tests__/lint-policy/policy.test.ts` checks that a typed policy agrees with both, in a native binary that runs none of its code.

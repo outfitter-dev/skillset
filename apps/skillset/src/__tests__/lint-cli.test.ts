@@ -17,7 +17,10 @@ const FILES = {
   ".skillset/skills/alpha/SKILL.md": skill("alpha", "{{> shared:outer.md}}"),
   ".skillset/skills/beta/SKILL.md": skill("beta"),
   ".skillset/skills/gamma/SKILL.md": skill("gamma"),
+  // One finding for every skill.
+  "skillset.lint.yaml": "version: 1\nrules: { eval/skill-coverage: warning }\n",
 };
+const { "skillset.lint.yaml": _policy, ...WITHOUT_POLICY } = FILES;
 const BLOCKED = { ...FILES, ".skillset/skills/beta/SKILL.md": skill("beta", "!`a; b`") };
 const BROKEN = { ...FILES, ".skillset/skills/gamma/SKILL.md": skill("gamma", "{{> shared:missing.md}}") };
 
@@ -355,7 +358,7 @@ describe("check --only lint --since", () => {
     await commitFixture(join(root, ".skillset"));
     await write(root, ".gitignore", ".skillset/\n");
     await runGit(root, "init", "-q");
-    await runGit(root, "add", ".gitignore", "skillset.yaml");
+    await runGit(root, "add", ".gitignore", "skillset.lint.yaml", "skillset.yaml");
     await runGit(root, "commit", "-qm", "base");
     const { exitCode, report } = await lint(root, "--since", "HEAD");
     expect(exitCode).toBe(1);
@@ -569,7 +572,7 @@ describe("lint policy", () => {
     });
     expect(flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", elsewhere)).stdout))
       .toContain("skill/body-lines: warning over 500 (default)");
-    const plain = await contractFixture(FILES);
+    const plain = await contractFixture(WITHOUT_POLICY);
     expect((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", plain)).stdout).not.toContain("policy");
   });
 
@@ -603,13 +606,13 @@ describe("lint policy", () => {
   });
 
   test("--since sees a policy that was added, and one that was deleted", async () => {
-    const root = await contractFixture(FILES);
+    const root = await contractFixture(WITHOUT_POLICY);
     await commitFixture(root);
-    await Bun.write(join(root, "skillset.lint.json"), `{ "version": 1, "rules": { "eval/skill-coverage": "off" } }`);
+    await Bun.write(join(root, "skillset.lint.json"), `{ "version": 1, "rules": { "eval/skill-coverage": "warning" } }`);
     const added = await lint(root, "--since", "HEAD");
     expect(added.report.selection).toMatchObject({
       everything: "skillset.lint.json changed",
-      policyChanges: { value: [{ after: { severity: "off" }, before: { severity: "warning" }, ruleId: "eval/skill-coverage" }] },
+      policyChanges: { value: [{ after: { severity: "warning" }, before: { severity: "off" }, ruleId: "eval/skill-coverage" }] },
     });
     await runGit(root, "add", "-A");
     await runGit(root, "commit", "-qm", "policy");
@@ -618,13 +621,13 @@ describe("lint policy", () => {
     expect(deleted.report.policy).toBeUndefined();
     expect(deleted.report.selection).toMatchObject({
       everything: "skillset.lint.json was deleted",
-      policyChanges: { value: [{ after: { severity: "warning" }, before: { severity: "off" } }] },
+      policyChanges: { value: [{ after: { severity: "off" }, before: { severity: "warning" } }] },
     });
-    expect((await human(root, "--since", "HEAD")).stdout).toContain("no lint policy\n  eval/skill-coverage: off (skillset.lint.json), now warning (default)");
+    expect((await human(root, "--since", "HEAD")).stdout).toContain("no lint policy\n  eval/skill-coverage: warning (skillset.lint.json), now off (default)");
   });
 
   test("--since compares with the policy where the branch left the ref", async () => {
-    const root = await contractFixture(FILES);
+    const root = await contractFixture(WITHOUT_POLICY);
     await commitFixture(root);
     await runGit(root, "branch", "base");
     await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nrules: { skill/body-lines: { max: 1 } }\n");
@@ -681,7 +684,7 @@ describe("explain", () => {
     const result = await runSkillsetCli("explain", path, "--json", "--root", root);
     return { ...result, data: JSON.parse(result.stdout).data };
   };
-  const LARGE = { ...FILES, ".skillset/shared/inner.md": `${"Long line of text. ".repeat(600)}\n` };
+  const LARGE = { ...FILES, ".skillset/shared/inner.md": `${"Long line of text. ".repeat(1200)}\n` };
 
   test("a partial lists its readers and what it adds to", async () => {
     const root = await contractFixture(LARGE);
@@ -702,7 +705,7 @@ describe("explain", () => {
     expect(text.exitCode).toBe(0);
     expect(text.stdout).toContain("warning skill/body-characters");
     expect(text.stdout).toMatch(/\+[\d,]+ characters from\s+\.skillset\/shared\/outer\.md/);
-    expect(text.stdout).toMatch(/body is 11,\d{3} characters; the limit is 10,000/);
+    expect(text.stdout).toMatch(/body is 22,\d{3} characters; the limit is 20,000/);
     expect(text.stdout).toMatch(/measured \.skillset\/skills\/alpha\/SKILL\.md\n\s+description characters \d+, body characters \d+, body lines \d+/);
   });
 

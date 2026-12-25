@@ -74,7 +74,7 @@ const judge = (ruleId: CapabilityRuleId, ...input: Parameters<typeof runCapabili
 const EXCESS: Readonly<Record<keyof typeof countRules, string>> = {
   "plugin/discovery-budget": "skill descriptions add up to 8 characters; the limit is 7",
   "plugin/skill-count": "plugin has 31 skills; the limit is 30",
-  "skill/body-characters": "body is 10,001 characters; the limit is 10,000",
+  "skill/body-characters": "body is 20,001 characters; the limit is 20,000",
   "skill/body-lines": "body is 501 lines; the limit is 500",
   "skill/description-budget": "description is 501 characters; the limit is 500",
   "workspace/plugin-count": "workspace has 8 plugins; the limit is 7",
@@ -123,7 +123,7 @@ describe("budget rules", () => {
     const set = facts([skillUnit("a"), skillUnit("b")], [fact("skill/bodyLines", "a", seen(501)), ...described]);
     expect(judge("skill/body-lines", set, strict).findings).toMatchObject([{ severity: "error", threshold: { max: 500 } }]);
     expect(judge("skill/duplicate-description", set, strict).findings).toMatchObject([{ severity: "warning" }]);
-    expect(judge("eval/skill-coverage", set, strict).findings).toMatchObject([{ severity: "warning" }, { severity: "warning" }]);
+    expect(judge("eval/skill-coverage", set, strict).coverage?.state).toBe("disabled");
   });
 
   test("each unit is judged by its own settings, and one that is off is skipped even without evidence", async () => {
@@ -189,23 +189,23 @@ describe("budget rules", () => {
 
   test("report an authored breach once and leave its rendered copies out", () => {
     const { findings } = judge("skill/body-characters", facts([skillUnit("s")], [
-      fact("skill/bodyCharacters", "s", seen(10_001)),
-      fact("skill/bodyCharacters", "s", seen(10_002), rendered("a/SKILL.md")),
+      fact("skill/bodyCharacters", "s", seen(20_001)),
+      fact("skill/bodyCharacters", "s", seen(20_002), rendered("a/SKILL.md")),
     ]));
-    expect(findings).toMatchObject([{ actual: 10_001, message: "body is 10,001 characters; the limit is 10,000", phase: "source" }]);
+    expect(findings).toMatchObject([{ actual: 20_001, message: "body is 20,001 characters; the limit is 20,000", phase: "source" }]);
     expect(findings[0]).not.toHaveProperty("artifacts");
   });
 
   test("report the rendered size of an authored breach that includes make worse", () => {
     const { findings } = judge("skill/body-characters", facts([skillUnit("s")], [
-      fact("skill/bodyCharacters", "s", seen(10_013)),
+      fact("skill/bodyCharacters", "s", seen(20_013)),
       fact("skill/bodyCharacters", "s", seen(30_000), rendered("a/SKILL.md")),
     ], [inline(["s/SKILL.md"], "note.md", { characters: 20_000 }, 3)]));
     expect(findings).toMatchObject([{
       actual: 30_000,
       artifacts: ["a/SKILL.md"],
       contributors: [{ amount: 20_000, path: "note.md" }],
-      message: "body is 30,000 characters (10,013 before includes); the limit is 10,000",
+      message: "body is 30,000 characters (20,013 before includes); the limit is 20,000",
       phase: "rendered",
       range: { line: 3, path: "s/SKILL.md" },
     }]);
@@ -228,9 +228,9 @@ describe("budget rules", () => {
   test("report a rendered breach at its largest include, with every file over", () => {
     const { findings } = judge("skill/body-characters", facts([skillUnit("s")], [
       fact("skill/bodyCharacters", "s", seen(900)),
-      fact("skill/bodyCharacters", "s", seen(11_000), rendered("a/SKILL.md")),
-      fact("skill/bodyCharacters", "s", seen(12_000), rendered("b/SKILL.md", "codex")),
-      fact("skill/bodyCharacters", "s", seen(10_000), rendered("c/SKILL.md")),
+      fact("skill/bodyCharacters", "s", seen(21_000), rendered("a/SKILL.md")),
+      fact("skill/bodyCharacters", "s", seen(22_000), rendered("b/SKILL.md", "codex")),
+      fact("skill/bodyCharacters", "s", seen(20_000), rendered("c/SKILL.md")),
     ], [
       inline(["s/SKILL.md"], "small.md", { characters: 4000 }, 3),
       inline(["s/SKILL.md"], "nesting.md", { characters: 100 }, 9),
@@ -245,7 +245,7 @@ describe("budget rules", () => {
       inline(["s/SKILL.md", "small.md", "page.md"], "long.md", { characters: 90_000 }, 1),
     ]));
     expect(findings).toMatchObject([{
-      actual: 12_000,
+      actual: 22_000,
       artifacts: ["a/SKILL.md", "b/SKILL.md"],
       contributors: [
         { amount: 7100, path: "nesting.md", reference: { column: 1, line: 9, path: "s/SKILL.md" } },
@@ -308,25 +308,31 @@ describe("eval coverage", () => {
       fact("eval/activationProbeCount", "s", probes),
     ]);
   const none = { reason: "none declared", state: "absent" } as const;
+  const asked = resolve({ rules: { "eval/skill-coverage": "warning" } });
 
-  test("accept a case or a probe", () => {
+  test("is off until a policy asks for it", async () => {
+    expect(judge("eval/skill-coverage", set(none, none)).coverage?.state).toBe("disabled");
+    expect(judge("eval/skill-coverage", set(none, none), await asked).coverage?.state).toBe("ran");
+  });
+
+  test("accept a case or a probe", async () => {
     for (const input of [set(seen(1), none), set(none, seen(1)), set(seen(1), unavailable)]) {
-      expect(judge("eval/skill-coverage", input)).toMatchObject({ coverage: { evaluated: 1, state: "ran" }, findings: [] });
+      expect(judge("eval/skill-coverage", input, await asked)).toMatchObject({ coverage: { evaluated: 1, state: "ran" }, findings: [] });
     }
   });
 
-  test("report neither, and an empty declaration", () => {
+  test("report neither, and an empty declaration", async () => {
     for (const input of [set(none, none), set(seen(0), seen(0))]) {
-      expect(judge("eval/skill-coverage", input).findings).toMatchObject([{ actual: 0, range: { path: "s/SKILL.md" } }]);
+      expect(judge("eval/skill-coverage", input, await asked).findings).toMatchObject([{ actual: 0, range: { path: "s/SKILL.md" } }]);
     }
   });
 
-  test("stay incomplete when declarations cannot be read, and skip drafts", () => {
-    expect(judge("eval/skill-coverage", set(none, unavailable))).toMatchObject({
+  test("stay incomplete when declarations cannot be read, and skip drafts", async () => {
+    expect(judge("eval/skill-coverage", set(none, unavailable), await asked)).toMatchObject({
       coverage: { skipped: [{ reason: "unavailable", unit: "s" }], state: "incomplete" },
       findings: [],
     });
-    expect(judge("eval/skill-coverage", set(none, none, true))).toMatchObject({
+    expect(judge("eval/skill-coverage", set(none, none, true), await asked)).toMatchObject({
       coverage: { skipped: [{ reason: "draft" }], state: "not-applicable" },
       findings: [],
     });
