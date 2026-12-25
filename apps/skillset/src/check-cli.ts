@@ -132,7 +132,10 @@ async function readChanges(
     readWorkingChanges(graph.rootPath, since, lintedLocations(graph, policy)),
     readBaselinePolicy(graph.rootPath, since),
   ]);
-  if (baseline.state !== "observed") return { paths, policy: baseline, since };
+  if (baseline.state !== "observed") {
+    // Without a baseline commit, the paths already say why.
+    return { paths, ...(paths.state === "observed" ? { policy: baseline } : {}), since };
+  }
   if (baseline.value === undefined && policy === undefined) return { paths, since };
   return { paths, policy: { state: "observed", value: baseline.value ?? [] }, since };
 }

@@ -1,6 +1,6 @@
 import type { TARGET_NAMES } from "./contracts";
 import type { LintFact, LintObservation, LintPhase, LintScope, LintUnit } from "./lint-facts";
-import type { LintPolicySeverity } from "./lint-policy";
+import type { LintPolicySeverity, policyRules } from "./lint-policy";
 
 type TargetName = (typeof TARGET_NAMES)[number];
 
@@ -100,7 +100,7 @@ export interface LintRuleSetting {
 export interface LintPolicyChange {
   readonly after: LintRuleSetting;
   readonly before: LintRuleSetting;
-  readonly ruleId: LintRuleId;
+  readonly ruleId: keyof typeof policyRules;
   /** Empty when the workspace has no unit that the rule judges. */
   readonly units: readonly string[];
 }
@@ -179,7 +179,9 @@ export interface LintExplanation {
   /** Findings about `units`, and those that the path's text adds to. */
   readonly findings: readonly LintFinding[];
   /** What each rule a policy can set does for `units`. */
-  readonly policy: readonly (LintRuleSetting & { readonly ruleId: LintRuleId; readonly unit: string })[];
+  readonly policy: readonly (LintRuleSetting & { readonly ruleId: keyof typeof policyRules; readonly unit: string })[];
+  /** Where the workspace's policy comes from, as in the report. Empty without one. */
+  readonly policyLayers: readonly LintPolicyOrigin[];
   /** Units that read the path as shared text, or why they are unknown. */
   readonly readers: LintObservation<{
     /** Size of the text each reader includes. Missing when no unit includes it. */

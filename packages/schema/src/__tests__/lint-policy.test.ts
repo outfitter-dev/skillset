@@ -41,6 +41,7 @@ describe("lint policy contract", () => {
   test.each([
     ["./a/./b.md", "a/b.md"],
     ["a/", "a/**"],
+    ["a/{b,c-{d,e}}/*.md", "a/{b,c-{d,e}}/*.md"],
     ["./", "**"],
     ["**/*.md", "**/*.md"],
     ["a/{b,c}/?.md", "a/{b,c}/?.md"],
@@ -48,7 +49,7 @@ describe("lint policy contract", () => {
     expect(matching(pattern)).toEqual([normalized]);
   });
 
-  test.each(["", " a", "a\\b", "!a", "/a", "C:/a", "../a", "a/../b", "a//b", "a[bc]", "{a,b", "a}{b", "a**", "."])(
+  test.each(["", " a", "a\\b", "!a", "./!a", "{a/,b/}", "{a/b,c}/d", "{../x,y}/a", "{..,x}/a", "/a", "C:/a", "../a", "a/../b", "a//b", "a[bc]", "{a,b", "a}{b", "a**", "."])(
     "the pattern %p is an error",
     (pattern) => {
       expect(() => matching(pattern)).toThrow("overrides[0].files has an invalid pattern");

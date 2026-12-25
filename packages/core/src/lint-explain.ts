@@ -80,6 +80,7 @@ export async function explainLint(
     findings: report.findings.filter((finding) =>
       finding.owners.some((owner) => units.has(owner)) || contributesTo(facts, file, finding)
     ),
+    policyLayers: (policy ?? []).map(({ origin }) => origin),
     policy: facts.units.filter(({ draft, id }) => !draft && units.has(id)).flatMap((unit) =>
       rulesFor(policy ?? [], unit).map((rule) => ({ ...rule, unit: unit.id }))
     ),

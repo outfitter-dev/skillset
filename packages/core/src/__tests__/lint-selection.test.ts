@@ -250,6 +250,21 @@ describe("changed-only selection", () => {
     }
   });
 
+  test("a policy file in Skillset's own cache still counts when Git ignores it", async () => {
+    const { graph, policy } = await loadWithPolicy({
+      ".skillset/cache/team.yaml": "version: 1\n",
+      "skillset.lint.yaml": "version: 1\nextends: [./.skillset/cache/team.yaml]\n",
+    });
+    for (const [path, everything] of [
+      ["!.skillset/cache/team.yaml", "Git ignores .skillset/cache/team.yaml, so whether it changed is unknown"],
+      ["!.skillset/cache/", "Git lists .skillset/cache/ but not what changed inside it"],
+      ["!.skillset/cache/other.yaml", undefined],
+    ] as const) {
+      const { selection } = await lintWorkspace(graph, { changes: changes(path), policy });
+      expect(selection?.everything).toBe(everything);
+    }
+  });
+
   test("the comparison covers every unit, whichever ones are selected", async () => {
     const { graph, policy } = await loadWithPolicy({
       "skillset.lint.yaml": "version: 1\noverrides:\n  - files: ['.skillset/plugins/two/**']\n    rules: { eval/skill-coverage: error }\n",
@@ -262,7 +277,11 @@ describe("changed-only selection", () => {
     });
     expect((await compare({ state: "observed", value: policy }))?.policyChanges).toEqual({ state: "observed", value: [] });
     const gone = { reason: "gone", state: "unavailable" } as const;
-    expect(await compare(gone)).toMatchObject({ missingEvidence: [], policyChanges: gone });
+    expect(await compare(gone)).toMatchObject({
+      everything: "the lint policy at main can't be read, so what it changed is unknown",
+      missingEvidence: [],
+      policyChanges: gone,
+    });
     expect(await compare(undefined)).not.toHaveProperty("policyChanges");
   });
 });

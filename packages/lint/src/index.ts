@@ -32,6 +32,7 @@ export { capabilityRules, type CapabilityRule, type CapabilityRuleId } from "./c
 export { bodyIncludes, runCapabilityRules } from "./capability-rules";
 export {
   comparePolicies,
+  inactiveReason,
   orderPolicyLayers,
   rulesFor,
   settingFor,

@@ -1,7 +1,9 @@
+import { inactiveReason } from "@skillset/lint";
 import type {
   LintExplanation,
   LintFact,
   LintFinding,
+  LintPolicyChange,
   LintPolicyOrigin,
   LintReport,
   LintRuleSetting,
@@ -145,7 +147,7 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
         ? []
         : [renderer.wrap(`changes since ${selection?.since} unknown: ${changes.reason}`, 2)]),
       ...(changes?.state === "observed" ? changes.value : []).flatMap(({ after, before, ruleId, units }) => [
-        renderer.wrap(`${ruleId}: ${describeSetting(before)}, now ${describeSetting(after)}`, 2),
+        renderer.wrap(`${ruleId}: ${describeSetting(ruleId, before)}, now ${describeSetting(ruleId, after)}`, 2),
         ...(units.length === 0 ? [] : [renderer.wrap(units.join(", "), 4)]),
       ]),
     ].join("\n"),
@@ -153,9 +155,12 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
 }
 
 /** Such as "warning over 500 (severity: default; limit: skillset.lint.yaml overrides[0])". */
-function describeSetting({ max, origins, severity }: LintRuleSetting): string {
+function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSetting): string {
+  const { max, origins, severity } = setting;
   const severityFrom = describeOrigin(origins.severity);
   if (severity === "off") return `off (${severityFrom})`;
+  const inactive = inactiveReason(ruleId, setting);
+  if (inactive !== undefined) return `does not run, because ${inactive} (severity ${severity}: ${severityFrom})`;
   const maxFrom = origins.max === undefined ? severityFrom : describeOrigin(origins.max);
   const from = severityFrom === maxFrom ? severityFrom : `severity: ${severityFrom}; limit: ${maxFrom}`;
   return `${severity}${max === undefined ? "" : ` over ${number(max)}`} (${from})`;
@@ -236,7 +241,7 @@ export function lintDiagnostics(report: LintReport): readonly SkillsetCliDiagnos
 
 /** Lint's part of `explain`, indented to sit under the path it describes. */
 export function renderLintExplanation(
-  { facts, findings, policy, readers }: LintExplanation,
+  { facts, findings, policy, policyLayers, readers }: LintExplanation,
   options: TerminalRenderOptions = {}
 ): string {
   const renderer = createTerminalRenderer(options);
@@ -255,11 +260,11 @@ export function renderLintExplanation(
       ...(finding.remediation === undefined ? [] : [renderer.wrap(`fix: ${finding.remediation}`, 8)]),
     ]),
     // Without a policy, every rule keeps its default.
-    ...(policy.some(({ origins }) => [origins.severity, origins.max].some((origin) => origin !== undefined && origin.kind !== "default"))
+    ...(policyLayers.length > 0 && policy.length > 0
       ? [
           "    policy",
           ...policy.map(({ ruleId, unit, ...setting }) =>
-            renderer.wrap(`${ruleId}${policy.some((other) => other.unit !== unit) ? ` for ${unit}` : ""}: ${describeSetting(setting)}`, 6)
+            renderer.wrap(`${ruleId}${policy.some((other) => other.unit !== unit) ? ` for ${unit}` : ""}: ${describeSetting(ruleId, setting)}`, 6)
           ),
         ]
       : []),

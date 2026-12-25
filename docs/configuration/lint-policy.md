@@ -75,10 +75,10 @@ A file that is extended more than once applies once, at its first place. A file 
 | `*` | Any part of one name |
 | `**` | Any number of directories. It must be a whole name between slashes. |
 | `?` | One character |
-| `{a,b}` | Either one |
+| `{a,b}` | Either one, within one name |
 | `name/` | Everything below the directory, like `name/**` |
 
-A pattern with brackets, backslashes, a leading `!` or `/`, `..`, or braces that don't match is an error. Matching is case-sensitive.
+A pattern with brackets, backslashes, a leading `!` or `/`, `..`, a slash inside braces, or braces that don't match is an error. Matching is case-sensitive.
 
 An override of the workspace's own policy that applies to no unit is listed in the report, because it usually means a path was renamed.
 
@@ -92,6 +92,6 @@ policy
   eval/skill-coverage: off (skillset.lint.yaml overrides[0])
 ```
 
-`skillset check --only lint --since <ref>` compares the policy with the one at that ref, and lists each rule whose severity, limit, or scope is different, with the units it affects. That includes a change in a file the policy extends. A changed policy file selects every unit.
+`skillset check --only lint --since <ref>` compares the policy with the one where your branch left that ref, and lists each rule whose severity, limit, or scope is different, with the units it affects. That includes a change in a file the policy extends. A changed policy file selects every unit, and so does an earlier policy that can't be read.
 
 A policy that can't be used stops both commands with an error that names the file and the setting.

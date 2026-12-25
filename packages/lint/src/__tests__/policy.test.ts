@@ -114,6 +114,13 @@ describe("comparison", () => {
   const compare = async (before: Files, after: Files, over = units) =>
     comparePolicies(await resolve(before), await resolve(after), over);
 
+  test("a draft is no reason to report a change, or to call an override used", async () => {
+    const draft = { ...skill("c"), draft: true };
+    const files = { [ROOT]: { overrides: [{ files: [draft.path], rules: { [LINES]: "off" } }] } } as const;
+    expect(await compare({ [ROOT]: {} }, files, [...units, draft])).toEqual([]);
+    expect(summarizePolicy(await resolve(files), [...units, draft]).unusedOverrides).toEqual([0]);
+  });
+
   test("a changed extended policy shows its new severity and limit", async () => {
     const root = { [ROOT]: { extends: ["./team.yaml"] } };
     expect(await compare(

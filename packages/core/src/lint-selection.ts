@@ -27,7 +27,10 @@ export interface LintChangedPath {
 
 export interface LintChanges {
   readonly paths: LintObservation<readonly LintChangedPath[]>;
-  /** The policy at the baseline, empty when it had none. Missing when neither side has a policy. */
+  /**
+   * The policy at the baseline, empty when it had none. Missing when neither
+   * side has a policy, or when `paths` already says why the baseline is unknown.
+   */
   readonly policy?: LintObservation<ResolvedLintPolicy>;
   readonly since: string;
 }
@@ -87,7 +90,7 @@ function isSourceFile(graph: BuildGraph, file: string): boolean {
   const entry = sourceEntry(graph, file);
   return entry === undefined
     ? sourceInputs(graph).some((input) => overlaps(input, file))
-    : !STATE_ENTRIES.has(entry) || isConfigInput(graph, file);
+    : !STATE_ENTRIES.has(entry) || configInputs(graph).some((input) => overlaps(input, file));
 }
 
 /** Whether `file` is at or below `input`, or is a directory around it. */
@@ -105,15 +108,17 @@ export function selectChanged(
   workspace: BuildGraph,
   facts: LintFactSet,
   generated: ReadonlySet<string>,
-  { paths, since }: LintChanges,
+  { paths, policy: baseline, since }: LintChanges,
   policy?: ResolvedLintPolicy
 ): Omit<LintSelection, "notSelected"> {
   const graph = withPolicyFiles(workspace, policy);
   const missingEvidence: LintMissingEvidence[] = [];
   const changed = paths.state === "observed"
     ? paths.value
-      // Skillset's own cache is usually ignored, and it is never a change.
-      .filter(({ kind, path: file }) => kind !== "ignored" || !STATE_ENTRIES.has(sourceEntry(graph, file) ?? ""))
+      // Skillset's own cache is usually ignored, and it is not a change unless configuration is read from it.
+      .filter(({ kind, path: file }) =>
+        kind !== "ignored" || !STATE_ENTRIES.has(sourceEntry(graph, file) ?? "") || isSourceFile(graph, file)
+      )
       .toSorted((left, right) => compareStrings(left.path, right.path))
     : [];
   if (paths.state !== "observed") missingEvidence.push({ code: "baseline-unavailable", message: paths.reason });
@@ -131,6 +136,9 @@ export function selectChanged(
   let everything = missingEvidence.length > 0
     ? "some evidence is missing"
     : link && `${link} is a symbolic link, so Git can't tell what changed behind it`;
+  if (baseline !== undefined && baseline.state !== "observed") {
+    everything ??= `the lint policy at ${since} can't be read, so what it changed is unknown`;
+  }
   for (const change of sources) {
     const reason = everythingReason(graph, facts, change);
     everything ??= reason;

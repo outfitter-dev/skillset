@@ -83,6 +83,8 @@ describe("lint policy files", () => {
     ["a path outside the workspace", { "skillset.lint.yaml": extending("./p/../../a.yaml") }, "which is outside the workspace"],
     ["a Windows path", { "skillset.lint.yaml": extending("./..\\a.yaml") }, "separate directories with /"],
     ["a directory", { "p.yaml/a": "", "skillset.lint.yaml": extending("./p.yaml") }, "p.yaml is a directory"],
+    ["a name that is too long", { "skillset.lint.yaml": extending(`./${"a".repeat(300)}.yaml`) }, `a.yaml" can't be read (ENAMETOOLONG)`],
+    ["a name that no file can have", { "skillset.lint.yaml": extending("./a\0.yaml") }, `"a\\u0000.yaml" can't be read`],
     ["an error in an extended file", { "a.yaml": "version: 2\n", "skillset.lint.yaml": extending("./a.yaml") }, "lint policy: a.yaml: the policy must have version: 1"],
     ["a cycle", { "skillset.lint.yaml": extending("./skillset.lint.yaml") }, "which is a cycle"],
     ["an empty file", { "skillset.lint.yaml": "" }, "the policy must be a mapping"],

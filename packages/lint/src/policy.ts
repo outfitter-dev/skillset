@@ -89,6 +89,10 @@ const applies = (
   path: string
 ): boolean => matches(files, path) && !matches(exclude, path);
 
+/** Rules never judge a draft, so no setting matters to one. */
+const judges = (ruleId: CapabilityRuleId, { draft, kind }: LintUnitSource): boolean =>
+  !draft && kind === policyRules[ruleId].subject;
+
 /** What a rule does for the unit authored at `path`, or without one, before any override. */
 export const settingFor = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId, path?: string): LintRuleSetting => {
   const { defaultMax } = capabilityRules[ruleId];
@@ -138,9 +142,9 @@ export const summarizePolicy = (policy: ResolvedLintPolicy, units: readonly Lint
   layers: policy.map(({ origin }) => origin),
   // Only the workspace's own overrides: one it extends can be written for other workspaces.
   unusedOverrides: (policy.at(-1)?.policy.overrides ?? []).flatMap((override, index) =>
-    units.some(({ kind, path }) =>
-      applies(override, path) &&
-      RULE_IDS.some((ruleId) => override.rules[ruleId] !== undefined && policyRules[ruleId].subject === kind)
+    units.some((unit) =>
+      applies(override, unit.path) &&
+      RULE_IDS.some((ruleId) => override.rules[ruleId] !== undefined && judges(ruleId, unit))
     ) ? [] : [index]
   ),
 });
@@ -154,7 +158,7 @@ export const comparePolicies = (
   RULE_IDS.flatMap((ruleId) => {
     const effect = (setting: LintRuleSetting) =>
       inactiveReason(ruleId, setting) === undefined ? `${setting.severity} ${setting.max}` : "off";
-    const judged = units.filter(({ kind }) => kind === policyRules[ruleId].subject);
+    const judged = units.filter((unit) => judges(ruleId, unit));
     const groups = new Map<string, LintPolicyChange & { readonly units: string[] }>();
     for (const unit of judged.length === 0 ? [undefined] : judged) {
       const change = {

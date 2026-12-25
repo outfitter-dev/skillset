@@ -103,16 +103,19 @@ function parseData(file: string, text: string): unknown {
 
 function readFromWorkspace(rootPath: string): ReadPolicyFile {
   return async (file) => {
-    const link = findLink(rootPath, [file], [], () => false);
-    if (link !== undefined) throw new LintPolicyError(`${link} is a symbolic link; a lint policy must be a regular file`);
     try {
+      const link = findLink(rootPath, [file], [], () => false);
+      if (link !== undefined) throw new LintPolicyError(`${link} is a symbolic link; a lint policy must be a regular file`);
       return await readFile(path.join(rootPath, file), "utf8");
     } catch (error) {
       if (isMissingPathError(error, MISSING_PATH_ENOENT_OR_ENOTDIR)) return undefined;
-      if (error instanceof Error && "code" in error && error.code === "EISDIR") {
-        throw new LintPolicyError(`${file} is a directory; a lint policy must be a regular file`, { cause: error });
-      }
-      throw error;
+      if (!(error instanceof Error && "code" in error)) throw error;
+      throw new LintPolicyError(
+        error.code === "EISDIR"
+          ? `${file} is a directory; a lint policy must be a regular file`
+          : `${JSON.stringify(file)} can't be read (${String(error.code)})`,
+        { cause: error }
+      );
     }
   };
 }

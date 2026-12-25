@@ -562,6 +562,13 @@ describe("lint policy", () => {
     expect(alpha).toContain("skill/body-lines: error over 1 (severity: preset strict; limit: policies/team.yaml)");
     const beta = flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", root)).stdout);
     expect(beta).toContain("skill/body-lines: off (skillset.lint.yaml overrides[0])");
+    // A policy that leaves this path alone still says so.
+    const elsewhere = await contractFixture({
+      ...FILES,
+      "skillset.lint.yaml": "version: 1\noverrides:\n  - files: [.skillset/skills/alpha/]\n    rules: { skill/body-lines: off }\n",
+    });
+    expect(flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", elsewhere)).stdout))
+      .toContain("skill/body-lines: warning over 500 (default)");
     const plain = await contractFixture(FILES);
     expect((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", plain)).stdout).not.toContain("policy");
   });
@@ -586,6 +593,15 @@ describe("lint policy", () => {
     );
   });
 
+  test("a rule without a limit reads as one that does not run", async () => {
+    const root = await contractFixture({ ...FILES, "skillset.lint.yaml": "version: 1\nextends: [strict]\n" });
+    await commitFixture(root);
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nextends: [strict]\nrules: { workspace/plugin-count: { max: 5 } }\n");
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(
+      "workspace/plugin-count: does not run, because no limit is set (severity error: preset strict), now error over 5 (severity: preset strict; limit: skillset.lint.yaml)"
+    );
+  });
+
   test("--since sees a policy that was added, and one that was deleted", async () => {
     const root = await contractFixture(FILES);
     await commitFixture(root);
@@ -607,15 +623,42 @@ describe("lint policy", () => {
     expect((await human(root, "--since", "HEAD")).stdout).toContain("no lint policy\n  eval/skill-coverage: off (skillset.lint.json), now warning (default)");
   });
 
-  test("a baseline policy that cannot be read leaves the comparison unknown and the check complete", async () => {
-    const root = await contractFixture({ ...FILES, "skillset.lint.yaml": "version: 0\n" });
+  test("--since compares with the policy where the branch left the ref", async () => {
+    const root = await contractFixture(FILES);
     await commitFixture(root);
-    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\n");
+    await runGit(root, "branch", "base");
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nrules: { skill/body-lines: { max: 1 } }\n");
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "branch policy");
+    await runGit(root, "branch", "topic");
+    await runGit(root, "checkout", "-q", "base");
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\nrules: { skill/body-lines: { max: 2 } }\n");
+    await runGit(root, "add", "-A");
+    await runGit(root, "commit", "-qm", "later policy");
+    await runGit(root, "checkout", "-q", "topic");
+    const { report } = await lint(root, "--since", "base");
+    expect(report.selection).toMatchObject({
+      policyChanges: { value: [{ after: { max: 1 }, before: { max: 500, origins: { max: { kind: "default" } } } }] },
+    });
+  });
+
+  test("a baseline policy that cannot be read selects everything, so that no problem is hidden", async () => {
+    const root = await contractFixture({
+      ...FILES,
+      "skillset.lint.ts": "",
+      "skillset.lint.yaml": "version: 1\nrules: { skill/body-lines: { max: 1, severity: error } }\n",
+    });
+    await commitFixture(root);
+    await rm(join(root, "skillset.lint.ts"));
     const { exitCode, report } = await lint(root, "--since", "HEAD");
-    expect(exitCode).toBe(0);
-    expect(report.selection).toMatchObject({ missingEvidence: [], policyChanges: { state: "unavailable" } });
+    expect(exitCode).toBe(1);
+    expect(report.selection).toMatchObject({
+      everything: "the lint policy at HEAD can't be read, so what it changed is unknown",
+      missingEvidence: [],
+      policyChanges: { state: "unavailable" },
+    });
     expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(
-      "changes since HEAD unknown: lint policy: skillset.lint.yaml: the policy must have version: 1"
+      "changes since HEAD unknown: lint policy: found skillset.lint.yaml and skillset.lint.ts; keep one lint policy"
     );
   });
 

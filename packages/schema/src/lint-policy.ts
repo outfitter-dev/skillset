@@ -118,7 +118,6 @@ const parsePattern = (pattern: string, where: string): string => {
   };
   if (pattern.trim() !== pattern || pattern === "") fail("it is empty or has spaces around it");
   if (pattern.includes("\\")) fail("separate directories with /");
-  if (pattern.startsWith("!")) fail("list paths to leave out under exclude");
   if (/^(?:\/|[a-z]:)/iu.test(pattern)) fail("write it from the workspace root");
   if (/[[\]]/u.test(pattern)) fail("[ and ] are not supported");
   let depth = 0;
@@ -126,17 +125,19 @@ const parsePattern = (pattern: string, where: string): string => {
     if (character === "{") depth += 1;
     if (character === "}") depth -= 1;
     if (depth < 0) break;
+    if (depth > 0 && character === "/") fail("braces hold part of one name; list each path as its own pattern");
   }
   if (depth !== 0) fail("its braces do not match");
   const parts = pattern.split("/");
   const directory = parts.at(-1) === "";
   if (directory) parts.pop();
   const kept = parts.filter((part) => part !== ".");
-  if (kept.includes("..")) fail("it leaves the workspace");
+  if (kept.includes("..") || /[{,]\.\.?[,}]/u.test(pattern)) fail("it leaves the workspace, or names a directory as . inside braces");
   if (kept.includes("")) fail("it has an empty directory name");
   if (kept.some((part) => part.includes("**") && part !== "**")) fail("** must be a whole directory name");
   // A trailing slash means everything below, as it does in .gitignore.
   const normalized = [...kept, ...(directory ? ["**"] : [])].join("/");
+  if (normalized.startsWith("!")) fail("list paths to leave out under exclude");
   return normalized === "" ? fail("it names no path") : normalized;
 };
 

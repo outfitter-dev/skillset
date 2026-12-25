@@ -83,7 +83,7 @@ The whole workspace is still linted, and `selection` then decides which findings
 
 When any unit is selected, its plugin and the workspace are too, so totals across units are still judged. Errors and warnings in units that weren't selected are counted in `notSelected`; they aren't reported and don't block. Three things always show: incomplete rules, `unrecognized` codes, and findings with no known owner.
 
-`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A baseline policy that can't be read makes the comparison `unavailable`, but not the report incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
+`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A baseline policy that can't be read makes the comparison `unavailable` and selects everything. The report isn't incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
 
 `missingEvidence` says why a selection can't be trusted. Any entry makes the report `incomplete` and selects everything:
 
@@ -98,7 +98,7 @@ When any unit is selected, its plugin and the workspace are too, so totals acros
 
 When the render fails, `explain` still shows the findings and measurements for a source file that a unit owns. It exits `1` with the error under `explain.render-failed`, because the file's outputs are unknown.
 
-With a policy, `lint.policy` gives the setting of each rule for the units that own the path, and the default, preset, file, or override each option came from. Without one, the JSON lists the defaults and the text leaves them out.
+With a policy, `lint.policy` gives the setting of each rule for the units that own the path, and the default, preset, file, or override each option came from. `lint.policyLayers` lists where the policy comes from. Without a policy it is empty, `lint.policy` has the defaults, and the text leaves them out.
 
 `explain` takes only paths, so it doesn't describe a rule. Each finding carries its message, limit, and advice, and the table below lists the rules.
 
