@@ -122,6 +122,29 @@ describe("repo identity gathering", () => {
       SLOW
     );
   });
+  describeWithGit("a repository reached through a link", () => {
+    test(
+      "keeps the identity of the folder the link leads to",
+      () => {
+        using fixture = createScratch({ layers: [] });
+        const nested = nodePath.join(fixture.repo.dir, "nested");
+        const other = nodePath.join(fixture.root, "other");
+        mkdirSync(nested);
+        mkdirSync(nodePath.join(other, ".git"), { recursive: true });
+        const direct = gatherRepoIdentity(nested, fixture.env).gitCommonDir;
+        for (const link of [
+          nodePath.join(fixture.root, "link"),
+          nodePath.join(other, "link"),
+        ]) {
+          symlinkSync(nested, link);
+          expect(gatherRepoIdentity(link, fixture.env).gitCommonDir).toBe(
+            direct
+          );
+        }
+      },
+      SLOW
+    );
+  });
   test("throws outside a git repository", () => {
     const dir = scratchDir("biner-nogit-");
     try {

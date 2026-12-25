@@ -144,7 +144,7 @@ const gitDirectory = (
 ): string => {
   const read = git(repoRoot, ["rev-parse", flag], env);
   if (read.kind === "ok" && read.out.length > 0) {
-    return realpathSync(gitCommonDirPath(repoRoot, read.out));
+    return realpathSync(gitCommonDirPath(realpathSync(repoRoot), read.out));
   }
   if (!hasGitEntry(realpathSync(repoRoot))) {
     throw new NotARepositoryError(`${repoRoot} is not a git repository`);
