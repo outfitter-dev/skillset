@@ -1,8 +1,9 @@
-import { bodyIncludes, directReaders, transitiveReaders } from "@skillset/lint";
+import { bodyIncludes, directReaders, rulesFor, transitiveReaders, type ResolvedLintPolicy } from "@skillset/lint";
 import type { LintExplanation, LintFactSet, LintFinding, LintObservation } from "@skillset/schema";
 
 import { explainGraphPath, explainUnrenderedSource, type ExplainResult } from "./authoring";
 import { lintWithFacts, withoutPrefix } from "./lint-operation";
+import { loadLintPolicy } from "./lint-policy-files";
 import { unitAt } from "./lint-selection";
 import { loadBuildGraph } from "./resolver";
 import type { BuildGraph, SkillsetOptions } from "./types";
@@ -25,18 +26,22 @@ export async function explainWithLint(
   options: SkillsetOptions = {}
 ): Promise<ExplainedPath> {
   const graph = await loadBuildGraph(rootPath, options);
+  const policy = await loadLintPolicy(graph.rootPath);
   let result: ExplainResult;
   try {
     result = await explainGraphPath(graph, rootPath, inputPath, options);
   } catch (error) {
     const renderError = withoutPrefix(error instanceof Error ? error.message : String(error));
     const source = explainUnrenderedSource(graph, rootPath, inputPath, renderError);
-    const value = await explainLint(graph, source.path);
+    const value = await explainLint(graph, source.path, { policy });
     // Only a unit's own source is known without a render, and other errors are not lint's to report.
     if (value.units.length === 0 || value.readers.state !== "unavailable") throw error;
     return { ...source, lint: { state: "observed", value }, renderError };
   }
-  const value = await explainLint(graph, result.path, result.entries.map(({ sourcePath }) => sourcePath));
+  const value = await explainLint(graph, result.path, {
+    policy,
+    sources: result.entries.map(({ sourcePath }) => sourcePath),
+  });
   const lint = { state: "observed", value } as const;
   if (result.kind !== "unknown" && value.units.length > 0) return { ...result, lint };
   if (value.readers.state === "observed") {
@@ -58,9 +63,12 @@ export async function explainWithLint(
 export async function explainLint(
   graph: BuildGraph,
   file: string,
-  sources: readonly string[] = []
+  { policy, sources = [] }: {
+    readonly policy?: ResolvedLintPolicy | undefined;
+    readonly sources?: readonly string[];
+  } = {}
 ): Promise<LintExplanation> {
-  const { facts, report } = await lintWithFacts(graph);
+  const { facts, report } = await lintWithFacts(graph, policy === undefined ? {} : { policy });
   const known = unitAt(facts, file);
   const units = new Set([
     ...(known === undefined ? sources : [file]).flatMap((source) => unitAt(facts, source)?.id ?? []),
@@ -71,6 +79,9 @@ export async function explainLint(
     facts: facts.facts.filter(({ owners }) => owners.some((owner) => units.has(owner))),
     findings: report.findings.filter((finding) =>
       finding.owners.some((owner) => units.has(owner)) || contributesTo(facts, file, finding)
+    ),
+    policy: facts.units.filter(({ draft, id }) => !draft && units.has(id)).flatMap((unit) =>
+      rulesFor(policy ?? [], unit).map((rule) => ({ ...rule, unit: unit.id }))
     ),
     readers: readersOf(facts, file),
     status: report.status,

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { lintWorkspace } from "@skillset/core/internal/lint-operation";
+import { loadLintPolicy } from "@skillset/core/internal/lint-policy-files";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import { workbenchDiagnosticsFromLintFindings } from "../../packages/workbench/src/index";
 
@@ -16,6 +17,7 @@ test("the CLI and an editor report one problem from a partial in the same place"
   const root = await createTestFixtureRoot("lint-agreement-");
   const files = {
     "skillset.yaml": "skillset:\n  schema: 1\ncompile:\n  targets: [claude, codex]\n",
+    "skillset.lint.yaml": "version: 1\noverrides:\n  - files: [.skillset/skills/]\n    rules: { skill/body-characters: { max: 9000, severity: error } }\n",
     // Neither file is over the limit alone; only the rendered skill is.
     [PARTIAL]: `${"x".repeat(6000)}\n`,
     [SKILL]: `---\nname: demo\ndescription: Use demo.\n---\n\n${"y".repeat(6000)}\n\n{{> shared:long.md}}\n`,
@@ -29,8 +31,9 @@ test("the CLI and an editor report one problem from a partial in the same place"
   const { data, diagnostics } = JSON.parse(cli.stdout.toString());
   const isRule = ({ ruleId }: { readonly ruleId: string }) => ruleId.endsWith("skill/body-characters");
   const findings = data.findings.filter(isRule);
+  const policy = await loadLintPolicy(root) ?? [];
   const editor = workbenchDiagnosticsFromLintFindings(
-    (await lintWorkspace(await loadBuildGraph(root))).findings
+    (await lintWorkspace(await loadBuildGraph(root), { policy })).findings
   ).filter(isRule);
 
   expect([findings.length, editor.length]).toEqual([1, 1]);
@@ -38,7 +41,8 @@ test("the CLI and an editor report one problem from a partial in the same place"
     contributors: [{ path: PARTIAL }],
     range: { line: 8, path: SKILL },
     ruleId: "skill/body-characters",
-    severity: "warning",
+    severity: "error",
+    threshold: { max: 9000 },
   });
   expect(editor[0]).toMatchObject({
     location: findings[0].range,

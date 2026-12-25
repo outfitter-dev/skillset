@@ -1,12 +1,17 @@
 import path from "node:path";
 
 import { Parser } from "commonmark";
-import { listLintRules, runCapabilityRules } from "@skillset/lint";
+import {
+  comparePolicies,
+  listLintRules,
+  runCapabilityRules,
+  summarizePolicy,
+  type ResolvedLintPolicy,
+} from "@skillset/lint";
 import {
   LINT_REPORT_SCHEMA,
   type LintFactSet,
   type LintFinding,
-  type LintPolicy,
   type LintReport,
   type LintRuleCoverage,
   type LintRuleId,
@@ -80,7 +85,8 @@ const RENDER_FAILED = "the render failed with an error listed in this report";
 export interface LintWorkspaceOptions {
   /** Report only on units these changes can affect. The whole workspace is still judged. */
   readonly changes?: LintChanges;
-  readonly policy?: LintPolicy;
+  /** From `loadLintPolicy`. Without one, every rule keeps its default. */
+  readonly policy?: ResolvedLintPolicy;
 }
 
 /**
@@ -147,8 +153,10 @@ export async function lintWithFacts(
     graph,
     facts,
     new Set(render.state === "observed" ? render.value.map((file) => file.path) : []),
-    changes
+    changes,
+    policy
   );
+  const baseline = changes?.policy;
   const units = selected === undefined ? undefined : new Set(selected.units);
   // A finding without an owner cannot be ruled out, so it always shows.
   const shown = units === undefined
@@ -160,6 +168,7 @@ export async function lintWithFacts(
   const report: LintReport = {
     coverage,
     findings: shown,
+    ...(policy === undefined ? {} : { policy: summarizePolicy(policy, facts.units) }),
     schema: LINT_REPORT_SCHEMA,
     ...(selected === undefined ? {} : {
       selection: {
@@ -169,6 +178,11 @@ export async function lintWithFacts(
           units: facts.units.length - selected.units.length,
           warnings: countOf(findings, "warning") - countOf(shown, "warning"),
         },
+        ...(baseline === undefined ? {} : {
+          policyChanges: baseline.state === "observed"
+            ? { state: "observed", value: comparePolicies(baseline.value, policy ?? [], facts.units) }
+            : baseline,
+        }),
       },
     }),
     status: incomplete ? "incomplete" : errors > 0 ? "blocked" : "passed",

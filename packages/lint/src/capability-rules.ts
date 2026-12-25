@@ -1,30 +1,20 @@
-import { countRules, lintFacts } from "@skillset/schema";
+import { countRules, lintFacts, policyRules } from "@skillset/schema";
 import type {
   LintContributor,
   LintFact,
   LintFactSet,
   LintFinding,
-  LintPolicy,
   LintReferenceEdge,
   LintRuleCoverage,
+  LintRuleSetting,
   LintSkip,
   LintUnitSource,
 } from "@skillset/schema";
 
-import { exceeds } from "./count-policy";
+import { capabilityRules, type CapabilityRuleId } from "./capability-catalog";
+import { inactiveReason, settingFor, type ResolvedLintPolicy } from "./policy";
 
 type BudgetRuleId = keyof typeof countRules;
-export type CapabilityRuleId =
-  | BudgetRuleId
-  | "eval/skill-coverage"
-  | "skill/duplicate-description";
-
-export interface CapabilityRule {
-  /** Used when the policy sets no maximum. Without either, the rule is disabled. */
-  readonly defaultMax?: number;
-  readonly description: string;
-  readonly remediation: string;
-}
 
 const format = (value: number): string => value.toLocaleString("en-US");
 
@@ -40,49 +30,6 @@ const measured: Readonly<Record<BudgetRuleId, (value: number) => string>> = {
   "workspace/plugin-count": (value) => `workspace has ${quantity(value, "plugin")}`,
 };
 
-/**
- * Rules over lint facts. The default maximums are hypotheses chosen from
- * published authoring advice and our own workspaces, not measured limits.
- */
-export const capabilityRules: Readonly<Record<CapabilityRuleId, CapabilityRule>> = {
-  "eval/skill-coverage": {
-    description: "Each live skill has an eval case or an activation probe.",
-    remediation: "Add a case to the skill's evals, or an activation probe that expects the skill.",
-  },
-  "plugin/discovery-budget": {
-    description: "Descriptions that one target loads up front for a plugin stay within a budget.",
-    remediation: "Shorten the longest descriptions, or turn off implicit invocation for skills people call by name.",
-  },
-  "plugin/skill-count": {
-    defaultMax: 30,
-    description: "A plugin stays small enough to choose from.",
-    remediation: "Split the plugin, or merge skills that overlap.",
-  },
-  "skill/body-characters": {
-    defaultMax: 10_000,
-    description: "A skill body, with its shared text expanded, stays small enough to load whole.",
-    remediation: "Move detail into files under references/ and link them, or link shared text instead of including it.",
-  },
-  "skill/body-lines": {
-    defaultMax: 500,
-    description: "A skill body stays short enough to load whole.",
-    remediation: "Move detail into files under references/ and link them.",
-  },
-  "skill/description-budget": {
-    defaultMax: 500,
-    description: "A skill description stays short enough to load for every task.",
-    remediation: "Keep what the skill does and when to use it, and move the rest into the body.",
-  },
-  "skill/duplicate-description": {
-    description: "No two skills in one plugin, or two standalone skills, offer a target the same description.",
-    remediation: "Say in each description what tells the skills apart, or merge them.",
-  },
-  "workspace/plugin-count": {
-    description: "A workspace stays within a chosen number of plugins.",
-    remediation: "Merge plugins that ship together, or move some to another workspace.",
-  },
-};
-
 interface Judgement {
   readonly coverage: LintRuleCoverage;
   readonly findings: readonly LintFinding[];
@@ -92,18 +39,15 @@ type Severity = LintFinding["severity"];
 type Targets = NonNullable<LintFinding["targets"]>;
 type Unavailable = Extract<LintFact["observation"], { state: "unavailable" }>;
 
-/** Judge every capability rule. A strict policy makes an error of each breach of a limit it can set. */
+/** Judge every capability rule, each unit by the settings that apply to its path. */
 export const runCapabilityRules = (
   set: LintFactSet,
-  policy?: LintPolicy
+  policy: ResolvedLintPolicy = []
 ): { readonly coverage: readonly LintRuleCoverage[]; readonly findings: readonly LintFinding[] } => {
-  const severity = policy?.preset === "strict" ? "error" : "warning";
   const judgements = [
-    ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) =>
-      judgeBudget(set, ruleId, policy?.rules[ruleId]?.max ?? capabilityRules[ruleId].defaultMax, severity)
-    ),
-    judgeDuplicateDescriptions(set),
-    judgeEvalCoverage(set),
+    ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) => judgeBudget(set, ruleId, policy)),
+    judgeDuplicateDescriptions(set, policy),
+    judgeEvalCoverage(set, policy),
   ];
   return {
     coverage: judgements.map(({ coverage }) => coverage),
@@ -111,22 +55,50 @@ export const runCapabilityRules = (
   };
 };
 
+/**
+ * The settings of each unit that a rule judges, and the units it leaves out.
+ * `undefined` when no unit is left, or there is none and the rule is off.
+ */
+const scopeOf = (
+  { units }: LintFactSet,
+  ruleId: CapabilityRuleId,
+  policy: ResolvedLintPolicy
+): { readonly settings: ReadonlyMap<string, LintRuleSetting>; readonly skipped: readonly LintSkip[] } | undefined => {
+  const settings = new Map<string, LintRuleSetting>();
+  const skipped: LintSkip[] = [];
+  for (const unit of units) {
+    if (unit.kind !== policyRules[ruleId].subject || unit.draft) continue;
+    const setting = settingFor(policy, ruleId, unit.path);
+    const detail = inactiveReason(ruleId, setting);
+    if (detail === undefined) settings.set(unit.id, setting);
+    else skipped.push({ detail, reason: "disabled", unit: unit.id });
+  }
+  const off = skipped.length > 0 || inactiveReason(ruleId, settingFor(policy, ruleId)) !== undefined;
+  return settings.size === 0 && off ? undefined : { settings, skipped };
+};
+
+const disabled = (ruleId: CapabilityRuleId): Judgement =>
+  ({ coverage: { ruleId, skipped: [], state: "disabled" }, findings: [] });
+
+/** A finding about several units is as severe as the strictest of them asks. */
+const severityOf = (settings: readonly (LintRuleSetting | undefined)[]): Severity =>
+  settings.some((setting) => setting?.severity === "error") ? "error" : "warning";
+
 const judgeBudget = (
   set: LintFactSet,
   ruleId: BudgetRuleId,
-  max: number | undefined,
-  severity: Severity
+  policy: ResolvedLintPolicy
 ): Judgement => {
-  if (max === undefined) {
-    return { coverage: { ruleId, skipped: [], state: "disabled" }, findings: [] };
-  }
   const { fact: name, subject } = countRules[ruleId];
+  const scope = scopeOf(set, ruleId, policy);
+  if (scope === undefined) return disabled(ruleId);
   const factId = `${subject}/${name}` as LintFact["id"];
   const values = set.facts.filter(({ id }) => id === factId);
   const findings: LintFinding[] = [];
   const skipped: LintSkip[] = ruleId === "plugin/discovery-budget"
     ? explicitOnlySkips(set).filter(({ unit }) => findUnit(set, unit)?.plugin !== undefined)
     : [];
+  skipped.push(...scope.skipped);
   let evaluated = 0;
   for (const unit of set.units) {
     const own = values.filter(({ owners }) => owners.includes(unit.id));
@@ -135,6 +107,9 @@ const judgeBudget = (
       skipped.push({ reason: "draft", unit: unit.id });
       continue;
     }
+    const setting = scope.settings.get(unit.id);
+    if (setting?.max === undefined) continue;
+    const { max } = setting;
     const gap = unavailableIn(own);
     if (gap !== undefined) skipped.push({ detail: gap.reason, reason: "unavailable", unit: unit.id });
     const read = own.flatMap((fact) => {
@@ -146,7 +121,7 @@ const judgeBudget = (
       continue;
     }
     if (gap === undefined) evaluated += 1;
-    const over = read.filter(({ value }) => exceeds(value, max)).toSorted((left, right) => right.value - left.value);
+    const over = read.filter(({ value }) => value > max).toSorted((left, right) => right.value - left.value);
     const [largest] = over;
     if (largest === undefined) continue;
     const authored = over.find(({ fact }) => fact.phase === "source");
@@ -161,7 +136,7 @@ const judgeBudget = (
     const artifacts = reported.flatMap(({ artifact }) => artifact?.path ?? []).toSorted();
     const asAuthored = authored === undefined || authored === worst ? "" : ` (${format(authored.value)} before includes)`;
     findings.push({
-      ...findingFor(ruleId, severity),
+      ...findingFor(ruleId, severityOf([setting])),
       actual: worst.value,
       ...(artifacts.length === 0 ? {} : { artifacts }),
       ...(contributors.length === 0 ? {} : { contributors }),
@@ -177,9 +152,13 @@ const judgeBudget = (
 };
 
 /** Compare what each target loads: trimmed, and with runs of whitespace as one space. */
-const judgeDuplicateDescriptions = (set: LintFactSet): Judgement => {
+const judgeDuplicateDescriptions = (set: LintFactSet, policy: ResolvedLintPolicy): Judgement => {
   const ruleId = "skill/duplicate-description";
-  const offered = set.facts.filter(({ id }) => id === "skill/discoveryCharacters");
+  const scope = scopeOf(set, ruleId, policy);
+  if (scope === undefined) return disabled(ruleId);
+  // A skill with the rule off is not compared with any other.
+  const isOn = (unit: string) => !scope.skipped.some((skip) => skip.unit === unit);
+  const offered = set.facts.filter(({ id, owners }) => id === "skill/discoveryCharacters" && owners.every(isOn));
   const texts = new Map(
     set.facts.flatMap(({ artifact, id, observation }) =>
       id === "skill/description" && artifact !== undefined && observation.state === "observed"
@@ -212,7 +191,7 @@ const judgeDuplicateDescriptions = (set: LintFactSet): Judgement => {
     const owners = [...new Set(facts.flatMap((fact) => fact.owners))].toSorted();
     const path = findUnit(set, owners[0] ?? "")?.path;
     return {
-      ...findingFor(ruleId, "warning"),
+      ...findingFor(ruleId, severityOf(owners.map((owner) => scope.settings.get(owner)))),
       artifacts: [...new Set(facts.flatMap(({ artifact }) => artifact?.path ?? []))].toSorted(),
       message: `${owners.join(", ")} have the same description`,
       owners,
@@ -222,7 +201,8 @@ const judgeDuplicateDescriptions = (set: LintFactSet): Judgement => {
     };
   });
   const skipped = [
-    ...explicitOnlySkips(set),
+    ...scope.skipped,
+    ...explicitOnlySkips(set).filter(({ unit }) => isOn(unit)),
     ...offered.flatMap(({ observation, owners }): LintSkip[] =>
       observation.state === "unavailable"
         ? owners.map((unit) => ({ detail: observation.reason, reason: "unavailable", unit }))
@@ -232,16 +212,20 @@ const judgeDuplicateDescriptions = (set: LintFactSet): Judgement => {
   return { coverage: coverageOf(ruleId, evaluated.size, skipped), findings };
 };
 
-const judgeEvalCoverage = (set: LintFactSet): Judgement => {
+const judgeEvalCoverage = (set: LintFactSet, policy: ResolvedLintPolicy): Judgement => {
   const ruleId = "eval/skill-coverage";
+  const scope = scopeOf(set, ruleId, policy);
+  if (scope === undefined) return disabled(ruleId);
   const findings: LintFinding[] = [];
-  const skipped: LintSkip[] = [];
+  const skipped: LintSkip[] = [...scope.skipped];
   let evaluated = 0;
   for (const unit of set.units.filter(({ kind }) => kind === "skill")) {
     if (unit.draft) {
       skipped.push({ reason: "draft", unit: unit.id });
       continue;
     }
+    const setting = scope.settings.get(unit.id);
+    if (setting === undefined) continue;
     const own = set.facts.filter(({ id, owners }) => id.startsWith("eval/") && owners.includes(unit.id));
     const covered = own.some((fact) => (numberIn(fact) ?? 0) > 0);
     const gap = unavailableIn(own);
@@ -252,7 +236,7 @@ const judgeEvalCoverage = (set: LintFactSet): Judgement => {
     evaluated += 1;
     if (covered) continue;
     findings.push({
-      ...findingFor(ruleId, "warning"),
+      ...findingFor(ruleId, severityOf([setting])),
       actual: 0,
       message: `${unit.id} has no eval case or activation probe`,
       owners: [unit.id],

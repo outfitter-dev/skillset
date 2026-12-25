@@ -1,0 +1,57 @@
+import { describe, expect, test } from "bun:test";
+
+import { parseLintPolicy, policyRules } from "../lint-policy";
+
+const parse = (policy: object) => parseLintPolicy({ version: 1, ...policy }, policyRules);
+const LINES = "skill/body-lines";
+const matching = (pattern: string) => parse({ overrides: [{ files: [pattern], rules: { [LINES]: "off" } }] }).overrides[0]?.files;
+
+describe("lint policy contract", () => {
+  test("a parsed policy parses to itself", () => {
+    const parsed = parse({
+      extends: ["strict"],
+      overrides: [{ files: ["a/"], rules: { "eval/skill-coverage": "off" } }],
+      rules: { [LINES]: { max: 0 } },
+    });
+    expect(parse(parsed)).toEqual(parsed);
+  });
+
+  test.each([
+    ["an unknown key", { preset: "strict" }, `the policy has an unknown key "preset"; expected version, extends, rules, overrides`],
+    ["another version", { version: 2 }, "version: 1"],
+    ["one name for extends", { extends: "strict" }, "extends must be a list of strings"],
+    ["an unknown rule", { rules: { "skill/typo": "off" } }, `rules names "skill/typo", which a policy cannot set`],
+    ["a compiler check", { rules: { "skill/description-length": "off" } }, "which a policy cannot set; expected eval/skill-coverage"],
+    ["an inherited name", { rules: { constructor: "off" } }, `rules names "constructor"`],
+    ["an unknown severity", { rules: { [LINES]: "warn" } }, "rules.skill/body-lines is not a rule setting; expected off, warning, error"],
+    ["an unknown option", { rules: { [LINES]: { min: 1 } } }, `rules.skill/body-lines has an unknown key "min"; expected severity, max`],
+    ["a limit where there is none", { rules: { "eval/skill-coverage": { max: 1 } } }, `unknown key "max"; expected severity`],
+    ["an empty setting", { rules: { [LINES]: {} } }, "sets nothing"],
+    ["a fraction", { rules: { [LINES]: { max: 0.5 } } }, "nonnegative integer"],
+    ["a negative limit", { rules: { [LINES]: { max: -1 } } }, "nonnegative integer"],
+    ["a limit in quotes", { rules: { [LINES]: { max: "30" } } }, "nonnegative integer"],
+    ["one override", { overrides: {} }, "overrides must be a list"],
+    ["an override without files", { overrides: [{ rules: {} }] }, "overrides[0].files must list at least one pattern"],
+    ["an override without rules", { overrides: [{ files: ["a"] }] }, "overrides[0].rules must be a mapping"],
+    ["a nested extends", { overrides: [{ extends: [], files: ["a"], rules: {} }] }, `overrides[0] has an unknown key "extends"`],
+  ])("%s is an error", (_name, policy, message) => {
+    expect(() => parse(policy)).toThrow(message);
+  });
+
+  test.each([
+    ["./a/./b.md", "a/b.md"],
+    ["a/", "a/**"],
+    ["./", "**"],
+    ["**/*.md", "**/*.md"],
+    ["a/{b,c}/?.md", "a/{b,c}/?.md"],
+  ])("the pattern %s becomes %s", (pattern, normalized) => {
+    expect(matching(pattern)).toEqual([normalized]);
+  });
+
+  test.each(["", " a", "a\\b", "!a", "/a", "C:/a", "../a", "a/../b", "a//b", "a[bc]", "{a,b", "a}{b", "a**", "."])(
+    "the pattern %p is an error",
+    (pattern) => {
+      expect(() => matching(pattern)).toThrow("overrides[0].files has an invalid pattern");
+    }
+  );
+});

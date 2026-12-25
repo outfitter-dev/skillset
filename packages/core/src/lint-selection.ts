@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { transitiveReaders } from "@skillset/lint";
+import { transitiveReaders, type ResolvedLintPolicy } from "@skillset/lint";
 import type {
   LintFactSet,
   LintMissingEvidence,
@@ -9,6 +9,7 @@ import type {
   LintUnitSource,
 } from "@skillset/schema";
 
+import { policyFiles } from "./lint-policy-files";
 import { findLink } from "./lint-source-links";
 import { REPO_OPERATIONAL_CACHE_ROOT } from "./operational-cache";
 import { OUTPUT_BACKUP_ROOT } from "./output-safety";
@@ -26,6 +27,8 @@ export interface LintChangedPath {
 
 export interface LintChanges {
   readonly paths: LintObservation<readonly LintChangedPath[]>;
+  /** The policy at the baseline, empty when it had none. Missing when neither side has a policy. */
+  readonly policy?: LintObservation<ResolvedLintPolicy>;
   readonly since: string;
 }
 
@@ -43,13 +46,20 @@ const OVERRIDE_FILE = "AGENTS.override.md";
 
 /**
  * What lint reads, for a caller that asks Git which of it is ignored: the
- * source, and the files that would shadow a rule's output.
+ * source, the policy, and the files that would shadow a rule's output.
  */
-export function lintedLocations(graph: BuildGraph): readonly string[] {
+export function lintedLocations(workspace: BuildGraph, policy?: ResolvedLintPolicy): readonly string[] {
+  const graph = withPolicyFiles(workspace, policy);
   return [...new Set([
     ...sourceInputs(graph),
     ...overrideFiles(graph),
   ])];
+}
+
+/** A policy file can bear on any unit, as the workspace config can. */
+function withPolicyFiles(graph: BuildGraph, policy: ResolvedLintPolicy = []): BuildGraph {
+  const files = policyFiles(policy).map((file) => path.join(graph.rootPath, file));
+  return { ...graph, externalInputPaths: [...graph.externalInputPaths, ...files] };
 }
 
 /** Where a file would shadow a rule's output. */
@@ -92,11 +102,13 @@ function overlaps(input: string, file: string): boolean {
  * their members. When that cannot be told, everything is selected.
  */
 export function selectChanged(
-  graph: BuildGraph,
+  workspace: BuildGraph,
   facts: LintFactSet,
   generated: ReadonlySet<string>,
-  { paths, since }: LintChanges
+  { paths, since }: LintChanges,
+  policy?: ResolvedLintPolicy
 ): Omit<LintSelection, "notSelected"> {
+  const graph = withPolicyFiles(workspace, policy);
   const missingEvidence: LintMissingEvidence[] = [];
   const changed = paths.state === "observed"
     ? paths.value

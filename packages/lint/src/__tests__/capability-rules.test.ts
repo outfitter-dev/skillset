@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { countRules, lintFacts } from "@skillset/schema";
-import type { LintFact, LintFactSet, LintObservation, LintReferenceEdge, LintUnitSource } from "@skillset/schema";
+import { countRules, lintFacts, parseLintPolicy, policyRules } from "@skillset/schema";
+import type { LintFact, LintFactSet, LintObservation, LintPolicy, LintReferenceEdge, LintUnitSource } from "@skillset/schema";
 
-import { capabilityRules, runCapabilityRules, type CapabilityRuleId } from "../capability-rules";
+import { capabilityRules, type CapabilityRuleId } from "../capability-catalog";
+import { runCapabilityRules } from "../capability-rules";
+import { orderPolicyLayers } from "../policy";
 
 const PLUGIN: LintUnitSource = { draft: false, id: "plugin:p", kind: "plugin", path: "p/skillset.yaml" };
 const WORKSPACE: LintUnitSource = { draft: false, id: "workspace", kind: "workspace", path: "skillset.yaml" };
@@ -54,6 +56,12 @@ const offered = (name: string, target: "claude" | "codex") => {
   ];
 };
 
+const resolve = (policy: Omit<LintPolicy, "version">) =>
+  orderPolicyLayers(
+    { path: "skillset.lint.yaml", policy: parseLintPolicy({ ...policy, version: 1 }, policyRules) },
+    (reference) => Promise.reject(new Error(`unexpected ${reference}`))
+  );
+
 const judge = (ruleId: CapabilityRuleId, ...input: Parameters<typeof runCapabilityRules>) => {
   const { coverage, findings } = runCapabilityRules(...input);
   return {
@@ -76,12 +84,12 @@ describe("budget rules", () => {
   const ruleIds = Object.keys(countRules) as (keyof typeof countRules)[];
   const unitFor = { eval: WORKSPACE, plugin: PLUGIN, rules: WORKSPACE, skill: skillUnit("s"), workspace: WORKSPACE };
 
-  test.each(ruleIds)("%s passes at its maximum and fails one above", (ruleId) => {
+  test.each(ruleIds)("%s passes at its maximum and fails one above", async (ruleId) => {
     const { fact: name, subject } = countRules[ruleId];
     const id = `${subject}/${name}` as LintFact["id"];
     const unit = unitFor[subject];
     const max = capabilityRules[ruleId].defaultMax ?? 7;
-    const policy = { preset: "standard", rules: { [ruleId]: { max } }, version: 1 } as const;
+    const policy = await resolve({ rules: { [ruleId]: { max } } });
     const at = (value: number) => {
       const [phase] = lintFacts[id].phases;
       return judge(ruleId, facts([unit], [fact(id, unit.id, seen(value), { phase })]), policy);
@@ -109,13 +117,74 @@ describe("budget rules", () => {
     expect(findings).toEqual([]);
   });
 
-  test("a strict policy makes an error of a budget breach, but not of a rule it cannot name", () => {
-    const strict = { preset: "strict", rules: {}, version: 1 } as const;
+  test("a strict policy makes an error of a budget breach, but not of a rule without a limit", async () => {
+    const strict = await resolve({ extends: ["strict"] });
     const described = ["a", "b"].flatMap((name) => offered(name, "claude"));
     const set = facts([skillUnit("a"), skillUnit("b")], [fact("skill/bodyLines", "a", seen(501)), ...described]);
     expect(judge("skill/body-lines", set, strict).findings).toMatchObject([{ severity: "error", threshold: { max: 500 } }]);
     expect(judge("skill/duplicate-description", set, strict).findings).toMatchObject([{ severity: "warning" }]);
     expect(judge("eval/skill-coverage", set, strict).findings).toMatchObject([{ severity: "warning" }, { severity: "warning" }]);
+  });
+
+  test("each unit is judged by its own settings, and one that is off is skipped even without evidence", async () => {
+    const policy = await resolve({
+      overrides: [
+        { files: ["b/**"], rules: { "skill/body-lines": { max: 20, severity: "error" } } },
+        { files: ["c/**"], rules: { "skill/body-lines": "off" } },
+      ],
+      rules: { "skill/body-lines": { max: 10 } },
+    });
+    const units = ["a", "b", "c"].map((name) => skillUnit(name));
+    const set = facts(units, [
+      fact("skill/bodyLines", "a", seen(15)),
+      fact("skill/bodyLines", "b", seen(21)),
+      fact("skill/bodyLines", "c", unavailable),
+    ]);
+    const { coverage, findings } = judge("skill/body-lines", set, policy);
+    expect(findings).toMatchObject([
+      { owners: ["a"], severity: "warning", threshold: { max: 10 } },
+      { owners: ["b"], severity: "error", threshold: { max: 20 } },
+    ]);
+    expect(coverage).toEqual({
+      evaluated: 2,
+      ruleId: "skill/body-lines",
+      skipped: [{ detail: "the policy turns the rule off", reason: "disabled", unit: "c" }],
+      state: "ran",
+    });
+  });
+
+  test("a limit set only for some units leaves the others unjudged", async () => {
+    const policy = await resolve({ overrides: [{ files: ["p/**"], rules: { "plugin/discovery-budget": { max: 7 } } }] });
+    const other: LintUnitSource = { draft: false, id: "plugin:q", kind: "plugin", path: "q/skillset.yaml" };
+    const totals = [PLUGIN, other].map(({ id }) => fact("plugin/discoveryCharacters", id, seen(8), { phase: "rendered" }));
+    const { coverage, findings } = judge("plugin/discovery-budget", facts([PLUGIN, other], totals), policy);
+    expect(findings).toMatchObject([{ owners: ["plugin:p"] }]);
+    expect(coverage).toMatchObject({ evaluated: 1, skipped: [{ detail: "no limit is set", reason: "disabled", unit: "plugin:q" }] });
+  });
+
+  test("a rule that is off for every unit is disabled", async () => {
+    const policy = await resolve({ overrides: [{ files: ["**"], rules: {
+      "eval/skill-coverage": "off", "skill/body-lines": "off", "skill/duplicate-description": "off",
+    } }] });
+    const set = facts([skillUnit("a"), skillUnit("b"), skillUnit("wip", { draft: true })], [
+      fact("skill/bodyLines", "a", seen(501)), ...offered("a", "claude"), ...offered("b", "claude"),
+    ]);
+    for (const ruleId of ["eval/skill-coverage", "skill/body-lines", "skill/duplicate-description"] as const) {
+      expect(judge(ruleId, set, policy)).toEqual({ coverage: { ruleId, skipped: [], state: "disabled" }, findings: [] });
+    }
+  });
+
+  test("a shared description is as severe as its strictest skill, and a skill that is off is not compared", async () => {
+    const ruleId = "skill/duplicate-description";
+    const policy = await resolve({ overrides: [
+      { files: ["b/**"], rules: { [ruleId]: "error" } },
+      { files: ["c/**"], rules: { [ruleId]: "off" } },
+    ] });
+    const names = ["a", "b", "c"];
+    const set = facts(names.map((name) => skillUnit(name)), names.flatMap((name) => offered(name, "claude")));
+    const { coverage, findings } = judge(ruleId, set, policy);
+    expect(findings).toMatchObject([{ owners: ["a", "b"], severity: "error" }]);
+    expect(coverage).toMatchObject({ evaluated: 2, skipped: [{ reason: "disabled", unit: "c" }], state: "ran" });
   });
 
   test("report an authored breach once and leave its rendered copies out", () => {

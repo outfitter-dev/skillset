@@ -3,12 +3,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { lintRules, registerLintRule } from "@skillset/lint";
-import type { LintPolicy, LintReport } from "@skillset/schema";
+import type { LintReport } from "@skillset/schema";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { diffSkillsetResult } from "../build";
 import { inspectSkillset } from "../lint";
 import { lintWorkspace } from "../lint-operation";
+import { loadLintPolicy } from "../lint-policy-files";
 import { renderBuildGraph } from "../render";
 import { loadBuildGraph } from "../resolver";
 import { targetNames } from "../targets";
@@ -39,8 +40,11 @@ async function load(files: Record<string, string>, config = WORKSPACE) {
   return loadBuildGraph(root);
 }
 
-const lint = async (files: Record<string, string>, policy?: LintPolicy) =>
-  lintWorkspace(await load(files), policy === undefined ? {} : { policy });
+const lint = async (files: Record<string, string>) => {
+  const graph = await load(files);
+  const policy = await loadLintPolicy(graph.rootPath);
+  return lintWorkspace(graph, policy === undefined ? {} : { policy });
+};
 
 function skill(name: string, body: string, { description = `Use ${name}.`, extra = "" } = {}): string {
   return `---\nname: ${name}\ndescription: ${description}\n${extra}---\n\n${body}\n`;
@@ -372,24 +376,51 @@ describe("capability rules on a real workspace", () => {
 
   test("leave explicit-only skills out of discovery, per target", async () => {
     const same = { description: "Review a change." };
-    const policy = { preset: "standard", rules: { "plugin/discovery-budget": { max: 16 } }, version: 1 } as const;
+    const policy = { "skillset.lint.yaml": "version: 1\nrules:\n  plugin/discovery-budget: { max: 16 }\n" };
     const manual = await lint({
+      ...policy,
       ...PLUGIN,
       ...pluginSkill("a", "Body.", same),
       ...pluginSkill("b", "Body.", { ...same, extra: "implicit_invocation: false\n" }),
-    }, policy);
+    });
     const skipped = [{ reason: "explicit-only", targets: [...targetNames()].toSorted(), unit: "plugin.demo.skill:b" }];
     for (const ruleId of ["plugin/discovery-budget", "skill/duplicate-description"]) {
       expect(findings(manual, ruleId)).toEqual([]);
       expect(coverage(manual, ruleId)).toMatchObject({ evaluated: 1, skipped, state: "ran" });
     }
-    const automatic = await lint({ ...PLUGIN, ...pluginSkill("a", "Body.", same), ...pluginSkill("b", "Body.", same) }, policy);
+    const automatic = await lint({ ...policy, ...PLUGIN, ...pluginSkill("a", "Body.", same), ...pluginSkill("b", "Body.", same) });
     expect(findings(automatic, "plugin/discovery-budget")).toMatchObject([{
       actual: 32,
       contributors: [{ amount: 16 }, { amount: 16 }],
       targets: [...targetNames()].toSorted(),
     }]);
     expect(findings(automatic, "skill/duplicate-description")).toHaveLength(1);
+  });
+
+  test("the report names the policy it used, and overrides that reach nothing the rule judges", async () => {
+    const files = { ...PLUGIN, ...pluginSkill("a", "Body.") };
+    expect(await lint(files)).not.toHaveProperty("policy");
+    const report = await lint({
+      ...files,
+      "policies/team.json": JSON.stringify({ overrides: [{ files: ["elsewhere/**"], rules: { "skill/body-lines": "off" } }], version: 1 }),
+      "skillset.lint.yaml": [
+        "version: 1",
+        "extends: [strict, ./policies/team.json]",
+        "overrides:",
+        "  - { files: ['.skillset/plugins/*/skills/'], rules: { eval/skill-coverage: off } }",
+        "  - { files: ['.skillset/plugins/*/skillset.yaml'], rules: { skill/body-lines: off } }",
+        "  - { files: ['.skillset/skills/**'], rules: { skill/body-lines: off } }",
+      ].join("\n"),
+    });
+    expect(report.policy).toEqual({
+      layers: [
+        { kind: "preset", name: "strict" },
+        { kind: "policy", path: "policies/team.json" },
+        { kind: "policy", path: "skillset.lint.yaml" },
+      ],
+      unusedOverrides: [1, 2],
+    });
+    expect(coverage(report, "eval/skill-coverage")?.state).toBe("disabled");
   });
 
   test("an unknown test declaration makes eval coverage incomplete", async () => {

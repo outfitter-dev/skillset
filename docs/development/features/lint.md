@@ -21,13 +21,17 @@ Three readers share it, so they can't disagree about a problem:
 | Part | Owner |
 | --- | --- |
 | The report contract, `skillset.lint.report@1` | `packages/schema/src/lint-report.ts` |
-| The capability rules and their default limits | `packages/lint/src/capability-rules.ts` |
+| The policy contract and the rules a policy can set | `packages/schema/src/lint-policy.ts` |
+| The capability rules' default limits and advice | `packages/lint/src/capability-catalog.ts` |
+| Judging the capability rules | `packages/lint/src/capability-rules.ts` |
+| Presets, policy order, the setting for a path, and comparing two policies | `packages/lint/src/policy.ts` |
+| Finding and reading policy files | `loadLintPolicy` in `packages/core/src/lint-policy-files.ts` |
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
 | Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
 | What lint knows about one path | `explainWithLint` in `packages/core/src/lint-explain.ts` |
 | Git, text output, and exit codes | `check-cli.ts`, `git-changes.ts`, and `lint-presentation.ts` in `apps/skillset/src/` |
 
-`lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph, and optionally the changed files and a `LintPolicy`. It doesn't run Git or look for a policy file.
+`lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph, and optionally the changed files and a policy from `loadLintPolicy`. It doesn't run Git or look for a policy file, so a caller that leaves the policy out gets the defaults.
 
 ## Status
 
@@ -39,7 +43,7 @@ Three readers share it, so they can't disagree about a problem:
 
 `check --only lint` exits `0`, `1`, and `2` for these, in that order.
 
-A workspace that can't load throws from `loadBuildGraph`. The command then fails exactly as `skillset check --only outputs` does: exit `1`, the error on standard error, and a `cli.failure` envelope with no report under `--json`. A workspace that loads but can't render gives an `incomplete` report: the source rules still run, each rule that needs the [render](../../glossary.md#render) is `incomplete`, and the error that stopped the render is listed once with its message.
+A workspace that can't load throws from `loadBuildGraph`, and a policy that can't be used throws from `loadLintPolicy`. The command then fails exactly as `skillset check --only outputs` does: exit `1`, the error on standard error, and a `cli.failure` envelope with no report under `--json`. A workspace that loads but can't render gives an `incomplete` report: the source rules still run, each rule that needs the [render](../../glossary.md#render) is `incomplete`, and the error that stopped the render is listed once with its message.
 
 `coverage` has one entry for each rule:
 
@@ -47,10 +51,10 @@ A workspace that can't load throws from `loadBuildGraph`. The command then fails
 | --- | --- |
 | `ran` | The rule ran. A capability rule judged everything it applies to, and `evaluated` says how many. An older check doesn't report what it looked at, so it has no `evaluated`. |
 | `incomplete` | A value was unavailable. `skipped` names the unit and the reason. |
-| `disabled` | The rule has no limit, so it didn't run. |
+| `disabled` | The policy turns the rule off or it has no limit, for every unit it could judge. |
 | `not-applicable` | The workspace has nothing for the rule to judge. |
 
-Drafts, explicit-only skills, and absent values are also listed under `skipped`, but they don't make a rule incomplete. The text output leaves them out, along with disabled rules; the JSON report has both.
+Drafts, explicit-only skills, absent values, and units for which the policy disables the rule are also listed under `skipped`, but they don't make a rule incomplete. The text output leaves them out, along with disabled rules; the JSON report has both.
 
 ## Changed Files Only
 
@@ -67,6 +71,7 @@ The whole workspace is still linted, and `selection` then decides which findings
 | A plugin's `skillset.yaml` | The plugin and all its skills |
 | Another file in a plugin | The plugin |
 | The workspace manifest or config, a file outside the source root that a source file names, native `AGENTS.md`, the workspace `LICENSE.txt`, a test declaration, or a workspace hook | Everything |
+| A lint policy, or a file it extends | Everything |
 | A deleted source file outside a surviving skill | Everything, because nothing left says who used it |
 | A submodule or nested repository in the source, because Git doesn't list the files that changed in it | Everything |
 | Any file or none, when the source holds a symbolic link, or one leads to a directory a rule covers or to an `AGENTS.override.md`, because Git doesn't report what changed behind a link | Everything |
@@ -77,6 +82,8 @@ The whole workspace is still linted, and `selection` then decides which findings
 `changedPaths` lists the changed source and config files, and `ignoredPaths` says how many of them Git ignores. `otherChangedPaths` counts every other changed file.
 
 When any unit is selected, its plugin and the workspace are too, so totals across units are still judged. Errors and warnings in units that weren't selected are counted in `notSelected`; they aren't reported and don't block. Three things always show: incomplete rules, `unrecognized` codes, and findings with no known owner.
+
+`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A baseline policy that can't be read makes the comparison `unavailable`, but not the report incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
 
 `missingEvidence` says why a selection can't be trusted. Any entry makes the report `incomplete` and selects everything:
 
@@ -90,6 +97,8 @@ When any unit is selected, its plugin and the workspace are too, so totals acros
 `skillset explain <path>` accepts a source file, a generated file, or a shared file. For a shared file it lists the units that read it, the size it adds, and the findings it contributes to. A skill's evals file is explained as part of the skill. `lint.state` is `absent` for a path lint doesn't measure, which doesn't change the exit code.
 
 When the render fails, `explain` still shows the findings and measurements for a source file that a unit owns. It exits `1` with the error under `explain.render-failed`, because the file's outputs are unknown.
+
+With a policy, `lint.policy` gives the setting of each rule for the units that own the path, and the default, preset, file, or override each option came from. Without one, the JSON lists the defaults and the text leaves them out.
 
 `explain` takes only paths, so it doesn't describe a rule. Each finding carries its message, limit, and advice, and the table below lists the rules.
 
@@ -106,7 +115,9 @@ When the render fails, `explain` still shows the findings and measurements for a
 | `plugin/discovery-budget` | No limit | Every description a plugin adds to discovery, for each [target](../../glossary.md#target) |
 | `workspace/plugin-count` | No limit | Plugins in the workspace |
 
-The default limits are hypotheses, not provider limits or measured quality thresholds. Every default is a warning. A policy can change a limit, set one for a rule without a default, or use the `strict` preset to make an error of every breach of a limit. `skill/duplicate-description` and `eval/skill-coverage` have no limit for a version 1 policy to name, so they stay warnings under `strict`. A version 1 policy can't turn off a rule that is on by default.
+The default limits are hypotheses, not provider limits or measured quality thresholds. Every default is a warning. A [lint policy](../../configuration/lint-policy.md) can change all of them, for the whole workspace or for some paths.
+
+Under a policy, each unit is judged by its own setting. A finding that several skills share, for one description, is as severe as the strictest setting among them, and a skill with that rule off isn't compared at all.
 
 Body counts start right after the frontmatter, so the usual blank line there counts as one line and one character. The discovery budget covers plugins only: standalone skills also load descriptions up front, but no rule adds those up.
 
@@ -120,6 +131,18 @@ A finding is reported once for each mistake:
 Duplicate descriptions are compared within one plugin, and separately among standalone skills. The comparison trims the text and collapses whitespace, and it's case-sensitive.
 
 A skill that a target loads only on explicit request is left out of that target's discovery budget and duplicate comparison. Coverage lists it as `explicit-only`.
+
+## Policy
+
+`loadLintPolicy` reads each file as data, checks it with `parseLintPolicy`, and puts the layers in order with `orderPolicyLayers`. YAML, JSON, and a typed `LintPolicy` all go through the same parser, which expands shorthand and gives each pattern one spelling. That is why a pattern that `Bun.Glob` would silently read as literal text, such as one with an unclosed brace, is an error and not a policy that matches nothing.
+
+The policy covers the capability rules only. Making an existing check a warning would report a pass for a workspace that then fails to build.
+
+Not supported yet:
+
+- `skillset.lint.ts`. `LintPolicy` is typed, but `@skillset/schema` isn't published, so authors can't import the type. The fixtures in `scripts/__tests__/lint-policy/` show a typed policy read without running it, and one compiled to JSON with explicit trust.
+- Policies from packages.
+- A JSON Schema file for completion in editors.
 
 ## Existing Checks
 
@@ -139,7 +162,7 @@ The report doesn't include checks that need managed output on disk, such as a du
 
 ## Adding a Rule
 
-1. For a limit on a numeric fact, add the rule to `countRules` in `@skillset/schema` and to `capabilityRules` in `@skillset/lint`.
+1. For a limit on a numeric fact, add the rule to `countRules` in `@skillset/schema` and to `capabilityRules` in `@skillset/lint`. For a capability rule without a limit, add it to `policyRules` instead of `countRules`. List it in [Lint Policy](../../configuration/lint-policy.md#rules).
 2. For a new compiler diagnostic, add its code to `SOURCE_CHECKS` or `RENDER_CHECKS`.
 3. Cover the limit and one above it, and each reason the rule can skip a unit.
 
@@ -150,6 +173,9 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 ## Evidence
 
 - `packages/lint/src/__tests__/capability-rules.test.ts` covers the boundary of every limit, unavailable values, contributors in the unit of the limit, and the single finding for source and rendered breaches.
+- `packages/lint/src/__tests__/policy.test.ts` covers shared ancestors, collisions, turning a rule off and on, inherited options, cycles, origins, and the comparison.
+- `packages/schema/src/__tests__/lint-policy.test.ts` and `packages/core/src/__tests__/lint-policy-files.test.ts` cover invalid settings, patterns, and files, and that YAML and JSON agree.
+- `scripts/__tests__/lint-policy/policy.test.ts` checks that a typed policy agrees with both, in a native binary that runs none of its code.
 - `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
 - `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
 - `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.

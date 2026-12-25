@@ -11,6 +11,7 @@ Skillset configuration is layered. Start with the narrowest layer that expresses
 | Select providers or configure project-wide compilation | [Project configuration](project-configuration.md) |
 | Add metadata to a skill, agent, or rule | [Frontmatter](frontmatter.md) |
 | Change one provider's output or behavior | [Target overrides](target-overrides.md) |
+| Set lint severity, limits, and scope | [Lint policy](lint-policy.md) |
 | Express portable or [provider-native](../glossary.md#provider-native) tool intent | [Tools policy](tools-policy.md) |
 
 ## How the Layers Relate
