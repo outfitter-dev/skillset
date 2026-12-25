@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { rm, symlink } from "node:fs/promises";
+import { chmod, rename, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { LintReport } from "@skillset/schema";
 
+import { tempEntriesLeftBy } from "../../../../scripts/test-helpers/fixture-root";
 import { runTestGit } from "../../../../scripts/test-helpers/git-remote";
 import { commitFixture, contractFixture, runGit, runSkillsetCli } from "./contract-test-helpers";
 
@@ -44,7 +45,14 @@ describe("access compared with a baseline", () => {
     expect(harmless).toMatchObject({ coverage: { state: "ran" }, exitCode: 0, findings: [] });
 
     await Bun.write(join(root, DEPLOY), skill("deploy"));
-    const { exitCode, findings } = await lint(root);
+    // Staged, so a baseline read through the real index would show.
+    await runGit(root, "add", DEPLOY);
+    await runGit(root, "config", "core.hooksPath", ".git/hooks");
+    const hook = join(root, ".git/hooks/post-index-change");
+    await Bun.write(hook, "#!/bin/sh\ntouch written-by-hook\n");
+    await chmod(hook, 0o755);
+    const { leftovers, result: { exitCode, findings } } = await tempEntriesLeftBy("skillset-baseline-", () => lint(root));
+    expect(leftovers).toEqual([]);
     expect(exitCode).toBe(1);
     expect(findings).toMatchObject([{
       message: "claude, codex: no longer waits for a person to invoke it",
@@ -53,7 +61,32 @@ describe("access compared with a baseline", () => {
       severity: "error",
     }]);
     // Reading the baseline leaves the index and the working tree alone.
-    expect(await runTestGit(root, "status", "--porcelain")).toBe(`M ${DEPLOY}`);
+    await rm(hook);
+    expect(await runTestGit(root, "status", "--porcelain")).toBe(`M  ${DEPLOY}`);
+  });
+
+  test("a workspace below the top of the repository", async () => {
+    const top = await repository(Object.fromEntries(Object.entries(FILES).map(([path, text]) => [`tools/my agents/${path}`, text])));
+    const root = join(top, "tools/my agents");
+    await Bun.write(join(root, DEPLOY), skill("deploy"));
+    expect(await lint(root)).toMatchObject({ exitCode: 1, findings: [{ owners: ["skill:deploy"] }] });
+  });
+
+  test("the text report names a unit that a rename left without a comparison", async () => {
+    const root = await repository();
+    await rename(join(root, ".skillset/skills/deploy"), join(root, ".skillset/skills/ship"));
+    await Bun.write(join(root, ".skillset/skills/ship/SKILL.md"), skill("ship"));
+    const { stdout } = await runSkillsetCli("check", "--only", "lint", "--root", root, "--since", "HEAD");
+    expect(stdout).toContain("access not compared for 1 unit not live at the baseline\n    skill:ship");
+  });
+
+  test("a config that is a symbolic link at the baseline makes the comparison incomplete", async () => {
+    const { "skillset.yaml": config, ...files } = FILES;
+    const root = await contractFixture({ ...files, "config/skillset.yaml": config });
+    await symlink(join(root, "config/skillset.yaml"), join(root, "skillset.yaml"));
+    await commitFixture(root);
+    await Bun.write(join(root, DEPLOY), skill("deploy"));
+    expect(await lint(root)).toMatchObject({ coverage: { state: "incomplete" }, exitCode: 2 });
   });
 
   test("the baseline is where the branch left the ref", async () => {

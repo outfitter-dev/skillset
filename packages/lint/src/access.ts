@@ -34,7 +34,7 @@ export const widenedAccess = (before: LintAccess, after: LintAccess): readonly s
   const allowed = missingFrom(after.grants, before.grants);
   const undenied = missingFrom(before.denials, after.denials);
   return [
-    ...(allowed.length === 0 ? [] : [`now allows ${allowed.map((entry) => entry === "*" ? "every tool" : entry).join(", ")}`]),
+    ...(allowed.length === 0 ? [] : [`now allows ${allowed.map((entry) => entry === "*" ? "everything" : entry).join(", ")}`]),
     ...(undenied.length === 0 ? [] : [`no longer denies ${undenied.join(", ")}`]),
     ...before.limits.filter((limit) => !after.limits.includes(limit)).map((limit) => `no longer ${limit}`),
   ];

@@ -61,24 +61,37 @@ function skillAccess(frontmatter: JsonRecord, target: TargetName, explicitOnly: 
 function agentAccess(text: string, file: string, target: TargetName): LintAccess {
   switch (target) {
     case "claude": {
-      const { disallowedTools, permissionMode, tools } = parseMarkdown(text, file).frontmatter;
+      const { disallowedTools, memory, permissionMode, tools } = parseMarkdown(text, file).frontmatter;
       const mode = typeof permissionMode === "string" ? permissionMode : "default";
+      // Claude ignores what is in parentheses here and removes the whole tool.
+      const denials = toolList(disallowedTools).map(toolName);
+      const listed = tools === undefined ? ["*"] : [
+        ...toolList(tools),
+        // Memory comes with these tools, and they reach files outside its directory too.
+        ...(MEMORY_SCOPES.has(memory) ? ["Read", "Write", "Edit"] : []),
+      ];
       return {
-        // Claude ignores what is in parentheses here and removes the whole tool.
-        denials: toolList(disallowedTools).map((entry) => entry.replace(/\(.*\)$/u, "")),
-        grants: tools === undefined ? ["*"] : toolList(tools),
+        denials,
+        grants: [...new Set(listed)].filter((entry) => !denials.includes(toolName(entry))),
         limits: MODE_LIMITS[mode] ?? ASKS,
       };
     }
     case "codex": {
       const parsed: unknown = Bun.TOML.parse(text);
-      const sandbox = isJsonRecord(parsed) ? parsed.sandbox_mode : undefined;
+      const agent = isJsonRecord(parsed) ? parsed : {};
+      const sandbox = agent.sandbox_mode;
+      // Without its own mode an agent inherits one, and these settings can apply to it.
+      const workspace = sandbox !== "read-only" && isJsonRecord(agent.sandbox_workspace_write) ? agent.sandbox_workspace_write : {};
+      const roots = Array.isArray(workspace.writable_roots) ? workspace.writable_roots : [];
       return {
         denials: [],
-        grants: sandbox === "danger-full-access" ? ["access outside the sandbox"] : [],
+        grants: sandbox === "danger-full-access" ? ["*"] : [
+          ...(workspace.network_access === true ? ["network access for commands"] : []),
+          ...roots.map((root) => `writing in ${String(root)}`),
+        ],
         limits: [
           ...(sandbox === "read-only" ? ["limited to reading"] : []),
-          ...(sandbox === "read-only" || sandbox === "workspace-write" ? ["kept from writing outside the workspace"] : []),
+          ...(sandbox === "read-only" || (sandbox === "workspace-write" && roots.length === 0) ? ["kept from writing outside the workspace"] : []),
         ],
       };
     }
@@ -90,6 +103,10 @@ function agentAccess(text: string, file: string, target: TargetName): LintAccess
       };
   }
 }
+
+const MEMORY_SCOPES: ReadonlySet<unknown> = new Set(["local", "project", "user"]);
+
+const toolName = (entry: string): string => entry.replace(/\(.*\)$/u, "");
 
 const CHECKED = "has its calls approved or checked";
 const ASKS = ["asks before edits", "asks before commands", CHECKED] as const;

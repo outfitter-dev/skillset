@@ -6,6 +6,7 @@ import { unitAt } from "./lint-selection";
 import { claudeMarketplaceSourcePlugins } from "./render-marketplaces";
 import type { SkillsetRenderResult } from "./render-result";
 import { collectRenderResults } from "./render-result-collector";
+import { selectorForPluginFeature } from "./source-unit-selector";
 import type { BuildGraph } from "./types";
 
 export const LOSS_RULES = [
@@ -32,8 +33,11 @@ export async function collectLosses(
     state: "observed",
     value: results.flatMap((result): LintLoss[] => {
       const ruleId = lossRuleFor(result);
-      if (ruleId === undefined) return [];
       const { featureId, sourcePath, sourceUnit, target } = result;
+      // The shared plugin package can record a target that the workspace doesn't build.
+      const plugin = graph.plugins.find(({ id }) => sourceUnit === selectorForPluginFeature(id, "hooks"));
+      const targets = (plugin ?? graph.root).targets;
+      if (ruleId === undefined || (target !== undefined && !targets[target].enabled)) return [];
       const unit = facts.units.find(({ draft, id }) => !draft && id === sourceUnit) ??
         (sourcePath === undefined ? undefined : unitAt(facts, sourcePath));
       return [{

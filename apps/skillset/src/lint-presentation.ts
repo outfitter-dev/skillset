@@ -33,6 +33,7 @@ export function renderLintReport(report: LintReport, options: TerminalRenderOpti
       ].join("\n")
     ),
     ...renderIncomplete(renderer, report),
+    ...renderNew(renderer, report),
     ...renderSelection(renderer, report),
     ...renderPolicy(renderer, report),
     renderer.wrap(`skillset: ${summarize(report)}`),
@@ -89,6 +90,16 @@ function renderIncomplete(renderer: TerminalRenderer, { coverage }: LintReport):
       renderer.wrap(detail, 4),
     ].join("\n")
   );
+}
+
+/** Units that a comparison with the baseline left out. A renamed unit is one of them, so its access needs a look. */
+function renderNew(renderer: TerminalRenderer, { coverage }: LintReport): readonly string[] {
+  const skipped = coverage.find(({ ruleId }) => ruleId === "workspace/grant-widened")?.skipped ?? [];
+  const units = skipped.flatMap(({ reason, targets, unit }) => reason === "absent" && targets === undefined ? [unit] : []);
+  return units.length === 0 ? [] : [[
+    renderer.wrap(`access not compared for ${count(units.length, "unit")} not live at the baseline`),
+    renderer.wrap(units.join(", "), 4),
+  ].join("\n")];
 }
 
 function renderSelection(renderer: TerminalRenderer, { selection, summary }: LintReport): readonly string[] {

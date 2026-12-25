@@ -28,7 +28,8 @@ export async function readBaselineAccess(
   if (baseline.state !== "observed") return baseline;
   const top = (await git(graph.rootPath, ["rev-parse", "--show-toplevel"]))?.replace(/\r?\n$/u, "");
   if (top === undefined) return unavailable("Git could not find the top of the repository");
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "skillset-baseline-")));
+  const directory = await mkdtemp(join(tmpdir(), "skillset-baseline-")).then((created) => realpath(created)).catch(() => undefined);
+  if (directory === undefined) return unavailable("a temporary directory for the baseline can't be created");
   try {
     const files = join(directory, "files");
     await mkdir(files);
@@ -59,7 +60,12 @@ async function accessIn(
   try {
     const graph = await loadBuildGraph(workspace);
     // A link can lead out of the copy, and a submodule is empty in it. Either would hide what was there.
-    const hidden = special.find((path) => isPathInside(graph.sourceRootPath, join(files, path), { allowEqual: true }));
+    const inputs = [graph.rootConfigPath, graph.rootManifestPath, ...graph.externalInputPaths];
+    const hidden = special.find((path) => {
+      const link = join(files, path);
+      return isPathInside(graph.sourceRootPath, link, { allowEqual: true }) ||
+        inputs.some((input) => isPathInside(link, input, { allowEqual: true }));
+    });
     if (hidden !== undefined) return unavailable(`${hidden} at ${JSON.stringify(since)} is a symbolic link or a submodule`);
     const access = accessOf(graph, await observeWorkspace(graph));
     return access.state === "observed" ? access : unavailable(describe(access.reason, workspace, since));
@@ -81,10 +87,12 @@ async function checkOut(
     GIT_LFS_SKIP_SMUDGE: "1",
     GIT_NO_LAZY_FETCH: "1",
   };
-  if ((await git(top, ["read-tree", commit], env)) === undefined) return undefined;
-  const entries = await git(top, ["ls-files", "--stage", "-z"], env);
+  // Git runs the repository's hook after it writes any index, this one included.
+  const run = (...args: readonly string[]) => git(top, ["-c", "core.hooksPath=/dev/null", ...args], env);
+  if ((await run("read-tree", commit)) === undefined) return undefined;
+  const entries = await run("ls-files", "--stage", "-z");
   if (entries === undefined) return undefined;
-  if ((await git(top, ["checkout-index", "--all", `--prefix=${files}/`], env)) === undefined) return undefined;
+  if ((await run("checkout-index", "--all", `--prefix=${files}/`)) === undefined) return undefined;
   return entries.split("\0").flatMap((entry) =>
     /^1[26]0000 /u.test(entry) ? [entry.slice(entry.indexOf("\t") + 1)] : []
   );

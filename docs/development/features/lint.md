@@ -183,11 +183,13 @@ The three `workspace/output-*` rules read the render results that a build record
 
 | Rule | Render results | Example |
 | --- | --- | --- |
-| `workspace/output-unsupported` | `unsupported`, `lossy`, `failed` | A project-use copy without its plugin's hooks |
-| `workspace/output-degraded` | `degraded` | A hook attached to one skill, where Codex has only plugin hooks |
+| `workspace/output-unsupported` | `unsupported`, `lossy`, `failed` | A hook attached to one skill, where Codex has only plugin hooks |
+| `workspace/output-degraded` | `degraded` | A plugin hook on Codex or Cursor, where fewer events and matchers exist |
 | `workspace/output-unproven` | `metadata_only`, for a target | `tools: { mcp: false }`, which Codex and Cursor get as a file that nothing there enforces |
 
 A finding belongs to the unit that asked, so an override can exempt one skill. One loss with the same reason on several targets is one finding.
+
+Plugin hooks are always `degraded` on Codex and Cursor, because the compiler grades the feature and not each hook. A hook that uses only events and matchers that every target has loses nothing, so exempt it once you've checked.
 
 ## Wider Access
 
@@ -196,19 +198,20 @@ A finding belongs to the unit that asked, so an override can exempt one skill. O
 | Unit | What is compared |
 | --- | --- |
 | Skill | Whether only a person can start it, on every target. On Claude, also `allowed-tools` and `disallowed-tools`. |
-| Project agent | Claude `tools`, `disallowedTools`, and `permissionMode`. Codex `sandbox_mode`. Cursor `readonly`. |
+| Project agent | Claude `tools`, `disallowedTools`, `permissionMode`, and the tools that `memory` adds. Codex `sandbox_mode`, and `network_access` and `writable_roots` in `sandbox_workspace_write`. Cursor `readonly`. |
 
 A skill that stops waiting for a person gives a finding like `claude, codex: no longer waits for a person to invoke it`. An edit to its body gives none, and neither does a narrower grant. When it isn't certain that an old grant covers a new one, such as two path patterns, the change is reported.
 
-A unit or target that is new since the baseline has nothing to compare with, so coverage lists it as `absent`. Review a new skill's access when you add it. Without `--since` the rule is `not-applicable`. A baseline that can't be rendered, or that has a symbolic link or submodule in its source, makes the rule `incomplete`.
+A unit or target that is new since the baseline has nothing to compare with, so coverage lists it as `absent`, and the text report names it. Review a new skill's access when you add it. Without `--since` the rule is `not-applicable`. A baseline that can't be rendered, or that has a symbolic link or submodule in its source or config, makes the rule `incomplete`.
 
-The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and nothing is fetched.
+The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and the repository's hooks don't run. Skillset fetches nothing, but a content filter that you set up in Git runs as it does on checkout.
 
 Not compared yet:
 
 - Hooks, such as a matcher that covers more tools
 - MCP servers that are added or changed
 - Agents that a plugin ships
+- Other settings on a Claude agent, such as `isolation`
 - Codex approval settings, or access set by a target's own settings files
 - A renamed skill, which counts as new
 

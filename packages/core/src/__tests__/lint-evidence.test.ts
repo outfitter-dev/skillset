@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { widenedAccess } from "@skillset/lint";
@@ -61,19 +61,30 @@ describe("access", () => {
     const claude = (lines: string) => `claude:\n${lines}`;
     expect(await agent(claude("  tools: Read, Grep\n"), claude("  tools: Read, Grep, Bash\n"))).toEqual({ claude: ["now allows Bash"] });
     // Without a list, an agent inherits every tool.
-    expect(await agent(claude("  tools: Read\n"), "")).toEqual({ claude: ["now allows every tool"] });
+    expect(await agent(claude("  tools: Read\n"), "")).toEqual({ claude: ["now allows everything"] });
     expect(await agent("", claude("  permissionMode: bypassPermissions\n"))).toEqual({
       claude: ["no longer asks before edits", "no longer asks before commands", "no longer has its calls approved or checked"],
     });
     expect(await agent(claude("  permissionMode: plan\n"), "")).toEqual({ claude: ["no longer runs in plan mode"] });
     expect(await agent(claude("  disallowedTools: Bash(rm *)\n"), "")).toEqual({ claude: ["no longer denies Bash"] });
+    // Memory brings tools that also work outside its directory.
+    expect(await agent(claude("  tools: Read\n"), claude("  tools: Read\n  memory: project\n"))).toEqual({ claude: ["now allows Write, Edit"] });
+    expect(await agent(
+      claude("  tools: Read\n  disallowedTools: Write, Edit\n"),
+      claude("  tools: Read\n  disallowedTools: Write, Edit\n  memory: project\n")
+    )).toEqual({});
     expect(await agent("", claude("  color: blue\n"))).toEqual({});
   });
 
   test("an agent's Codex sandbox and Cursor read-only flag", async () => {
     const codex = (mode: string) => `codex:\n  sandbox_mode: ${mode}\n`;
     expect(await agent(codex("read-only"), codex("workspace-write"))).toEqual({ codex: ["no longer limited to reading"] });
-    expect(await agent("", codex("danger-full-access"))).toEqual({ codex: ["now allows access outside the sandbox"] });
+    expect(await agent("", codex("danger-full-access"))).toEqual({ codex: ["now allows everything"] });
+    const network = `${codex("workspace-write")}  sandbox_workspace_write:\n    network_access: true\n    writable_roots: [/srv]\n`;
+    expect(await agent(codex("workspace-write"), network)).toEqual({
+      codex: ["now allows network access for commands, writing in /srv", "no longer kept from writing outside the workspace"],
+    });
+    expect(await agent(codex("danger-full-access"), network)).toEqual({});
     expect(await agent("cursor:\n  readonly: true\n", "")).toEqual({ cursor: ["no longer limited to reading"] });
   });
 });
@@ -95,6 +106,18 @@ describe("losses", () => {
     ]);
     expect(found.some(({ ruleId }) => ruleId === "workspace/output-unsupported")).toBe(true);
     expect(found.every(({ reason }) => reason.length > 0)).toBe(true);
+  });
+
+  test("a target that the workspace doesn't build loses nothing", async () => {
+    const root = await createTestFixtureRoot("lint-evidence-");
+    await cp(join(REPO, "fixtures/authoring-model"), root, { recursive: true });
+    const config = join(root, "skillset.yaml");
+    await writeFile(config, (await readFile(config, "utf8")).replace(/^(codex|cursor): true$/gmu, "$1: false"));
+    const graph = await loadBuildGraph(root);
+    expect(targetNames().filter((name) => graph.root.targets[name].enabled)).toEqual(["claude"]);
+    const result = await collectLosses(graph, await observeWorkspace(graph));
+    if (result.state !== "observed") throw new Error(result.reason);
+    expect(result.value.flatMap(({ target }) => target ?? []).filter((target) => target !== "claude")).toEqual([]);
   });
 
   test("a tool policy that Codex and Cursor only record is unproven there", async () => {

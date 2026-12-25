@@ -319,11 +319,11 @@ const judgeGrants = (set: LintFactSet, policy: ResolvedLintPolicy, { access }: L
     if (setting === undefined || path === undefined) continue;
     const earlier = before.value.get(unit);
     if (earlier === undefined) {
-      skipped.push({ detail: "it does not exist at the baseline", reason: "absent", unit });
+      skipped.push({ detail: "it isn't live at the baseline", reason: "absent", unit });
       continue;
     }
     const added = [...targets.keys()].filter((target) => !earlier.has(target)).toSorted();
-    if (added.length > 0) skipped.push({ detail: "it does not render there at the baseline", reason: "absent", targets: added, unit });
+    if (added.length > 0) skipped.push({ detail: "it doesn't render there at the baseline", reason: "absent", targets: added, unit });
     if (added.length < targets.size) evaluated += 1;
     const byChange = new Map<string, Targets[number][]>();
     for (const [target, now] of targets) {
