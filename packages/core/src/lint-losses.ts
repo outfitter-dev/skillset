@@ -1,13 +1,14 @@
 import type { LintLoss, LintLossRuleId } from "@skillset/lint";
 import type { LintObservation } from "@skillset/schema";
 
+import { isOutputSelected } from "./config";
 import { WORKSPACE_UNIT, type WorkspaceObservation } from "./lint-facts";
 import { unitAt } from "./lint-selection";
 import { claudeMarketplaceSourcePlugins } from "./render-marketplaces";
 import type { SkillsetRenderResult } from "./render-result";
 import { collectRenderResults } from "./render-result-collector";
 import { selectorForPluginFeature } from "./source-unit-selector";
-import type { BuildGraph } from "./types";
+import type { BuildGraph, SourcePlugin, TargetName } from "./types";
 
 export const LOSS_RULES = [
   "workspace/output-degraded",
@@ -35,9 +36,9 @@ export async function collectLosses(
       const ruleId = lossRuleFor(result);
       const { featureId, sourcePath, sourceUnit, target } = result;
       if (ruleId === undefined) return [];
-      // Hooks in the shared plugin package are graded for every target, also one that the plugin doesn't build.
+      // Hooks in the shared plugin package are graded for every target, also one that doesn't get the plugin.
       const plugin = graph.plugins.find(({ id }) => sourceUnit === selectorForPluginFeature(id, "hooks"));
-      if (plugin !== undefined && target !== undefined && !plugin.targets[target].enabled) return [];
+      if (plugin !== undefined && target !== undefined && !isPluginBuilt(graph, plugin, target)) return [];
       const unit = facts.units.find(({ draft, id }) => !draft && id === sourceUnit) ??
         (sourcePath === undefined ? undefined : unitAt(facts, sourcePath));
       return [{
@@ -51,6 +52,9 @@ export async function collectLosses(
     }),
   };
 }
+
+const isPluginBuilt = ({ root }: BuildGraph, { id, targets }: SourcePlugin, target: TargetName): boolean =>
+  targets[target].enabled && isOutputSelected(root.outputs.targetOutputs[target].plugins, id);
 
 function lossRuleFor({ status, target }: SkillsetRenderResult): LintLossRuleId | undefined {
   switch (status) {

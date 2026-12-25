@@ -71,10 +71,10 @@ function agentAccess(text: string, file: string, target: TargetName): LintAccess
         ...(MEMORY_SCOPES.has(memory) ? ["Read", "Write", "Edit"] : []),
       ];
       return {
-        // A list leaves out every other tool.
-        denials: tools === undefined ? denials : ["*"],
-        grants: [...new Set(listed)].filter((entry) => !denials.includes(toolName(entry))),
+        denials,
+        grants: [...new Set(listed)],
         limits: MODE_LIMITS[mode] ?? ASKS,
+        onlyGranted: tools !== undefined,
       };
     }
     case "codex": {

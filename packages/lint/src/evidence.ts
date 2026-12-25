@@ -28,6 +28,8 @@ export interface LintAccess {
   readonly grants: readonly string[];
   /** Tools it is denied, such as `mcp__*`. */
   readonly denials: readonly string[];
+  /** Set when it has only the tools in `grants`, and not when they are the ones it can use without asking. */
+  readonly onlyGranted?: boolean;
   /** Other limits it runs under, in words that complete "no longer". */
   readonly limits: readonly string[];
 }

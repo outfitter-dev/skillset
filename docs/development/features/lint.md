@@ -202,9 +202,9 @@ Plugin hooks are always `degraded` on Codex and Cursor, because the compiler gra
 
 A skill that stops waiting for a person gives a finding like `claude, codex: no longer waits for a person to invoke it`. An edit to its body gives none, and neither does a narrower grant. When it isn't certain that an old grant covers a new one, such as two path patterns, the change is reported.
 
-A unit or target that is new since the baseline has nothing to compare with, so coverage lists it as `absent`, and the text report names it. Review a new skill's access when you add it. Without `--since` the rule is `not-applicable`. A baseline that can't be rendered, or that has a symbolic link or submodule in its source or config, makes the rule `incomplete`.
+A unit or target that is new since the baseline has nothing to compare with, so coverage lists it as `absent`, and the text report names it. Review a new skill's access when you add it. Without `--since` the rule is `not-applicable`. A baseline that can't be rendered, or that has a symbolic link, a submodule, or a text file with a Git filter (such as Git LFS or git-crypt) in its source or config, makes the rule `incomplete`.
 
-The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and nothing is fetched. Git runs there without your settings, so no hook or content filter runs. A file that needs a filter, such as an encrypted one, is compared as Git stores it, and one that can't be read makes the rule `incomplete`.
+The baseline is written to a temporary directory and removed. The repository, its index, and its working tree aren't changed, and nothing is fetched. Git runs there without your settings, so no hook or content filter runs.
 
 Not compared yet:
 

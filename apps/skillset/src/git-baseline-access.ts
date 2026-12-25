@@ -59,14 +59,14 @@ async function accessIn(
 ): Promise<LintObservation<LintAccessByUnit>> {
   try {
     const graph = await loadBuildGraph(workspace);
-    // A link can lead out of the copy, and a submodule is empty in it. Either would hide what was there.
+    // A link can lead out of the copy, a submodule is empty in it, and a filtered file isn't text. Each would hide what was there.
     const inputs = [graph.rootConfigPath, graph.rootManifestPath, ...graph.externalInputPaths];
     const hidden = special.find((path) => {
       const link = join(files, path);
       return isPathInside(graph.sourceRootPath, link, { allowEqual: true }) ||
         inputs.some((input) => isPathInside(link, input, { allowEqual: true }));
     });
-    if (hidden !== undefined) return unavailable(`${hidden} at ${JSON.stringify(since)} is a symbolic link or a submodule`);
+    if (hidden !== undefined) return unavailable(`${hidden} at ${JSON.stringify(since)} is a symbolic link, a submodule, or a file with a Git filter`);
     const access = accessOf(graph, await observeWorkspace(graph));
     return access.state === "observed" ? access : unavailable(describe(access.reason, workspace, since));
   } catch (error) {
@@ -75,8 +75,8 @@ async function accessIn(
 }
 
 /**
- * Write a commit's files under `files`, and list its symbolic links and
- * submodules. Git runs in an empty repository that borrows the objects, so
+ * Write a commit's files under `files`, and list what it can't
+ * write as it was: symbolic links, submodules, and text that a filter changes. Git runs in an empty repository that borrows the objects, so
  * hooks, filters, and other settings of the real one have no part in it.
  */
 async function checkOut(
@@ -85,7 +85,12 @@ async function checkOut(
   directory: string,
   files: string
 ): Promise<readonly string[] | undefined> {
-  const isolated = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const isolated = {
+    GIT_CONFIG_COUNT: "0",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_PARAMETERS: "",
+  };
   const [objects, format] = await Promise.all([
     git(top, ["rev-parse", "--git-path", "objects"]),
     git(top, ["rev-parse", "--show-object-format"]),
@@ -106,9 +111,13 @@ async function checkOut(
   const entries = await git(files, ["ls-files", "--stage", "-z"], env);
   if (entries === undefined) return undefined;
   if ((await git(files, ["checkout-index", "--all"], env)) === undefined) return undefined;
-  return entries.split("\0").flatMap((entry) =>
-    /^1[26]0000 /u.test(entry) ? [entry.slice(entry.indexOf("\t") + 1)] : []
-  );
+  // Git LFS and encryption are filters, so this commit holds something else than the text of these files.
+  const filtered = await git(files, ["ls-files", "-z", "--", ".", ":(exclude,attr:!filter)", ":(exclude,attr:-filter)"], env);
+  if (filtered === undefined) return undefined;
+  return [
+    ...entries.split("\0").flatMap((entry) => /^1[26]0000 /u.test(entry) ? [entry.slice(entry.indexOf("\t") + 1)] : []),
+    ...filtered.split("\0").filter((path) => /\.(?:jsonc?|md|toml|ya?ml)$/iu.test(path)),
+  ];
 }
 
 const describe = (reason: string, workspace: string, since: string): string =>

@@ -87,7 +87,7 @@ describe("widened access", () => {
     expect(widestAccess(
       access({ denials: ["Bash", "Read"], grants: ["Edit"], limits: ["x", "y"] }),
       access({ denials: ["Bash(rm *)"], grants: ["Edit", "Write"], limits: ["y"] })
-    )).toEqual({ denials: ["Bash(rm *)"], grants: ["Edit", "Write"], limits: ["y"] });
+    )).toEqual({ denials: ["Bash(rm *)"], grants: ["Edit", "Write"], limits: ["y"], onlyGranted: false });
   });
 });
 

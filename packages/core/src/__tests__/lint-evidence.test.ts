@@ -76,6 +76,12 @@ describe("access", () => {
     // A list leaves out the denied tools too, unless it names one.
     expect(await agent(claude("  disallowedTools: Write, Edit\n"), claude("  tools: Read\n"))).toEqual({});
     expect(await agent(claude("  disallowedTools: Write, Edit\n"), claude("  tools: Read, Write\n"))).toEqual({ claude: ["no longer denies Write"] });
+    // A denial can take one tool out of a granted server, or take out the whole server.
+    const server = "  tools: Read, mcp__github__*\n";
+    const denied = "  disallowedTools: mcp__github__delete_repo\n";
+    expect(await agent(claude(server + denied), claude(server))).toEqual({ claude: ["no longer denies mcp__github__delete_repo"] });
+    expect(await agent(claude(denied), claude(server + denied))).toEqual({});
+    expect(await agent(claude("  tools: Read\n"), claude("  tools: Read, mcp__github__get\n  disallowedTools: mcp__github\n"))).toEqual({});
     expect(await agent("", claude("  color: blue\n"))).toEqual({});
   });
 
@@ -90,6 +96,7 @@ describe("access", () => {
     expect(await agent(codex("danger-full-access"), network)).toEqual({});
     expect(await agent(network, network.replace("/srv", "/srv/app/"))).toEqual({});
     expect(await agent(network, network.replace("/srv", "/srv(prod)"))).toEqual({ codex: ["now allows writing in /srv(prod)"] });
+    expect(await agent(network.replace("/srv", "."), network.replace("/srv", "., ~/.ssh"))).toEqual({ codex: ["now allows writing in ~/.ssh"] });
     expect(await agent(network, "")).toEqual({ codex: ["no longer kept from writing outside the workspace"] });
     expect(await agent("cursor:\n  readonly: true\n", "")).toEqual({ cursor: ["no longer limited to reading"] });
   });

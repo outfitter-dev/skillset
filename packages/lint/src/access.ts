@@ -12,7 +12,9 @@ export const writingIn = (directory: string): string => `${WRITING_IN}${director
 const isWithin = (directory: string, path: string): boolean => {
   const segments = (value: string) => value.split("/").filter((segment) => segment !== "" && segment !== ".");
   const inner = segments(path);
-  return directory.startsWith("/") === path.startsWith("/") && !inner.includes("..") &&
+  // A path from the home directory is not inside a relative one.
+  const base = (value: string) => /^[/~]/u.exec(value)?.[0];
+  return base(directory) === base(path) && !inner.includes("..") &&
     segments(directory).every((segment, index) => segment === inner[index]);
 };
 
@@ -44,16 +46,20 @@ const covers = (pattern: string, entry: string): boolean => {
 const missingFrom = (entries: readonly string[], kept: readonly string[]): readonly string[] =>
   entries.filter((entry) => !kept.some((other) => covers(other, entry)));
 
+/** The grants that no denial takes away. */
+const usable = ({ denials, grants }: LintAccess): readonly string[] => missingFrom(grants, denials);
+
 /** Each way `after` allows more than `before`, in words. Empty when it allows the same or less. */
 export const widenedAccess = (before: LintAccess, after: LintAccess): readonly string[] => {
-  const allowed = missingFrom(after.grants, before.grants);
-  // When only the grants are left, a denial that is gone matters if a grant now reaches the tool.
-  const undenied = after.denials.includes("*")
-    ? before.denials.filter((entry) => entry !== "*" && after.grants.some((grant) => covers(grant, entry) || covers(entry, grant)))
-    : missingFrom(before.denials.filter((entry) => entry !== "*"), after.denials);
+  const grants = usable(after);
+  const allowed = missingFrom(grants, usable(before));
+  // A tool that a list leaves out stays unavailable without its denial.
+  const undenied = missingFrom(before.denials, after.denials).filter((entry) =>
+    after.onlyGranted !== true || grants.some((grant) => covers(grant, entry) || covers(entry, grant))
+  );
   return [
     ...(allowed.length === 0 ? [] : [`now allows ${allowed.map((entry) => entry === "*" ? "everything" : entry).join(", ")}`]),
-    ...(undenied.length === 0 ? [] : [`no longer denies ${undenied.join(", ")}`]),
+    ...(undenied.length === 0 ? [] : [`no longer denies ${undenied.map((entry) => entry === "*" ? "everything" : entry).join(", ")}`]),
     ...before.limits.filter((limit) => !after.limits.includes(limit)).map((limit) => `no longer ${limit}`),
   ];
 };
@@ -64,6 +70,7 @@ export const widestAccess = (left: LintAccess, right: LintAccess): LintAccess =>
     ...left.denials.filter((entry) => right.denials.some((other) => covers(other, entry))),
     ...right.denials.filter((entry) => left.denials.some((other) => covers(other, entry))),
   ].filter((entry, index, all) => all.indexOf(entry) === index),
-  grants: [...new Set([...left.grants, ...right.grants])],
+  grants: [...new Set([...usable(left), ...usable(right)])],
+  onlyGranted: left.onlyGranted === true && right.onlyGranted === true,
   limits: left.limits.filter((limit) => right.limits.includes(limit)),
 });

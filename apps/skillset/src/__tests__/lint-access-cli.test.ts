@@ -147,6 +147,14 @@ describe("access compared with a baseline", () => {
     expect(coverage?.skipped).toMatchObject([{ reason: "unavailable" }]);
   });
 
+  test("a skill that Git stores through a filter makes the comparison incomplete", async () => {
+    const root = await repository({ ...FILES, ".gitattributes": "SKILL.md filter=lfs\n*.png filter=lfs\n" });
+    await Bun.write(join(root, DEPLOY), skill("deploy"));
+    const { coverage, exitCode } = await lint(root);
+    expect(exitCode).toBe(2);
+    expect(coverage).toMatchObject({ skipped: [{ detail: expect.stringContaining("Git filter") }], state: "incomplete" });
+  });
+
   test("without --since the rule does not apply", async () => {
     const root = await contractFixture(FILES);
     const result = await runSkillsetCli("check", "--only", "lint", "--json", "--root", root);
