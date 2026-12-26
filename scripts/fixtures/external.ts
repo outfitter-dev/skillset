@@ -20,9 +20,11 @@
  * purity stage is the hard invariant: after a run, `git status` in the clone
  * may only show root skillset.yaml and paths under .skillset/ — anything else
  * is a toolchain defect.
- * The round-trip comparison is report-only for now; per-repo expectations can
- * harden into assertions once the numbers settle.
+ * The round-trip comparison fails only when a non-documentation generated
+ * file still names a file the projection dropped; other differences are
+ * report-only until per-repo expectations harden into assertions.
  */
+import { escapeTerminalText } from "@skillset/core/internal/workspace-transaction-leftover";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
@@ -383,7 +385,9 @@ export function brokenReferences(
       const runtime = omission.referencedBy.filter((path) => !isDocumentationPath(path));
       if (runtime.length === 0) continue;
       broken.push(
-        `${roundTrip.name} (${roundTrip.target}): ${omission.path} (named in ${runtime.join(", ")})`
+        escapeTerminalText(
+          `${roundTrip.name} (${roundTrip.target}): ${omission.path} (named in ${runtime.join(", ")})`
+        )
       );
     }
   }

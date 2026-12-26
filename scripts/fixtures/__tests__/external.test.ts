@@ -1017,4 +1017,7 @@ test("brokenReferences fails only on dropped files that non-documentation files 
     brokenReferences([roundTrip([{ path: "notes.txt", referencedBy: ["CHANGES.txt"] }])])
   ).toEqual([]);
   expect(brokenReferences([roundTrip([])])).toEqual([]);
+  expect(
+    brokenReferences([roundTrip([{ path: "run\u001b[2J.sh", referencedBy: ["hooks/\u001b]0;x\u0007go.sh"] }])])
+  ).toEqual(["demo (claude): run\\u{1b}[2J.sh (named in hooks/\\u{1b}]0;x\\u{7}go.sh)"]);
 });
