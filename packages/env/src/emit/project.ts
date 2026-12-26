@@ -10,7 +10,7 @@
 
 import { ok } from "../config/result";
 import type { Result } from "../config/result";
-import type { BinerConfig } from "../config/schema";
+import type { BinerConfig, Target } from "../config/schema";
 import { planJsonWrite } from "./project-json";
 import { hasProvenanceMarker, inputHash } from "./provenance";
 import { EMITTER_FORMAT_VERSION } from "./types";
@@ -27,8 +27,12 @@ export const compileProjection = (
   config: BinerConfig,
   adapters: readonly EmitterAdapter[],
   binerTomlSource: string,
-  surfaceCompilers: readonly NativeSurfaceCompiler[] = []
+  surfaceCompilers: readonly NativeSurfaceCompiler[] = [],
+  managedTargets?: readonly Target[]
 ): Result<ManagedProjection> => {
+  // Without a managed list every registered target may be retired.
+  const manages = (target: Target): boolean =>
+    managedTargets === undefined || managedTargets.includes(target);
   const hash = inputHash(binerTomlSource);
   const byTarget = new Map(adapters.map((a) => [a.target, a]));
   const surfaces: PlannedSurface[] = [];
@@ -40,6 +44,17 @@ export const compileProjection = (
       errors.push(`surface:${compiler.id} is registered more than once`);
     }
     compilerIds.add(compiler.id);
+  }
+
+  // Shared surfaces that an unmanaged, unselected target would activate stay
+  // with that target's owner, so they are never retired here.
+  const unmanagedSurfaceIds = new Set<string>();
+  for (const adapter of adapters) {
+    if (!config.targets.includes(adapter.target) && !manages(adapter.target)) {
+      for (const id of adapter.activates ?? []) {
+        unmanagedSurfaceIds.add(id);
+      }
+    }
   }
 
   const activeSurfaceIds = new Set<string>();
@@ -76,7 +91,9 @@ export const compileProjection = (
   for (const compiler of surfaceCompilers) {
     const owner = `surface:${compiler.id}`;
     if (!activeSurfaceIds.has(compiler.id)) {
-      collect(owner, compiler.retire({ inputHash: hash }));
+      if (!unmanagedSurfaceIds.has(compiler.id)) {
+        collect(owner, compiler.retire({ inputHash: hash }));
+      }
       continue;
     }
     const planned = compiler.plan(config, { inputHash: hash });
@@ -102,7 +119,7 @@ export const compileProjection = (
   }
 
   for (const adapter of adapters) {
-    if (!config.targets.includes(adapter.target)) {
+    if (!config.targets.includes(adapter.target) && manages(adapter.target)) {
       collect(
         `target:${adapter.target}`,
         adapter.retire?.({ inputHash: hash }) ?? []
