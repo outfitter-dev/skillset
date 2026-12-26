@@ -4,6 +4,7 @@ import {
   checkKeys,
   isPolicyRecord,
   isSeverity,
+  LINT_PRESETS,
   LINT_POLICY_SEVERITIES,
   LintPolicyError,
   parseLintPolicy,
@@ -177,8 +178,10 @@ export const parseLintPackage = (input: unknown): ParsedLintPackage => {
     const body = checkKeys(presets[name], where, ["extends", "rules", "overrides"]);
     try {
       const { extends: parents, overrides, rules: set } = parseLintPolicy({ ...body, version: 1 }, registry);
-      const file = parents.find((parent) => parent.startsWith("."));
-      if (file !== undefined) throw new LintPolicyError(`extends ${file}; a preset can extend built-in presets and presets of its own package`);
+      const other = parents.find((parent) => !LINT_PRESETS.some((preset) => preset === parent) && !Object.hasOwn(presets, parent));
+      if (other !== undefined) {
+        throw new LintPolicyError(`extends ${other}; a preset can extend only ${[...LINT_PRESETS, ...Object.keys(presets).filter((id) => id !== name).toSorted()].join(", ")}`);
+      }
       return [name, { extends: parents, overrides, rules: set }] as const;
     } catch (error) {
       if (!(error instanceof LintPolicyError)) throw error;

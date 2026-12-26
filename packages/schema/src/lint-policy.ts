@@ -53,7 +53,7 @@ export type LintPolicyReference<Presets extends string = never> =
  */
 export type LintPackageRef =
   | { readonly name: string; readonly version: string }
-  | { readonly path: string };
+  | string;
 
 export const LINT_POLICY_SEVERITIES = ["off", "warning", "error"] as const;
 export type LintPolicySeverity = (typeof LINT_POLICY_SEVERITIES)[number];
@@ -87,8 +87,8 @@ export interface LintPolicy<R extends PolicyRules = typeof policyRules, Extends 
    */
   readonly extends?: readonly Extends[];
   readonly overrides?: readonly LintPolicyOverride<R>[];
-  /** Packages by the namespace each one declares. A local directory is written as its path alone. */
-  readonly packages?: Readonly<Record<string, Extract<LintPackageRef, { name: string }> | string>>;
+  /** Packages by the namespace each one declares. */
+  readonly packages?: Readonly<Record<string, LintPackageRef>>;
   readonly rules?: AuthoredRules<R>;
   readonly version: 1;
 }
@@ -199,7 +199,7 @@ const parseRules = <R extends PolicyRules>(value: unknown, where: string, regist
   const entries = Object.keys(value).toSorted().map((id) => {
     const rule = Object.hasOwn(registry, id) ? registry[id] : undefined;
     if (rule === undefined) {
-      throw new LintPolicyError(`${where} names ${JSON.stringify(id)}, which a policy cannot set; expected ${Object.keys(registry).toSorted().join(", ")}`);
+      throw new LintPolicyError(`${where} names ${JSON.stringify(id)}, which a policy cannot set; expected ${Object.keys(registry).toSorted().join(", ")}, or a rule of a package listed under packages`);
     }
     return [id, parseOptions(value[id], `${where}.${id}`, rule.fact !== undefined)] as const;
   });
@@ -238,7 +238,7 @@ export const parseLintPackageRefs = (input: unknown): ParsedLintPolicy["packages
       if (!/^\.\.?\//u.test(value) || value.includes("\\")) {
         throw new LintPolicyError(`${where} must be a directory that starts with ./ or ../ and uses /, or a mapping with name and version`);
       }
-      return [namespace, { path: value }];
+      return [namespace, value];
     }
     const { name, version } = checkKeys(value, where, ["name", "version"]);
     if (typeof name !== "string" || !PACKAGE_NAME.test(name)) {

@@ -59,7 +59,8 @@ describe("lint package manifest", () => {
     ["a preset under another namespace", pack({ presets: { base: {} } }), "presets.base must be named acme/<name>"],
     ["a preset named as a rule", pack({ presets: { "acme/short": {} } }), "acme/short is both a rule and a preset"],
     ["a preset that sets an unknown rule", pack({ presets: { "acme/base": { rules: { "acme/typo": "off" } } } }), `presets.acme/base: rules names "acme/typo", which a policy cannot set`],
-    ["a preset that extends a file", pack({ presets: { "acme/base": { extends: ["./team.yaml"] } } }), "presets.acme/base: extends ./team.yaml; a preset can extend built-in presets and presets of its own package"],
+    ["a preset that extends a file", pack({ presets: { "acme/base": { extends: ["./team.yaml"] } } }), "presets.acme/base: extends ./team.yaml; a preset can extend only lean, portable, strict"],
+    ["a preset that extends another package's", pack({ presets: { "acme/base": { extends: ["team/base"] }, "acme/more": {} } }), "presets.acme/base: extends team/base; a preset can extend only lean, portable, strict, acme/more"],
     ["a preset with packages of its own", pack({ presets: { "acme/base": { packages: {} } } }), `presets.acme/base has an unknown key "packages"`],
   ])("%s is an error", (_name, manifest, message) => {
     expect(() => parseLintPackage(manifest)).toThrow(message);
@@ -69,10 +70,9 @@ describe("lint package manifest", () => {
 describe("packages in a policy", () => {
   test("a directory is a path, and a pinned package has a name and one version", () => {
     const packages = { acme: "./lint/acme", team: { name: "@team/lint-rules", version: "1.2.0-rc.1" } };
-    expect(parseLintPolicy({ packages, version: 1 }, policyRules).packages).toEqual({
-      acme: { path: "./lint/acme" },
-      team: { name: "@team/lint-rules", version: "1.2.0-rc.1" },
-    });
+    const parsed = parseLintPolicy({ packages, version: 1 }, policyRules);
+    expect(parsed.packages).toEqual(packages);
+    expect(parseLintPolicy(parsed, policyRules)).toEqual(parsed);
   });
 
   test.each([

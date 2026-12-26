@@ -73,7 +73,7 @@ A file that is extended more than once applies once, at its first place. A file 
 
 - `lean` tightens four limits: 10,000 characters for a body, 400 for a description, 20 skills in a plugin, and 8,000 characters for all the descriptions a plugin adds to discovery. A breach stays a warning.
 - `portable` turns on the three `workspace/output-*` rules, for a workspace that should work the same on every target. Unsupported output is an error, and degraded or unproven output is a warning.
-- `strict` makes every breach of a limit an error. It adds no limit, and leaves the rules without a limit as they are.
+- `strict` makes every breach of a built-in limit an error. It adds no limit, and leaves the rules without a limit as they are. It doesn't set a rule from a [package](#packages); a package can ship its own strict preset.
 - Presets combine, so `extends: [lean, strict]` makes the tighter limits errors.
 - A preset of a declared [package](#packages) is `<namespace>/<name>`, such as `acme/recommended`. Its place in the order is the same as a file's: after the presets it extends itself, and once, however many others extend it.
 - A path starts with `./` or `../`, is relative to the file that names it, and ends in `.yaml` or `.json`. The file must be inside the workspace, and can't be or be behind a symbolic link.
@@ -160,7 +160,7 @@ A rule reports a unit whose count is over a limit:
 
 Each example gives `facts` for one unit and expects `finding` or `pass`. It is judged with the rule's `max`, or with `options: { max: 300 }` to show what a policy's setting does. A rule needs at least one example of each. Skillset checks every example each time it reads the package, so a package with a wrong example is an error wherever it is used.
 
-A preset is a policy without `version` or `packages`. It can set the package's own rules and the built-in ones, and can have `overrides`. It can extend built-in presets and presets of its own package, and not files or other packages. Two presets that extend the same one share it: it applies once.
+A preset is a policy without `version` or `packages`. It can set the package's own rules and the built-in ones, and can have `overrides`. It can extend built-in presets and presets of its own package, and not files or other packages. Set your own rules to `error` in a preset such as `acme/strict`, because the built-in `strict` sets only built-in rules. Two presets that extend the same one share it: it applies once.
 
 To try a package before you publish it, declare its directory by path in a workspace and run `skillset check --only lint`.
 
@@ -183,11 +183,11 @@ What isn't available yet: Skillset still reads only YAML and JSON policies, and 
 
 - **A directory.** Edit it, then run `skillset check --only lint --since <ref>`. It selects every unit, and lists each rule that now runs differently, including one that is new, gone, or counts something else.
 - **A pinned package.** Install the new version with your package manager and change `version` in the policy, in the same commit. Until the two agree, lint stops with an error.
-- `--since` can't compare across a pin that moved, because the earlier version is no longer installed. It says so, and selects every unit. To see what the upgrade changes, run `skillset check --only lint` before and after.
+- `--since` can't compare across a pin that moved, because it reads only the version installed now. It says so, and selects every unit. To see what the upgrade changes, run `skillset check --only lint` before and after.
 - A policy that names a rule or preset the new version dropped is an error that names it.
 - A manifest with a `version` this Skillset doesn't read is an error. Upgrade Skillset, or stay on the earlier package.
 
-Skillset trusts a pinned version to hold what it held before. It can't see an edit inside `node_modules` that keeps the version, and Git has no history there. Keep a package you change often in the workspace instead.
+Skillset trusts a pinned version to hold what it held before. It doesn't notice an edit inside `node_modules` that keeps the version, even in a repository that commits `node_modules`. Keep a package you change often in the workspace instead.
 
 ## Overrides
 

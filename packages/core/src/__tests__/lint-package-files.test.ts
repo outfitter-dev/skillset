@@ -122,10 +122,27 @@ describe("lint packages", () => {
     expect(comparePolicies(before, none, [SKILL])).toEqual([{ before: setting, ruleId: SHORT, units: ["skill:a"] }]);
     expect(comparePolicies(before, lines, [SKILL])).toMatchObject([{ after: { max: 10 }, before: { max: 10 }, ruleId: SHORT }]);
     expect(comparePolicies(before, pinned, [SKILL])).toEqual([]);
+
+    const plugin: LintUnitSource = { draft: false, id: "plugin:p", kind: "plugin", path: "plugins/p/skillset.yaml" };
+    const moved = await load({ ...local("lint/acme", manifest({ rules: { [SHORT]: { ...RULE, count: "skillCount", examples: [{ expect: "pass", facts: { skillCount: 1 } }, { expect: "finding", facts: { skillCount: 11 } }], subject: "plugin" } } })), "skillset.lint.yaml": policy(LOCAL) });
+    expect(comparePolicies(before, moved, [SKILL, plugin])).toEqual([
+      { before: setting, ruleId: SHORT, units: ["skill:a"] },
+      { after: setting, ruleId: SHORT, units: ["plugin:p"] },
+    ]);
+  });
+
+  test("a directory is the same package with or without a slash at its end", async () => {
+    const files = { ...local(), "p/team.yaml": policy({ acme: "../lint/acme/" }), "skillset.lint.yaml": policy(LOCAL, { extends: ["./p/team.yaml"] }) };
+    expect(summarizePolicy(await load(files), []).packages).toMatchObject([{ path: "lint/acme" }]);
+  });
+
+  test("a package.json with a repeated key is read as package managers read it", async () => {
+    const files = { ...installed(), "node_modules/acme-rules/package.json": '{"name":"acme-rules","version":"0.0.1","version":"1.2.0"}', "skillset.lint.yaml": policy(PINNED) };
+    expect(summarizePolicy(await load(files), []).packages).toMatchObject([{ version: "1.2.0" }]);
   });
 
   test.each([
-    ["a rule of a package that is not declared", { ...local(), "skillset.lint.yaml": policy({}, { rules: { [SHORT]: "off" } }) }, `skillset.lint.yaml: rules names "acme/short", which a policy cannot set`],
+    ["a rule of a package that is not declared", { ...local(), "skillset.lint.yaml": policy({}, { rules: { [SHORT]: "off" } }) }, `skillset.lint.yaml: rules names "acme/short", which a policy cannot set; expected eval/skill-coverage`],
     ["a rule the package does not have", { ...local(), "skillset.lint.yaml": policy(LOCAL, { rules: { "acme/typo": "off" } }) }, `rules names "acme/typo", which a policy cannot set; expected acme/short, eval/skill-coverage`],
     ["a limit that is not a number", { ...local(), "skillset.lint.yaml": policy(LOCAL, { rules: { [SHORT]: { max: "9" } } }) }, "rules.acme/short.max must be a nonnegative integer"],
     ["a preset the package does not have", { ...local(), "skillset.lint.yaml": policy(LOCAL, { extends: ["acme/typo"] }) }, "skillset.lint.yaml extends acme/typo, which package acme does not have; expected acme/base, acme/left, acme/right"],
@@ -137,13 +154,15 @@ describe("lint packages", () => {
     ["another namespace than the manifest's", { ...local(), "skillset.lint.yaml": policy({ other: "./lint/acme" }) }, `lint/acme/${MANIFEST}: its namespace is acme, so declare it as packages.acme`],
     ["an incompatible manifest", { ...local("lint/acme", manifest({ version: 2 })), "skillset.lint.yaml": policy(LOCAL) }, `skillset.lint.yaml: lint/acme/${MANIFEST}: the package has version 2, and this Skillset reads version 1`],
     ["a wrong example", { ...local("lint/acme", manifest({ rules: { [SHORT]: { ...RULE, max: 11 } } })), "skillset.lint.yaml": policy(LOCAL) }, "rules.acme/short.examples[1] expects a finding, but bodyCharacters 11 is within the limit of 11"],
-    ["a preset that names a missing one, though no policy uses it", { ...local("lint/acme", manifest({ presets: { "acme/base": { extends: ["acme/gone"] } } })), "skillset.lint.yaml": policy(LOCAL) }, "acme/base extends acme/gone, which package acme does not have"],
-    ["a preset that names an unknown built-in", { ...local("lint/acme", manifest({ presets: { "acme/base": { extends: ["recommended"] } } })), "skillset.lint.yaml": policy(LOCAL) }, `acme/base extends "recommended", which is not a preset`],
-    ["presets in a cycle", { ...local("lint/acme", manifest({ presets: { "acme/a": { extends: ["acme/b"] }, "acme/b": { extends: ["acme/a"] } } })), "skillset.lint.yaml": policy(LOCAL) }, "acme/a extends acme/b extends acme/a, which is a cycle"],
+    ["a preset that names a missing one, though no policy uses it", { ...local("lint/acme", manifest({ presets: { "acme/base": { extends: ["acme/gone"] } } })), "skillset.lint.yaml": policy(LOCAL) }, "presets.acme/base: extends acme/gone; a preset can extend only lean, portable, strict"],
+    ["a preset that names an unknown built-in", { ...local("lint/acme", manifest({ presets: { "acme/base": { extends: ["recommended"] } } })), "skillset.lint.yaml": policy(LOCAL) }, "presets.acme/base: extends recommended; a preset can extend only lean, portable, strict"],
+    ["presets in a cycle", { ...local("lint/acme", manifest({ presets: { "acme/a": { extends: ["acme/b"] }, "acme/b": { extends: ["acme/a"] } } })), "skillset.lint.yaml": policy(LOCAL) }, "package acme at lint/acme: acme/a extends acme/b extends acme/a, which is a cycle"],
     ["two packages under one namespace", { ...local(), ...local("lint/other"), "p/team.yaml": policy({ acme: "../lint/other" }), "skillset.lint.yaml": policy(LOCAL, { extends: ["./p/team.yaml"] }) }, "p/team.yaml: declares lint/other as acme, and skillset.lint.yaml declares lint/acme; one namespace is one package"],
     ["a package that is not installed", { "skillset.lint.yaml": policy(PINNED) }, "acme-rules is not at node_modules/acme-rules; install it with your package manager, because Skillset installs nothing"],
     ["another version than the pin", { ...installed("1.3.0"), "skillset.lint.yaml": policy(PINNED) }, "packages.acme pins acme-rules 1.2.0, but node_modules/acme-rules holds acme-rules 1.3.0; install 1.2.0, or change the pin"],
     ["a package without a package.json", { [`node_modules/acme-rules/${MANIFEST}`]: manifest(), "skillset.lint.yaml": policy(PINNED) }, "node_modules/acme-rules/package.json does not exist"],
+    ["a package.json that is not JSON", { ...installed(), "node_modules/acme-rules/package.json": "{", "skillset.lint.yaml": policy(PINNED) }, "node_modules/acme-rules/package.json: invalid JSON"],
+    ["a package.json without a version", { ...installed(), "node_modules/acme-rules/package.json": JSON.stringify({ name: "acme-rules" }), "skillset.lint.yaml": policy(PINNED) }, "node_modules/acme-rules/package.json must have a name and a version"],
     ["an installed package without a manifest", { "node_modules/acme-rules/package.json": JSON.stringify({ name: "acme-rules", version: "1.2.0" }), "skillset.lint.yaml": policy(PINNED) }, "packages.acme is node_modules/acme-rules, which has no"],
   ])("%s is an error", async (_name, files, message) => {
     const error = await failure(load(files));

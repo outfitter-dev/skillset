@@ -131,7 +131,7 @@ test("a packed package resolves and judges like the directory it was packed from
     JSON.stringify(fromDirectory)
       .replaceAll(JSON.stringify(source).slice(0, -1), JSON.stringify({ kind: "package", ...identity }).slice(0, -1))
       .replaceAll(JSON.stringify({ namespace: "example", path: "lint/example" }).slice(0, -1), JSON.stringify(identity).slice(0, -1))
-      .replaceAll(JSON.stringify({ example: { path: "./lint/example" } }), JSON.stringify({ example: PINNED }))
+      .replaceAll(JSON.stringify({ example: "./lint/example" }), JSON.stringify({ example: PINNED }))
   );
   expect(fromPackage).toEqual(relocated);
   expect(fromPackage.findings).toEqual(fromDirectory.findings);

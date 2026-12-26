@@ -24,10 +24,11 @@ export async function loadLintPackage(
   { file, namespace, reference }: { readonly file: string; readonly namespace: string; readonly reference: LintPackageRef }
 ): Promise<LintPackageSource> {
   const where = `packages.${namespace}`;
-  if ("path" in reference) {
-    const directory = path.posix.join(path.posix.dirname(file), reference.path);
+  if (typeof reference === "string") {
+    // One spelling for a directory, so that two files can declare it with and without a trailing slash.
+    const directory = path.posix.join(path.posix.dirname(file), reference).replace(/\/$/u, "");
     if (!isRelativePathInside(directory, { path: path.posix })) {
-      throw new LintPolicyError(`${where} is ${reference.path}, which is outside the workspace`);
+      throw new LintPolicyError(`${where} is ${reference}, which is outside the workspace`);
     }
     return readManifest(read, { namespace, path: directory }, where);
   }
@@ -92,8 +93,19 @@ async function installedDirectory(rootPath: string, name: string): Promise<strin
   throw new LintPolicyError(`${entry} is a link to a directory outside ${MODULES}; if that directory is in the workspace, declare it by its path`);
 }
 
-function packageJson(file: string, text: string | undefined): { readonly name: unknown; readonly version: unknown } {
+/** The name and version in a `package.json`. It is read as package managers read it, so a repeated key is allowed. */
+function packageJson(file: string, text: string | undefined): { readonly name: string; readonly version: string } {
   if (text === undefined) throw new LintPolicyError(`${file} does not exist, so the version there is unknown`);
-  const { name, version }: { readonly name?: unknown; readonly version?: unknown } = Object(parseData(file, text));
-  return { name, version };
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new LintPolicyError(`${file}: invalid JSON: ${error.message}`, { cause: error });
+  }
+  if (typeof data !== "object" || data === null || !("name" in data) || !("version" in data) ||
+    typeof data.name !== "string" || typeof data.version !== "string") {
+    throw new LintPolicyError(`${file} must have a name and a version, so the version there is unknown`);
+  }
+  return { name: data.name, version: data.version };
 }

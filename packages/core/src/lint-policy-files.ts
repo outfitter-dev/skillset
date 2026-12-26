@@ -19,7 +19,7 @@ const UNSUPPORTED_FILES = ["cjs", "cts", "js", "jsonc", "mjs", "mts", "ts", "yml
 /**
  * Every file in the workspace that the policy comes from, and where its own
  * would be. A package in `node_modules` is not listed: its pinned version says
- * what it holds, and Git has no history for it.
+ * what it holds, whether or not Git tracks `node_modules`.
  */
 export function policyFiles(policy: ResolvedLintPolicy): readonly string[] {
   return [...new Set([
@@ -64,7 +64,7 @@ export async function loadLintPolicy(
           const earlier = declared.get(namespace);
           if (earlier === undefined) {
             // A preset that names a missing one, or itself, is an error before any policy extends it.
-            for (const preset of Object.keys(source.manifest.presets)) await orderPolicyLayers(presetOf(preset, source), follow);
+            await checkPresets(source, follow);
             declared.set(namespace, { from: file, source });
           } else if (JSON.stringify(earlier.source.identity) !== JSON.stringify(source.identity)) {
             throw new LintPolicyError(`declares ${describe(source)} as ${namespace}, and ${earlier.from} declares ${describe(earlier.source)}; one namespace is one package`);
@@ -98,6 +98,15 @@ export async function loadLintPolicy(
   } catch (error) {
     if (!(error instanceof LintPolicyError)) throw error;
     throw new InputValidationError(`skillset: lint policy: ${error.message}`, { cause: error });
+  }
+}
+
+async function checkPresets(source: LintPackageSource, follow: Parameters<typeof orderPolicyLayers>[1]): Promise<void> {
+  try {
+    for (const preset of Object.keys(source.manifest.presets)) await orderPolicyLayers(presetOf(preset, source), follow);
+  } catch (error) {
+    if (!(error instanceof LintPolicyError)) throw error;
+    throw new LintPolicyError(`package ${source.identity.namespace} at ${source.identity.path}: ${error.message}`, { cause: error });
   }
 }
 

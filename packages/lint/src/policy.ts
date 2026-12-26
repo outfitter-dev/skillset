@@ -89,7 +89,7 @@ const presets: Readonly<Record<(typeof LINT_PRESETS)[number], PolicyLayer["polic
       "workspace/output-unsupported": { severity: "error" },
     },
   },
-  /** Every limit is an error to break. It adds no limit. */
+  /** Every built-in limit is an error to break. It adds no limit, and sets no rule of a package. */
   strict: {
     overrides: [],
     rules: {
@@ -268,20 +268,21 @@ export const comparePolicies = (
   units: readonly LintUnitSource[]
 ): readonly LintPolicyChange[] =>
   [...new Set([...ruleIdsOf(before), ...ruleIdsOf(after)])].toSorted().flatMap((ruleId) => {
-    const settingIn = (policy: ResolvedLintPolicy, path?: string) =>
-      subjectOf(policy, ruleId) === undefined ? undefined : settingFor(policy, ruleId, path);
+    const settingIn = (policy: ResolvedLintPolicy, unit?: LintUnitSource) =>
+      subjectOf(policy, ruleId) === undefined || (unit !== undefined && !judges(policy, ruleId, unit))
+        ? undefined
+        : settingFor(policy, ruleId, unit?.path);
     const effect = (policy: ResolvedLintPolicy, setting: LintRuleSetting | undefined) => {
       if (setting === undefined || inactiveReason(ruleId, setting) !== undefined) return "off";
       const { count = "", subject = "" } = packageRules(policy).get(ruleId) ?? {};
       return `${setting.severity} ${setting.max} ${subject} ${count}`;
     };
-    // A rule that is gone judged the units it judged before.
-    const known = subjectOf(after, ruleId) === undefined ? before : after;
-    const judged = units.filter((unit) => judges(known, ruleId, unit));
+    // A package can drop a rule, or point it at another kind of unit, so either side can judge a unit alone.
+    const judged = units.filter((unit) => judges(before, ruleId, unit) || judges(after, ruleId, unit));
     const groups = new Map<string, LintPolicyChange & { readonly units: string[] }>();
     for (const unit of judged.length === 0 ? [undefined] : judged) {
-      const now = settingIn(after, unit?.path);
-      const then = settingIn(before, unit?.path);
+      const now = settingIn(after, unit);
+      const then = settingIn(before, unit);
       if (effect(before, then) === effect(after, now)) continue;
       const change = { ...(now === undefined ? {} : { after: now }), ...(then === undefined ? {} : { before: then }) };
       const key = JSON.stringify(change);
