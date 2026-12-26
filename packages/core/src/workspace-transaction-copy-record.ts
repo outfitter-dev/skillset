@@ -4,7 +4,10 @@ import type { Stats } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import nodePath from "node:path";
 
-import { lstatOptional } from "./workspace-transaction-journal";
+import {
+  lstatOptional,
+  WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX,
+} from "./workspace-transaction-journal";
 
 /**
  * Copy records, for volumes without hard links.
@@ -39,7 +42,8 @@ export async function clearCopyRecord(journalPath: string, heldPath: string): Pr
 /**
  * Whether `target` is the unfinished copy of `heldPath` that this journal
  * recorded. Before its identity is recorded such a file has no content yet;
- * afterwards the identity and the bytes written so far must both match.
+ * afterwards the identity and the bytes written so far must both match, also
+ * for an empty file.
  */
 export async function isInterruptedCopy(
   journalPath: string,
@@ -50,7 +54,7 @@ export async function isInterruptedCopy(
   if (!target.isFile()) return false;
   const record = await readFile(copyRecordPath(journalPath, heldPath), "utf8").catch(() => undefined);
   if (record === undefined) return false;
-  if (target.size === 0) return true;
+  if (record === "") return target.size === 0;
   if (target.ino === 0 || record !== targetIdentity(target)) return false;
   const [written, held] = await Promise.all([readFile(targetPath), readFile(heldPath)]);
   return written.length <= held.length && held.subarray(0, written.length).equals(written);
@@ -59,11 +63,14 @@ export async function isInterruptedCopy(
 /**
  * Drops the records of copies that finished: the held entry is gone, so the
  * destination is a complete file. A rollback may bring an entry back under
- * the same journal name, and the old record must not speak for it.
+ * the same journal name, and the old record must not speak for it. The entry
+ * of a case-only move is held beside its target, not in the journal, under a
+ * directory name that is never used twice, so its record is kept.
  */
 export async function dropFinishedCopyRecords(journalPath: string): Promise<void> {
   const directory = nodePath.join(journalPath, COPY_RECORDS_DIRECTORY);
   for (const name of await readdir(directory).catch(() => [] as string[])) {
+    if (name.startsWith(WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX)) continue;
     const separator = name.indexOf(SEPARATOR);
     const held = nodePath.join(journalPath, name.slice(0, separator), name.slice(separator + 1));
     if (separator < 0 || (await lstatOptional(held)) === undefined) {

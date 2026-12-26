@@ -97,6 +97,11 @@ export async function seedPrefixWorkspace(root: string): Promise<void> {
   for (const [path, content] of Object.entries(PREFIX_SEED)) await writeFile(join(root, path), content);
 }
 
+/** Renames a file to the same name in another case. */
+export const caseCrashPlan: WorkspaceTransactionPlan = {
+  moves: [{ from: "docs/readme.md", to: "docs/README.md" }],
+};
+
 /** Every file under `root` with its bytes, plus every directory, sorted. */
 export async function snapshotTree(root: string): Promise<Record<string, string>> {
   const snapshot: Record<string, string> = {};
@@ -131,7 +136,7 @@ export interface CrashPoint {
   readonly index: number;
   /** For `file-copy`: the copy already wrote its first byte. */
   readonly partial?: boolean;
-  readonly plan?: "prefix" | "shape";
+  readonly plan?: "case" | "prefix" | "shape";
 }
 
 const die = (): never => {
@@ -147,7 +152,7 @@ if (import.meta.main) {
   const point = JSON.parse(encoded) as CrashPoint;
   let installs = 0;
   let copies = 0;
-  const plans = { crash: crashPlan, prefix: prefixCrashPlan, shape: shapeCrashPlan };
+  const plans = { case: caseCrashPlan, crash: crashPlan, prefix: prefixCrashPlan, shape: shapeCrashPlan };
   const hooks: WorkspaceTransactionTestHooks = {
     ...(point.hook === "file-copy"
       ? {

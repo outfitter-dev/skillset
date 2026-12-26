@@ -693,7 +693,12 @@ async function recoverResolvedWorkspace(
     const claim = await claimJournalRecovery(journalPath);
     if (claim.kind === "held") throw new WorkspaceTransactionBusyError(finding.journal, undefined);
     // Another run finished this recovery since the journal was inspected.
-    if (claim.kind === "gone") continue;
+    // It may have put entries back after this run read the workspace, so the
+    // caller starts over just as if this run had done it.
+    if (claim.kind === "gone") {
+      if (finding.state === "interrupted") rolledBack.push(finding.journal);
+      continue;
+    }
     try {
       if ((await lstatOptional(nodePath.join(journalPath, JOURNAL_MANIFEST_FILE))) === undefined) continue;
       if (finding.state === "settled" || (await journalMarkerExists(journalPath, JOURNAL_SETTLED_FILE))) {
@@ -2163,17 +2168,28 @@ async function rollbackTransaction(
       }
     );
   }
+  // A move whose tree still lacks one of its own files stays in place: undoing
+  // it would take away the path that file has to go back to.
+  const keptMoves = new Set<AppliedMove>();
   for (const preimage of [...state.latePreimages].toReversed()) {
+    const move = state.appliedMoves.find((candidate) =>
+      isPathInside(candidate.move.to.absolute, preimage.path.absolute, { allowEqual: true })
+    );
+    let restored = false;
     await run(
       { kind: "restore-preimage", path: preimage.path.relative },
       async () => {
         await ensureSafeParent(state, preimage.path);
         await restorePreimageWithoutOverwrite(state, hooks, preimage);
+        restored = true;
       }
     );
+    if (move === undefined || restored) continue;
+    keptMoves.add(move);
+    preserveCreatedDirectoryAncestors(state, move.move.to.absolute);
   }
   for (const move of [...state.appliedMoves].toReversed()) {
-    if (move.currentPath === move.preimage.journalPath) {
+    if (move.currentPath === move.preimage.journalPath || keptMoves.has(move)) {
       continue;
     }
     await run(
@@ -2203,7 +2219,10 @@ async function rollbackTransaction(
     );
   }
   for (const preimage of [...state.preimages.values()].toReversed()) {
-    if (state.supersededPreimagePaths.has(preimage.path.relative)) {
+    if (
+      state.supersededPreimagePaths.has(preimage.path.relative) ||
+      [...keptMoves].some((move) => move.preimage === preimage)
+    ) {
       continue;
     }
     await run(

@@ -79,6 +79,8 @@ export interface ReleaseApplyOptions extends SkillsetOptions {
   readonly beforeBuild?: () => Promise<void>;
   /** @internal Test seam after each release record reaches the disk. */
   readonly afterRecord?: (record: ReleaseRecordStep) => Promise<void>;
+  /** @internal Test seam before each file is put back after a failed apply. */
+  readonly beforeRestore?: (path: string) => Promise<void>;
   /** @internal Test seam before each applied pending file is removed. */
   readonly beforePendingRemoval?: (path: string) => Promise<void>;
   readonly lock?: ChangeLedgerLockOptions;
@@ -234,10 +236,12 @@ export async function applyRelease(
     ]);
     const files = new Set<string>();
     const statePath = workspaceChangeFile(releaseOptions.sourceDir, STATE_FILE);
+    // Restored in this order. The pending files come first: once one is back,
+    // a rerun knows that this release still has to be finished.
     const ownedFiles = [
-      ...(writesState ? [await snapshotFile(rootPath, statePath)] : []),
       ...await Promise.all(pending.map((entry) => snapshotFile(rootPath, entry.path))),
       ...await Promise.all(pendingEventFiles.map((path) => snapshotFile(rootPath, path))),
+      ...(writesState ? [await snapshotFile(rootPath, statePath)] : []),
     ];
     let renderedFiles = 0;
     try {
@@ -267,12 +271,14 @@ export async function applyRelease(
         if (recordedReleases.has(releaseId)) continue;
         await appendReleaseRecord(rootPath, releaseOptions.sourceDir, releaseRecordFromEvent(release), files, mutation);
       }
-      await appendReleaseRecord(rootPath, releaseOptions.sourceDir, {
-        appliedAt: now,
-        entries: plan.entries.filter((entry) => !entry.ignored).map((entry) => entry.id).sort(compareStrings),
-        id: plan.releaseId,
-        scopes: plan.scopes,
-      }, files, mutation);
+      if (plan.releaseId === undefined || !recordedReleases.has(plan.releaseId)) {
+        await appendReleaseRecord(rootPath, releaseOptions.sourceDir, {
+          appliedAt: now,
+          entries: plan.entries.filter((entry) => !entry.ignored).map((entry) => entry.id).sort(compareStrings),
+          id: plan.releaseId,
+          scopes: plan.scopes,
+        }, files, mutation);
+      }
       await options.afterRecord?.("releases");
 
       await markUnfinishedReleaseBuild(rootPath, releaseOptions);
@@ -306,16 +312,20 @@ export async function applyRelease(
       }
       await clearUnfinishedReleaseBuild(rootPath, releaseOptions);
     } catch (error) {
-      await clearUnfinishedReleaseBuild(rootPath, releaseOptions);
+      // The marker stays until the pending files are back: until then it is
+      // all that tells a rerun about the missing build.
       const restoreFailures: string[] = [];
       for (const snapshot of ownedFiles) {
         try {
+          await options.beforeRestore?.(snapshot.path);
           await restoreFile(rootPath, snapshot);
         } catch (restoreError) {
           restoreFailures.push(`${snapshot.path}: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`);
         }
       }
-      if (restoreFailures.length > 0) {
+      if (restoreFailures.length === 0) {
+        await clearUnfinishedReleaseBuild(rootPath, releaseOptions);
+      } else {
         throw new Error(
           `skillset: release apply failed and restore failed for ${restoreFailures.join("; ")}; original error: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error }

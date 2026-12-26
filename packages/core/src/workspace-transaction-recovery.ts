@@ -99,9 +99,12 @@ export async function assessInterruptedJournal(
     if (staging !== undefined && target?.isFile() === true) {
       if (await isOwnInstall(stagingPath, staging, target, write.path)) {
         // The install stopped between taking the target and releasing the
-        // staged file; the staged file is still the transaction's copy.
-        await rm(targetPath);
-        target = undefined;
+        // staged file. While the two are one file an edit of the target shows
+        // in both, so only unchanged bytes are the transaction's to remove.
+        const edited =
+          sameFile(staging, target) && sha256Hex(await readFile(stagingPath)) !== write.sha256;
+        await rm(edited ? stagingPath : targetPath);
+        if (!edited) target = undefined;
       }
     } else if (
       staged &&
@@ -134,10 +137,17 @@ export async function assessInterruptedJournal(
     const target = await inspect(move.to);
     let currentPath: string | undefined;
     if (move.caseOnly) {
+      // The install stopped between taking the new name and releasing the
+      // entry in the staging directory, which still holds the whole file.
       for (const directory of await listCaseStagingDirectories(nodePath.dirname(targetPath))) {
         caseStagingDirectories.push(directory);
         const stagedEntry = nodePath.join(directory, nodePath.basename(targetPath));
-        if ((await lstatOptional(stagedEntry)) !== undefined) currentPath = stagedEntry;
+        const stagedHeld = await lstatOptional(stagedEntry);
+        if (stagedHeld === undefined) continue;
+        currentPath = stagedEntry;
+        if (target !== undefined && (await isOwnInstall(stagedEntry, stagedHeld, target, move.to))) {
+          await rm(targetPath);
+        }
       }
     }
     if (held !== undefined) {
@@ -176,6 +186,12 @@ export async function assessInterruptedJournal(
     const target = await inspect(copy.to);
     if (staging !== undefined) {
       if (target !== undefined && (await isOwnInstall(stagingPath, staging, target, copy.to))) {
+        // One file under two names: an edit of the copy shows in both.
+        if (sameFile(staging, target) && !(await entriesHaveSameContent(resolve(copy.from), stagingPath))) {
+          await rm(stagingPath);
+          changedCopies.push(index);
+          continue;
+        }
         await rm(resolve(copy.to));
       }
       stagedCopies.push(index);

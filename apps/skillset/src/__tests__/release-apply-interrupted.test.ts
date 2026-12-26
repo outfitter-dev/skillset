@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test } from "bun:test";
@@ -67,7 +67,7 @@ test("release apply rerun after an ended process records the release once", asyn
   expect(await jsonl(root, "releases.jsonl")).toHaveLength(1);
 }, 120_000);
 
-test("release apply rerun builds the output of a release that ended during its build", async () => {
+test.each(["build", "restore"])("release apply rerun builds the output of a release that ended during its %s", async (stage) => {
   const root = await releaseFixture();
   await buildSkillset(root);
   await addChangeEntry(root, {
@@ -76,7 +76,7 @@ test("release apply rerun builds the output of a release that ended during its b
     scopes: ["skill:demo"],
   });
   const child = Bun.spawn({
-    cmd: [process.execPath, join(import.meta.dir, "release-apply-crash-child.ts"), root, "build"],
+    cmd: [process.execPath, join(import.meta.dir, "release-apply-crash-child.ts"), root, stage],
     stderr: "pipe",
     stdin: "ignore",
     stdout: "ignore",
@@ -137,6 +137,34 @@ test.each(["ledger", "history", "state"])("release apply rerun completes the rec
   const state = await readFile(join(root, CHANGES, "state.json"), "utf8");
   expect(state).toContain('"0.1.1"');
   expect(state).not.toContain('"0.1.2"');
+}, 120_000);
+
+test("release apply rerun keeps the one release record that a stopped rollback left without its ledger event", async () => {
+  const root = await releaseFixture();
+  await addChangeEntry(root, {
+    bump: "patch",
+    reason: { kind: "inline", value: "Pending change whose release was being taken back." },
+    scopes: ["skill:demo"],
+  });
+  const child = Bun.spawn({
+    cmd: [process.execPath, join(import.meta.dir, "release-apply-crash-child.ts"), root, "releases"],
+    stderr: "pipe",
+    stdin: "ignore",
+    stdout: "ignore",
+  });
+  const [stderr] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  expect(child.signalCode, stderr).toBe("SIGKILL");
+  const ledger = join(root, CHANGES, "ledger.jsonl");
+  const lines = (await readFile(ledger, "utf8")).split("\n");
+  await writeFile(ledger, lines.filter((line) => !line.includes('"release.applied"')).join("\n"));
+  // Back to where the release started, except for its history and release records.
+  await rm(join(root, CHANGES, "state.json"));
+
+  await Bun.sleep(20);
+  await applyRelease(root, { lock });
+  expect(await jsonl(root, "releases.jsonl")).toHaveLength(1);
+  expect(await jsonl(root, "history.jsonl")).toHaveLength(1);
+  expect((await jsonl(root, "ledger.jsonl")).filter((event) => event.type === "release.applied")).toHaveLength(1);
 }, 120_000);
 
 test("release apply rerun applies a change added after the ended run and still records the first one once", async () => {

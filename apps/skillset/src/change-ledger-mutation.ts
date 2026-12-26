@@ -102,7 +102,9 @@ export async function withChangeLedgerMutation<T>(
       return await operation(mutation);
     } catch (error) {
       const rollbackFailures: string[] = [];
-      for (const [relativePath, lines] of owned) {
+      // Newest first: a release writes its ledger event before the records
+      // that repeat it, so whatever is left if this stops midway is covered.
+      for (const [relativePath, lines] of [...owned].toReversed()) {
         try {
           await rollbackOwnedJsonlRecords(resolveInside(rootPath, relativePath), lines);
         } catch (rollbackError) {

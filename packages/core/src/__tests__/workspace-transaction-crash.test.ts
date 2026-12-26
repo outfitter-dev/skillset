@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, link, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { expectProcessGone } from "../../../../scripts/test-helpers/process";
@@ -285,6 +285,99 @@ test("recovery leaves an installed copy that was edited since and finishes once 
     await recoverWorkspaceTransactions(root);
     await rm(join(root, "kept-draft"), { recursive: true });
     expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("an edit made in place while the target and the staged file are still one file is kept", async () => {
+  for (const [index, path] of [[1, "out/a.md"], [3, "out/new/deep/fresh.md"]] as const) {
+    const root = await seededRoot();
+    try {
+      const before = await snapshotTree(root);
+      // The process ended after it linked the staged file to the target.
+      await crashAt(root, { hook: "write-install", index });
+      const [journal = ""] = await journalsAt(root);
+      const staged = (await readdir(join(root, journal, "writes"))).find((name) => name.endsWith(basename(path)));
+      await link(join(root, journal, "writes", staged ?? ""), join(root, path));
+      await appendFile(join(root, path), "edited after the crash\n");
+      const edited = await readFile(join(root, path), "utf8");
+      const outcome = await recoverWorkspaceTransactions(root).then(() => "recovered", String);
+      expect(await readFile(join(root, path), "utf8")).toBe(edited);
+      if (before[path] !== undefined) {
+        expect(outcome).toContain(path);
+        await rm(join(root, path));
+        await recoverWorkspaceTransactions(root);
+      } else {
+        expect(outcome).toBe("recovered");
+        await rm(join(root, "out/new"), { recursive: true });
+      }
+      expect(await snapshotTree(root)).toEqual(before);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  }
+}, 60_000);
+
+test("a rename that only changes case is undone when it stopped while taking the new name", async () => {
+  for (const stage of ["linked", "copying"] as const) {
+    const root = await createTestFixtureRoot("transaction-case-crash-");
+    try {
+      await mkdir(join(root, "docs"));
+      await writeFile(join(root, "docs/readme.md"), "readme\n");
+      const before = await snapshotTree(root);
+      await crashAt(root, { hook: "apply", index: 0, plan: "case" });
+      const [journal = ""] = await journalsAt(root);
+      const [held = ""] = await readdir(join(root, journal, "preimages"));
+      const staging = ".skillset-workspace-case-abc123";
+      await mkdir(join(root, "docs", staging));
+      await rename(join(root, journal, "preimages", held), join(root, "docs", staging, "README.md"));
+      if (stage === "linked") {
+        await link(join(root, "docs", staging, "README.md"), join(root, "docs/README.md"));
+      } else {
+        await mkdir(join(root, journal, "copying"));
+        await writeFile(join(root, journal, "copying", `${staging}@README.md`), "");
+        await writeFile(join(root, "docs/README.md"), "");
+      }
+      await recoverWorkspaceTransactions(root);
+      expect({ stage, tree: await snapshotTree(root) }).toEqual({ stage, tree: before });
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  }
+});
+
+test("a moved directory stays in place while an edited file inside it blocks its original", async () => {
+  const root = await seededRoot();
+  try {
+    const before = await snapshotTree(root);
+    await crashAt(root, { hook: "apply", index: OPERATION_COUNT - 1 });
+    await writeFile(join(root, "source/audit/SKILL.md"), "edited after the crash\n");
+    const failure = await recoverWorkspaceTransactions(root).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WorkspaceTransactionRecoveryError);
+    expect(String(failure)).toContain("source/audit/SKILL.md");
+    expect(await readFile(join(root, "source/audit/SKILL.md"), "utf8")).toBe("edited after the crash\n");
+    expect(await readdir(join(root, "source"))).not.toContain("review");
+    await rm(join(root, "source/audit/SKILL.md"));
+    await recoverWorkspaceTransactions(root);
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("without hard links, an empty file that replaced an unfinished copy is kept", async () => {
+  const root = await createTestFixtureRoot("transaction-empty-file-");
+  try {
+    await seedPrefixWorkspace(root);
+    const before = await snapshotTree(root);
+    // The second copy is the new file; its identity is recorded by then.
+    await crashAt(root, { hook: "file-copy", index: 1, plan: "prefix" });
+    await rename(join(root, "p/fresh"), join(root, "p/partial"));
+    await writeFile(join(root, "p/fresh"), "");
+    await recoverWorkspaceTransactions(root);
+    await rm(join(root, "p/partial"));
+    expect(await snapshotTree(root)).toEqual({ ...before, "p/fresh": "" });
   } finally {
     await rm(root, { force: true, recursive: true });
   }
