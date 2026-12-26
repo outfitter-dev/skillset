@@ -650,7 +650,8 @@ function unknown(
 function codexMarketplaceCatalogs(): readonly ProviderLocationFact[] {
   const roots = [
     { note: "Personal catalog; the first listed catalog that exists under the home directory wins.", root: "$HOME" },
-    { note: "Repository catalog at the Git root of the working directory; the first listed catalog that exists wins.", root: "<repo-root>" },
+    { note: "Workspace catalog directly under the working directory the client passes; checked before its Git root, and found without a Git repository.", root: "<cwd>" },
+    { note: "Repository catalog at the working directory's Git root; used only when the working directory itself has none.", root: "<repo-root>" },
   ] as const;
   return roots.flatMap(({ note, root }) =>
     CODEX_MARKETPLACE_CATALOGS.map((catalog) => verified("marketplace", `${root}/${catalog}`, note))
@@ -675,7 +676,7 @@ function codexSources(): readonly ProviderLocationSource[] {
       url: `https://github.com/openai/codex/blob/${revision}/codex-rs/core-plugins/src/installed_marketplaces.rs`,
     },
     {
-      note: "Released Codex 0.154.0 marketplace catalog discovery: the home directory and the working directory's Git root, each checked for four catalog paths in order.",
+      note: "Released Codex 0.154.0 marketplace catalog discovery: the home directory, then each working directory and, failing that, its Git root, each checked for four catalog paths in order.",
       url: `https://github.com/openai/codex/blob/${revision}/codex-rs/core-plugins/src/marketplace.rs`,
     },
     {
