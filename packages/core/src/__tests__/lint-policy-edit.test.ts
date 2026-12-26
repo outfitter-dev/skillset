@@ -37,11 +37,43 @@ describe("editing a YAML policy", () => {
 
   test.each([
     ["rules between braces", "version: 1\nrules: { skill/body-lines: off }\n"],
-    ["an empty rules mapping", "version: 1\nrules: {}\n"],
     ["a comment inside the setting", "version: 1\nrules:\n  skill/description-budget:\n    max: 500 # agreed\n  skill/body-lines: off\n"],
     ["a document between braces", "{ version: 1 }\n"],
   ])("refuses %s", (_name, text) => {
     expect(() => set("skillset.lint.yaml", text, { "skill/description-budget": { max: 300 } })).toThrow("can't be edited without rewriting it");
+  });
+
+  test("fills an empty section and keeps everything else on its line", () => {
+    const rules = { "skill/description-budget": { max: 300 } };
+    const line = "  skill/description-budget: { max: 300 }";
+    for (const [before, after] of [
+      ["version: 1\nrules: {}\n", `version: 1\nrules:\n${line}\n`],
+      ["rules: { }  # none yet\nversion: 1\n", `rules:  # none yet\n${line}\nversion: 1\n`],
+      ["version: 1\r\nrules: {}\r\nextends: []\r\n", `version: 1\r\nrules:\r\n${line}\r\nextends: []\r\n`],
+      ["version: 1\nrules: {}", `version: 1\nrules:\n${line}\n`],
+    ] as const) expect(set("skillset.lint.yaml", before, rules).text).toBe(after);
+    expect(set("skillset.lint.yaml", "version: 1\npackages: {}\n", {}, { acme: "./lint/acme" }).text)
+      .toBe("version: 1\npackages:\n  acme: ./lint/acme\n");
+  });
+
+  test("keeps a byte order mark, and does not take it for indentation", () => {
+    expect(set("skillset.lint.yaml", "\uFEFFversion: 1\n", { "skill/body-lines": { severity: "off" } }).text)
+      .toBe("\uFEFFversion: 1\nrules:\n  skill/body-lines: off\n");
+  });
+
+  test("keeps each line ending in a file that mixes them", () => {
+    const text = "version: 1\r\nrules:\n  skill/body-lines:\n    max: 400\n  eval/skill-coverage: off\r\nextends: []\n";
+    expect(set("skillset.lint.yaml", text, { "skill/body-lines": { max: 300 }, "skill/description-budget": { max: 300 } }).text)
+      .toBe("version: 1\r\nrules:\n  skill/body-lines: { max: 300 }\n  eval/skill-coverage: off\r\n  skill/description-budget: { max: 300 }\r\nextends: []\n");
+  });
+
+  test.each([
+    ["a setting whose anchor another one uses", "version: 1\nrules:\n  skill/description-budget: &long { max: 500 }\n  skill/body-lines: *long\n", "has an anchor that another setting can use"],
+    ["rules that are an alias", "version: 1\noverrides:\n  - files: [a/]\n    rules: &same { skill/body-lines: off }\nrules: *same\n", "rules is an alias"],
+    ["a file with an end marker", "version: 1\n...\n", "the result could not be read back"],
+    ["a blank section", "version: 1\nrules:\n", "rules must be a mapping"],
+  ])("refuses %s and says why", (_name, text, reason) => {
+    expect(() => set("skillset.lint.yaml", text, { "skill/description-budget": { max: 300 } })).toThrow(reason);
   });
 
   test("refuses to give a namespace to a second package", () => {

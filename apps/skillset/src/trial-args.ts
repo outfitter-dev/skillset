@@ -71,6 +71,7 @@ export const parseTrialCommandRequest = (
   }
   return {
     draftPath,
+    ...(rootPath === undefined ? {} : { givenRoot: rootPath }),
     jsonOutput,
     reviewed,
     rootPath: resolveCliRoot(context, rootPath),

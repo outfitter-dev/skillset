@@ -122,18 +122,26 @@ The operation observes the workspace once with `observeForLint`. `lintObserved` 
 
 | Field | Meaning |
 | --- | --- |
-| `draft.rules` | Each rule the draft sets, whether it is selected, and its setting on each side |
+| `draft.rules` | Each rule the draft sets, whether it is selected, its setting on each side, and `notJudged` with the reason when a selected rule judged nothing |
 | `examples` | Each example of the declared packages, with `expect`, `actual`, and a `problem` when they differ |
-| `baseline`, `current` | Status, summary, incomplete rules, and the findings of the selected rules, each with its sources and `expansionPaths` |
-| `comparison` | Findings only `current` has, findings only `baseline` has, the sources they belong to, and `complete` |
+| `baseline`, `current` | Status, summary, incomplete rules, `renderFailure` when the workspace could not be rendered, and the coverage and findings of the selected rules. Each finding has its sources, `expansionPaths`, and `possiblePaths`. |
+| `comparison` | `added` findings only `current` has, `removed` ones only `baseline` has, `changed` ones whose severity or limit differs, with the earlier finding in `before`, `unchanged` ones of the selected rules, the sources of the first three, and `complete` |
 | `policy.changes` | The entries adoption would set in the policy file |
-| `digest` | A SHA-256 over the draft, the selection, each policy file and package manifest read, the facts, both reports, and the policy text to write |
+| `policy.activates` | Each rule that nobody selected and that a newly declared package turns on, with its setting and where that comes from |
+| `digest` | A SHA-256 over the draft, the selection, each policy file and package manifest read, the facts, both reports, the policy text to write, and the rest of this report |
 | `status` | `ready`, `blocked` when an example of a needed package is wrong, or `incomplete` when either side is. `incomplete` wins. |
 | `adoption` | Present when adoption was asked for: `adopted`, `unchanged`, or `refused` with the reasons |
 
-Two findings are the same when the same rule reports the same units at the same file. A finding whose message or limit changed is neither added nor removed. `comparison.complete` is `false` when either report is `incomplete`, and adoption is then refused.
+Two findings are the same when the same rule reports the same units at the same file. A finding on both sides is `changed` when its severity or limit differs, and `unchanged` otherwise. `comparison.complete` is `false` when either report is `incomplete`, and adoption is then refused.
 
-An expansion path is an include chain from the unit to the file whose text the finding is about. A finding about the rendered body lists the chains of the unit's includes, and a finding that points at a shared file lists each reader's chain to it.
+An expansion path is an include chain from the unit to a file that is behind the finding. `compareFindings` in `packages/core/src/lint-draft-matches.ts` works out which ones are:
+
+- For a heading, the chains to each included file that has the heading. A heading that the skill writes itself has none.
+- For the size of a body, every chain, because each include adds to the size.
+- For a finding that points at a shared file, each reader's chain to it.
+- For a description, a file count, or a finding about authored text, none.
+
+`possiblePaths` lists the unit's includes when the facts can't say which one is behind the finding. That is so for a heading that no file has as written, for one that the files have more often than the rendered body does, for a condition that holds because a heading is missing, and for the output rules. The text output words these as `this skill includes`, and not as `through`.
 
 `parseLintPackage` and `loadLintPackage` take a reporter for example outcomes. With one, a wrong example is reported and the package still loads, which is how the preview can show what the rule would do. Without one, a wrong example is an error, as before.
 

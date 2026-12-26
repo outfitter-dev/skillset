@@ -22,6 +22,9 @@ const markerRule = (name: string, marker: string, extra = "") =>
 
 export const PACKAGE = `version: 1\nnamespace: markers\nrules:\n${markerRule("alpha", "Alpha Marker")}${markerRule("beta", "Beta Marker")}`;
 
+/** The same package with a second rule that is an error unless a policy says otherwise. */
+export const STRICT_BETA_PACKAGE = PACKAGE.replace("  markers/beta:\n", "  markers/beta:\n    severity: error\n");
+
 /** The same package with an example that says a skill with the marker passes. */
 export const WRONG_PACKAGE = `version: 1\nnamespace: markers\nrules:\n${markerRule("alpha", "Alpha Marker")}${markerRule("beta", "Beta Marker", example("wrong on purpose", "Beta Marker", "pass"))}`;
 

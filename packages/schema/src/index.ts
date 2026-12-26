@@ -302,7 +302,10 @@ export type {
 export { LINT_DRAFT_SCHEMA } from "./lint-draft";
 export type {
   LintDraftAffectedSource,
+  LintDraftActivation,
   LintDraftChange,
+  LintDraftChangedMatch,
+  LintDraftFailure,
   LintDraftMatch,
   LintDraftRefusal,
   LintDraftReport,

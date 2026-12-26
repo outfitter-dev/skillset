@@ -15,6 +15,8 @@ export interface LintPolicyEdit {
   readonly rules: Readonly<Record<string, LintRuleOptions>>;
 }
 
+const BYTE_ORDER_MARK = "\uFEFF";
+
 type Data = Record<string, unknown>;
 type Section = "packages" | "rules";
 type SetEntry = (text: string, section: Section, key: string, value: unknown) => string;
@@ -53,10 +55,17 @@ export function editLintPolicy(
   text: string | undefined,
   edit: LintPolicyEdit
 ): { readonly changes: readonly LintDraftChange[]; readonly text: string } {
+  // A byte order mark is not part of the first line, so it is set aside and put back.
+  if (text?.startsWith(BYTE_ORDER_MARK) === true) {
+    const edited = editLintPolicy(file, text.slice(1), edit);
+    return { ...edited, text: `${BYTE_ORDER_MARK}${edited.text}` };
+  }
   const original = text ?? (file.endsWith(".json") ? '{\n  "version": 1\n}\n' : "version: 1\n");
   const data = parseData(file, original);
   if (!isRecord(data)) throw new LintPolicyError(`${file} must be a mapping`);
-  const sections = { packages: data.packages ?? {}, rules: data.rules ?? {} };
+  // A section with no value is null, which a policy can't have, so it is not taken for an empty one.
+  const { packages: declaredPackages = {}, rules: declaredRules = {} } = data;
+  const sections = { packages: declaredPackages, rules: declaredRules };
   for (const [name, section] of Object.entries(sections)) {
     if (!isRecord(section)) throw new LintPolicyError(`${file}: ${name} must be a mapping`);
   }
@@ -89,12 +98,21 @@ export function editLintPolicy(
     changes.push({ after, ...(before === undefined ? {} : { before }), kind: "rule", ruleId: ruleId as LintRuleId });
   }
   // The edit is made in the text, so read it back: it must say exactly what was meant, and nothing else.
-  if (!isDeepStrictEqual(parseData(file, next), expected)) throw unsafe(file, "the edit would change another setting");
+  if (!isDeepStrictEqual(readBack(file, next), expected)) throw unsafe(file, "the edit would change another setting");
   return { changes, text: changes.length === 0 ? (text ?? original) : next };
 }
 
-const unsafe = (file: string, reason: string): LintPolicyError =>
-  new LintPolicyError(`${file} can't be edited without rewriting it, because ${reason}; add the rules by hand`);
+function readBack(file: string, text: string): unknown {
+  try {
+    return parseData(file, text);
+  } catch (error) {
+    if (!(error instanceof LintPolicyError)) throw error;
+    throw unsafe(file, "the result could not be read back", error);
+  }
+}
+
+const unsafe = (file: string, reason: string, cause?: unknown): LintPolicyError =>
+  new LintPolicyError(`${file} can't be edited without rewriting it, because ${reason}; add the rules by hand`, { cause });
 
 /** A value on one line, spaced the way people write a short JSON object. */
 const jsonValue = (value: unknown): string =>
@@ -159,38 +177,69 @@ const yamlValue = (value: unknown): string => {
  * writes, so only its positions are used here.
  */
 const setYamlEntry = (file: string): SetEntry => (text, section, key, value) => {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const document = YAML.parseDocument(text);
   const top = document.contents;
   if (!YAML.isMap(top) || top.flow === true) throw unsafe(file, "it isn't written as a block mapping");
   const line = `${plain(key)}: ${yamlValue(value)}`;
   const mapping = top.get(section, true);
   if (mapping === undefined) {
+    const eol = breakBefore(text, text.length);
     const [first] = top.items;
     const column = YAML.isScalar(first?.key) && first.key.range ? columnOf(text, first.key.range[0]) : 0;
     if (column !== 0) throw unsafe(file, "its top level is indented");
     return `${text}${text.endsWith("\n") ? "" : eol}${section}:${eol}  ${line}${eol}`;
   }
-  if (!YAML.isMap(mapping) || mapping.flow === true || mapping.items.length === 0) {
-    throw unsafe(file, `${section} is written between braces`);
-  }
+  if (YAML.isAlias(mapping)) throw unsafe(file, `${section} is an alias of another setting`);
+  if (YAML.isMap(mapping) && mapping.items.length === 0) return fillYamlSection(file, text, section, mapping, line);
+  if (!YAML.isMap(mapping) || mapping.flow === true) throw unsafe(file, `${section} is written between braces`);
   const ends = mapping.items.map(({ key: name, value: held }) => {
     if (!YAML.isScalar(name) || !name.range || !YAML.isNode(held) || !held.range) throw unsafe(file, `${section} has an entry with no value`);
     // A block value ends after its last line break, and a value on one line before any comment.
-    const end = text[held.range[1] - 1] === "\n" ? held.range[1] - eol.length : held.range[1];
-    return { end, name: String(name.value), start: name.range[0] };
+    const end = held.range[1] - (/\r?\n$/u.exec(text.slice(0, held.range[1]))?.[0].length ?? 0);
+    return { end, held, name: String(name.value), start: name.range[0] };
   });
   const existing = ends.find(({ name }) => name === key);
   if (existing !== undefined) {
     if (text.slice(existing.start, existing.end).includes("#")) throw unsafe(file, `${key} has a comment inside its setting`);
+    if (hasAnchor(existing.held)) throw unsafe(file, `${key} has an anchor that another setting can use`);
     return `${text.slice(0, existing.start)}${line}${text.slice(existing.end)}`;
   }
   const [first] = ends;
   const last = ends.at(-1);
   if (first === undefined || last === undefined) throw unsafe(file, `${section} is empty`);
   const breakAt = text.indexOf("\n", last.end);
+  const eol = breakBefore(text, breakAt === -1 ? last.end : breakAt + 1);
   const before = breakAt === -1 ? `${text}${eol}` : text.slice(0, breakAt + 1);
   return `${before}${" ".repeat(columnOf(text, first.start))}${line}${eol}${breakAt === -1 ? "" : text.slice(breakAt + 1)}`;
+};
+
+/** The line break that ends the last whole line before `offset`, so that a file which mixes two kinds keeps both. */
+const breakBefore = (text: string, offset: number): string => {
+  const at = text.lastIndexOf("\n", offset - 1);
+  return at > 0 && text[at - 1] === "\r" ? "\r\n" : "\n";
+};
+
+const hasAnchor = (node: YAML.Node): boolean => {
+  let found = false;
+  YAML.visit(node, { Node: (_key, { anchor }: YAML.Node & { anchor?: string }) => {
+    found ||= anchor !== undefined;
+  } });
+  return found;
+};
+
+/** Put the first entry of a section written as `{}` on the line below it. Only the braces go. */
+const fillYamlSection = (file: string, text: string, section: Section, { anchor, range }: YAML.YAMLMap, line: string): string => {
+  const [start, end] = range ?? [0, 0];
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const breakAt = text.indexOf("\n", end);
+  const eol = breakBefore(text, breakAt === -1 ? start : breakAt + 1);
+  const lineEnd = breakAt === -1 ? text.length : breakAt + 1 - eol.length;
+  const lead = text.slice(lineStart, start).trimEnd();
+  const rest = text.slice(end, lineEnd);
+  if (anchor !== undefined || !/^\{[ \t]*\}$/u.test(text.slice(start, end)) || !/^[^\s#].*:$/u.test(lead) || !/^[ \t]*(?:#.*)?$/u.test(rest)) {
+    throw unsafe(file, `${section} is written between braces`);
+  }
+  return `${text.slice(0, lineStart)}${lead}${rest}${eol}  ${line}${breakAt === -1 ? eol : text.slice(lineEnd)}`;
 };
 
 const columnOf = (text: string, offset: number): number => offset - (text.lastIndexOf("\n", offset - 1) + 1);

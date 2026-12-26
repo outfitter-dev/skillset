@@ -19,6 +19,7 @@ import {
   pathOf,
   POLICY,
   POLICY_PATH,
+  STRICT_BETA_PACKAGE,
   UNRENDERABLE,
   WORKSPACE,
   WRONG_PACKAGE,
@@ -75,12 +76,15 @@ describe("preview of a draft", () => {
     expect(sourcesOf(report.comparison.added, DESCRIPTION)).toEqual([pathOf("a1"), pathOf("b1")]);
     expect(report.comparison.removed).toEqual([]);
     expect(report.comparison.affectedSources).toEqual([
-      { added: [DESCRIPTION], path: pathOf("a1"), removed: [], unit: "skill:a1" },
-      { added: [DESCRIPTION], path: pathOf("b1"), removed: [], unit: "skill:b1" },
+      { added: [DESCRIPTION], changed: [], path: pathOf("a1"), removed: [], unit: "skill:a1" },
+      { added: [DESCRIPTION], changed: [], path: pathOf("b1"), removed: [], unit: "skill:b1" },
+      // It was over the old limit too, and the limit it breaks is another one now.
+      { added: [], changed: [DESCRIPTION], path: pathOf("plain"), removed: [], unit: "skill:plain" },
     ]);
     expect(report.draft.rules.find(({ ruleId }) => ruleId === DESCRIPTION)).toMatchObject({ selected: true, set: { max: 300 } });
     expect(report.draft.rules.filter(({ selected }) => selected).map(({ ruleId }) => ruleId)).toEqual([DESCRIPTION]);
     expect(report.policy).toEqual({
+      activates: [],
       changes: [{ after: { max: 300 }, kind: "rule", ruleId: DESCRIPTION }],
       exists: true,
       path: POLICY_PATH,
@@ -93,7 +97,7 @@ describe("preview of a draft", () => {
 
     expect(report.comparison.added).toEqual([]);
     expect(sourcesOf(report.comparison.removed, DESCRIPTION)).toEqual([pathOf("plain")]);
-    expect(report.comparison.affectedSources).toEqual([{ added: [], path: pathOf("plain"), removed: [DESCRIPTION], unit: "skill:plain" }]);
+    expect(report.comparison.affectedSources).toEqual([{ added: [], changed: [], path: pathOf("plain"), removed: [DESCRIPTION], unit: "skill:plain" }]);
   });
 
   test("each marker rule names exactly the skills that read its partial, with the includes behind each", async () => {
@@ -162,6 +166,117 @@ describe("preview of a draft", () => {
   });
 });
 
+describe("rules that a new package turns on", () => {
+  test("are listed with their setting when nobody selected them, with findings or without", async () => {
+    // No skill reads the beta partial, so nothing but the list can say that the rule comes on.
+    const root = await workspace({
+      ...WORKSPACE,
+      ...Object.fromEntries(BETA_READERS.map((name) => [pathOf(name), `---\nname: ${name}\ndescription: Use ${name}.\n---\n\nBody.\n`])),
+      [PACKAGE_PATH]: STRICT_BETA_PACKAGE,
+    });
+    const report = await trial(root, { rules: ["markers/alpha"] });
+
+    expect(report.comparison.added.some(({ finding }) => finding.ruleId === "markers/beta")).toBe(false);
+    expect(report.policy.activates).toEqual([{
+      ruleId: "markers/beta",
+      setting: { origins: { severity: { kind: "package", namespace: "markers", path: "lint/markers" } }, severity: "error" },
+    }]);
+    await adopt(root, ["markers/alpha"], report.digest);
+    // Adoption writes no entry for it, and it is on.
+    expect(await policy(root)).not.toContain("markers/beta");
+    expect((await trial(root, { rules: ["markers/alpha"] })).policy.activates).toEqual([]);
+  });
+
+  test("leave out a rule that is off by default, a selected one, and every rule when no package is declared", async () => {
+    const root = await workspace({ ...WORKSPACE, [PACKAGE_PATH]: STRICT_BETA_PACKAGE.replace("severity: error", "severity: off") });
+    expect((await trial(root, { rules: ["markers/alpha"] })).policy.activates).toEqual([]);
+    expect((await trial(root, { rules: ["markers/beta"] })).policy.activates.map(({ ruleId }) => ruleId)).toEqual(["markers/alpha"]);
+    expect((await trial(root)).policy.activates).toEqual([]);
+    expect((await trial(root, { rules: [DESCRIPTION] })).policy.activates).toEqual([]);
+  });
+});
+
+describe("the includes behind a finding", () => {
+  const chainsFor = async (body: string, rule = "markers/alpha", files: Readonly<Record<string, string>> = {}) => {
+    const root = await workspace({ ...WORKSPACE, ...files, [pathOf("short")]: `---\nname: short\ndescription: Use short.\n---\n\n${body}\n` });
+    const report = await trial(root);
+    const found = report.current.matches.find(({ finding, sources }) => finding.ruleId === rule && sources.includes(pathOf("short")));
+    if (found === undefined) throw new Error(`${rule} reports nothing for the skill`);
+    const { expansionPaths, possiblePaths } = found;
+    return { expansionPaths, possiblePaths };
+  };
+  const [ALPHA, BETA, WRAP] = [".skillset/shared/alpha.md", ".skillset/shared/beta.md", ".skillset/shared/wrap.md"];
+  const both = "{{> shared:wrap.md}}\n\n{{> shared:beta.md}}";
+
+  test("are only those that have the heading, when a skill has two chains", async () => {
+    expect(await chainsFor(both)).toEqual({ expansionPaths: [[pathOf("short"), WRAP, ALPHA]], possiblePaths: undefined });
+    expect(await chainsFor(both, "markers/beta")).toEqual({ expansionPaths: [[pathOf("short"), BETA]], possiblePaths: undefined });
+  });
+
+  test("are none when the skill writes the heading itself", async () => {
+    expect(await chainsFor("## Alpha Marker\n\n{{> shared:beta.md}}")).toEqual({ expansionPaths: [], possiblePaths: undefined });
+  });
+
+  test("are only possible when a quote or a variable hides which one it is", async () => {
+    // The skill has the heading, and so does a file that it quotes.
+    expect(await chainsFor("## Alpha Marker\n\n> {{> shared:alpha.md}}\n\n{{> shared:beta.md}}"))
+      .toEqual({ expansionPaths: [], possiblePaths: [[pathOf("short"), ALPHA], [pathOf("short"), BETA]] });
+    // The file's own text has a variable where the heading should be.
+    const packaged = WORKSPACE[PACKAGE_PATH]?.replaceAll("Alpha Marker", "short") ?? "";
+    expect(await chainsFor(both, "markers/alpha", { ".skillset/shared/alpha.md": "## {{this.name}}\n", [PACKAGE_PATH]: packaged }))
+      .toEqual({ expansionPaths: [], possiblePaths: [[pathOf("short"), BETA], [pathOf("short"), WRAP, ALPHA]] });
+  });
+
+  test("are all of them for the size of the body, and none for a description", async () => {
+    const draft = "version: 1\nrules:\n  skill/body-characters: { max: 40 }\n  skill/duplicate-description: warning\n";
+    const all = { expansionPaths: [[pathOf("short"), BETA], [pathOf("short"), WRAP, ALPHA]], possiblePaths: undefined };
+    expect(await chainsFor(both, "skill/body-characters", { [DRAFT_PATH]: draft })).toEqual(all);
+    const same = `---\nname: a1\ndescription: Use short.\n---\n\nBody.\n`;
+    expect(await chainsFor(both, "skill/duplicate-description", { [DRAFT_PATH]: draft, [pathOf("a1")]: same }))
+      .toEqual({ expansionPaths: [], possiblePaths: undefined });
+  });
+});
+
+describe("a rule that judges nothing", () => {
+  test("says why, and carries its coverage", async () => {
+    const root = await workspace({ ...WORKSPACE, [DRAFT_PATH]: "version: 1\nrules:\n  workspace/grant-widened: error\n  plugin/skill-count: { max: 3 }\n  skill/body-lines: off\n  skill/description-budget: { max: 300 }\n" });
+    const report = await trial(root);
+    const why = Object.fromEntries(report.draft.rules.map(({ notJudged, ruleId }) => [ruleId, notJudged]));
+
+    expect(why["workspace/grant-widened"]).toContain("compares access with an earlier commit");
+    expect(why["plugin/skill-count"]).toBe("the workspace has nothing for it to judge");
+    expect(why["skill/body-lines"]).toBe("the policy turns the rule off");
+    expect(why[DESCRIPTION]).toBeUndefined();
+    expect(report.current.coverage.map(({ evaluated, ruleId, state }) => [ruleId, state, evaluated])).toEqual([
+      ["plugin/skill-count", "not-applicable", 0],
+      ["skill/body-lines", "disabled", undefined],
+      [DESCRIPTION, "ran", 11],
+      ["workspace/grant-widened", "not-applicable", 0],
+    ]);
+  });
+});
+
+describe("a finding on both sides", () => {
+  test("is changed when its severity is, and its source is affected", async () => {
+    const root = await workspace({ ...WORKSPACE, [DRAFT_PATH]: "version: 1\nrules:\n  skill/description-budget: error\n" });
+    const report = await trial(root);
+
+    expect(report.comparison).toMatchObject({ added: [], removed: [], unchanged: [] });
+    expect(report.comparison.changed.map(({ before, finding, sources }) => [sources, before.severity, finding.severity]))
+      .toEqual([[[pathOf("plain")], "warning", "error"]]);
+    expect(report.comparison.affectedSources).toEqual([{ added: [], changed: [DESCRIPTION], path: pathOf("plain"), removed: [], unit: "skill:plain" }]);
+    expect([report.baseline.status, report.current.status]).toEqual(["passed", "blocked"]);
+  });
+
+  test("is unchanged when both are the same", async () => {
+    const root = await workspace({ ...WORKSPACE, [DRAFT_PATH]: "version: 1\nrules:\n  skill/description-budget: warning\n" });
+    const { comparison } = await trial(root);
+
+    expect(comparison).toMatchObject({ added: [], affectedSources: [], changed: [], removed: [] });
+    expect(sourcesOf(comparison.unchanged, DESCRIPTION)).toEqual([pathOf("plain")]);
+  });
+});
+
 describe("a draft that can't be adopted as it is", () => {
   test("a wrong example is shown with what it expected and got, and blocks adoption", async () => {
     const root = await workspace({ ...WORKSPACE, [PACKAGE_PATH]: WRONG_PACKAGE });
@@ -190,6 +305,35 @@ describe("a draft that can't be adopted as it is", () => {
     expect((await adopt(root, [DESCRIPTION])).adoption?.state).toBe("adopted");
   });
 
+  test("examples come only from the draft's package when the policy has another with its namespace", async () => {
+    const root = await workspace({
+      ...WORKSPACE,
+      "lint/other/skillset.lint-package.yaml": WORKSPACE[PACKAGE_PATH]?.replaceAll("name: with", "name: other with"),
+      [PACKAGE_PATH]: WRONG_PACKAGE,
+      [POLICY_PATH]: "version: 1\npackages:\n  markers: ./lint/other\n",
+    });
+    const report = await trial(root, { rules: [DESCRIPTION] });
+
+    expect(report.examples).toHaveLength(5);
+    expect(report.examples.filter(({ name }) => name?.startsWith("other"))).toEqual([]);
+    expect(report.examples.filter(({ problem }) => problem !== undefined).map(({ name }) => name)).toEqual(["wrong on purpose"]);
+    expect(report.status).toBe("ready");
+  });
+
+  test("a policy that isn't UTF-8 is refused, and keeps its bytes", async () => {
+    const root = await workspace();
+    const bytes = Buffer.concat([Buffer.from("# caf"), Buffer.from([0xe9]), Buffer.from("\nversion: 1\n")]);
+    await writeFile(join(root, POLICY_PATH), bytes);
+
+    await expect(trial(root, { rules: [DESCRIPTION] })).rejects.toThrow(`${POLICY_PATH} is not valid UTF-8`);
+    expect(await readFile(join(root, POLICY_PATH))).toEqual(bytes);
+  });
+
+  test("a blank rules section is refused in the policy's own words", async () => {
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: "version: 1\nrules:\n" });
+    await expect(trial(root, { rules: [DESCRIPTION] })).rejects.toThrow("rules must be a mapping");
+  });
+
   test("an incomplete baseline is said to be incomplete, and the difference is never called complete", async () => {
     const root = await workspace(UNRENDERABLE);
     const report = await trial(root);
@@ -199,6 +343,10 @@ describe("a draft that can't be adopted as it is", () => {
     expect(report.baseline.incomplete.length).toBeGreaterThan(0);
     expect(report.comparison.complete).toBe(false);
     expect(report.blocked.map(({ code }) => code)).toEqual(["incomplete"]);
+    for (const { renderFailure } of [report.baseline, report.current]) {
+      expect(renderFailure).toMatchObject({ severity: "error" });
+      expect(renderFailure?.message).toContain("missing.md");
+    }
 
     const before = await tree(root);
     const adopted = await adopt(root, [DESCRIPTION]);

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { bodyIncludes, packageRules, settingFor, type LintPackageSource, type ResolvedLintPolicy } from "@skillset/lint";
+import { inactiveReason, packageRules, settingFor, type LintPackageSource, type ResolvedLintPolicy } from "@skillset/lint";
 import {
   LINT_DRAFT_SCHEMA,
   LintPolicyError,
@@ -10,24 +10,25 @@ import {
   parseLintPolicy,
   policyRuleOf,
   policyRules,
-  type LintDraftAffectedSource,
-  type LintDraftMatch,
+  type LintDraftActivation,
   type LintDraftRefusal,
   type LintDraftReport,
   type LintDraftRule,
   type LintDraftSide,
-  type LintFactSet,
-  type LintFinding,
   type LintPackageExampleOutcome,
   type LintPackageRef,
   type LintReport,
+  type LintRuleCoverage,
   type LintRuleId,
   type LintRuleOptions,
+  type LintRuleSetting,
+  type LintSkip,
 } from "@skillset/schema";
 
 import { publishAtomicFile } from "./atomic-file-publication";
 import { isMissingPathError, MISSING_PATH_ENOENT } from "./fs-existence";
 import { InputValidationError } from "./input-validation-error";
+import { compareFindings } from "./lint-draft-matches";
 import { lintObserved, observeForLint } from "./lint-operation";
 import { loadLintPackage, PACKAGE_MANIFESTS } from "./lint-package-files";
 import { parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
@@ -100,25 +101,30 @@ export async function previewLintDraft(
       rules: Object.fromEntries(selected.map((ruleId) => [ruleId, draft.rules[ruleId] ?? {}])),
     });
     const withDraft: ReadPolicyFile = async (name) => name === file ? edited.text : read(name);
-    // The current side still judges when an example is wrong, so that the preview can show both.
-    const after = edited.changes.length === 0 ? before : await loadLintPolicy(rootPath, withDraft, onExample);
+    // The current side still judges when an example is wrong, so that the preview can show both. The outcomes
+    // are already known from the draft, and the policy can declare another package under the same namespace.
+    const after = edited.changes.length === 0 ? before : await loadLintPolicy(rootPath, withDraft, () => {});
 
     const observed = await observeForLint(graph);
     const [baseline, current] = await Promise.all([before, after].map((policy) =>
       lintObserved(graph, observed, policy === undefined ? {} : { policy })
     ));
     if (baseline === undefined || current === undefined) throw new TypeError("both policies give a report");
-    const { facts } = baseline;
-    const side = ({ report }: { readonly report: LintReport }): LintDraftSide => ({
+    const { comparison, matches } = await compareFindings(rootPath, baseline.facts, {
+      baseline: { policy: before ?? [], report: baseline.report },
+      current: { policy: after ?? [], report: current.report },
+      selected,
+    });
+    const side = ({ renderFailure, report }: typeof baseline, found: LintDraftSide["matches"]): LintDraftSide => ({
+      coverage: report.coverage.filter(({ ruleId }) => selected.includes(ruleId)),
       incomplete: report.coverage.flatMap(({ ruleId, skipped, state }) =>
         state === "incomplete" ? [{ ruleId, skipped: skipped.filter(({ reason }) => reason === "unavailable") }] : []
       ),
-      matches: report.findings.filter(({ ruleId }) => selected.includes(ruleId)).map((finding) => matchOf(facts, finding)),
+      matches: found,
+      ...(renderFailure === undefined ? {} : { renderFailure }),
       status: report.status,
       summary: report.summary,
     });
-    const [added, removed] = difference(baseline.report.findings, current.report.findings)
-      .map((findings) => findings.map((finding) => matchOf(facts, finding)));
     const complete = baseline.report.status !== "incomplete" && current.report.status !== "incomplete";
     const examples = [...outcomes.values()].toSorted((left, right) =>
       left.ruleId === right.ruleId ? left.index - right.index : left.ruleId < right.ruleId ? -1 : 1
@@ -135,25 +141,34 @@ export async function previewLintDraft(
     ].toSorted()) {
       if (!files.has(name)) files.set(name, await read(name) ?? null);
     }
-    const preview: LintDraftReport = {
-      baseline: side(baseline),
+    const shown: Omit<LintDraftReport, "digest"> = {
+      baseline: side(baseline, matches.baseline),
       blocked,
-      comparison: { added: added ?? [], affectedSources: affected(facts, added ?? [], removed ?? []), complete, removed: removed ?? [] },
-      current: side(current),
+      comparison: { ...comparison, complete },
+      current: side(current, matches.current),
+      draft: { path: draft.path, rules: rulesOf(draft, selected, { after: after ?? [], before: before ?? [], current: current.report }) },
+      examples,
+      policy: {
+        activates: activatedBy(before ?? [], after ?? [], selected),
+        changes: edited.changes,
+        exists: existing !== undefined,
+        path: file,
+      },
+      schema: LINT_DRAFT_SCHEMA,
+      status: complete ? (blocked.length > 0 ? "blocked" : "ready") : "incomplete",
+    };
+    const preview: LintDraftReport = {
+      ...shown,
       digest: digestOf({
         baseline: baseline.report,
         current: current.report,
-        draft: { path: draft.path, text: draft.text },
-        facts,
+        draft: draft.text,
+        facts: baseline.facts,
         files: [...files],
-        policy: { file, text: edited.text },
+        policy: edited.text,
         selected,
+        shown,
       }),
-      draft: { path: draft.path, rules: rulesOf(draft, selected, before ?? [], after ?? []) },
-      examples,
-      policy: { changes: edited.changes, exists: existing !== undefined, path: file },
-      schema: LINT_DRAFT_SCHEMA,
-      status: complete ? (blocked.length > 0 ? "blocked" : "ready") : "incomplete",
     };
     if (request.adopt === undefined) return preview;
     if (request.rules === undefined || request.rules.length === 0) {
@@ -229,15 +244,32 @@ const referenceTo = ({ name, path: directory, version }: LintPackageSource["iden
 const sourcesOf = (policy: ResolvedLintPolicy | undefined): readonly LintPackageSource[] =>
   (policy ?? []).flatMap(({ packages = [] }) => packages);
 
-function rulesOf(draft: Draft, selected: readonly string[], before: ResolvedLintPolicy, after: ResolvedLintPolicy): readonly LintDraftRule[] {
+/** Rules that only the second policy knows, because it declares their package, and that it has on. */
+const activatedBy = (before: ResolvedLintPolicy, after: ResolvedLintPolicy, selected: readonly string[]): readonly LintDraftActivation[] =>
+  [...packageRules(after).values()].flatMap(({ id }) => {
+    if (packageRules(before).has(id) || selected.includes(id)) return [];
+    const setting = settingFor(after, id);
+    return setting.severity === "off" ? [] : [{ ruleId: id, setting }];
+  });
+
+function rulesOf(
+  draft: Draft,
+  selected: readonly string[],
+  { after, before, current }: Readonly<Record<"after" | "before", ResolvedLintPolicy>> & { readonly current: LintReport }
+): readonly LintDraftRule[] {
   return (Object.keys(draft.rules).toSorted() as LintRuleId[]).map((ruleId) => {
     const settingIn = (policy: ResolvedLintPolicy) =>
       Object.hasOwn(policyRules, ruleId) || packageRules(policy).has(ruleId) ? settingFor(policy, ruleId) : undefined;
     const [then, now] = [settingIn(before), settingIn(after)];
     const source = draft.packages.find(({ identity }) => ruleId.startsWith(`${identity.namespace}/`));
+    // A finding shows that the rule judged something, even where another value was missing.
+    const isOpen = selected.includes(ruleId) && !current.findings.some((finding) => finding.ruleId === ruleId);
+    const judged = isOpen ? current.coverage.find((entry) => entry.ruleId === ruleId) : undefined;
+    const notJudged = judged === undefined || now === undefined ? undefined : whyNotJudged(judged, now);
     return {
       ...(now === undefined ? {} : { after: now }),
       ...(then === undefined ? {} : { before: then }),
+      ...(notJudged === undefined ? {} : { notJudged }),
       ...(source === undefined ? {} : { package: source.identity }),
       ruleId,
       selected: selected.includes(ruleId),
@@ -245,6 +277,27 @@ function rulesOf(draft: Draft, selected: readonly string[], before: ResolvedLint
     };
   });
 }
+
+/** Why a rule judged nothing, in words, or `undefined` when it judged something. */
+function whyNotJudged({ evaluated, ruleId, skipped, state }: LintRuleCoverage, setting: LintRuleSetting): string | undefined {
+  if (state === "disabled") return inactiveReason(ruleId, setting) ?? "the policy turns the rule off for every unit";
+  if (evaluated !== 0) return undefined;
+  const gap = skipped.find(({ reason }) => reason === "unavailable");
+  if (gap !== undefined) return gap.detail ?? "a value it needs could not be read";
+  if (ruleId === "workspace/grant-widened") {
+    return "it compares access with an earlier commit, and a trial has none; after you adopt it, run skillset check --only lint --since <ref>";
+  }
+  const reasons = [...new Set(skipped.map(({ detail, reason }) => detail ?? SKIPPED[reason]))];
+  return reasons.length === 0 ? "the workspace has nothing for it to judge" : `it left out every unit it could judge: ${reasons.join("; ")}`;
+}
+
+const SKIPPED: Readonly<Record<LintSkip["reason"], string>> = {
+  absent: "the value does not exist",
+  disabled: "the policy turns the rule off",
+  draft: "it is a draft",
+  "explicit-only": "only a person can invoke it",
+  unavailable: "the value could not be read",
+};
 
 /** A package with a wrong example can't be read by lint at all, so one blocks every rule of that package. */
 function blockers(
@@ -273,58 +326,6 @@ function staleness(digest: string, reviewed: string | undefined): readonly LintD
   }];
 }
 
-/** A finding is the same one on both sides when the same rule reports the same units at the same file. */
-const identityOf = ({ featureId, owners, range, ruleId }: LintFinding): string =>
-  JSON.stringify([ruleId, owners, featureId ?? null, range?.path ?? null]);
-
-/** What only the second list has, then what only the first has. A changed message or limit is neither. */
-function difference(before: readonly LintFinding[], after: readonly LintFinding[]): readonly [LintFinding[], LintFinding[]] {
-  const group = (findings: readonly LintFinding[]) => {
-    const groups = new Map<string, LintFinding[]>();
-    for (const finding of findings) groups.set(identityOf(finding), [...(groups.get(identityOf(finding)) ?? []), finding]);
-    return groups;
-  };
-  const [then, now] = [group(before), group(after)];
-  const extra = (from: ReadonlyMap<string, LintFinding[]>, other: ReadonlyMap<string, LintFinding[]>) =>
-    [...from].flatMap(([key, findings]) => findings.slice(other.get(key)?.length ?? 0));
-  return [extra(now, then), extra(then, now)];
-}
-
-function matchOf(facts: LintFactSet, finding: LintFinding): LintDraftMatch {
-  const owners = finding.owners.flatMap((owner) => facts.units.find(({ id }) => id === owner) ?? []);
-  const chains = [
-    // Text that an include puts in the body can only be behind a finding about the rendered body.
-    ...(finding.phase === "rendered" ? owners.flatMap((unit) => bodyIncludes(facts, unit)) : []),
-    // A finding about a shared file's reach points at the file, and every reader's way to it is behind it.
-    ...facts.references.edges.filter(({ to }) => "path" in to && to.path === finding.range?.path),
-  ].flatMap(({ chain, to }) => "path" in to ? [[...chain, to.path]] : []);
-  const keys = [...new Set(chains.map((chain) => JSON.stringify(chain)))].toSorted();
-  return {
-    // A chain that another continues is listed once, at its full length.
-    expansionPaths: keys.filter((key) => !keys.some((other) => other !== key && other.startsWith(`${key.slice(0, -1)},`)))
-      .map((key) => JSON.parse(key) as string[]),
-    finding,
-    sources: owners.map((unit) => unit.path),
-  };
-}
-
-function affected(facts: LintFactSet, added: readonly LintDraftMatch[], removed: readonly LintDraftMatch[]): readonly LintDraftAffectedSource[] {
-  const units = new Map<string, { added: Set<LintRuleId>; removed: Set<LintRuleId> }>();
-  for (const [kind, matches] of [["added", added], ["removed", removed]] as const) {
-    for (const { finding } of matches) {
-      for (const owner of finding.owners) {
-        const entry = units.get(owner) ?? { added: new Set(), removed: new Set() };
-        entry[kind].add(finding.ruleId);
-        units.set(owner, entry);
-      }
-    }
-  }
-  return [...units].flatMap(([unit, entry]) => {
-    const source = facts.units.find(({ id }) => id === unit);
-    return source === undefined ? [] : [{ added: [...entry.added].toSorted(), path: source.path, removed: [...entry.removed].toSorted(), unit }];
-  }).toSorted((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-}
-
 const digestOf = (reviewed: unknown): string =>
   `sha256:${createHash("sha256").update(JSON.stringify(reviewed)).digest("hex")}`;
 
@@ -345,11 +346,11 @@ async function writePolicy(
   await publishAtomicFile(target.path, text, {
     beforeRename: async () => {
       await hooks.beforeWrite?.();
-      const now = await readFile(target.path, "utf8").catch((error: unknown) => {
+      const now = await readFile(target.path).catch((error: unknown) => {
         if (isMissingPathError(error, MISSING_PATH_ENOENT)) return undefined;
         throw error;
       });
-      if (now !== from) throw new LintPolicyError(`${file} changed while it was being adopted; nothing was written, so review the preview again`);
+      if (from === undefined ? now !== undefined : now === undefined || !now.equals(Buffer.from(from))) throw new LintPolicyError(`${file} changed while it was being adopted; nothing was written, so review the preview again`);
     },
     ...(mode === undefined ? {} : { mode }),
   });

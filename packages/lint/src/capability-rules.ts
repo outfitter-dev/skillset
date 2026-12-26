@@ -12,7 +12,6 @@ import type {
   LintSkip,
   LintUnitSource,
   LintWhen,
-  LintWhenLeaf,
   LintWhenMatch,
 } from "@skillset/schema";
 
@@ -65,6 +64,19 @@ const packagedBudget = (rule: PackagedLintRule, count: string): Budget => ({
 });
 
 type ConditionRule = PackagedLintRule & { readonly when: LintWhen };
+
+/** What a rule's condition says about one unit, with the value behind each test that holds. */
+export const matchCondition = (
+  { facts }: LintFactSet,
+  { subject, when }: Pick<ConditionRule, "subject" | "when">,
+  unit: LintUnitSource,
+  max: number | undefined
+) =>
+  evaluateLintWhen(when, max, (leaf) => {
+    const { id, phase } = lintWhenInput(subject, leaf);
+    return facts.filter((fact) => fact.id === id && fact.phase === phase && fact.owners.includes(unit.id))
+      .map((fact) => ({ observation: fact.observation, source: fact }));
+  });
 
 interface Judgement {
   readonly coverage: LintRuleCoverage;
@@ -208,10 +220,6 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
   const { id: ruleId, subject, when } = rule;
   const scope = scopeOf(set, ruleId, policy);
   if (scope === undefined) return disabled(ruleId);
-  const reads = (leaf: LintWhenLeaf, unit: LintUnitSource) => {
-    const { id, phase } = lintWhenInput(subject, leaf);
-    return set.facts.filter((fact) => fact.id === id && fact.phase === phase && fact.owners.includes(unit.id));
-  };
   const leaves = lintWhenLeaves(when);
   const findings: LintFinding[] = [];
   const skipped: LintSkip[] = leaves.some((leaf) => lintWhenInput(subject, leaf).id === "plugin/discoveryCharacters")
@@ -227,9 +235,7 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
     }
     const setting = scope.settings.get(unit.id);
     if (setting === undefined) continue;
-    const result = evaluateLintWhen(when, setting.max, (leaf) =>
-      reads(leaf, unit).map((fact) => ({ observation: fact.observation, source: fact }))
-    );
+    const result = matchCondition(set, rule, unit, setting.max);
     if ("reason" in result) {
       skipped.push({ detail: result.reason, reason: result.state, unit: unit.id });
       continue;

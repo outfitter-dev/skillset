@@ -12,6 +12,7 @@ import {
 } from "@skillset/lint";
 import {
   LINT_REPORT_SCHEMA,
+  type LintDraftFailure,
   type LintFactSet,
   type LintFinding,
   type LintReport,
@@ -134,12 +135,12 @@ export async function lintWithFacts(
   return lintObserved(graph, await observeForLint(graph), options);
 }
 
-/** Judge a workspace that `observeForLint` has already read. */
+/** Judge a workspace that `observeForLint` has already read. `renderFailure` is the error the report lists for a failed render. */
 export async function lintObserved(
   graph: BuildGraph,
   { checkedSkills, emitted, observation }: LintObservedWorkspace,
   { changes, policy }: LintWorkspaceOptions = {}
-): Promise<{ readonly facts: LintFactSet; readonly report: LintReport }> {
+): Promise<{ readonly facts: LintFactSet; readonly renderFailure?: LintDraftFailure; readonly report: LintReport }> {
   const { facts, render } = observation;
 
   const findings: LintFinding[] = [];
@@ -150,9 +151,12 @@ export async function lintObserved(
     else findings.push(findingFrom(item, ruleId, facts));
   };
   for (const item of emitted) record(item);
+  let failed: LintDraftFailure | undefined;
   if (render.state === "unavailable") {
     const failure = renderFailure(render, graph.rootPath);
     if (!findings.some((finding) => isSameEscape(finding, failure))) record(failure);
+    const ruleId = ruleFor(failure);
+    failed = { ...unrecognizedFrom(failure), ...(ruleId === undefined ? {} : { ruleId }) };
   }
 
   const capability = runCapabilityRules(facts, policy, await gatherEvidence(graph, observation, changes, policy));
@@ -222,7 +226,7 @@ export async function lintObserved(
     },
     unrecognized,
   };
-  return { facts, report };
+  return { facts, ...(failed === undefined ? {} : { renderFailure: failed }), report };
 }
 
 /** What rules that are off by default read, collected only when the policy can turn one on. */

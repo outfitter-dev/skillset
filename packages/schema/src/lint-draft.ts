@@ -1,6 +1,15 @@
 import type { LintPackageExampleOutcome } from "./lint-package";
 import type { LintPackageRef, LintRuleOptions } from "./lint-policy";
-import type { LintFinding, LintPackageIdentity, LintReport, LintRuleId, LintRuleSetting, LintSkip } from "./lint-report";
+import type {
+  LintFinding,
+  LintPackageIdentity,
+  LintReport,
+  LintRuleCoverage,
+  LintRuleId,
+  LintRuleSetting,
+  LintSkip,
+  LintUnrecognized,
+} from "./lint-report";
 
 export const LINT_DRAFT_SCHEMA = "skillset.lint.draft@1";
 
@@ -10,6 +19,11 @@ export interface LintDraftRule {
   readonly after?: LintRuleSetting;
   /** The rule's setting for the whole workspace under the policy as it is. Missing when the policy doesn't know the rule. */
   readonly before?: LintRuleSetting;
+  /**
+   * Why the rule judged nothing with the draft, for a selected rule. It then
+   * has no findings, and that says nothing about what it would report.
+   */
+  readonly notJudged?: string;
   /** The package that defines the rule, when it isn't built in. */
   readonly package?: LintPackageIdentity;
   readonly ruleId: LintRuleId;
@@ -24,33 +38,62 @@ export type LintDraftChange =
   | { readonly kind: "package"; readonly namespace: string; readonly package: LintPackageRef }
   | { readonly after: LintRuleOptions; readonly before?: LintRuleOptions; readonly kind: "rule"; readonly ruleId: LintRuleId };
 
+/** One rule that nobody selected and that adoption turns on, because it declares the rule's package. */
+export interface LintDraftActivation {
+  readonly ruleId: LintRuleId;
+  /** What the rule does then, and where each option comes from. */
+  readonly setting: LintRuleSetting;
+}
+
 /** One finding, with the authored files of the units it is about and the includes behind it. */
 export interface LintDraftMatch {
   /**
-   * Each chain of includes that puts text in the unit's rendered body, or that
+   * Each chain of includes behind the finding: one that supplies the heading
+   * that matched, one that adds to a body that is too large, or one that
    * reaches the shared file the finding points at. A chain starts at the unit's
-   * own file and ends at the included file. Empty for a finding about authored text.
+   * own file and ends at the included file. Empty when no include is known to be
+   * behind the finding.
    */
   readonly expansionPaths: readonly (readonly string[])[];
   readonly finding: LintFinding;
+  /**
+   * Other chains of the unit's includes, when what they add to the finding
+   * can't be known. Missing when `expansionPaths` is the whole answer.
+   */
+  readonly possiblePaths?: readonly (readonly string[])[];
   /** The authored path of each owner, in the order of `finding.owners`. */
   readonly sources: readonly string[];
 }
 
+/** One finding that both sides have, with a different severity or limit. `finding` is the one with the draft. */
+export interface LintDraftChangedMatch extends LintDraftMatch {
+  /** The finding under the policy as it is. */
+  readonly before: LintFinding;
+}
+
+/** The error that stopped the render. `ruleId` is set when a rule reports it. */
+export type LintDraftFailure = LintUnrecognized & { readonly ruleId?: LintRuleId };
+
 /** What one policy reports over the facts both sides share. */
 export interface LintDraftSide {
+  /** What each selected rule judged. A rule that this side's policy doesn't know has no entry. */
+  readonly coverage: readonly LintRuleCoverage[];
   /** Rules that could not judge something, so this side can miss findings. */
   readonly incomplete: readonly { readonly ruleId: LintRuleId; readonly skipped: readonly LintSkip[] }[];
   /** Findings of the selected rules. */
   readonly matches: readonly LintDraftMatch[];
+  /** Why the workspace could not be rendered, which leaves rendered values unknown. */
+  readonly renderFailure?: LintDraftFailure;
   readonly status: LintReport["status"];
   readonly summary: LintReport["summary"];
 }
 
-/** One authored unit that gains or loses a finding. */
+/** One authored unit that gains or loses a finding, or has one that changes. */
 export interface LintDraftAffectedSource {
   /** Rules that report the unit only with the draft. */
   readonly added: readonly LintRuleId[];
+  /** Rules that report the unit on both sides, with a different severity or limit. */
+  readonly changed: readonly LintRuleId[];
   readonly path: string;
   /** Rules that stop reporting the unit with the draft. */
   readonly removed: readonly LintRuleId[];
@@ -87,22 +130,34 @@ export interface LintDraftReport {
     /** Findings only `current` has, of any rule. */
     readonly added: readonly LintDraftMatch[];
     readonly affectedSources: readonly LintDraftAffectedSource[];
-    /** False when either side is incomplete. `added` and `removed` are then only what could be judged. */
+    /** Findings both sides have whose severity or limit is different, of any rule. */
+    readonly changed: readonly LintDraftChangedMatch[];
+    /** False when either side is incomplete. The lists are then only what could be judged. */
     readonly complete: boolean;
     /** Findings only `baseline` has, of any rule. */
     readonly removed: readonly LintDraftMatch[];
+    /** Findings of the selected rules that are the same on both sides. */
+    readonly unchanged: readonly LintDraftMatch[];
   };
   readonly current: LintDraftSide;
   /**
    * Names everything reviewed: the draft, the selection, the policy files and
-   * package manifests, the measured facts, and both reports. Adoption needs it.
+   * package manifests, the measured facts, both reports, and the rest of this
+   * report. Adoption needs it.
    */
   readonly digest: string;
   readonly draft: { readonly path: string; readonly rules: readonly LintDraftRule[] };
   /** Every example of every rule in the packages the draft declares. */
   readonly examples: readonly LintPackageExampleOutcome[];
-  /** The workspace's own policy file, and what adoption changes in it. `exists` is false when adoption creates it. */
-  readonly policy: { readonly changes: readonly LintDraftChange[]; readonly exists: boolean; readonly path: string };
+  /** The workspace's own policy file, and what adoption changes in it. */
+  readonly policy: {
+    /** Every rule that adoption turns on without being asked to, whether or not it has findings. */
+    readonly activates: readonly LintDraftActivation[];
+    readonly changes: readonly LintDraftChange[];
+    /** False when adoption creates the file. */
+    readonly exists: boolean;
+    readonly path: string;
+  };
   readonly schema: typeof LINT_DRAFT_SCHEMA;
   /** `incomplete` wins over `blocked`. `ready` says only that adoption is possible, not that the draft is right. */
   readonly status: "blocked" | "incomplete" | "ready";
