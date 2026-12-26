@@ -189,12 +189,16 @@ export function renderExternalManifest(
  * Repository-maintenance files a plugin or skill bundle does not ship. Only
  * these exact names (and the `.github/` tree) count as an expected omission;
  * every other original-only path stays unexplained until evidence classifies
- * it. Licenses and READMEs are deliberately absent: a dropped notice or a
- * README the bundle links to is not a harmless omission.
+ * it. `AGENTS.md` and `CLAUDE.md` are instructions for agents working on the
+ * repository; a plugin runtime does not load them from the bundle. Licenses
+ * and READMEs are deliberately absent: a dropped notice or a README the
+ * bundle links to is not a harmless omission.
  */
 const REPOSITORY_ONLY_PREFIXES = [".github/"] as const;
 const REPOSITORY_ONLY_BASENAMES = new Set([
   ".editorconfig",
+  "AGENTS.md",
+  "CLAUDE.md",
   ".gitattributes",
   ".gitignore",
   "CHANGELOG.md",
@@ -234,6 +238,71 @@ export interface TreeComparison {
   readonly generatedOnly: readonly string[];
   readonly identical: readonly string[];
   readonly originalOnly: readonly string[];
+  /**
+   * Unexplained original-only files that a generated file still names by
+   * relative path, such as a retained hook script that runs `node index.js`
+   * after `index.js` was dropped. These are likely missing runtime
+   * dependencies rather than harmless omissions. Matching is by name, so a
+   * mention in prose (a README) counts too; `referencedBy` shows which.
+   */
+  readonly referencedOmissions: readonly ReferencedOmission[];
+}
+
+export interface ReferencedOmission {
+  readonly path: string;
+  /** Generated files whose text names `path`, sorted. */
+  readonly referencedBy: readonly string[];
+}
+
+/** Generated files larger than this are not scanned for references. */
+const REFERENCE_SCAN_MAX_BYTES = 1024 * 1024;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+/**
+ * A reference is the omitted path as a whole token: not preceded by a name
+ * character (a `/` is allowed, so `${ROOT}/scripts/run.sh` matches) and not
+ * followed by one, so `index.js` does not match `index.json` or `my-index.js`.
+ */
+function referencePattern(path: string): RegExp {
+  return new RegExp(
+    `(?<![A-Za-z0-9._-])${escapeRegExp(path)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`,
+    "u"
+  );
+}
+
+/**
+ * Find unexplained original-only files that some generated file still names.
+ * Reads only generated files, skips any over {@link REFERENCE_SCAN_MAX_BYTES},
+ * and returns results sorted by path for deterministic reports.
+ */
+export async function findReferencedOmissions(
+  generatedRoot: string,
+  generatedPaths: readonly string[],
+  originalOnly: readonly string[]
+): Promise<readonly ReferencedOmission[]> {
+  const candidates = classifyOriginalOnly(originalOnly).unexplained;
+  if (candidates.length === 0) {return [];}
+  const patterns = candidates.map((path) => ({ path, pattern: referencePattern(path) }));
+  const referencedBy = new Map<string, string[]>();
+  for (const generatedPath of [...generatedPaths].sort(compareStrings)) {
+    const absolute = join(generatedRoot, generatedPath);
+    const info = await stat(absolute);
+    if (!info.isFile() || info.size > REFERENCE_SCAN_MAX_BYTES) {continue;}
+    const text = await readFile(absolute, "utf-8");
+    for (const { path, pattern } of patterns) {
+      if (pattern.test(text)) {
+        const files = referencedBy.get(path) ?? [];
+        files.push(generatedPath);
+        referencedBy.set(path, files);
+      }
+    }
+  }
+  return [...referencedBy.entries()]
+    .map(([path, files]) => ({ path, referencedBy: files }))
+    .sort((left, right) => compareStrings(left.path, right.path));
 }
 
 /**
@@ -254,6 +323,33 @@ export async function compareTrees(
     generatedOnly: comparison.rightOnly,
     identical: comparison.identical,
     originalOnly: comparison.leftOnly,
+    referencedOmissions: await findReferencedOmissions(
+      generatedRoot,
+      [...comparison.identical, ...comparison.different, ...comparison.rightOnly],
+      comparison.leftOnly
+    ),
+  };
+}
+
+export interface OriginalOnlySummary {
+  /** Unexplained omissions that a generated file still names. */
+  readonly missingDependencies: readonly ReferencedOmission[];
+  readonly repositoryOnly: readonly string[];
+  /** Unexplained omissions that no generated file names. */
+  readonly unexplained: readonly string[];
+}
+
+/**
+ * Group a comparison's original-only files for reports: repository-only
+ * omissions, likely missing dependencies, and the rest.
+ */
+export function summarizeOriginalOnly(comparison: TreeComparison): OriginalOnlySummary {
+  const { repositoryOnly, unexplained } = classifyOriginalOnly(comparison.originalOnly);
+  const referenced = new Set(comparison.referencedOmissions.map((omission) => omission.path));
+  return {
+    missingDependencies: comparison.referencedOmissions,
+    repositoryOnly,
+    unexplained: unexplained.filter((path) => !referenced.has(path)),
   };
 }
 
@@ -587,7 +683,7 @@ export function renderRunReportMarkdown(
   }
   for (const roundTrip of report.roundTrips) {
     const { comparison } = roundTrip;
-    const originalOnly = classifyOriginalOnly(comparison.originalOnly);
+    const originalOnly = summarizeOriginalOnly(comparison);
     const total =
       comparison.identical.length +
       comparison.different.length +
@@ -599,11 +695,18 @@ export function renderRunReportMarkdown(
       "",
       `- identical: ${comparison.identical.length}/${total} original files`,
       `- different: ${comparison.different.length}`,
-      `- original-only (not represented in generated output): ${comparison.originalOnly.length} (${originalOnly.unexplained.length} unexplained, ${originalOnly.repositoryOnly.length} repository-only)`,
+      `- original-only (not represented in generated output): ${comparison.originalOnly.length} (${originalOnly.missingDependencies.length} still referenced, ${originalOnly.unexplained.length} unexplained, ${originalOnly.repositoryOnly.length} repository-only)`,
       `- generated-only (added by the compiler): ${comparison.generatedOnly.length}`,
       ""
     );
     appendCappedList(lines, "Different", comparison.different);
+    appendCappedList(
+      lines,
+      "Original-only, still referenced by generated files",
+      originalOnly.missingDependencies.map(
+        (omission) => `${omission.path} (named in ${omission.referencedBy.join(", ")})`
+      )
+    );
     appendCappedList(lines, "Original-only, unexplained", originalOnly.unexplained);
     appendCappedList(lines, "Original-only, repository-only", originalOnly.repositoryOnly);
     appendCappedList(lines, "Generated-only", comparison.generatedOnly);
@@ -953,11 +1056,12 @@ async function main(): Promise<void> {
     }
     for (const roundTrip of report.roundTrips) {
       const { comparison } = roundTrip;
-      const originalOnly = classifyOriginalOnly(comparison.originalOnly);
+      const originalOnly = summarizeOriginalOnly(comparison);
       console.log(
         `  round-trip ${roundTrip.kind} ${roundTrip.name} (${roundTrip.target}): ${comparison.identical.length} identical, ` +
           `${comparison.different.length} different, ${comparison.originalOnly.length} original-only ` +
-          `(${originalOnly.unexplained.length} unexplained, ${originalOnly.repositoryOnly.length} repository-only), ` +
+          `(${originalOnly.missingDependencies.length} still referenced, ${originalOnly.unexplained.length} unexplained, ` +
+          `${originalOnly.repositoryOnly.length} repository-only), ` +
           `${comparison.generatedOnly.length} generated-only`
       );
     }
