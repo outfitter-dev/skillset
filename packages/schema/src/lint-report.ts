@@ -1,13 +1,17 @@
 import type { TARGET_NAMES } from "./contracts";
 import type { LintFact, LintObservation, LintPhase, LintScope, LintUnit } from "./lint-facts";
-import type { LintPolicySeverity, policyRules } from "./lint-policy";
+import type { LintPolicySeverity } from "./lint-policy";
 
 type TargetName = (typeof TARGET_NAMES)[number];
 
 export const LINT_REPORT_SCHEMA = "skillset.lint.report@1";
 
-/** Stable across releases, unlike the `code` or message of the check behind it. */
-export type LintRuleId = `${LintScope}/${string}`;
+/**
+ * Stable across releases, unlike the `code` or message of the check behind it.
+ * A built-in rule starts with its `LintScope`, and a rule from a package with
+ * the package's namespace, which is never a scope.
+ */
+export type LintRuleId = `${string}/${string}`;
 
 /** A place in an authored file, with one-based line and column when known. */
 export interface LintRange {
@@ -83,9 +87,26 @@ export interface LintUnrecognized {
   readonly severity: LintFindingSeverity;
 }
 
-/** Where a setting was written. `override` is its zero-based index in the policy's `overrides`. */
+/** One package of rules and presets that a policy declares. */
+export interface LintPackageIdentity {
+  /** The package name, when it is pinned and read from `node_modules`. */
+  readonly name?: string;
+  /** The prefix of every rule and preset it defines. */
+  readonly namespace: string;
+  /** Its directory from the workspace root. A link in `node_modules` is already followed. */
+  readonly path: string;
+  /** The exact version pinned. Missing for a local directory, which is whatever the workspace holds. */
+  readonly version?: string;
+}
+
+/**
+ * Where a setting was written. `override` is its zero-based index in the
+ * policy's or preset's `overrides`. A `package` origin without a `preset` is
+ * the default that the package gives its own rule.
+ */
 export type LintPolicyOrigin =
   | { readonly kind: "default" }
+  | (LintPackageIdentity & { readonly kind: "package"; readonly override?: number; readonly preset?: string })
   | { readonly kind: "policy"; readonly override?: number; readonly path: string }
   | { readonly kind: "preset"; readonly name: string; readonly override?: number };
 
@@ -98,9 +119,11 @@ export interface LintRuleSetting {
 
 /** One rule that works differently under two policies, for the units where it does. */
 export interface LintPolicyChange {
-  readonly after: LintRuleSetting;
-  readonly before: LintRuleSetting;
-  readonly ruleId: keyof typeof policyRules;
+  /** Missing when no declared package defines the rule now. */
+  readonly after?: LintRuleSetting;
+  /** Missing when no declared package defined the rule then. */
+  readonly before?: LintRuleSetting;
+  readonly ruleId: LintRuleId;
   /** Empty when the workspace has no unit that the rule judges. */
   readonly units: readonly string[];
 }
@@ -109,6 +132,8 @@ export interface LintPolicyChange {
 export interface LintPolicySummary {
   /** Presets and policy files, first to last. Each one can replace what an earlier one set. */
   readonly layers: readonly Exclude<LintPolicyOrigin, { readonly kind: "default" }>[];
+  /** Every declared package with the rules it defines. Missing when the policy declares none. */
+  readonly packages?: readonly (LintPackageIdentity & { readonly rules: readonly LintRuleId[] })[];
   /** Indexes of the workspace policy's own overrides that apply to no unit. */
   readonly unusedOverrides: readonly number[];
 }
@@ -179,7 +204,7 @@ export interface LintExplanation {
   /** Findings about `units`, and those that the path's text adds to. */
   readonly findings: readonly LintFinding[];
   /** What each rule a policy can set does for `units`. */
-  readonly policy: readonly (LintRuleSetting & { readonly ruleId: keyof typeof policyRules; readonly unit: string })[];
+  readonly policy: readonly (LintRuleSetting & { readonly ruleId: LintRuleId; readonly unit: string })[];
   /** Where the workspace's policy comes from, as in the report. Empty without one. */
   readonly policyLayers: readonly LintPolicyOrigin[];
   /** Units that read the path as shared text, or why they are unknown. */

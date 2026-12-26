@@ -1,0 +1,17 @@
+{
+  "name": "example-lint-rules",
+  "version": "1.2.0",
+  "private": true,
+  "description": "A fixture lint package: three rules, their examples, and three presets, all in one manifest.",
+  "license": "MIT",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.d.ts",
+    "index.js",
+    "skillset.lint-package.json"
+  ],
+  "scripts": {
+    "postinstall": "node index.js"
+  }
+}

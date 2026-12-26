@@ -151,6 +151,9 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
   return [
     [
       ...(policy === undefined ? ["no lint policy"] : [renderer.wrap(`policy: ${policy.layers.map(describeOrigin).join(", ")}`)]),
+      ...(policy?.packages ?? []).map((source) =>
+        renderer.wrap(`${describeOrigin({ ...source, kind: "package" })} defines ${count(source.rules.length, "rule")}`, 2)
+      ),
       ...own.flatMap((origin) => (policy?.unusedOverrides ?? []).map((override) =>
         renderer.wrap(`${describeOrigin({ ...origin, override })} applies to no unit`, 2)
       )),
@@ -166,7 +169,8 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
 }
 
 /** Such as "warning over 500 (severity: default; limit: skillset.lint.yaml overrides[0])". */
-function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSetting): string {
+function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSetting | undefined): string {
+  if (setting === undefined) return "not defined";
   const { max, origins, severity } = setting;
   const severityFrom = describeOrigin(origins.severity);
   if (severity === "off") {
@@ -185,8 +189,14 @@ function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSe
 
 function describeOrigin(origin: LintPolicyOrigin): string {
   if (origin.kind === "default") return "default";
-  const name = origin.kind === "preset" ? `preset ${origin.name}` : origin.path;
+  const name = origin.kind === "package" ? describePackage(origin) : origin.kind === "preset" ? `preset ${origin.name}` : origin.path;
   return origin.override === undefined ? name : `${name} overrides[${origin.override}]`;
+}
+
+/** Such as "preset acme/base of team-rules 1.2.0", or "package acme in lint/acme" for a rule's own default. */
+function describePackage({ name, namespace, path, preset, version }: Extract<LintPolicyOrigin, { kind: "package" }>): string {
+  const from = name === undefined ? `in ${path}` : `of ${name} ${version}`;
+  return preset === undefined ? `package ${namespace} ${from}` : `preset ${preset} ${from}`;
 }
 
 function summarize({ selection, status, summary }: LintReport): string {

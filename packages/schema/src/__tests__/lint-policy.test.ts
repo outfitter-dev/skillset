@@ -17,7 +17,7 @@ describe("lint policy contract", () => {
   });
 
   test.each([
-    ["an unknown key", { preset: "strict" }, `the policy has an unknown key "preset"; expected version, extends, rules, overrides`],
+    ["an unknown key", { preset: "strict" }, `the policy has an unknown key "preset"; expected version, packages, extends, rules, overrides`],
     ["another version", { version: 2 }, "version: 1"],
     ["one name for extends", { extends: "strict" }, "extends must be a list of strings"],
     ["an unknown rule", { rules: { "skill/typo": "off" } }, `rules names "skill/typo", which a policy cannot set`],

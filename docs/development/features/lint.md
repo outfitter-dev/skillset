@@ -29,6 +29,8 @@ Three readers share it, so they can't disagree about a problem:
 | Where a target gets less than the source asks for | `packages/core/src/lint-losses.ts` |
 | Presets, policy order, the setting for a path, and comparing two policies | `packages/lint/src/policy.ts` |
 | Finding and reading policy files | `loadLintPolicy` in `packages/core/src/lint-policy-files.ts` |
+| The package manifest contract, and judging its examples | `parseLintPackage` in `packages/schema/src/lint-package.ts` |
+| Finding a declared package in the workspace or `node_modules` | `loadLintPackage` in `packages/core/src/lint-package-files.ts` |
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
 | Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
 | What lint knows about one path | `explainWithLint` in `packages/core/src/lint-explain.ts` |
@@ -74,7 +76,7 @@ The whole workspace is still linted, and `selection` then decides which findings
 | A plugin's `skillset.yaml` | The plugin and all its skills |
 | Another file in a plugin | The plugin |
 | The workspace manifest or config, a file outside the source root that a source file names, native `AGENTS.md`, the workspace `LICENSE.txt`, a test declaration, or a workspace hook | Everything |
-| A lint policy, or a file it extends | Everything |
+| A lint policy, a file it extends, or the manifest of a package kept in the workspace | Everything |
 | A deleted source file outside a surviving skill | Everything, because nothing left says who used it |
 | A submodule or nested repository in the source, because Git doesn't list the files that changed in it | Everything |
 | Any file or none, when the source holds a symbolic link, or one leads to a directory a rule covers or to an `AGENTS.override.md`, because Git doesn't report what changed behind a link | Everything |
@@ -86,7 +88,7 @@ The whole workspace is still linted, and `selection` then decides which findings
 
 When any unit is selected, its plugin and the workspace are too, so totals across units are still judged. Errors and warnings in units that weren't selected are counted in `notSelected`; they aren't reported and don't block. Three things always show: incomplete rules, `unrecognized` codes, and findings with no known owner.
 
-`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A baseline policy that can't be read makes the comparison `unavailable` and selects everything. The report isn't incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
+`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A rule from a package that only one side defines has only `before` or `after`. A baseline policy that can't be read makes the comparison `unavailable` and selects everything. That includes one that pins a package at a version that is no longer installed, because `node_modules` isn't in Git. The report isn't incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
 
 `missingEvidence` says why a selection can't be trusted. Any entry makes the report `incomplete` and selects everything:
 
@@ -224,8 +226,26 @@ The policy covers the capability rules only. Making an existing check a warning 
 Not supported yet:
 
 - `skillset.lint.ts`. `LintPolicy` is typed, but `@skillset/schema` isn't published, so authors can't import the type. The fixtures in `scripts/__tests__/lint-policy/` show a typed policy read without running it, and one compiled to JSON with explicit trust.
-- Policies from packages.
 - A JSON Schema file for completion in editors.
+
+## Packages
+
+A policy can declare [packages](../../configuration/lint-policy.md#packages) of rules and presets. `loadLintPolicy` reads each one before it checks the file's rules, because the rules a file can set are the built-in ones plus those of the packages it declares.
+
+- **One manifest.** `parseLintPackage` checks the manifest and judges every example with `isOverLimit`, the same function `judgeBudget` uses. Each preset is parsed by `parseLintPolicy`, so a preset and a policy file can't drift apart.
+- **No code.** A package is found by a path in the workspace, or as `node_modules/<name>` at the workspace root with the pinned name and version in its `package.json`. Nothing resolves modules, reads `exports`, walks up from the root, or runs. The compiled CLI has no runtime beside it, and doesn't need one.
+- **One rule kind.** A packaged rule is a limit on one count of one subject, judged by the code that judges the built-in budgets. Its `count` key leaves room for other kinds of check beside it. A manifest that uses a key this version doesn't know is an error, not a rule that is quietly skipped.
+- **Names.** A namespace can't be a `LintScope`, and every rule and preset starts with its namespace, so no package rule can take a built-in rule's ID or another package's.
+- **Order.** A package preset is a layer like a file. `orderPolicyLayers` places it by its full name, so a preset that two others extend is one layer at its first place.
+- **Origins.** A layer from a package preset, and the default of a package rule, have a `package` origin with the namespace, the directory, and the name and version when pinned.
+- **Baselines.** A package in the workspace is read from Git at the merge base, like a policy file. A pinned package is always the installed one, and loads only at the pinned version, so a baseline that pins another version is `unavailable`.
+
+Not supported yet:
+
+- A package that depends on another package, or a preset that extends another package's.
+- Rules that judge anything but a count. Text facts, and the `eval` and `rules` scopes, are left out.
+- A pinned package outside the workspace root's `node_modules`, such as one hoisted to a parent directory.
+- Proof that a pinned version's content is unchanged. The version is trusted, and no hash is recorded.
 
 ## Existing Checks
 
@@ -262,6 +282,9 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 - `packages/lint/src/__tests__/policy.test.ts` covers shared ancestors, collisions, turning a rule off and on, inherited options, cycles, origins, and the comparison.
 - `packages/schema/src/__tests__/lint-policy.test.ts` and `packages/core/src/__tests__/lint-policy-files.test.ts` cover invalid settings, patterns, and files, and that YAML and JSON agree.
 - `scripts/__tests__/lint-policy/policy.test.ts` checks that a typed policy agrees with both, in a native binary that runs none of its code.
+- `packages/schema/src/__tests__/lint-package.test.ts` covers the manifest: versions, names, counts, examples that don't hold, and presets.
+- `packages/core/src/__tests__/lint-package-files.test.ts` covers finding a package by path and by pin, links, every way a declaration can fail, shared presets, origins, and comparing two policies with packages.
+- `scripts/__tests__/lint-package/package.test.ts` packs a fixture package, unpacks it into `node_modules`, and checks in a native binary that it resolves and judges exactly as its directory does, with no install and none of its code run. It also compiles a consumer against the package's own types.
 - `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
 - `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
 - `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.

@@ -1,33 +1,75 @@
-import { LintPolicyError, policyRules } from "@skillset/schema";
+import { LINT_PRESETS, LintPolicyError, policyRules } from "@skillset/schema";
 import type {
+  LintPackageIdentity,
   LintPolicyChange,
   LintPolicyOrigin,
   LintPolicySummary,
+  LintRuleId,
   LintRuleOptions,
   LintRuleSetting,
   LintUnitSource,
-  ParsedLintPolicy,
+  ParsedLintPackage,
+  PolicyRule,
 } from "@skillset/schema";
 
 import { capabilityRules, type CapabilityRuleId } from "./capability-catalog";
 
+type Rules = Readonly<Record<string, LintRuleOptions | undefined>>;
+
+/** A package that a policy declares, as checked data, with where it was read. */
+export interface LintPackageSource {
+  readonly identity: LintPackageIdentity;
+  readonly manifest: ParsedLintPackage;
+}
+
 interface PolicyLayer {
   readonly origin: Exclude<LintPolicyOrigin, { readonly kind: "default" }>;
-  readonly policy: Pick<ParsedLintPolicy, "overrides" | "rules">;
+  /** The packages whose rules this layer can set. */
+  readonly packages?: readonly LintPackageSource[];
+  readonly policy: {
+    readonly overrides: readonly { readonly exclude: readonly string[]; readonly files: readonly string[]; readonly rules: Rules }[];
+    readonly rules: Rules;
+  };
 }
 
 /** Presets and policies from first to last. A later layer replaces what it sets again. */
 export type ResolvedLintPolicy = readonly PolicyLayer[];
 
-/** One policy file, by the path that identifies it however it is reached. */
-export interface LintPolicySource {
+/**
+ * One policy file or package preset. `path` identifies it however it is
+ * reached: a file by its path, and a preset by its full name.
+ */
+export interface LintPolicySource extends Pick<PolicyLayer, "packages"> {
+  /** Left out for a policy file. */
+  readonly origin?: PolicyLayer["origin"];
   readonly path: string;
-  readonly policy: ParsedLintPolicy;
+  readonly policy: PolicyLayer["policy"] & { readonly extends: readonly string[] };
 }
+
+/** A rule that a package defines, with its id and where the package was read. */
+export type PackagedLintRule = ParsedLintPackage["rules"][string] & {
+  readonly id: LintRuleId;
+  readonly package: LintPackageIdentity;
+};
+
+const packaged = new WeakMap<ResolvedLintPolicy, ReadonlyMap<string, PackagedLintRule>>();
+
+/** Every rule of every package the policy declares, by id. */
+export const packageRules = (policy: ResolvedLintPolicy): ReadonlyMap<string, PackagedLintRule> => {
+  const known = packaged.get(policy);
+  if (known !== undefined) return known;
+  const rules = new Map(policy.flatMap(({ packages = [] }) => packages).flatMap(({ identity, manifest }) =>
+    Object.entries(manifest.rules).map(([id, rule]) => [id, { ...rule, id: id as LintRuleId, package: identity }] as const)
+  ).toSorted(([left], [right]) => left < right ? -1 : 1));
+  packaged.set(policy, rules);
+  return rules;
+};
+
+const isBuiltIn = (ruleId: string): ruleId is CapabilityRuleId => Object.hasOwn(capabilityRules, ruleId);
 
 const RULE_IDS = Object.keys(capabilityRules).toSorted() as CapabilityRuleId[];
 
-const presets: Readonly<Record<string, PolicyLayer["policy"]>> = {
+const presets: Readonly<Record<(typeof LINT_PRESETS)[number], PolicyLayer["policy"]>> = {
   /** Smaller budgets for what a target loads. It changes no severity. */
   lean: {
     overrides: [],
@@ -68,7 +110,7 @@ const presets: Readonly<Record<string, PolicyLayer["policy"]>> = {
  */
 export const orderPolicyLayers = async (
   root: LintPolicySource,
-  read: (reference: string, from: string) => Promise<LintPolicySource>
+  read: (reference: string, from: LintPolicySource) => Promise<LintPolicySource>
 ): Promise<ResolvedLintPolicy> => {
   const layers: PolicyLayer[] = [];
   const placed = new Set<string>();
@@ -76,25 +118,27 @@ export const orderPolicyLayers = async (
     if (!placed.has(key)) layers.push(layer);
     placed.add(key);
   };
-  const visit = async ({ path, policy }: LintPolicySource, trail: readonly string[]): Promise<void> => {
+  const visit = async (source: LintPolicySource, trail: readonly string[]): Promise<void> => {
+    const { origin = { kind: "policy", path: source.path }, packages, path, policy } = source;
     if (trail.includes(path)) {
       throw new LintPolicyError(`${[...trail.slice(trail.indexOf(path)), path].join(" extends ")}, which is a cycle`);
     }
     if (placed.has(path)) return;
     for (const reference of policy.extends) {
-      if (/^\.\.?\//u.test(reference)) {
-        await visit(await read(reference, path), [...trail, path]);
+      // A file is `./` or `../`, and a preset of a package is `<namespace>/<name>`.
+      if (reference.includes("/")) {
+        await visit(await read(reference, source), [...trail, path]);
         continue;
       }
-      const preset = Object.hasOwn(presets, reference) ? presets[reference] : undefined;
-      if (preset === undefined) {
+      const name = LINT_PRESETS.find((preset) => preset === reference);
+      if (name === undefined) {
         throw new LintPolicyError(
-          `${path} extends ${JSON.stringify(reference)}, which is not a preset; expected ${Object.keys(presets).join(", ")}, or a path that starts with ./ or ../`
+          `${path} extends ${JSON.stringify(reference)}, which is not a preset; expected ${LINT_PRESETS.join(", ")}, or a path that starts with ./ or ../, or a preset of a declared package`
         );
       }
-      place(`preset ${reference}`, { origin: { kind: "preset", name: reference }, policy: preset });
+      place(`preset ${name}`, { origin: { kind: "preset", name }, policy: presets[name] });
     }
-    place(path, { origin: { kind: "policy", path }, policy });
+    place(path, { origin, ...(packages === undefined ? {} : { packages }), policy });
   };
   await visit(root, []);
   return layers;
@@ -108,19 +152,39 @@ const applies = (
   path: string
 ): boolean => matches(files, path) && !matches(exclude, path);
 
-const judgesKind = (ruleId: CapabilityRuleId, kind: LintUnitSource["kind"]): boolean => {
-  const { subject } = policyRules[ruleId];
+/** Every rule the policy can set, built in or from a package it declares. */
+const ruleIdsOf = (policy: ResolvedLintPolicy): readonly LintRuleId[] =>
+  [...RULE_IDS, ...[...packageRules(policy).values()].map(({ id }) => id)].toSorted();
+
+const subjectOf = (policy: ResolvedLintPolicy, ruleId: string): PolicyRule["subject"] | undefined =>
+  isBuiltIn(ruleId) ? policyRules[ruleId].subject : packageRules(policy).get(ruleId)?.subject;
+
+const judgesKind = (policy: ResolvedLintPolicy, ruleId: string, kind: LintUnitSource["kind"]): boolean => {
+  const subject = subjectOf(policy, ruleId);
   return subject === "any" || subject === kind;
 };
 
 /** Rules never judge a draft, so no setting matters to one. */
-export const judges = (ruleId: CapabilityRuleId, { draft, kind }: LintUnitSource): boolean =>
-  !draft && judgesKind(ruleId, kind);
+export const judges = (policy: ResolvedLintPolicy, ruleId: string, { draft, kind }: LintUnitSource): boolean =>
+  !draft && judgesKind(policy, ruleId, kind);
+
+/** A rule's own severity and limit, and who gave them: Skillset, or the package that defines the rule. */
+const defaultsOf = (
+  policy: ResolvedLintPolicy,
+  ruleId: string
+): { readonly defaultMax: number | undefined; readonly defaultSeverity: LintRuleSetting["severity"]; readonly unset: LintPolicyOrigin } => {
+  const rule = packageRules(policy).get(ruleId);
+  if (rule !== undefined) {
+    return { defaultMax: rule.max, defaultSeverity: rule.severity, unset: { ...rule.package, kind: "package" } };
+  }
+  if (!isBuiltIn(ruleId)) throw new TypeError(`no rule is named ${ruleId}`);
+  const { defaultMax, defaultSeverity = "warning" } = capabilityRules[ruleId];
+  return { defaultMax, defaultSeverity, unset: { kind: "default" } };
+};
 
 /** What a rule does for the unit authored at `path`, or without one, before any override. */
-export const settingFor = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId, path?: string): LintRuleSetting => {
-  const { defaultMax, defaultSeverity = "warning" } = capabilityRules[ruleId];
-  const unset: LintPolicyOrigin = { kind: "default" };
+export const settingFor = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path?: string): LintRuleSetting => {
+  const { defaultMax, defaultSeverity, unset } = defaultsOf(policy, ruleId);
   let setting: LintRuleSetting = {
     ...(defaultMax === undefined ? {} : { max: defaultMax }),
     origins: { ...(defaultMax === undefined ? {} : { max: unset }), severity: unset },
@@ -149,9 +213,10 @@ export const settingFor = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId,
 };
 
 /** Why a rule does nothing under a setting, if it does nothing. */
-export const inactiveReason = (ruleId: CapabilityRuleId, { max, severity }: LintRuleSetting): string | undefined => {
+export const inactiveReason = (ruleId: LintRuleId, { max, severity }: LintRuleSetting): string | undefined => {
   if (severity === "off") return "the policy turns the rule off";
-  return max === undefined && "fact" in policyRules[ruleId] ? "no limit is set" : undefined;
+  // A rule from a package always has the limit its package gives it.
+  return max === undefined && isBuiltIn(ruleId) && "fact" in policyRules[ruleId] ? "no limit is set" : undefined;
 };
 
 /** Whether any path can have the rule on, for a caller that must gather evidence for it. */
@@ -168,38 +233,57 @@ export const canRun = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId): bo
 export const rulesFor = (
   policy: ResolvedLintPolicy,
   { kind, path }: LintUnitSource
-): readonly (LintRuleSetting & { readonly ruleId: CapabilityRuleId })[] =>
-  RULE_IDS.filter((ruleId) => judgesKind(ruleId, kind))
+): readonly (LintRuleSetting & { readonly ruleId: LintRuleId })[] =>
+  ruleIdsOf(policy).filter((ruleId) => judgesKind(policy, ruleId, kind))
     .map((ruleId) => ({ ruleId, ...settingFor(policy, ruleId, path) }));
 
 export const summarizePolicy = (policy: ResolvedLintPolicy, units: readonly LintUnitSource[]): LintPolicySummary => ({
   layers: policy.map(({ origin }) => origin),
+  ...packagesOf(policy),
   // Only the workspace's own overrides: one it extends can be written for other workspaces.
   unusedOverrides: (policy.at(-1)?.policy.overrides ?? []).flatMap((override, index) =>
     units.some((unit) =>
       applies(override, unit.path) &&
-      RULE_IDS.some((ruleId) => override.rules[ruleId] !== undefined && judges(ruleId, unit))
+      ruleIdsOf(policy).some((ruleId) => override.rules[ruleId] !== undefined && judges(policy, ruleId, unit))
     ) ? [] : [index]
   ),
 });
 
-/** What changes for these units between two policies: where a rule runs, its severity, and its limit. */
+/** Each declared package once, by namespace, however many files declare it. */
+const packagesOf = (policy: ResolvedLintPolicy): Pick<LintPolicySummary, "packages"> => {
+  const packages = new Map(policy.flatMap(({ packages: declared = [] }) => declared).map(({ identity, manifest }) =>
+    [identity.namespace, { ...identity, rules: Object.keys(manifest.rules) as LintRuleId[] }] as const
+  ));
+  return packages.size === 0 ? {} : { packages: [...packages.values()].toSorted((left, right) => left.namespace < right.namespace ? -1 : 1) };
+};
+
+/**
+ * What changes for these units between two policies: where a rule runs, its
+ * severity, and its limit. A rule from a package can also be new, be gone, or
+ * count something else under the same name.
+ */
 export const comparePolicies = (
   before: ResolvedLintPolicy,
   after: ResolvedLintPolicy,
   units: readonly LintUnitSource[]
 ): readonly LintPolicyChange[] =>
-  RULE_IDS.flatMap((ruleId) => {
-    const effect = (setting: LintRuleSetting) =>
-      inactiveReason(ruleId, setting) === undefined ? `${setting.severity} ${setting.max}` : "off";
-    const judged = units.filter((unit) => judges(ruleId, unit));
+  [...new Set([...ruleIdsOf(before), ...ruleIdsOf(after)])].toSorted().flatMap((ruleId) => {
+    const settingIn = (policy: ResolvedLintPolicy, path?: string) =>
+      subjectOf(policy, ruleId) === undefined ? undefined : settingFor(policy, ruleId, path);
+    const effect = (policy: ResolvedLintPolicy, setting: LintRuleSetting | undefined) => {
+      if (setting === undefined || inactiveReason(ruleId, setting) !== undefined) return "off";
+      const { count = "", subject = "" } = packageRules(policy).get(ruleId) ?? {};
+      return `${setting.severity} ${setting.max} ${subject} ${count}`;
+    };
+    // A rule that is gone judged the units it judged before.
+    const known = subjectOf(after, ruleId) === undefined ? before : after;
+    const judged = units.filter((unit) => judges(known, ruleId, unit));
     const groups = new Map<string, LintPolicyChange & { readonly units: string[] }>();
     for (const unit of judged.length === 0 ? [undefined] : judged) {
-      const change = {
-        after: settingFor(after, ruleId, unit?.path),
-        before: settingFor(before, ruleId, unit?.path),
-      };
-      if (effect(change.before) === effect(change.after)) continue;
+      const now = settingIn(after, unit?.path);
+      const then = settingIn(before, unit?.path);
+      if (effect(before, then) === effect(after, now)) continue;
+      const change = { ...(now === undefined ? {} : { after: now }), ...(then === undefined ? {} : { before: then }) };
       const key = JSON.stringify(change);
       const group = groups.get(key) ?? { ...change, ruleId, units: [] };
       if (unit !== undefined) group.units.push(unit.id);

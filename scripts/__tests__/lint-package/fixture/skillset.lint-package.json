@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "namespace": "example",
+  "rules": {
+    "example/few-plugins": {
+      "subject": "workspace",
+      "count": "pluginCount",
+      "max": 5,
+      "severity": "off",
+      "message": "A workspace should hold few plugins",
+      "examples": [
+        { "facts": { "pluginCount": 5 }, "expect": "pass" },
+        { "facts": { "pluginCount": 6 }, "expect": "finding" }
+      ]
+    },
+    "example/few-skills": {
+      "subject": "plugin",
+      "count": "skillCount",
+      "max": 3,
+      "message": "A plugin should do one job",
+      "remediation": "Split the plugin by job.",
+      "examples": [
+        { "name": "at the limit", "facts": { "skillCount": 3 }, "expect": "pass" },
+        { "name": "one over", "facts": { "skillCount": 4 }, "expect": "finding" }
+      ]
+    },
+    "example/short-body": {
+      "subject": "skill",
+      "count": "bodyCharacters",
+      "max": 200,
+      "message": "A skill body should fit on one screen",
+      "remediation": "Move detail into files under references/ and link them.",
+      "examples": [
+        { "name": "at the limit", "facts": { "bodyCharacters": 200 }, "expect": "pass" },
+        { "name": "one over", "facts": { "bodyCharacters": 201, "bodyLines": 4 }, "expect": "finding" },
+        { "name": "under a raised limit", "facts": { "bodyCharacters": 201 }, "options": { "max": 300 }, "expect": "pass" }
+      ]
+    }
+  },
+  "presets": {
+    "example/base": {
+      "rules": {
+        "example/short-body": { "max": 120 },
+        "skill/body-lines": { "max": 50 }
+      }
+    },
+    "example/recommended": {
+      "extends": ["example/base"],
+      "rules": {
+        "example/few-skills": { "max": 1 }
+      }
+    },
+    "example/strict": {
+      "extends": ["strict", "example/base"],
+      "rules": {
+        "example/few-plugins": "error",
+        "example/short-body": "error"
+      }
+    }
+  }
+}
