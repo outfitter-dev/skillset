@@ -166,6 +166,9 @@ describe("lint packages", () => {
       ruleId: SHORT,
       units: ["skill:a"],
     }]);
+    // Two ways to write one condition are no change.
+    const one = { fact: "bodyCharacters", gt: "max", phase: "rendered" };
+    expect(comparePolicies(await load(files({ all: [one] })), await load(files({ any: [one] })), [SKILL])).toEqual([]);
     expect(comparePolicies(counted, characters, [SKILL])).toMatchObject([{ judges: { after: "bodyCharacters (rendered) > max", before: "bodyCharacters" } }]);
   });
 

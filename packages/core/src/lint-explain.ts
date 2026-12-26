@@ -78,7 +78,7 @@ export async function explainLint(
   return {
     facts: facts.facts.filter(({ owners }) => owners.some((owner) => units.has(owner))),
     findings: report.findings.filter((finding) =>
-      finding.owners.some((owner) => units.has(owner)) || contributesTo(facts, file, finding)
+      finding.owners.some((owner) => units.has(owner)) || finding.range?.path === file || contributesTo(facts, file, finding)
     ),
     policyLayers: (policy ?? []).map(({ origin }) => origin),
     policy: facts.units.filter(({ draft, id }) => !draft && units.has(id)).flatMap((unit) =>

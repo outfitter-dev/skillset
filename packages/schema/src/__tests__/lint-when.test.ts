@@ -31,17 +31,24 @@ describe("a when condition", () => {
       all: [
         { fact: "bodyCharacters", gt: "max", phase: "rendered" },
         { any: [{ not: { heading: "Usage", level: 2, phase: "source" } }, { phase: "rendered", present: false, property: "license" }] },
-        { equals: "MIT", property: "license" },
+        { equals: "MIT", phase: "source", property: "license" },
       ],
     };
     expect<unknown>(parse(when)).toEqual(when);
     expect(describeLintWhen(parse(when))).toBe(
-      `bodyCharacters (rendered) > max and (not heading "Usage" at level 2 (source) or license (rendered) is not set) and license = "MIT"`
+      `bodyCharacters (rendered) > max and (not heading "Usage" at level 2 (source) or license (rendered) is not set) and license (source) = "MIT"`
     );
     expect(usesMax(parse(when))).toBe(true);
     expect(usesMax(parse(LONG))).toBe(false);
     // A fact with one phase needs none, and a workspace has its own facts.
-    expect(parse({ fact: "sharedReaderCount", gte: 5 }, "workspace")).toEqual({ fact: "sharedReaderCount", gte: 5 });
+    expect(parse({ fact: "sharedReaderCount", gte: 5 }, "workspace")).toEqual({ fact: "sharedReaderCount", gte: 5, phase: "rendered" });
+  });
+
+  test("two ways to write one condition are the same condition", () => {
+    const long = parse({ ...LONG, phase: "rendered" });
+    expect(parse(LONG)).toEqual(long);
+    for (const when of [{ all: [LONG] }, { any: [LONG] }, { all: [{ any: [LONG] }] }]) expect(parse(when)).toEqual(long);
+    expect(parse({ not: { all: [LONG] } })).toEqual({ not: long });
   });
 
   test.each<readonly [string, unknown, string, ("plugin" | "skill" | "workspace")?]>([
@@ -65,10 +72,10 @@ describe("a when condition", () => {
     ["a phase the fact lacks", { fact: "fileCount", gt: 1, phase: "source" }, "when.phase must be rendered"],
     ["an unknown property", { present: true, property: "author" }, `when.property names "author", which a skill does not have; expected description, license`],
     ["a number tested as a property", { present: true, property: "fileCount" }, "when.property is fileCount, which is not text; compare it as a fact"],
-    ["a property with both tests", { equals: "MIT", present: true, property: "license" }, "when must have exactly one of equals, present"],
+    ["a property with both tests", { equals: "MIT", phase: "source", present: true, property: "license" }, "when must have exactly one of equals, present"],
     ["a property with a pattern", { property: "license", regex: "^MIT" }, `when has an unknown key "regex"`],
-    ["equals that is not text", { equals: 1, property: "license" }, "when.equals must be text"],
-    ["present that is not a boolean", { present: "yes", property: "license" }, "when.present must be true or false"],
+    ["equals that is not text", { equals: 1, phase: "source", property: "license" }, "when.equals must be nonblank text"],
+    ["present that is not a boolean", { phase: "source", present: "yes", property: "license" }, "when.present must be true or false"],
     ["a property of a plugin", { present: true, property: "license" }, `which a plugin does not have; a plugin has none`, "plugin"],
     ["a heading of a plugin", { heading: "Usage" }, "when selects a heading, and a plugin has no Markdown body", "plugin"],
     ["an empty heading", { heading: "", phase: "source" }, "when.heading must be the heading's exact text"],
@@ -76,6 +83,11 @@ describe("a when condition", () => {
     ["a heading past the limit", { heading: "x".repeat(LINT_WHEN_LIMITS.headingCharacters + 1), phase: "source" }, "one line of at most 200 characters"],
     ["a level out of range", { heading: "Usage", level: 7, phase: "source" }, "when.level must be 1 to 6"],
     ["max read by a comparison other than gt", { fact: "fileCount", lt: "max" }, "when.lt cannot be max, which is the most a value can be; compare with gt, or give a number"],
+    ["max below a not", { not: { fact: "fileCount", gt: "max" } }, "when.not.gt cannot be max below a not, which would report the values within the limit; for the least a value can be, compare with lt and a number"],
+    ["max deep below a not", { not: { any: [LONG, { not: { fact: "fileCount", gt: "max" } }] } }, "when.not.any[1].not.gt cannot be max below a not"],
+    ["blank equals", { equals: "", phase: "source", property: "license" }, "when.equals must be nonblank text with no space around it"],
+    ["equals with space around it", { equals: " MIT ", phase: "source", property: "license" }, "when.equals must be nonblank text with no space around it"],
+    ["a property with two phases and none given", { equals: "MIT", property: "license" }, "when must give a phase, source or rendered, because license is measured in both"],
     ["a heading without a phase", { heading: "Usage" }, "when must give a phase, source or rendered"],
     ["a selector with a path", { heading: "Usage", phase: "source", within: "## Setup" }, `when has an unknown key "within"`],
     ["an empty all", { all: [] }, "when.all must be a list of at least one condition"],
@@ -84,7 +96,7 @@ describe("a when condition", () => {
     ["a part that is not a mapping", { all: [LONG, "bodyLines > 10"] }, "when.all[1] must be a mapping"],
     ["an error inside a part", { any: [LONG, { not: { fact: "words", gt: 1 } }] }, `when.any[1].not.fact names "words"`],
     ["more than four levels", nest(LINT_WHEN_LIMITS.depth + 1), "when.not.not.not.not is nested more than 4 deep; split the rule"],
-    ["more than sixteen conditions", { all: Array.from({ length: LINT_WHEN_LIMITS.nodes }, () => LONG) }, "when has more than 16 conditions; split the rule"],
+    ["more than sixteen conditions", { all: Array.from({ length: LINT_WHEN_LIMITS.nodes }, () => LONG) }, "when has more than 16 parts, counting each all, any and not; split the rule"],
   ])("%s is an error", (_name, when, message, subject = "skill") => {
     expect(() => parse(when, subject)).toThrow(message);
   });
@@ -134,7 +146,7 @@ describe("judging a condition", () => {
     expect(judge(LONG, { fileCount: ABSENT })).toEqual({ reason: "it does not exist", state: "absent" });
     expect(state({ not: LONG }, { fileCount: ABSENT })).toBe("absent");
     expect(state({ fact: "fileCount", lt: 1 }, { fileCount: ABSENT })).toBe("absent");
-    expect(state({ equals: "", property: "license" }, { license: ABSENT })).toBe("absent");
+    expect(state({ equals: "MIT", property: "license" }, { license: ABSENT })).toBe("absent");
     expect(state(TITLED, { headings: ABSENT })).toBe("absent");
     // A unit with no such fact at all reads the same way.
     expect(judge(LONG, {})).toEqual({ reason: "nothing measures it", state: "absent" });

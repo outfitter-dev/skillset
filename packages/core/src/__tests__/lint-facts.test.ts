@@ -93,12 +93,14 @@ describe("lint facts", () => {
     ]));
   });
 
-  test("give the license a rendered skill declares, and say when it declares none", async () => {
+  test("give the license a skill declares and the one each copy carries, and say when there is none", async () => {
     const set = await facts({
+      ".skillset/skills/block/SKILL.md": skill("block", "Body.", "skillset:\n  license: MIT\n"),
+      ".skillset/skills/none/SKILL.md": skill("none", "Body.", "skillset:\n  license: none\n"),
       ".skillset/skills/open/SKILL.md": skill("open", "Body.", "license: MIT\n"),
       ".skillset/skills/plain/SKILL.md": skill("plain", "Body."),
     });
-    const none = { reason: "the rendered skill declares no license", state: "absent" };
+    const none = { reason: "the skill declares no license", state: "absent" };
     // A target that does not carry the field renders a copy without it, and that copy says so.
     const copies = find(set, "skill/license", "rendered", "skill:open");
     expect<unknown>(Object.fromEntries(copies.map(({ artifact, observation }) => [artifact?.path ?? "", observation]))).toEqual({
@@ -106,17 +108,23 @@ describe("lint facts", () => {
       ".claude/skills/open/SKILL.md": seen("MIT"),
       ".cursor/skills/open/SKILL.md": seen("MIT"),
     });
+    expect(observations(set, "skill/license", "source", "skill:open")).toEqual([seen("MIT")]);
+    expect(observations(set, "skill/license", "source", "skill:block")).toEqual([seen("MIT")]);
+    expect<unknown>(observations(set, "skill/license", "source", "skill:none")).toEqual([none]);
+    expect<unknown>(observations(set, "skill/license", "source", "skill:plain")).toEqual([none]);
     const plain = observations(set, "skill/license", "rendered", "skill:plain");
     expect(plain.length).toBeGreaterThan(0);
     for (const observation of plain) expect<unknown>(observation).toEqual(none);
   });
 
-  test("count the units that read each referenced file, once for each file", async () => {
+  test("count the live units that read each referenced file, once for each file", async () => {
     const set = await facts({
       ".skillset/shared/inner.md": "Inner.\n",
       ".skillset/shared/outer.md": "{{> shared:inner.md}}\n",
       ".skillset/skills/a/SKILL.md": skill("a", "{{> shared:outer.md}}"),
       ".skillset/skills/b/SKILL.md": skill("b", "{{> shared:inner.md}}"),
+      ".skillset/shared/unfinished.md": "Unfinished.\n",
+      ".skillset/skills/_drafts/d/SKILL.md": skill("d", "{{> shared:inner.md}}\n{{> shared:unfinished.md}}"),
       ".skillset/skills/c/SKILL.md": skill("c", "Body."),
     });
     const counts = find(set, "workspace/sharedReaderCount", "rendered", "workspace");
@@ -124,10 +132,10 @@ describe("lint facts", () => {
       [[".skillset/shared/inner.md"], seen(2)],
       [[".skillset/shared/outer.md"], seen(1)],
     ]);
-    // The count is the graph's own answer, so the rule and `--why` cannot disagree.
-    expect(transitiveReaders(set.references, ".skillset/shared/inner.md")).toMatchObject(seen({ length: 2 }));
+    // The graph lists the draft too, which reads the file and is not counted.
+    expect(transitiveReaders(set.references, ".skillset/shared/inner.md")).toEqual(seen(["skill:a", "skill:b", "skill:d#draft"]));
     const none = await facts({ ".skillset/skills/c/SKILL.md": skill("c", "Body.") });
-    expect(observations(none, "workspace/sharedReaderCount", "rendered", "workspace")).toEqual([{ reason: "no unit references a file", state: "absent" }]);
+    expect(observations(none, "workspace/sharedReaderCount", "rendered", "workspace")).toEqual([{ reason: "no live unit references a file", state: "absent" }]);
   });
 
   test("count one physical file once and keep every consumer", async () => {

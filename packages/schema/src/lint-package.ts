@@ -16,6 +16,7 @@ import {
   comparisonOf,
   describeLintWhen,
   evaluateLintWhen,
+  isFactText,
   lintFactNames,
   lintWhenInput,
   lintWhenLeaves,
@@ -69,7 +70,7 @@ export type LintPackageRule = RuleForm & RuleText & {
 };
 
 /** A checked rule, with its severity. */
-export type ParsedLintPackageRule = RuleForm & RuleText & { readonly severity: LintPolicySeverity };
+type ParsedLintPackageRule = RuleForm & RuleText & { readonly severity: LintPolicySeverity };
 
 /** A preset is a policy without a version or packages of its own. */
 type LintPackagePreset = Pick<LintPolicy<Readonly<Record<string, PolicyRule>>>, "extends" | "overrides" | "rules">;
@@ -107,7 +108,7 @@ export type LintPackageRules<Manifest extends { readonly rules: object }> = {
 export type LintPackagePresets<Manifest extends { readonly presets: object }> = keyof Manifest["presets"] & string;
 
 /** Reads the headings of a Markdown body. The compiler gives its own, so examples and real skills are read alike. */
-export type ReadLintHeadings = (markdown: string) => readonly LintHeading[];
+type ReadLintHeadings = (markdown: string) => readonly LintHeading[];
 
 /** Whether a count breaks a limit. The rules and the examples that prove them share it. */
 export const isOverLimit = (value: number, max: number): boolean => value > max;
@@ -115,8 +116,8 @@ export const isOverLimit = (value: number, max: number): boolean => value > max;
 type Form = Pick<ParsedLintPackageRule, "count" | "when">;
 
 /** The fact a rule's limit applies to: its count, or the first fact its `when` compares with `max`. */
-export const limitFactOf = ({ count, when }: Form): string | undefined =>
-  count ?? (when === undefined ? undefined : lintWhenLeaves(when).flatMap((leaf) => "fact" in leaf && comparisonOf(leaf).limit === "max" ? [leaf.fact] : [])[0]);
+const limitFactOf = ({ count, when }: Form): string | undefined =>
+  count ?? (when === undefined ? undefined : lintWhenLeaves(when).flatMap((leaf) => leaf.fact !== undefined && comparisonOf(leaf).limit === "max" ? [leaf.fact] : [])[0]);
 
 /** What a rule judges, in words: its count, or its condition. */
 export const describeLintRule = ({ count, when }: Form): string =>
@@ -196,7 +197,7 @@ const GIVEN = { headings: "body", number: "facts", text: "properties" } as const
 const VALUES = {
   headings: { is: (value: unknown) => typeof value === "string", what: "Markdown text" },
   number: { is: isCount, what: "a nonnegative integer" },
-  text: { is: (value: unknown) => typeof value === "string", what: "text" },
+  text: { is: isFactText, what: "nonblank text with no space around it" },
 } as const;
 
 type Given = ReadonlyMap<string, number | string | null>;

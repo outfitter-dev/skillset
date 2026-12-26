@@ -3,7 +3,7 @@ import type { LintFactId, LintHeading, LintObservation, LintPhase, LintScope } f
 import { checkKeys, isPolicyRecord, LintPolicyError } from "./lint-policy";
 
 /** How a number is compared with a limit: over, at least, under, at most, equal, and not equal. */
-export const LINT_COMPARISONS = ["gt", "gte", "lt", "lte", "eq", "ne"] as const;
+const LINT_COMPARISONS = ["gt", "gte", "lt", "lte", "eq", "ne"] as const;
 type Comparison = (typeof LINT_COMPARISONS)[number];
 
 /** The most a `when` can hold. `depth` counts the condition itself, so a bare test has depth 1. */
@@ -12,26 +12,28 @@ export const LINT_WHEN_LIMITS = { depth: 4, headingCharacters: 200, nodes: 16 } 
 /** A number, or `max` for the rule's limit, which a policy can set. */
 type Limit = number | "max";
 
+const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+
+type Key = Comparison | "all" | "any" | "equals" | "fact" | "heading" | "level" | "not" | "phase" | "present" | "property";
+
+/** A mapping with the keys of `Shape`, and no other key a condition can have. */
+type Only<Shape> = Readonly<Shape> & { readonly [Other in Exclude<Key, keyof Shape>]?: never };
+
 /**
  * Compare one numeric fact of the subject with a number, using exactly one
  * operator. Only `gt` can read `max`, because a limit is the most a value can be.
  */
-export type LintComparison = { readonly fact: string; readonly phase?: LintPhase } & {
-  readonly [Operator in Comparison]?: Operator extends "gt" ? Limit : number;
-};
+type LintComparison = {
+  [Operator in Comparison]: Only<{ fact: string; phase?: LintPhase } & Record<Operator, Operator extends "gt" ? Limit : number>>;
+}[Comparison];
 
 /** Test one text fact of the subject: that it equals a text exactly, or that it exists. */
-export type LintPropertyTest = { readonly phase?: LintPhase; readonly property: string } & (
-  | { readonly equals: string; readonly present?: never }
-  | { readonly equals?: never; readonly present: boolean }
-);
+type LintPropertyTest =
+  | Only<{ equals: string; phase?: LintPhase; property: string }>
+  | Only<{ phase?: LintPhase; present: boolean; property: string }>;
 
 /** Match a heading of the body by its exact text, at one level or at any. */
-export interface LintHeadingTest {
-  readonly heading: string;
-  readonly level?: number;
-  readonly phase?: LintPhase;
-}
+type LintHeadingTest = Only<{ heading: string; level?: (typeof HEADING_LEVELS)[number]; phase?: LintPhase }>;
 
 export type LintWhenLeaf = LintComparison | LintHeadingTest | LintPropertyTest;
 
@@ -41,9 +43,9 @@ export type LintWhenLeaf = LintComparison | LintHeadingTest | LintPropertyTest;
  */
 export type LintWhen =
   | LintWhenLeaf
-  | { readonly all: readonly LintWhen[] }
-  | { readonly any: readonly LintWhen[] }
-  | { readonly not: LintWhen };
+  | Only<{ all: readonly [LintWhen, ...LintWhen[]] }>
+  | Only<{ any: readonly [LintWhen, ...LintWhen[]] }>
+  | Only<{ not: LintWhen }>;
 
 type Subject = LintScope;
 type Kind = "headings" | "number" | "text";
@@ -73,13 +75,17 @@ export const lintFactNames = (subject: Subject, kind: Kind): readonly string[] =
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-const isLeaf = (when: LintWhen): when is LintWhenLeaf => !("all" in when || "any" in when || "not" in when);
+/** Text as facts hold it: a blank value is absent, and no value has space around it. */
+export const isFactText = (value: unknown): value is string =>
+  typeof value === "string" && value !== "" && value.trim() === value;
+
+const isLeaf = (when: LintWhen): when is LintWhenLeaf => when.all === undefined && when.any === undefined && when.not === undefined;
 
 /** Every test in a condition, in the order written. */
 export const lintWhenLeaves = (when: LintWhen): readonly LintWhenLeaf[] => {
-  if ("all" in when) return when.all.flatMap(lintWhenLeaves);
-  if ("any" in when) return when.any.flatMap(lintWhenLeaves);
-  return "not" in when ? lintWhenLeaves(when.not) : [when];
+  if (when.all !== undefined) return when.all.flatMap(lintWhenLeaves);
+  if (when.any !== undefined) return when.any.flatMap(lintWhenLeaves);
+  return when.not === undefined ? [when] : lintWhenLeaves(when.not);
 };
 
 /** The operator and limit of a comparison. A checked one has exactly one. */
@@ -90,16 +96,16 @@ export const comparisonOf = (leaf: LintComparison): { readonly limit: Limit; rea
   return { limit, operator };
 };
 
-/** The fact a test reads, and in which phase. A checked test names a phase when the fact has two. */
+/** The fact a test reads, and in which phase. A checked test always names its phase. */
 export const lintWhenInput = (subject: Subject, leaf: LintWhenLeaf): { readonly id: LintFactId; readonly kind: Kind; readonly name: string; readonly phase: LintPhase } => {
-  const [kind, name]: [Kind, string] = "fact" in leaf ? ["number", leaf.fact] : "property" in leaf ? ["text", leaf.property] : ["headings", "headings"];
+  const [kind, name]: [Kind, string] = leaf.fact !== undefined ? ["number", leaf.fact] : leaf.property !== undefined ? ["text", leaf.property] : ["headings", "headings"];
   const id = `${subject}/${name}` as LintFactId;
   return { id, kind, name, phase: leaf.phase ?? lintFacts[id].phases[0] };
 };
 
 /** Whether any comparison reads the rule's `max`, so that a policy can tune it. */
 export const usesMax = (when: LintWhen): boolean =>
-  lintWhenLeaves(when).some((leaf) => "fact" in leaf && comparisonOf(leaf).limit === "max");
+  lintWhenLeaves(when).some((leaf) => leaf.fact !== undefined && comparisonOf(leaf).limit === "max");
 
 const parseName = (value: unknown, where: string, subject: Subject, kind: Kind, wrong: string): string => {
   const known = lintFactNames(subject, kind);
@@ -110,16 +116,17 @@ const parseName = (value: unknown, where: string, subject: Subject, kind: Kind, 
   throw new LintPolicyError(`${where} names ${JSON.stringify(value)}, which a ${subject} does not have; ${expected}`);
 };
 
-const parsePhase = (value: unknown, where: string, id: LintFactId): { readonly phase?: LintPhase } => {
+/** The phase a test reads, filled in when the fact has one, so that two ways to write a test are equal. */
+const parsePhase = (value: unknown, where: string, id: LintFactId): { readonly phase: LintPhase } => {
   const { phases } = lintFacts[id];
   const known = phases.find((phase) => phase === value);
   if (known !== undefined) return { phase: known };
   if (value !== undefined) throw new LintPolicyError(`${where}.phase must be ${phases.join(" or ")}`);
   if (phases.length > 1) throw new LintPolicyError(`${where} must give a phase, ${phases.join(" or ")}, because ${id.split("/")[1]} is measured in both`);
-  return {};
+  return { phase: phases[0] };
 };
 
-const parseLeaf = (value: Record<string, unknown>, where: string, subject: Subject): LintWhenLeaf => {
+const parseLeaf = (value: Record<string, unknown>, where: string, subject: Subject, negated: boolean): LintWhenLeaf => {
   if ("fact" in value) {
     const leaf = checkKeys(value, where, ["fact", "phase", ...LINT_COMPARISONS]);
     const fact = parseName(leaf.fact, `${where}.fact`, subject, "number", "not a number; test it with property or heading");
@@ -130,7 +137,8 @@ const parseLeaf = (value: Record<string, unknown>, where: string, subject: Subje
     if (limit !== "max" && !isCount(limit)) throw new LintPolicyError(`${where}.${operator} must be a nonnegative integer${operator === "gt" ? ", or max for the rule's limit" : ""}`);
     // A report says a value is over its limit, so no other comparison can read the limit.
     if (limit === "max" && operator !== "gt") throw new LintPolicyError(`${where}.${operator} cannot be max, which is the most a value can be; compare with gt, or give a number`);
-    return { fact, ...parsePhase(leaf.phase, where, `${subject}/${fact}` as LintFactId), [operator]: limit };
+    if (limit === "max" && negated) throw new LintPolicyError(`${where}.${operator} cannot be max below a not, which would report the values within the limit; for the least a value can be, compare with lt and a number`);
+    return { fact, ...parsePhase(leaf.phase, where, `${subject}/${fact}` as LintFactId), [operator]: limit } as LintComparison;
   }
   if ("property" in value) {
     const { equals, phase, present, property } = checkKeys(value, where, ["property", "phase", "equals", "present"]);
@@ -141,55 +149,59 @@ const parseLeaf = (value: Record<string, unknown>, where: string, subject: Subje
       if (typeof present !== "boolean") throw new LintPolicyError(`${where}.present must be true or false`);
       return { ...at, present, property: name };
     }
-    if (typeof equals !== "string") throw new LintPolicyError(`${where}.equals must be text`);
+    if (!isFactText(equals)) throw new LintPolicyError(`${where}.equals must be nonblank text with no space around it`);
     return { equals, ...at, property: name };
   }
   const { heading, level, phase } = checkKeys(value, where, ["heading", "level", "phase"]);
   if (lintFactNames(subject, "headings").length === 0) throw new LintPolicyError(`${where} selects a heading, and a ${subject} has no Markdown body`);
-  if (typeof heading !== "string" || heading.trim() !== heading || heading === "" || /[\r\n]/u.test(heading) || [...heading].length > LINT_WHEN_LIMITS.headingCharacters) {
+  if (!isFactText(heading) || /[\r\n]/u.test(heading) || [...heading].length > LINT_WHEN_LIMITS.headingCharacters) {
     throw new LintPolicyError(`${where}.heading must be the heading's exact text: one line of at most ${LINT_WHEN_LIMITS.headingCharacters} characters, with no space around it`);
   }
-  if (level !== undefined && !(isCount(level) && level >= 1 && level <= 6)) throw new LintPolicyError(`${where}.level must be 1 to 6`);
-  return { heading, ...(level === undefined ? {} : { level }), ...parsePhase(phase, where, `${subject}/headings` as LintFactId) };
+  const known = HEADING_LEVELS.find((candidate) => candidate === level);
+  if (level !== undefined && known === undefined) throw new LintPolicyError(`${where}.level must be 1 to 6`);
+  return { heading, ...(known === undefined ? {} : { level: known }), ...parsePhase(phase, where, `${subject}/headings` as LintFactId) };
 };
 
 /**
  * Check a `when` from YAML or JSON. Only the keys listed here are read, so a
- * script, a pattern or a path has nowhere to go, and is an error.
+ * script, a pattern or a path has nowhere to go, and is an error. The result
+ * has every phase filled in and no list of one, so that conditions which mean
+ * the same compare as equal however they are written.
  */
 export const parseLintWhen = (input: unknown, where: string, subject: Subject): LintWhen => {
   let nodes = 0;
-  const parse = (value: unknown, at: string, depth: number): LintWhen => {
+  const parse = (value: unknown, at: string, depth: number, negated: boolean): LintWhen => {
     const expected = `exactly one of ${KEYS.join(", ")}`;
     if (!isPolicyRecord(value)) throw new LintPolicyError(`${at} must be a mapping with ${expected}`);
     nodes += 1;
-    if (nodes > LINT_WHEN_LIMITS.nodes) throw new LintPolicyError(`${where} has more than ${LINT_WHEN_LIMITS.nodes} conditions; split the rule`);
+    if (nodes > LINT_WHEN_LIMITS.nodes) throw new LintPolicyError(`${where} has more than ${LINT_WHEN_LIMITS.nodes} parts, counting each all, any and not; split the rule`);
     if (depth > LINT_WHEN_LIMITS.depth) throw new LintPolicyError(`${at} is nested more than ${LINT_WHEN_LIMITS.depth} deep; split the rule`);
     const kinds = KEYS.filter((key) => Object.hasOwn(value, key));
     const [kind] = kinds;
     if (kind === undefined || kinds.length > 1) throw new LintPolicyError(`${at} must have ${expected}; it has ${Object.keys(value).map((key) => JSON.stringify(key)).join(", ") || "no key"}`);
-    if (kind === "not") return { not: parse(checkKeys(value, at, ["not"]).not, `${at}.not`, depth + 1) };
-    if (kind !== "all" && kind !== "any") return parseLeaf(value, at, subject);
+    if (kind === "not") return { not: parse(checkKeys(value, at, ["not"]).not, `${at}.not`, depth + 1, true) };
+    if (kind !== "all" && kind !== "any") return parseLeaf(value, at, subject, negated);
     const list = checkKeys(value, at, [kind])[kind];
-    if (!Array.isArray(list) || list.length === 0) throw new LintPolicyError(`${at}.${kind} must be a list of at least one condition`);
-    const parts = list.map((item: unknown, index) => parse(item, `${at}.${kind}[${index}]`, depth + 1));
-    return kind === "all" ? { all: parts } : { any: parts };
+    const [first, ...rest] = Array.isArray(list) ? list.map((item: unknown, index) => parse(item, `${at}.${kind}[${index}]`, depth + 1, negated)) : [];
+    if (first === undefined) throw new LintPolicyError(`${at}.${kind} must be a list of at least one condition`);
+    if (rest.length === 0) return first;
+    return kind === "all" ? { all: [first, ...rest] } : { any: [first, ...rest] };
   };
-  return parse(input, where, 1);
+  return parse(input, where, 1, false);
 };
 
 /** A condition in words, such as `bodyCharacters (rendered) > max and not heading "Usage"`. */
 export const describeLintWhen = (when: LintWhen): string => {
-  const inner = (part: LintWhen) => isLeaf(part) || "not" in part ? describeLintWhen(part) : `(${describeLintWhen(part)})`;
-  if ("all" in when) return when.all.map(inner).join(" and ");
-  if ("any" in when) return when.any.map(inner).join(" or ");
-  if ("not" in when) return `not ${inner(when.not)}`;
+  const inner = (part: LintWhen) => isLeaf(part) || part.not !== undefined ? describeLintWhen(part) : `(${describeLintWhen(part)})`;
+  if (when.all !== undefined) return when.all.map(inner).join(" and ");
+  if (when.any !== undefined) return when.any.map(inner).join(" or ");
+  if (when.not !== undefined) return `not ${inner(when.not)}`;
   const phase = when.phase === undefined ? "" : ` (${when.phase})`;
-  if ("fact" in when) {
+  if (when.fact !== undefined) {
     const { limit, operator } = comparisonOf(when);
     return `${when.fact}${phase} ${SYMBOLS[operator]} ${limit}`;
   }
-  if ("property" in when) {
+  if (when.property !== undefined) {
     const test = when.present === undefined ? `= ${JSON.stringify(when.equals)}` : `is ${when.present ? "" : "not "}set`;
     return `${when.property}${phase} ${test}`;
   }
@@ -199,7 +211,7 @@ export const describeLintWhen = (when: LintWhen): string => {
 type Value = LintHeading | number | string;
 
 /** One value a test can read, and whatever the caller wants back when it matches. */
-export interface LintReading<Source> {
+interface LintReading<Source> {
   readonly observation: LintObservation<number | string | readonly LintHeading[]>;
   readonly source: Source;
 }
@@ -216,19 +228,19 @@ export interface LintWhenMatch<Source> {
  * rests on a value that does not exist, and `unavailable` on one that could
  * not be read. Neither is a pass or a finding.
  */
-export type LintWhenResult<Source> =
+type LintWhenResult<Source> =
   | { readonly matches: readonly LintWhenMatch<Source>[]; readonly state: "true" }
   | { readonly reason: string; readonly state: "absent" | "unavailable" }
   | { readonly state: "false" };
 
 const matchesIn = (leaf: LintWhenLeaf, max: number | undefined, value: number | string | readonly LintHeading[]): readonly Value[] => {
-  if ("fact" in leaf) {
+  if (leaf.fact !== undefined) {
     const { limit, operator } = comparisonOf(leaf);
     const against = limit === "max" ? max : limit;
     if (against === undefined) throw new TypeError(`${leaf.fact} is compared with max, and the rule has none`);
     return typeof value === "number" && TESTS[operator](value, against) ? [value] : [];
   }
-  if ("property" in leaf) return typeof value === "string" && value === leaf.equals ? [value] : [];
+  if (leaf.property !== undefined) return typeof value === "string" && value === leaf.equals ? [value] : [];
   return typeof value === "string" || typeof value === "number"
     ? []
     : value.filter(({ level, text }) => text === leaf.heading && (leaf.level === undefined || leaf.level === level));
@@ -247,7 +259,7 @@ const judgeLeaf = <Source>(leaf: LintWhenLeaf, max: number | undefined, readings
     matches.push(...matchesIn(leaf, max, observation.value).map((value) => ({ leaf, source, value })));
   }
   const unknown = reasons.unavailable === undefined ? undefined : { reason: reasons.unavailable, state: "unavailable" } as const;
-  if ("property" in leaf && leaf.present !== undefined) {
+  if (leaf.present !== undefined) {
     // Presence asks whether the value exists, so a value that does not is an answer.
     if (!observed && unknown !== undefined) return unknown;
     return observed === leaf.present ? { matches: [], state: "true" } : { state: "false" };
@@ -270,12 +282,12 @@ export const evaluateLintWhen = <Source>(
   read: (leaf: LintWhenLeaf) => readonly LintReading<Source>[]
 ): LintWhenResult<Source> => {
   if (isLeaf(when)) return judgeLeaf(when, max, read(when));
-  if ("not" in when) {
+  if (when.not !== undefined) {
     const inner = evaluateLintWhen(when.not, max, read);
     if (inner.state === "true") return { state: "false" };
     return inner.state === "false" ? { matches: [], state: "true" } : inner;
   }
-  const [parts, decisive] = "all" in when ? [when.all, "false"] as const : [when.any, "true"] as const;
+  const [parts, decisive] = when.all !== undefined ? [when.all, "false"] as const : [when.any, "true"] as const;
   const results = parts.map((part) => evaluateLintWhen(part, max, read));
   const decided = results.filter((result) => result.state === decisive);
   if (decided.length > 0) return decisive === "false" ? { state: "false" } : { matches: decided.flatMap((result) => result.state === "true" ? result.matches : []), state: "true" };

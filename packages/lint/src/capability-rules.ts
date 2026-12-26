@@ -236,14 +236,16 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
     }
     evaluated += 1;
     if (result.state === "false") continue;
-    // One value speaks for each test: the largest number, or the first text or heading.
+    // One value speaks for each test: the number furthest past its limit, or the first text or heading.
     const matches = leaves.flatMap((leaf) => result.matches.filter((match) => match.leaf === leaf)
-      .toSorted((left, right) => typeof left.value === "number" && typeof right.value === "number" ? right.value - left.value : 0)
+      .toSorted((left, right) => typeof left.value !== "number" || typeof right.value !== "number"
+        ? 0
+        : leaf.lt === undefined && leaf.lte === undefined ? right.value - left.value : left.value - right.value)
       .slice(0, 1));
     const rendered = matches.length === 0
       ? leaves.every((leaf) => lintWhenInput(subject, leaf).phase === "rendered")
       : matches.some(({ source }) => source.phase === "rendered");
-    const limit = matches.find(({ leaf }) => "fact" in leaf && comparisonOf(leaf).limit === "max");
+    const limit = matches.find(({ leaf }) => leaf.fact !== undefined && comparisonOf(leaf).limit === "max");
     const heading = matches.flatMap(({ source, value }) => typeof value === "object" && source.phase === "source" ? [value] : [])[0];
     const contributors = limit === undefined || limit.source.phase === "source" ? [] : contributorsTo(set, unit, limit.source);
     const facts = [...new Set(result.matches.map(({ source }) => source))];
@@ -271,9 +273,9 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
 
 /** What made a test true, such as `body characters (rendered) is 12,400` or `heading "Notes" on line 12`. */
 const describeMatch = ({ leaf, source, value }: LintWhenMatch<LintFact>): string => {
-  const phase = leaf.phase === undefined ? "" : ` (${leaf.phase})`;
-  if ("fact" in leaf) return `${words(leaf.fact)}${phase} is ${format(Number(value))}`;
-  if ("property" in leaf) return `${leaf.property}${phase} is ${JSON.stringify(value)}`;
+  const phase = lintFacts[source.id].phases.length === 1 ? "" : ` (${source.phase})`;
+  if (leaf.fact !== undefined) return `${words(leaf.fact)}${phase} is ${format(Number(value))}`;
+  if (leaf.property !== undefined) return `${leaf.property}${phase} is ${JSON.stringify(value)}`;
   const { line, text } = value as LintHeading;
   return `heading ${JSON.stringify(text)}${source.phase === "source" ? ` on line ${line}` : " in the rendered body"}`;
 };

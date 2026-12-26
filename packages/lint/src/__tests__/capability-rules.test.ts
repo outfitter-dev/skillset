@@ -379,7 +379,17 @@ describe("a package rule with a condition", () => {
         ],
         message: "A described skill needs a license",
         subject: "skill",
-        when: { all: [{ fact: "descriptionCharacters", gt: 0, phase: "source" }, { not: { present: true, property: "license" } }] },
+        when: { all: [{ fact: "descriptionCharacters", gt: 0, phase: "source" }, { not: { phase: "rendered", present: true, property: "license" } }] },
+      },
+      "acme/low": {
+        ...text,
+        examples: [
+          { expect: "finding", facts: { fileCount: 4 } },
+          { expect: "pass", facts: { fileCount: 5 } },
+        ],
+        message: "Too few files",
+        subject: "skill",
+        when: { fact: "fileCount", lt: 5 },
       },
       "acme/notes": {
         ...text,
@@ -429,7 +439,7 @@ describe("a package rule with a condition", () => {
       findings: findings.filter((entry) => entry.ruleId === ruleId),
     };
   };
-  const absent = { reason: "the rendered skill declares no license", state: "absent" } as const;
+  const absent = { reason: "the skill declares no license", state: "absent" } as const;
 
   test("report the unit at its largest include, with the limit the comparison read", async () => {
     const file = rendered("claude/s/SKILL.md");
@@ -455,6 +465,13 @@ describe("a package rule with a condition", () => {
       targets: ["claude"],
       threshold: { max: 100, unit: "characters" },
     }]);
+  });
+
+  test("a floor reports the copy that is furthest below it", async () => {
+    const set = facts([skillUnit("s")], [[4, "a"], [1, "b"], [3, "c"], [9, "d"]].map(([size, name]) =>
+      fact("skill/fileCount", "s", seen(size as number), rendered(`${name}/s/SKILL.md`))
+    ));
+    expect((await run("acme/low", set)).findings).toMatchObject([{ message: "Too few files: file count is 1" }]);
   });
 
   test("a policy sets the limit and severity, for every unit or for some", async () => {

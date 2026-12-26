@@ -9,7 +9,7 @@ import { parseLintPackage, parseLintPolicy, policyRuleOf, policyRules } from "@s
 
 import { createTestFixtureRoot } from "../../test-helpers/fixture-root";
 import manifest from "./fixture/skillset.lint-package.json";
-import { policy, rejected, rejectedRules, typedRules } from "./typed-policy";
+import { policy, rejected, rejectedConditions, rejectedRules, typedRules } from "./typed-policy";
 
 const repo = path.resolve(import.meta.dir, "../../..");
 const fixture = path.join(import.meta.dir, "fixture");
@@ -55,6 +55,22 @@ test("a rule typed in code is the rule the manifest holds, and what the types re
   }
   for (const [index, message] of [[0, "when must have exactly one of all, any, not, fact, property, heading"], [1, "when.gt must be a nonnegative integer, or max"], [2, `unknown key "matches"`]] as const) {
     expect(() => parseLintPackage({ namespace: "example", rules: { "example/shared-reach": rejectedRules[index] }, version: 1 })).toThrow(message);
+  }
+  const oneForm = "when must have exactly one of all, any, not, fact, property, heading";
+  const messages = [
+    "when must compare with exactly one of",
+    "when must compare with exactly one of",
+    oneForm,
+    `when has an unknown key "level"`,
+    oneForm,
+    "when.level must be 1 to 6",
+    "when.all must be a list of at least one condition",
+    "when must have exactly one of equals, present",
+  ];
+  expect(messages.length).toBe(rejectedConditions.length);
+  for (const [index, message] of messages.entries()) {
+    const rule = { ...typedRules["example/expanded-body"], when: rejectedConditions[index] };
+    expect(() => parseLintPackage({ namespace: "example", rules: { "example/expanded-body": rule }, version: 1 })).toThrow(message);
   }
   // A package that selects a heading cannot be read without the compiler's Markdown reader.
   expect(() => parseLintPackage(manifest)).toThrow("needs a Markdown reader");

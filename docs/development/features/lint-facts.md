@@ -31,9 +31,9 @@ A rendered fact describes one physical file and lists every consumer of that fil
 
 `skill/headings` lists the headings of the body with their level, text, and line. `markdownHeadings` reads them with the Markdown parser the compiler already uses, so a line inside a code block, an HTML block, a quote, or a list item isn't a heading. A source heading has the line of the authored file. A rendered heading has the line of the rendered file, which no finding points at.
 
-`skill/license` is the `license` in the frontmatter of each rendered `SKILL.md`. It's `absent` for a copy without one, which includes a target that doesn't carry the field.
+`skill/license` has both phases. The source fact is the license the skill's own frontmatter declares: `skillset.license`, or a top-level `license` without one. It's `absent` for `skillset.license: none`, and for a license that comes only from a parent or a `LICENSE.txt`. The rendered fact is the `license` in the frontmatter of each rendered `SKILL.md`. It's `absent` for a copy without one, which includes a target that doesn't carry the field.
 
-`workspace/sharedReaderCount` has one value for each file that any unit references: the number of units that read it, directly or through another file, as `transitiveReaders` counts them. Each value names its file in `sources`. It's `absent` when no unit references a file, and `unavailable` when the render failed.
+`workspace/sharedReaderCount` has one value for each file that a live unit references: the number of live units that read it, directly or through another file. Drafts aren't counted, though `transitiveReaders` and `skillset explain` list them. Each value names its file in `sources`. It's `absent` when no live unit references a file, and `unavailable` when the render failed.
 
 `skill/fileCount` counts every file in the rendered skill directory, including a Codex sidecar. `plugin/discoveryCharacters` counts only the plugin's own package, not the copies this workspace renders for its own use. `skill/discoveryCharacters` is one skill's part of that budget for each target. It's `absent` for a target that loads the skill only on explicit request.
 
@@ -57,7 +57,7 @@ An activation probe names a skill by its id alone, and it only counts for a skil
 
 ## Drafts
 
-A draft has its own unit id, which ends in `#draft`, and never counts toward `plugin/skillCount` or `workspace/skillCount`. A skill that no destination renders keeps its source facts, and its rendered facts are `absent`. Activation probes don't reach drafts, so that fact is `absent` for them too.
+A draft has its own unit id, which ends in `#draft`, and never counts toward `plugin/skillCount`, `workspace/skillCount`, or `workspace/sharedReaderCount`. A skill that no destination renders keeps its source facts, and its rendered facts are `absent`. Activation probes don't reach drafts, so that fact is `absent` for them too.
 
 ## Reference Edges
 

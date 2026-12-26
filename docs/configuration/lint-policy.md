@@ -167,20 +167,20 @@ A condition is data. It names facts that Skillset already measures and compares 
 
 ```yaml
 rules:
-  acme/expanded-body:
+  acme/few-files:
     subject: skill
-    when: { fact: bodyCharacters, phase: rendered, gt: max }
-    max: 12000
-    message: A skill should stay small after its includes expand
+    when: { fact: fileCount, gt: max }
+    max: 20
+    message: A skill should ship few files
     examples:
-      - { name: at the limit, facts: { bodyCharacters: { source: 900, rendered: 12000 } }, expect: pass }
-      - { name: one over, facts: { bodyCharacters: { source: 900, rendered: 12001 } }, expect: finding }
+      - { name: at the limit, facts: { fileCount: 20 }, expect: pass }
+      - { name: one over, facts: { fileCount: 21 }, expect: finding }
   acme/licensed:
     subject: skill
     when:
       all:
         - { fact: descriptionCharacters, phase: source, gt: 0 }
-        - not: { property: license, present: true }
+        - not: { property: license, phase: source, present: true }
     message: A described skill should declare a license
     examples:
       - { facts: { descriptionCharacters: 40 }, properties: { license: null }, expect: finding }
@@ -192,8 +192,8 @@ A condition is one test, or `all`, `any`, or `not` around other conditions:
 | Form | True when |
 | --- | --- |
 | `{ fact: <count>, <operator>: <number> }` | The count compares as stated. The operators are `gt`, `gte`, `lt`, `lte`, `eq`, and `ne`. Use exactly one. |
-| `{ fact: <count>, gt: max }` | The count is over the rule's `max`, which a policy can set. Only `gt` can read `max`. |
-| `{ property: <name>, equals: <text> }` | The text is exactly that text. Nothing in it is a pattern. |
+| `{ fact: <count>, gt: max }` | The count is over the rule's `max`, which a policy can set. Only `gt` can read `max`, and never below a `not`. For the least a value can be, use `lt: <number>`. |
+| `{ property: <name>, equals: <text> }` | The text is exactly that text. Nothing in it is a pattern. Facts hold text trimmed, so a blank text or one with space around it is an error. |
 | `{ property: <name>, present: true }` | The text exists. `present: false` is true when it doesn't. |
 | `{ heading: <text>, level: 2 }` | The Markdown body has a heading with exactly that text. `level` is 1 to 6, and any level matches when it is left out. |
 | `all: [...]` | Every condition in the list is true |
@@ -206,13 +206,26 @@ A condition is one test, or `all`, `any`, or `not` around other conditions:
 | `plugin` | The counts above | None | No |
 | `workspace` | The counts above | None | No |
 
-A skill is measured twice: as authored (`source`) and as rendered (`rendered`). A test of a fact with both must say which, with `phase`. `bodyCharacters`, `bodyLines`, `description`, `descriptionCharacters`, and headings have both. `fileCount`, `discoveryCharacters`, and `license` are rendered only, so `phase` can be left out. A plugin or workspace count has one phase.
+A skill is measured twice: as authored (`source`) and as rendered (`rendered`). A test of a fact with both must say which, with `phase`. `bodyCharacters`, `bodyLines`, `description`, `descriptionCharacters`, `license`, and headings have both. `fileCount` and `discoveryCharacters` are rendered only, so `phase` can be left out. A plugin or workspace count has one phase.
 
-A standalone skill renders one file for each target, and those files can differ. A test is true when any of them makes it true. Each test is judged alone, so two tests in one `all` can be true for different files.
+For `license`, `source` is what the skill's own frontmatter declares, as `license` or `skillset.license`. It leaves out `skillset.license: none`, a `LICENSE.txt`, and a license the skill inherits. `rendered` is the `license` in each rendered copy. Not every target's copy carries it, so a skill that declares a license can have a copy without one. To ask whether an author declared a license, use `source`.
+
+#### Several Rendered Copies
+
+A standalone skill renders one copy for each target, and those copies can differ. A test of a rendered value is true when any copy makes it true:
+
+- `not` around a test means that no copy makes it true.
+- `present: true` means that at least one copy has the value, and `present: false` means that no copy has it.
+- `ne` isn't the same as `not` around `eq`. `ne` is true when some copy differs, and `not` around `eq` when every copy does.
+- A copy without the value is ignored when another copy has one.
+
+For example, a skill renders three copies. Two have `license: MIT`, and one has no license. `{ property: license, phase: rendered, equals: MIT }` and `present: true` are true, and `present: false` is false. No test here can find the one copy without a license.
+
+Each test is judged alone, so two tests in one `all` can be true for different copies.
 
 A heading test reads the structure of the Markdown, not its lines. It matches an ATX (`## Usage`) or Setext heading at the top level of the document, by its text after inline code and emphasis are reduced to plain text. A line inside a fenced or indented code block, an HTML block, a block quote, or a list item is never a heading. There is one selector, and it selects by text and level only.
 
-A condition can have at most 16 parts and 4 levels, counting the condition itself. A larger one is an error that says to split the rule.
+A condition can have at most 16 parts, counting each `all`, `any`, and `not`, and at most 4 levels, counting the condition itself. A larger one is an error that says to split the rule.
 
 #### Missing Values
 
@@ -229,7 +242,7 @@ An example must give everything the condition reads, so it can't pass by leaving
 
 - `facts` for each count, and `properties` for each text.
 - `body` for a heading test. It is Markdown text, read by the same reader that reads a real skill.
-- A value is plain, or `{ source: ..., rendered: ... }` when the two phases differ. `null` says the value doesn't exist.
+- A value is plain, or `{ source: ..., rendered: ... }` when the two phases differ. `null` says the value doesn't exist. A property can't be blank or have space around it, because no fact is.
 
 An example that the rule would leave out is an error, because that is neither a finding nor a pass.
 
@@ -259,7 +272,7 @@ rules:
       - { name: six units read the file, facts: { sharedReaderCount: 6 }, expect: finding }
 ```
 
-The same two rules as TypeScript data. `LintPackageRule` checks the keys and operators, and reading the package still checks the fact names and the examples:
+The same two rules as TypeScript data. The `LintPackageRule` type checks that each test has one form with only its own keys, one operator, and a heading level from 1 to 6, and that no `all` or `any` is empty. Reading the package checks those too, and everything else, such as fact names, phases, where `max` can be used, size, and the examples:
 
 ```ts
 import type { LintPackageRule } from "@skillset/schema";
@@ -293,7 +306,7 @@ export const rules = {
 Skillset reads the YAML or JSON manifest, not the TypeScript, so write the typed form out as JSON to ship it. `@skillset/schema` isn't published yet, so the import works only inside this repository for now.
 
 - `acme/expanded-body` reads the body the compiler writes. Its finding points at the largest include.
-- `sharedReaderCount` is one number for each file that any unit references: the units that read it, directly or through another file. The rule reports the workspace once, at the file that reaches furthest. An override can't exempt one shared file, because overrides select units. Because this rule only compares one count with `max`, `count: sharedReaderCount` says the same thing in the short form.
+- `sharedReaderCount` is one number for each file that a live unit references: the live units that read it, directly or through another file. Drafts don't count. The rule reports the workspace once, at the file that reaches furthest. An override can't exempt one shared file, because overrides select units. Because this rule only compares one count with `max`, `count: sharedReaderCount` says the same thing in the short form.
 
 #### When a Fact Is Missing
 

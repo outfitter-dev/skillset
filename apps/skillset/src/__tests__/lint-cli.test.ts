@@ -867,6 +867,9 @@ describe("lint packages", () => {
     expect(gamma).toContain(`${EXPANDED}: warning over 30 (severity: package acme in lint/acme; limit: skillset.lint.yaml)`);
     expect(gamma).toContain(`${USAGE}: warning (package acme in lint/acme)`);
 
+    // The shared file has no unit of its own, and the finding that points at it still shows.
+    expect(flat((await runSkillsetCli("explain", ".skillset/shared/inner.md", "--root", root)).stdout)).toContain("A shared file is read: shared reader count is 1; the limit is 0");
+
     // A rule that reads no max takes none, in a policy as in the types.
     await Bun.write(join(root, "skillset.lint.yaml"), `version: 1\npackages: { acme: ./lint/acme }\nrules: { ${USAGE}: { max: 1 } }\n`);
     const refused = await runSkillsetCli("check", "--only", "lint", "--root", root);

@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { transitiveReaders } from "@skillset/lint";
 import { CODEX_SKILL_SIDECAR_FILE } from "@skillset/provider-evidence";
+import { SOURCE_LICENSE_NONE } from "@skillset/schema";
 import type {
   LintArtifact,
   LintFact,
@@ -124,7 +125,7 @@ export async function observeWorkspace(graph: BuildGraph): Promise<WorkspaceObse
       ...(await sourceFacts(graph, inventory)),
       ...(await activationProbeFacts(graph, inventory, rendered)),
       ...renderedFacts(graph, inventory, rendered),
-      ...sharedReaderFacts(inventory.workspace, references),
+      ...sharedReaderFacts(inventory, references),
     ],
     references,
     units: [
@@ -233,7 +234,7 @@ async function sourceFacts(graph: BuildGraph, { plugins, rules, skills, workspac
       const lines = skill.bodySourceLines;
       const headings = markdownHeadings(skill.body, lines === undefined ? firstBodyLine(authored.get(skill) ?? skill.body, skill.body) : 1);
       return [
-        ...textFacts(from(unit), skill.frontmatter, skill.body),
+        ...textFacts(from(unit), skill.frontmatter, skill.body, declaredLicense(skill)),
         {
           ...from(unit),
           id: "skill/headings",
@@ -273,11 +274,18 @@ async function sourceFacts(graph: BuildGraph, { plugins, rules, skills, workspac
   ];
 }
 
-/** Description and body facts read the same way from source and rendered text. */
+/** The license a skill's own frontmatter declares, under `skillset` or beside it. An inherited one is not its own. */
+function declaredLicense({ frontmatter, metadata }: SourceSkill): string | undefined {
+  const setting = readString(metadata, "license");
+  return setting === SOURCE_LICENSE_NONE ? undefined : setting ?? readString(frontmatter, "license");
+}
+
+/** Description, license and body facts read the same way from source and rendered text. */
 function textFacts(
   shared: Pick<LintFact, "artifact" | "owners" | "sources"> & { readonly phase: "rendered" | "source" },
   frontmatter: JsonRecord,
-  body: string
+  body: string,
+  license: string | undefined
 ): LintFact[] {
   const text = readString(frontmatter, "description");
   const missing = absent("the skill has no description");
@@ -288,6 +296,7 @@ function textFacts(
       id: "skill/descriptionCharacters",
       observation: text === undefined ? missing : observed(countCharacters(text)),
     },
+    { ...shared, id: "skill/license", observation: license === undefined ? absent("the skill declares no license") : observed(license) },
     { ...shared, id: "skill/bodyCharacters", observation: observed(countCharacters(body)) },
     { ...shared, id: "skill/bodyLines", observation: observed(countLines(body)) },
   ];
@@ -455,10 +464,9 @@ function renderedFacts(
         }))
     ),
     ...output.skills.flatMap((item): LintFact[] => [
-      ...textFacts(fromArtifact(item), item.frontmatter, item.body),
+      ...textFacts(fromArtifact(item), item.frontmatter, item.body, readString(item.frontmatter, "license")),
       { ...fromArtifact(item), id: "skill/fileCount", observation: observed(item.files.size) },
       { ...fromArtifact(item), id: "skill/headings", observation: observed(markdownHeadings(item.body, item.firstBodyLine)) },
-      { ...fromArtifact(item), id: "skill/license", observation: licenseOf(item.frontmatter) },
       ...discoveryTargets(item).map((target): LintFact => ({
         ...fromArtifact(item),
         id: "skill/discoveryCharacters",
@@ -495,21 +503,18 @@ function renderedFacts(
   ];
 }
 
-function licenseOf(frontmatter: JsonRecord): LintObservation<string> {
-  const license = readString(frontmatter, "license");
-  return license === undefined ? absent("the rendered skill declares no license") : observed(license);
-}
-
-/** How many units read each referenced file. The edges stop where a failed render stopped, so they prove no count. */
-function sharedReaderFacts(workspace: LintUnitSource, references: LintFactSet["references"]): LintFact[] {
+/** How many live units read each referenced file. The edges stop where a failed render stopped, so they prove no count. */
+function sharedReaderFacts({ skills, workspace }: Inventory, references: LintFactSet["references"]): LintFact[] {
   const shared = { id: "workspace/sharedReaderCount", owners: [workspace.id], phase: "rendered" } as const;
   if (references.unavailable !== undefined) {
     return [{ ...shared, observation: { reason: references.unavailable, state: "unavailable" }, sources: [] }];
   }
-  const files = [...new Set(references.edges.flatMap(({ to }) => "path" in to ? [to.path] : []))].sort(compareStrings);
-  if (files.length === 0) return [{ ...shared, observation: absent("no unit references a file"), sources: [] }];
+  const drafts = new Set(skills.flatMap(({ unit }) => unit.draft ? [unit.id] : []));
+  const edges = references.edges.filter(({ owner }) => !drafts.has(owner));
+  const files = [...new Set(edges.flatMap(({ to }) => "path" in to ? [to.path] : []))].sort(compareStrings);
+  if (files.length === 0) return [{ ...shared, observation: absent("no live unit references a file"), sources: [] }];
   return files.map((file): LintFact => {
-    const readers = transitiveReaders(references, file);
+    const readers = transitiveReaders({ edges }, file);
     return { ...shared, observation: readers.state === "observed" ? observed(readers.value.length) : readers, sources: [file] };
   });
 }

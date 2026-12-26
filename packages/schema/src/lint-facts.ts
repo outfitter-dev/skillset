@@ -64,15 +64,18 @@ export const lintFacts = {
   "skill/fileCount": { phases: ["rendered"], scope: "skill", unit: "count" },
   /** Headings of the body, in order. The rendered body has the text of its includes. */
   "skill/headings": { phases: ["source", "rendered"], scope: "skill", unit: "headings" },
-  /** The license one rendered skill declares in its frontmatter; absent when it declares none. */
-  "skill/license": { phases: ["rendered"], scope: "skill", unit: "text" },
+  /**
+   * `source` is the license the skill's own frontmatter declares, not one it inherits.
+   * `rendered` is the one each copy carries; some targets drop or resolve it.
+   */
+  "skill/license": { phases: ["source", "rendered"], scope: "skill", unit: "text" },
   /** Files the workspace renders, each path counted once. */
   "workspace/fileCount": { phases: ["rendered"], scope: "workspace", unit: "count" },
   "workspace/pluginCount": { phases: ["source"], scope: "workspace", unit: "count" },
   /**
-   * Units that read one file through a reference, directly or through another
-   * such file. There is one value for each file that any unit references, and
-   * `sources` names the file. Absent when no unit references a file.
+   * Live units that read one file through a reference, directly or through
+   * another such file; drafts are not included. There is one value for each file
+   * that a live unit references, and `sources` names the file. Absent when none does.
    */
   "workspace/sharedReaderCount": { phases: ["rendered"], scope: "workspace", unit: "count" },
   /** Live skills in the workspace and its plugins; drafts are not included. */

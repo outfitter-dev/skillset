@@ -4,6 +4,7 @@ import type {
   LintPackageRules,
   LintPolicy,
   LintPolicyReference,
+  LintWhen,
   policyRules,
 } from "@skillset/schema";
 
@@ -106,6 +107,26 @@ export const rejectedRules = [
     // @ts-expect-error a property is tested for one exact text, not a pattern
     when: { matches: "^MIT", property: "license" },
   } satisfies LintPackageRule,
+] as const;
+
+// Checked by tsc: each condition below must be a compile error.
+export const rejectedConditions = [
+  // @ts-expect-error a comparison has an operator
+  { fact: "fileCount" } satisfies LintWhen,
+  // @ts-expect-error and only one
+  { fact: "fileCount", gt: "max", lt: 9 } satisfies LintWhen,
+  // @ts-expect-error a test has one form
+  { fact: "fileCount", gt: 1, heading: "Usage" } satisfies LintWhen,
+  // @ts-expect-error a key belongs to its own form
+  { fact: "fileCount", gt: 1, level: 2 } satisfies LintWhen,
+  // @ts-expect-error a list is all or any, not both
+  { all: [{ fact: "fileCount", gt: 1 }], any: [{ fact: "fileCount", gt: 2 }] } satisfies LintWhen,
+  // @ts-expect-error a heading has a level from 1 to 6
+  { heading: "Usage", level: 9, phase: "source" } satisfies LintWhen,
+  // @ts-expect-error a list has at least one condition
+  { all: [] } satisfies LintWhen,
+  // @ts-expect-error a property has one test
+  { equals: "MIT", phase: "source", present: true, property: "license" } satisfies LintWhen,
 ] as const;
 
 // Checked by tsc: each line below must be a compile error.
