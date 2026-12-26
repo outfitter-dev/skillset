@@ -72,6 +72,15 @@ describe("normalized output trees", () => {
     expect(comparison.different).toEqual(["report.json"]);
   });
 
+  it("compares an example named like a lock by its bytes", async () => {
+    const path = ".claude/skills/s/examples/skillset.lock";
+    const comparison = await compareNormalizedOutputTrees(
+      await fixture({ [path]: `{"z":1,"a":2}` }),
+      await fixture({ [path]: `{"a":2,"z":1}` })
+    );
+    expect(comparison.different).toEqual([path]);
+  });
+
   it("excludes only explicit volatile paths and catches forbidden path leaks", async () => {
     const left = await fixture({
       "dist-report/index.txt": "left\n",

@@ -34,9 +34,6 @@ const outputRootForLockPath = (lockPath: string): string => {
   return path.dirname(lockPath).replaceAll("\\", "/");
 };
 
-const isLockFilePath = (candidatePath: string): boolean =>
-  candidatePath === "skillset.lock" || candidatePath.endsWith("/skillset.lock");
-
 const readLockRecord = async (
   absolutePath: string
 ): Promise<JsonRecord | undefined> => {
@@ -177,7 +174,7 @@ export const inspectOutputRepairPlan = (args: {
 }): SkillsetRepairPlan => {
   const changed = new Set(args.changedPaths);
   const verdicts = [...args.managedState.paths]
-    .filter((candidatePath) => !isLockFilePath(candidatePath))
+    .filter((candidatePath) => !args.managedState.lockPaths.has(candidatePath))
     .filter(
       (candidatePath) =>
         args.expected.has(candidatePath) || args.actualPaths.has(candidatePath)
@@ -211,7 +208,7 @@ export const expandOutputRepairScope = async (args: {
   readonly repairPaths: readonly string[];
   readonly resolveOutputPath: OutputPathResolver;
 }): Promise<ReadonlySet<string>> => {
-  const locks = args.rendered.filter((file) => isLockFilePath(file.path));
+  const locks = args.rendered.filter((file) => file.isGeneratedLock === true);
   const previousByLock = await readPreviousLocks(locks, args.resolveOutputPath);
   return expandScopeToLockItems(
     new Set(args.repairPaths),
@@ -245,10 +242,10 @@ export const scopeOutputRepairWrite = async (args: {
   }
 
   const scope = args.repairScope;
-  const locks = args.rendered.filter((file) => isLockFilePath(file.path));
+  const locks = args.rendered.filter((file) => file.isGeneratedLock === true);
   const previousByLock = await readPreviousLocks(locks, args.resolveOutputPath);
   const rendered = args.rendered.flatMap((file) => {
-    if (!isLockFilePath(file.path)) {
+    if (file.isGeneratedLock !== true) {
       return scope.has(file.path) ? [file] : [];
     }
     return [mergeScopedLock(file, previousByLock.get(file.path), scope)];

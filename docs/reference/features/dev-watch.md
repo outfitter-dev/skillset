@@ -37,7 +37,7 @@ skillset dev --root examples/minimal
 
 `--write` uses the same repo-local build path and ownership checks as `skillset build --yes` on every clean refresh. It can create reversible backups for collisions or edited managed files. Bare `dev` does not accept `--yes`; `--write` is the explicit continuous-write choice.
 
-When the workspace uses [native root guidance](rules.md), edits to the authored root `AGENTS.md` and changes to `AGENTS.override.md` trigger a preview. The watcher ignores generated `AGENTS.md` files, generated roots, `skillset.lock`, `.skillset/cache/`, `.skillset/snapshots/` and its own reports so a build does not retrigger itself.
+When the workspace uses [native root guidance](rules.md), edits to the authored root `AGENTS.md` and changes to `AGENTS.override.md` trigger a preview. The watcher ignores generated `AGENTS.md` files, generated roots, every `skillset.lock` outside `.skillset/`, `.skillset/cache/`, `.skillset/snapshots/` and its own reports so a build does not retrigger itself.
 
 ## Errors and Exit Behavior
 

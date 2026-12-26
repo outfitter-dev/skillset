@@ -60,6 +60,8 @@ export interface ManagedOutputState {
   readonly editedPaths: ReadonlySet<string>;
   readonly hasBaseline: boolean;
   readonly partialPaths: ReadonlySet<string>;
+  /** Locks read from managed output roots. A lock-named file elsewhere is payload. */
+  readonly lockPaths: ReadonlySet<string>;
   readonly paths: ReadonlySet<string>;
   /**
    * Managed paths whose lock item yields no trustworthy disk-vs-lock verdict:
@@ -211,6 +213,7 @@ export async function readManagedOutputState(
   strictOutputRoots: ReadonlySet<string> = new Set(),
   provenancePolicy?: ManagedOutputProvenancePolicy
 ): Promise<ManagedOutputState> {
+  const lockPaths = new Set<string>();
   const paths = new Set<string>();
   const partialPaths = new Set<string>();
   const editedPaths = new Set<string>();
@@ -219,6 +222,7 @@ export async function readManagedOutputState(
   const sinks = {
     editedPaths,
     lockIncomparablePaths,
+    lockPaths,
     partialPaths,
     paths,
     renderDriftPaths,
@@ -237,6 +241,7 @@ export async function readManagedOutputState(
     editedPaths,
     hasBaseline,
     lockIncomparablePaths,
+    lockPaths,
     partialPaths,
     paths,
     renderDriftPaths,
@@ -247,6 +252,7 @@ export async function readManagedOutputState(
 interface ManagedOutputStateSinks {
   readonly editedPaths: Set<string>;
   readonly lockIncomparablePaths: Set<string>;
+  readonly lockPaths: Set<string>;
   readonly partialPaths: Set<string>;
   readonly paths: Set<string>;
   readonly renderDriftPaths: Set<string>;
@@ -677,6 +683,7 @@ async function addManagedPathsFromLock(
   const {
     editedPaths,
     lockIncomparablePaths,
+    lockPaths,
     partialPaths,
     paths,
     renderDriftPaths,
@@ -693,6 +700,7 @@ async function addManagedPathsFromLock(
     provenancePolicy
   );
   if (lock === undefined) return false;
+  lockPaths.add(displayLockPath);
   paths.add(displayLockPath);
 
   for (const item of lock.items) {

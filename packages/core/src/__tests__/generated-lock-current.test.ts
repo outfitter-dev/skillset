@@ -158,6 +158,7 @@ test("keeps sparse lock items matchable through their files", () => {
   const [match] = collectLockItems([
     {
       content: textEncoder.encode(`${JSON.stringify(lock)}\n`),
+      isGeneratedLock: true,
       mode: 0o644,
       path: ".agents/skills/skillset.lock",
     },

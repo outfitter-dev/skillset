@@ -525,7 +525,6 @@ function neutralWriteBlockers(
   const approvedLockRepairs = new Set(
     managedLockRepairPaths.filter(
       (path) =>
-        isSkillsetLockPath(path) &&
         facts.data.outputDiagnostics.some(
           (diagnostic) =>
             (diagnostic.code === "managed-lock-provenance-stale" ||
@@ -549,10 +548,6 @@ function neutralWriteBlockers(
     blockers.push("generated-output diagnostics");
   }
   return blockers;
-}
-
-function isSkillsetLockPath(path: string): boolean {
-  return path === "skillset.lock" || path.endsWith("/skillset.lock");
 }
 
 function driftPaths(drift: SkillsetDiff): readonly string[] {

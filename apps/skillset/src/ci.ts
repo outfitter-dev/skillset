@@ -19,6 +19,7 @@ import type { LintIssue, SkillsetOptions } from "@skillset/core/internal/types";
 import type { WorkspaceTransactionOptions } from "@skillset/core/internal/workspace-transaction";
 import { runProviderFormatUpdates, type ProviderFormatUpdateReport } from "./provider-format-updates";
 import { layoutOnlyDriftPaths } from "./layout-drift";
+import { managedLocksAmong } from "./managed-locks";
 import { ReconcileScopeError, reconcileManagedPath } from "./reconcile";
 import {
   classifyRecoveryGuidance,
@@ -144,6 +145,9 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
   const layoutOnlyDriftPathList = buildError === undefined && outputState.state === "output-diverged"
     ? await layoutOnlyDriftPaths(rootPath, drift.changed, buildOptions)
     : [];
+  const driftedLocks: ReadonlySet<string> = new Set(
+    await managedLocksAmong(rootPath, [...drift.added, ...drift.changed, ...drift.missing, ...drift.removed])
+  );
   let providerUpdatePaths: readonly string[] = [];
   let providerReport: ProviderFormatUpdateReport | undefined;
   let providerAnalysisError: string | undefined;
@@ -171,7 +175,7 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
               !(
                 sourceDriftPaths.size > 0 &&
                 !preserveLegacyMigrationBoundary &&
-                (path === "skillset.lock" || path.endsWith("/skillset.lock"))
+                driftedLocks.has(path)
               ))
           )
       )].sort();
@@ -199,7 +203,7 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
   const repairableManagedLockPaths = (): readonly string[] =>
     [...new Set([...outputEditedPaths, ...providerUpdatePaths])].filter(
       (path) =>
-        isSkillsetLockPath(path) &&
+        driftedLocks.has(path) &&
         outputDiagnostics.some(
           (diagnostic) =>
             (diagnostic.code === "managed-lock-provenance-stale" ||
@@ -215,6 +219,7 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
     changesetIssues,
     drift,
     lintIssues,
+    managedLockPaths: driftedLocks,
     mode: ci === true ? "ci" : "local",
     outputDiagnostics,
     outputEditedPaths: outputEditedPaths.filter(
@@ -313,10 +318,6 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
       ? { wroteOutputBaseline: true }
       : {}),
   };
-}
-
-function isSkillsetLockPath(path: string): boolean {
-  return path === "skillset.lock" || path.endsWith("/skillset.lock");
 }
 
 export function hasDrift(drift: SkillsetDiff): boolean {

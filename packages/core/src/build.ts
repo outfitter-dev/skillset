@@ -879,6 +879,11 @@ async function inspectOutputPlan(args: {
   const staleManagedPaths = stalePlannedOutputPaths(args.previousManagedState.paths, args.rendered)
     .filter((path) => !args.previousManagedState.partialPaths.has(path))
     .filter((path) => actualPaths.has(path));
+  // Read from managed roots or written by this render, never told by name: a skill can ship a lock as an example.
+  const lockPaths = new Set([
+    ...args.previousManagedState.lockPaths,
+    ...args.rendered.filter((file) => file.isGeneratedLock === true).map((file) => file.path),
+  ]);
   const added: string[] = [];
   const changed: string[] = [];
   const missing: string[] = [];
@@ -900,7 +905,7 @@ async function inspectOutputPlan(args: {
     const current = await readFile(args.resolveOutputPath(file.path));
     if (!bytesEqual(current, file.content) || !(await generatedFileOnDiskMatchesMode(args.resolveOutputPath(file.path), file))) {
       changed.push(file.path);
-      if (isLockFilePath(file.path)) {
+      if (file.isGeneratedLock === true) {
         changedLocks.set(file.path, { current, expected: file.content });
       }
     }
@@ -917,16 +922,16 @@ async function inspectOutputPlan(args: {
     removed: removed.sort(compareStrings),
   };
   const sourceDrivenPayloadChanges = new Set([
-    ...diff.added.filter((path) => !isLockFilePath(path)),
+    ...diff.added.filter((path) => !lockPaths.has(path)),
     ...diff.changed.filter((path) =>
-      !isLockFilePath(path) && !args.previousManagedState.editedPaths.has(path)
+      !lockPaths.has(path) && !args.previousManagedState.editedPaths.has(path)
     ),
     ...diff.removed.filter((path) =>
-      !isLockFilePath(path) && !args.previousManagedState.editedPaths.has(path)
+      !lockPaths.has(path) && !args.previousManagedState.editedPaths.has(path)
     ),
   ]);
   const removedPayloadChanges = new Set(
-    diff.removed.filter((path) => !isLockFilePath(path))
+    diff.removed.filter((path) => !lockPaths.has(path))
   );
   const lockProvenanceStates = new Map(
     [...changedLocks].map(([path, contents]) => [
@@ -959,7 +964,7 @@ async function inspectOutputPlan(args: {
     ...diff.removed,
   ]);
   const requestedLockRepairPaths = new Set(
-    (args.managedLockRepairPaths ?? []).filter(isLockFilePath)
+    (args.managedLockRepairPaths ?? []).filter((path) => lockPaths.has(path))
   );
   const approvedLockRepairPaths = new Set(
     [...requestedLockRepairPaths].filter(
@@ -1002,7 +1007,7 @@ async function inspectOutputPlan(args: {
   };
   const selectableRepairPaths = new Set(
     [...managedState.paths, ...args.expected.keys()].filter(
-      (path) => !isLockFilePath(path)
+      (path) => !lockPaths.has(path)
     )
   );
   const unmatchedRepairPaths = (args.repair?.paths ?? []).filter(
@@ -1891,7 +1896,7 @@ function enforceSoftPolicyHasUsableOutput(
   if (unsupportedPolicy === "error") return;
   const softened = renderResults.filter(isSoftUnsupportedDestinationOutcome);
   if (softened.length === 0) return;
-  if (rendered.some((file) => !isLockFilePath(file.path))) return;
+  if (rendered.some((file) => file.isGeneratedLock !== true)) return;
   throw new SkillsetRenderResultError(
     [
       `skillset: unsupported destination policy ${unsupportedPolicy} produced no usable target output`,
@@ -1993,7 +1998,7 @@ function withPersistedRenderResults(
   renderResults: readonly SkillsetRenderResult[]
 ): readonly RenderedFile[] {
   return rendered.map((file) => {
-    if (!isLockFilePath(file.path)) return file;
+    if (file.isGeneratedLock !== true) return file;
     const lock = parseLockFile(file);
     const lockOutcomes = renderResultsForLock(file.path, lock, renderResults, skillRoots);
     const withoutHash: JsonRecord = {
@@ -2122,10 +2127,6 @@ function outputPathsForLockItem(
 function outputRootForLockPath(lockPath: string): string {
   if (lockPath === "skillset.lock") return ".";
   return dirname(lockPath).replaceAll("\\", "/");
-}
-
-function isLockFilePath(path: string): boolean {
-  return path === "skillset.lock" || path.endsWith("/skillset.lock");
 }
 
 /**

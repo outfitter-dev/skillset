@@ -8841,6 +8841,7 @@ async function createExplicitUnmanagedBackup(root: string, outputPath = "AGENTS.
       editedPaths: new Set(),
       hasBaseline: false,
       lockIncomparablePaths: new Set(),
+      lockPaths: new Set(),
       partialPaths: new Set(),
       paths: new Set(),
       renderDriftPaths: new Set(),

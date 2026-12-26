@@ -378,6 +378,7 @@ compile:
             })
           )
         ),
+        isGeneratedLock: true as const,
         mode: 0o644 as const,
         path: "plugins/skillset.lock",
       },

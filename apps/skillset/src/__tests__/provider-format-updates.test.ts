@@ -100,6 +100,26 @@ test("SET-411: source drift does not overwrite an edited Agent Plugins manifest"
   expect(await readFile(manifestPath, "utf8")).toBe(edited);
 });
 
+test("SET-1011: update reads a skill's example lock as content", async () => {
+  const example = ".skillset/skills/s/examples/skillset.lock";
+  const copy = ".claude/skills/s/examples/skillset.lock";
+  const root = await builtFixture({
+    "skillset.yaml": "skillset:\n  name: example-lock\nclaude: true\ncodex: false\ncursor: false\n",
+    ".skillset/skills/s/SKILL.md": "---\nname: s\ndescription: Use s.\n---\n\nBody.\n",
+    [example]: '{"schemaVersion":98}\n',
+  });
+  await writeFile(join(root, example), '{"schemaVersion":99}\n', "utf8");
+
+  const sourceDrift = await runProviderFormatUpdates(root, "update");
+  expect(sourceDrift.sourceDriftPaths).toContain(copy);
+  expect(sourceDrift.unplannedDriftPaths).toEqual([]);
+
+  await buildSkillset(root);
+  await writeFile(join(root, copy), "edited\n", "utf8");
+  const edited = await runProviderFormatUpdates(root, "update");
+  expect(edited.unplannedDriftPaths).toContain(copy);
+});
+
 test("SET-278: update ignores ordinary source-driven drift", async () => {
   const root = await builtFixture(pluginFixture());
   const sourcePath = join(root, ".skillset/plugins/alpha/skillset.yaml");

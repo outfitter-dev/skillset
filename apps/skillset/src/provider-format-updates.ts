@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import {
   buildSkillsetResult,
   diffSkillsetResult,
   readInspectableGeneratedLockFromDisk,
+  WORKSPACE_LOCK_FILE,
   type ParsedGeneratedLock,
   type SkillsetDiff,
   type SkillsetOptions,
@@ -14,6 +15,7 @@ import {
 import { listGeneratedEntries } from "@skillset/core/internal/authoring";
 import { supportsGeneratedFileModes } from "@skillset/core/internal/generated-file-mode";
 import type { GeneratedLockSchemaVersion } from "@skillset/core/internal/generated-lock";
+import { DEFAULT_LOCK_PATHS } from "@skillset/core/internal/managed-lock-location";
 import { resolveInside } from "@skillset/core/internal/path";
 import {
   getProviderDestinationFormatSnapshot,
@@ -21,6 +23,8 @@ import {
   type ProviderDestinationFormatSnapshotId,
   type ProviderFormatMigrationEntry,
 } from "@skillset/provider-evidence";
+
+import { enclosingLocks } from "./managed-locks";
 
 export type ProviderFormatUpdateCommand = "check" | "update";
 
@@ -64,20 +68,26 @@ export async function runProviderFormatUpdates(
   const preview = await diffSkillsetResult(rootPath, skillsetOptions);
   const driftPaths = allDriftPaths(preview.data);
   const driftPathSet = new Set(driftPaths);
+  const expectedEntries = await listGeneratedEntries(rootPath, skillsetOptions);
+  const lockPaths: ReadonlySet<string> = new Set([
+    ...DEFAULT_LOCK_PATHS,
+    ...expectedEntries.map(({ outputRoot }) => joinOutputRoot(outputRoot, WORKSPACE_LOCK_FILE)),
+  ]);
   const managedState = await inspectManagedOutputState(
     rootPath,
+    expectedEntries,
+    lockPaths,
     driftPaths,
     preview.data.missing,
-    preview.data.removed,
-    skillsetOptions
+    preview.data.removed
   );
   const sourceDriftPaths = new Set(managedState.sourceDriftPaths);
   const hasLegacyLockMigration =
     preview.outputState.state === "source-ahead" &&
-    (await hasLockSchemaMigrationDrift(rootPath, driftPaths));
+    (await hasLockSchemaMigrationDrift(rootPath, driftPaths, lockPaths));
   if (sourceDriftPaths.size > 0 || hasLegacyLockMigration) {
     for (const path of driftPaths) {
-      if (path === "skillset.lock" || path.endsWith("/skillset.lock")) sourceDriftPaths.add(path);
+      if (lockPaths.has(path)) sourceDriftPaths.add(path);
     }
   }
   const providerDriftPaths = driftPaths.filter((path) => !sourceDriftPaths.has(path));
@@ -99,7 +109,7 @@ export async function runProviderFormatUpdates(
   const hasProviderPlan = plannedPaths.size > 0;
   const unplannedDriftPaths = [
     ...new Set([
-      ...unplannedProviderDriftPaths(providerDriftPaths, plan.safeUpdates, plan.manualReviews),
+      ...unplannedProviderDriftPaths(providerDriftPaths, lockPaths, plan.safeUpdates, plan.manualReviews),
       ...uncoveredLegacyLockPaths,
       ...(hasProviderPlan
         ? [...sourceDriftPaths].filter((path) =>
@@ -297,10 +307,11 @@ function actionForEntry(
 // the next build; their drift is a schema move, not a provider-format change.
 async function hasLockSchemaMigrationDrift(
   rootPath: string,
-  driftPaths: readonly string[]
+  driftPaths: readonly string[],
+  lockPaths: ReadonlySet<string>
 ): Promise<boolean> {
   for (const path of driftPaths) {
-    if (path !== "skillset.lock" && !path.endsWith("/skillset.lock")) continue;
+    if (!lockPaths.has(path)) continue;
     const schemaVersion = (await readLock(rootPath, path))?.schemaVersion;
     if (schemaVersion === 2 || schemaVersion === 4) return true;
   }
@@ -309,10 +320,11 @@ async function hasLockSchemaMigrationDrift(
 
 async function inspectManagedOutputState(
   rootPath: string,
+  expectedEntries: Awaited<ReturnType<typeof listGeneratedEntries>>,
+  lockPaths: ReadonlySet<string>,
   driftPaths: readonly string[],
   missingPaths: readonly string[],
-  removedPaths: readonly string[],
-  options: SkillsetOptions
+  removedPaths: readonly string[]
 ): Promise<{
   readonly missingRenderInputsLockPaths: readonly string[];
   readonly missingRenderInputsLockOutputPaths: readonly string[];
@@ -321,7 +333,6 @@ async function inspectManagedOutputState(
   readonly sourceDriftPaths: readonly string[];
   readonly unchangedPaths: ReadonlySet<string>;
 }> {
-  const expectedEntries = await listGeneratedEntries(rootPath, options);
   const expectedSourceHashes = new Map<string, string | undefined>();
   const expectedVersions = new Map<string, string | undefined>();
   const expectedRenderInputsHashes = new Map<string, string | undefined>();
@@ -341,7 +352,7 @@ async function inspectManagedOutputState(
   const missingRenderInputsLockOutputPaths: string[] = [];
   const sourceDriftPaths = [...removedPaths];
   for (const outputPath of driftPaths) {
-    if (outputPath === "skillset.lock" || outputPath.endsWith("/skillset.lock")) continue;
+    if (lockPaths.has(outputPath)) continue;
     if (await findLockItemForOutputPath(rootPath, outputPath) === undefined) {
       sourceDriftPaths.push(outputPath);
     }
@@ -404,7 +415,7 @@ async function findLockItemForOutputPath(
   rootPath: string,
   outputPath: string
 ): Promise<LockItemState | undefined> {
-  for (const lockPath of lockCandidates(outputPath)) {
+  for (const lockPath of await enclosingLocks(rootPath, outputPath)) {
     const parsed = await readLock(rootPath, lockPath);
     if (parsed === undefined) continue;
     for (const item of parsed.items) {
@@ -490,19 +501,6 @@ async function currentOutputHash(
   return `sha256:${hash.digest("hex")}`;
 }
 
-function lockCandidates(outputPath: string): readonly string[] {
-  const candidates: string[] = [];
-  let current = dirname(outputPath);
-  while (current !== "." && current !== "") {
-    candidates.push(`${current}/skillset.lock`);
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  candidates.push("skillset.lock");
-  return candidates;
-}
-
 function joinOutputRoot(outputRoot: string, path: string): string {
   if (outputRoot === ".") return normalizePath(path);
   return normalizePath(join(outputRoot, path));
@@ -514,6 +512,7 @@ function normalizePath(path: string): string {
 
 function unplannedProviderDriftPaths(
   driftPaths: readonly string[],
+  lockPaths: ReadonlySet<string>,
   safeUpdates: readonly ProviderFormatUpdateAction[],
   manualReviews: readonly ProviderFormatUpdateAction[]
 ): readonly string[] {
@@ -523,7 +522,7 @@ function unplannedProviderDriftPaths(
   }
   if (safeUpdates.length > 0) {
     for (const path of driftPaths) {
-      if (path === "skillset.lock" || path.endsWith("/skillset.lock")) covered.add(path);
+      if (lockPaths.has(path)) covered.add(path);
     }
   }
   return driftPaths.filter((path) => !covered.has(path)).sort(compareStrings);

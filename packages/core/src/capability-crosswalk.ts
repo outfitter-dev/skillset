@@ -609,7 +609,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed the split of the authored rule-scope warnings. Import and adoption are untouched and build order is unchanged.
-      "sha256:2de46d3f23f6f1d85214e8d7242c975b3186f4c7aa2174839cf0f59f273d5793",
+      "sha256:f4ae427cce793849001d5e9e600d0bc86ba58af35614c265a1047f6f67bd9aa6",
     path: "packages/core/src/build.ts",
   },
   {
@@ -642,7 +642,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
     contentHash:
       // Reviewed the lint reference recorder. It only observes agent and island references; rendered bytes are unchanged.
       // Reviewed the generated-lock marker. It labels lock files in memory; their bytes are unchanged.
-      "sha256:951a221094b11daad87f8c55a485cbf714340d114fc2b70b58deb24a60942e2b",
+      // Reviewed the lock-location and portable-name refusals. They stop a build before writing; rendered bytes are unchanged.
+      "sha256:898e3d87b759e78d505d6e663d1ad3b0ab52c5206a5814ef9ea71d0075d9c3a9",
     path: "packages/core/src/render.ts",
   },
   {

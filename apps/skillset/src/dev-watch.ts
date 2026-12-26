@@ -190,7 +190,9 @@ export function isIgnoredDevWatchPath(plan: DevWatchPlan, eventPath: string): bo
   const normalized = normalizeRelativePath(eventPath);
   if (normalized === "." || normalized === "") return false;
   const name = basename(normalized);
-  if (name === codexAgentsMdFormat().fileName || name === WORKSPACE_LOCK_FILE) return true;
+  // A skill can ship a file with this name, and an edit there is a source edit.
+  if (name === WORKSPACE_LOCK_FILE && !isSameOrInside(normalized, plan.sourceRoot)) return true;
+  if (name === codexAgentsMdFormat().fileName) return true;
   return plan.ignoredRoots.some((root) => isSameOrInside(normalized, root));
 }
 

@@ -2013,7 +2013,8 @@ function dedupeOutputRoots(outputRoots: readonly ActiveOutputRoot[]): readonly A
   return [...roots.values()].sort((left, right) => compareStrings(left.path, right.path));
 }
 
-function configuredOutputRoots(
+/** Every root the config can render to, in use or not. */
+export function configuredOutputRoots(
   outputs: BuildGraph["root"]["outputs"],
   plugins: readonly SourcePlugin[] = []
 ): readonly ActiveOutputRoot[] {

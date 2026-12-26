@@ -1,5 +1,6 @@
 import type { SkillsetDiagnostic, SkillsetDiff } from "@skillset/core";
 import type { SourceSuggestionReport } from "@skillset/core/internal/authoring";
+import { DEFAULT_LOCK_PATHS } from "@skillset/core/internal/managed-lock-location";
 import { compareStrings } from "@skillset/core/internal/path";
 
 import type { ChangeCheckIssue, ChangeCheckReport, PendingChangeEntry } from "./change-entries";
@@ -43,6 +44,8 @@ export interface RecoveryGuidanceInput {
   /** Drifted generated paths that differ from a fresh render only in whitespace or layout. */
   readonly layoutOnlyDriftPaths?: readonly string[];
   readonly lintIssues: readonly LintIssue[];
+  /** Locks among the drifted paths. Without it, only the default lock locations count. */
+  readonly managedLockPaths?: ReadonlySet<string>;
   readonly mode: "ci" | "local";
   readonly outputDiagnostics: readonly SkillsetDiagnostic[];
   readonly outputEditedPaths: readonly string[];
@@ -180,15 +183,16 @@ const SELF_CONTAINED_BLOCKERS = new Set([
  * keeps the ordinary per-path classification.
  */
 function selfContainedOutputDrift(input: RecoveryGuidanceInput): SelfContainedDrift | undefined {
+  const locks = input.managedLockPaths ?? DEFAULT_LOCK_PATHS;
   const blockers = mechanicalFixEligibility(input).blockers;
   if (blockers.some((blocker) => !SELF_CONTAINED_BLOCKERS.has(blocker))) return undefined;
   const paths = [...new Set([...input.outputEditedPaths, ...input.providerUpdatePaths])]
-    .filter((path) => !isLockPath(path))
+    .filter((path) => !locks.has(path))
     .toSorted(compareStrings);
   if (paths.length === 0) return undefined;
   const covered = new Set(paths);
   const { added, changed, missing, removed } = input.drift;
-  if ([...added, ...changed, ...missing, ...removed].some((path) => !isLockPath(path) && !covered.has(path))) {
+  if ([...added, ...changed, ...missing, ...removed].some((path) => !locks.has(path) && !covered.has(path))) {
     return undefined;
   }
   const report = input.providerReport;
@@ -205,7 +209,7 @@ function selfContainedOutputDrift(input: RecoveryGuidanceInput): SelfContainedDr
   const mutual = paths.every((path) => {
     const named = input.reconcileScopeBlockers?.get(path);
     return edited.has(path) && named !== undefined && named.length > 0 &&
-      named.every((other) => drifted.has(other) || isLockPath(other));
+      named.every((other) => drifted.has(other) || locks.has(other));
   });
   return mutual ? { kind: "mutual", paths } : undefined;
 }
@@ -220,10 +224,6 @@ function selfContainedRebuildGuidance(drift: SelfContainedDrift): RecoveryGuidan
     commands: ["skillset build", "skillset build --yes"],
     reason,
   };
-}
-
-function isLockPath(path: string): boolean {
-  return path === "skillset.lock" || path.endsWith("/skillset.lock");
 }
 
 function classifyChangeRecovery(
