@@ -342,6 +342,48 @@ test("SET-378: runExternalRepo preserves reports after a graph-load build failur
   expect(json.phases.build.status).toBe("failed");
 });
 
+test("SET-444: saved evidence Markdown splits original-only counts without listing paths", async () => {
+  const clone = await gitFixture({
+    ".claude/skills/invalid/SKILL.md": "---\nname: invalid\ndescription: Invalid compatibility.\ncompatibility: 1\n---\n\nImported skill.\n",
+  });
+  const failed = await runExternalRepo("split-counts", clone, ["claude"]);
+  const report = {
+    ...failed,
+    roundTrips: [
+      {
+        comparison: {
+          different: [],
+          generatedOnly: [],
+          identical: [],
+          originalOnly: ["CHANGELOG.md", ".github/workflows/ci.yml", "hooks/check.sh"],
+        },
+        generatedRoot: "generated",
+        kind: "plugin" as const,
+        name: "split",
+        originalRoot: "original",
+        target: "claude" as const,
+      },
+    ],
+  };
+  const reportDir = join(
+    await createTestGitFixtureRoot("skillset-external-report-"),
+    "report"
+  );
+
+  await writeExternalRunReport(reportDir, report, {
+    ref: SHA,
+    repo: "https://github.com/example/split",
+  });
+
+  const markdown = await readFile(join(reportDir, "report.md"), "utf8");
+  expect(markdown).toContain("- original-only files: 1 unexplained, 2 repository-only");
+  expect(markdown).not.toContain("hooks/check.sh");
+  expect(markdown).not.toContain("CHANGELOG.md");
+  const json = await readFile(join(reportDir, "report.json"), "utf8");
+  expect(json).not.toContain("repository-only");
+  expect(json).not.toContain("unexplained");
+});
+
 test("SET-445: external producer persists truthful typed failure phases without detailed content", async () => {
   const checkout = await gitFixture({ "README.md": "# Skillset checkout\n" });
   await runTestGit(

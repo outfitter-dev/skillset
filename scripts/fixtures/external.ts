@@ -953,9 +953,11 @@ async function main(): Promise<void> {
     }
     for (const roundTrip of report.roundTrips) {
       const { comparison } = roundTrip;
+      const originalOnly = classifyOriginalOnly(comparison.originalOnly);
       console.log(
         `  round-trip ${roundTrip.kind} ${roundTrip.name} (${roundTrip.target}): ${comparison.identical.length} identical, ` +
-          `${comparison.different.length} different, ${comparison.originalOnly.length} original-only, ` +
+          `${comparison.different.length} different, ${comparison.originalOnly.length} original-only ` +
+          `(${originalOnly.unexplained.length} unexplained, ${originalOnly.repositoryOnly.length} repository-only), ` +
           `${comparison.generatedOnly.length} generated-only`
       );
     }

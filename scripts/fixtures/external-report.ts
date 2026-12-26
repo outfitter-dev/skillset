@@ -20,10 +20,11 @@ import {
   createCliExternalFixtureReport,
   externalFixtureManifestEntrySha256,
 } from "../../apps/skillset/src/report-producer";
-import type {
-  ExternalRepoEntry,
-  ExternalRunReport,
-  ExternalStageResult,
+import {
+  classifyOriginalOnly,
+  type ExternalRepoEntry,
+  type ExternalRunReport,
+  type ExternalStageResult,
 } from "./external";
 
 const REPORTS_DIR = ".skillset/cache/fixtures";
@@ -73,7 +74,10 @@ export async function writeExternalRunReport(
     },
   };
   const json = `${JSON.stringify(evidence, null, 2)}\n`;
-  const markdown = renderExternalEvidenceMarkdown(evidence);
+  const markdown = renderExternalEvidenceMarkdown(
+    evidence,
+    countOriginalOnly(report)
+  );
   await mkdir(reportDir, { recursive: true });
   await writeFile(join(reportDir, "report.md"), markdown);
   await writeFile(join(reportDir, "report.json"), json);
@@ -228,6 +232,28 @@ function countComparisonDifferences(report: ExternalRunReport): number {
   );
 }
 
+interface OriginalOnlyCounts {
+  readonly repositoryOnly: number;
+  readonly unexplained: number;
+}
+
+/**
+ * Counts original-only files by classification across every round trip. Only
+ * counts reach the evidence Markdown; the paths stay out of saved evidence.
+ */
+function countOriginalOnly(report: ExternalRunReport): OriginalOnlyCounts {
+  let repositoryOnly = 0;
+  let unexplained = 0;
+  for (const roundTrip of report.roundTrips) {
+    const classification = classifyOriginalOnly(
+      roundTrip.comparison.originalOnly
+    );
+    repositoryOnly += classification.repositoryOnly.length;
+    unexplained += classification.unexplained.length;
+  }
+  return { repositoryOnly, unexplained };
+}
+
 function renderExternalEvidenceMarkdown(evidence: {
   readonly fixture: {
     readonly name: string;
@@ -237,7 +263,7 @@ function renderExternalEvidenceMarkdown(evidence: {
   readonly phases: SkillsetExternalFixtureReportPayload["phases"];
   readonly pipelinePassed: boolean;
   readonly summaries: SkillsetExternalFixtureReportPayload["summaries"];
-}): string {
+}, originalOnly: OriginalOnlyCounts): string {
   const lines = [
     `# External fixture evidence: ${evidence.fixture.name}`,
     "",
@@ -259,6 +285,7 @@ function renderExternalEvidenceMarkdown(evidence: {
     `- imported units: ${evidence.summaries.importedUnits}`,
     `- migration flags: ${evidence.summaries.migrationFlags}`,
     `- comparison differences: ${evidence.summaries.comparisonDifferences}`,
+    `- original-only files: ${originalOnly.unexplained} unexplained, ${originalOnly.repositoryOnly} repository-only`,
     `- render results: ${evidence.summaries.renderResults.rendered} rendered, ${evidence.summaries.renderResults.skipped} skipped, ${evidence.summaries.renderResults.unsupported} unsupported, ${evidence.summaries.renderResults.failed} failed`
   );
   return `${lines.join("\n")}\n`;
