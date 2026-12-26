@@ -35,8 +35,9 @@ function referenced(sources: readonly RuntimeReferenceSource[]): Readonly<Record
   return Object.fromEntries(sources.map((source) => [source.pluginPath, source.referencedPaths]));
 }
 
-function graph(root: string): BuildGraph {
-  const plugins = [{ id: "demo", configPath, targets: { claude: { enabled: true }, codex: { enabled: false }, cursor: { enabled: false } } }];
+function graph(root: string, enabled: readonly string[] = ["claude"]): BuildGraph {
+  const targets = Object.fromEntries(["claude", "codex", "cursor"].map((target) => [target, { enabled: enabled.includes(target) }]));
+  const plugins = [{ id: "demo", configPath, targets }];
   return { rootPath: root, plugins, root: { outputs: { plugins: { claude: "plugins", codex: "plugins", cursor: "plugins" } } } } as unknown as BuildGraph;
 }
 
@@ -138,4 +139,22 @@ test("a referencing file shipped under another path still qualifies by its rende
   expect(qualifyRuntimeReferenceSources(sources, graph(root), relocated).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
   const elsewhere = emitted({ path: ".cursor-plugin/hooks.json", sourcePath: `${pluginDir}/other.json` });
   expect(qualifyRuntimeReferenceSources(sources, graph(root), elsewhere)).toEqual([]);
+});
+
+test("a scoped source for a disabled provider is not shipped by another provider's file at the same path", async () => {
+  const { root, sources } = await plugin({
+    "_claude/scripts/start.sh": "echo claude",
+    "_cursor/scripts/start.sh": "node ./index.js",
+    "index.js": "",
+  });
+  expect(sources.map((source) => source.pluginPath)).toEqual(["_cursor/scripts/start.sh"]);
+  expect(qualifyRuntimeReferenceSources(sources, graph(root, ["claude"]), emitted("scripts/start.sh"))).toEqual([]);
+  const attributed = emitted({ path: "scripts/start.sh", sourcePath: `${pluginDir}/_claude/scripts/start.sh` });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root, ["claude", "cursor"]), attributed)).toEqual([]);
+  expect(qualifyRuntimeReferenceSources(sources, graph(root, ["cursor"]), emitted("scripts/start.sh")).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
+});
+
+test("a standards-only render still qualifies references in the shared package", async () => {
+  const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "node ./index.js" });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root, []), emitted("scripts/start.sh")).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
 });

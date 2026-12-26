@@ -7,7 +7,7 @@ import { createInitialMigrationFlag } from "./migration-state-reconcile";
 import { compareStrings, resolveInside } from "./path";
 import { pluginBundleRoot } from "./plugin-output";
 import { targetNames } from "./targets";
-import type { BuildGraph, SourceOrigin } from "./types";
+import type { BuildGraph, SourceOrigin, TargetName } from "./types";
 
 export const RUNTIME_REFERENCE_OMITTED_CODE = "adopt.runtime-reference-omitted";
 
@@ -162,23 +162,36 @@ export function qualifyRuntimeReferenceSources(
   sources: readonly RuntimeReferenceSource[], graph: BuildGraph, build: Pick<SkillsetBuildResult, "ok" | "data">
 ): readonly RuntimeReferenceFindingSource[] {
   if (!build.ok) return [];
-  const emitted = new Set(build.data.map((file) => file.path));
   return sources.flatMap((source) => {
     const plugin = graph.plugins.find((item) => resolve(graph.rootPath, item.configPath) === resolve(graph.rootPath, source.configPath));
     if (plugin === undefined) return [];
-    const target = targetNames().find((name) => plugin.targets[name].enabled);
-    if (target === undefined) return [];
-    const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins[target], target, plugin)}`;
-    const shipped = (pluginPath: string) => emitted.has(`${outputRoot}/${packagePath(pluginPath)}`);
-    // A renderer may ship the referencing file under another path, such as a
-    // Cursor hook file under `.cursor-plugin/`, so its provenance counts too.
+    // One shared package per plugin (ADR-0037): the root does not depend on
+    // which providers are enabled, and a standards-only render still ships it.
+    const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins.claude, "claude", plugin)}`;
+    const byPath = new Map(build.data.map((file) => [file.path, file]));
+    const shipped = (pluginPath: string) => byPath.has(`${outputRoot}/${packagePath(pluginPath)}`);
     // A file the package does not ship cannot fail at runtime for naming another.
-    const shippedSource = shipped(source.pluginPath) || build.data.some((file) =>
-      file.path.startsWith(`${outputRoot}/`) && file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path));
+    // Provenance decides: a renderer may ship the file under another path, such
+    // as a Cursor hook file under `.cursor-plugin/`, and scoped sources for
+    // different providers share one package path.
+    const shippedSource = build.data.some((file) =>
+      file.path.startsWith(`${outputRoot}/`) && file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path))
+      || unattributedShipment(byPath.get(`${outputRoot}/${packagePath(source.pluginPath)}`), source.pluginPath, plugin.targets);
     if (!shippedSource) return [];
     const omittedPaths = source.referencedPaths.filter((path) => !shipped(path));
     return omittedPaths.length === 0 ? [] : [{ ...source, omittedPaths }];
   });
+}
+
+/** Without provenance, a shared package path proves shipment only for an unscoped source or an enabled provider's scoped one. */
+function unattributedShipment(
+  file: { readonly sourcePath?: string } | undefined,
+  pluginPath: string,
+  targets: Readonly<Record<TargetName, { readonly enabled: boolean }>>
+): boolean {
+  if (file === undefined || file.sourcePath !== undefined) return false;
+  const scope = targetNames().find((target) => pluginPath.startsWith(`_${target}/`));
+  return scope === undefined || targets[scope].enabled;
 }
 
 function samePath(rootPath: string, left: string, right: string): boolean {
