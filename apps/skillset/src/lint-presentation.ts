@@ -160,8 +160,8 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
       ...(changes === undefined || changes.state === "observed"
         ? []
         : [renderer.wrap(`changes since ${selection?.since} unknown: ${changes.reason}`, 2)]),
-      ...(changes?.state === "observed" ? changes.value : []).flatMap(({ after, before, counts, ruleId, units }) => [
-        renderer.wrap(`${ruleId}: ${describeSetting(ruleId, before)}, now ${describeSetting(ruleId, after)}${counts === undefined ? "" : `; it counted ${counts.before}, and now counts ${counts.after}`}`, 2),
+      ...(changes?.state === "observed" ? changes.value : []).flatMap(({ after, before, judges, ruleId, units }) => [
+        renderer.wrap(`${ruleId}: ${describeSetting(ruleId, before)}, now ${describeSetting(ruleId, after)}${judges === undefined ? "" : `; it judged ${judges.before}, and now judges ${judges.after}`}`, 2),
         ...(units.length === 0 ? [] : [renderer.wrap(units.join(", "), 4)]),
       ]),
     ].join("\n"),

@@ -11,9 +11,23 @@ export type LintPhase = "rendered" | "source";
 /**
  * `characters` are Unicode code points. `lines` counts every line of the text,
  * blank ones included; a trailing newline does not start another. `count` is a number
- * of things and `text` is a string value.
+ * of things, `text` is a string value, and `headings` is a list of `LintHeading`.
  */
-export type LintUnit = "characters" | "count" | "lines" | "text";
+export type LintUnit = "characters" | "count" | "headings" | "lines" | "text";
+
+/**
+ * One heading of a Markdown body, as the Markdown parser reads it. Only a
+ * heading of the document itself is listed: text in a code block, a quote or a
+ * list item is never one.
+ */
+export interface LintHeading {
+  /** 1 for `#` through 6 for `######`. */
+  readonly level: number;
+  /** One-based line in the file measured: the authored file, or the rendered one. */
+  readonly line: number;
+  /** The heading's text without its markup, trimmed. */
+  readonly text: string;
+}
 
 export interface LintFactDefinition {
   readonly phases: readonly LintPhase[];
@@ -48,9 +62,22 @@ export const lintFacts = {
   "skill/discoveryCharacters": { phases: ["rendered"], scope: "skill", unit: "characters" },
   /** Files in one rendered skill directory. */
   "skill/fileCount": { phases: ["rendered"], scope: "skill", unit: "count" },
+  /** Headings of the body, in order. The rendered body has the text of its includes. */
+  "skill/headings": { phases: ["source", "rendered"], scope: "skill", unit: "headings" },
+  /**
+   * `source` is the license the skill's own frontmatter declares, not one it inherits.
+   * `rendered` is the one each copy carries; some targets drop or resolve it.
+   */
+  "skill/license": { phases: ["source", "rendered"], scope: "skill", unit: "text" },
   /** Files the workspace renders, each path counted once. */
   "workspace/fileCount": { phases: ["rendered"], scope: "workspace", unit: "count" },
   "workspace/pluginCount": { phases: ["source"], scope: "workspace", unit: "count" },
+  /**
+   * Live units that read one file through a reference, directly or through
+   * another such file; drafts are not included. There is one value for each file
+   * that a live unit references, and `sources` names the file. Absent when none does.
+   */
+  "workspace/sharedReaderCount": { phases: ["rendered"], scope: "workspace", unit: "count" },
   /** Live skills in the workspace and its plugins; drafts are not included. */
   "workspace/skillCount": { phases: ["source"], scope: "workspace", unit: "count" },
 } as const satisfies Record<`${LintScope}/${string}`, LintFactDefinition>;
@@ -58,7 +85,9 @@ export const lintFacts = {
 export type LintFactId = keyof typeof lintFacts;
 
 type LintFactValue<Id extends LintFactId> =
-  (typeof lintFacts)[Id]["unit"] extends "text" ? string : number;
+  (typeof lintFacts)[Id]["unit"] extends "text" ? string
+    : (typeof lintFacts)[Id]["unit"] extends "headings" ? readonly LintHeading[]
+    : number;
 
 /**
  * `absent` means the thing being measured does not exist. `unavailable` means
@@ -148,7 +177,7 @@ export interface LintFactSet {
 
 type CountFactId<Scope extends LintScope> = {
   [Id in LintFactId]: Id extends `${Scope}/${string}`
-    ? (typeof lintFacts)[Id]["unit"] extends "text"
+    ? (typeof lintFacts)[Id]["unit"] extends "headings" | "text"
       ? never
       : Id
     : never;

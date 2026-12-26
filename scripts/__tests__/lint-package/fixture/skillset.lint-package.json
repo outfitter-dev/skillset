@@ -2,6 +2,18 @@
   "version": 1,
   "namespace": "example",
   "rules": {
+    "example/expanded-body": {
+      "subject": "skill",
+      "when": { "fact": "bodyCharacters", "phase": "rendered", "gt": "max" },
+      "max": 12000,
+      "message": "A skill should stay small after its includes expand",
+      "remediation": "Link the largest include instead of including it.",
+      "examples": [
+        { "name": "at the limit once includes expand", "facts": { "bodyCharacters": { "source": 900, "rendered": 12000 } }, "expect": "pass" },
+        { "name": "small as authored, one over once includes expand", "facts": { "bodyCharacters": { "source": 900, "rendered": 12001 } }, "expect": "finding" },
+        { "name": "under a raised limit", "facts": { "bodyCharacters": 12001 }, "options": { "max": 20000 }, "expect": "pass" }
+      ]
+    },
     "example/few-plugins": {
       "subject": "workspace",
       "count": "pluginCount",
@@ -24,6 +36,17 @@
         { "name": "one over", "facts": { "skillCount": 4 }, "expect": "finding" }
       ]
     },
+    "example/shared-reach": {
+      "subject": "workspace",
+      "when": { "fact": "sharedReaderCount", "gt": "max" },
+      "max": 5,
+      "message": "A change to one shared file reaches many units",
+      "remediation": "Split the file, or raise the limit to accept the reach.",
+      "examples": [
+        { "name": "five units read the file", "facts": { "sharedReaderCount": 5 }, "expect": "pass" },
+        { "name": "six units read the file", "facts": { "sharedReaderCount": 6 }, "expect": "finding" }
+      ]
+    },
     "example/short-body": {
       "subject": "skill",
       "count": "bodyCharacters",
@@ -34,6 +57,17 @@
         { "name": "at the limit", "facts": { "bodyCharacters": 200 }, "expect": "pass" },
         { "name": "one over", "facts": { "bodyCharacters": 201, "bodyLines": 4 }, "expect": "finding" },
         { "name": "under a raised limit", "facts": { "bodyCharacters": 201 }, "options": { "max": 300 }, "expect": "pass" }
+      ]
+    },
+    "example/usage-heading": {
+      "subject": "skill",
+      "when": { "not": { "heading": "Usage", "level": 2, "phase": "source" } },
+      "severity": "off",
+      "message": "A skill should say how to use it under a Usage heading",
+      "examples": [
+        { "name": "a Usage heading", "body": "# Review\n\n## Usage\n\nRun it.\n", "expect": "pass" },
+        { "name": "the heading only inside a code fence", "body": "# Review\n\n```md\n## Usage\n```\n", "expect": "finding" },
+        { "name": "the heading at another level", "body": "# Usage\n\n### Usage\n", "expect": "finding" }
       ]
     }
   },

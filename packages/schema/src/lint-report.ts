@@ -62,7 +62,8 @@ export interface LintSkip {
   /**
    * `unavailable` makes the rule incomplete. The others are settled: a draft, a
    * skill only a person can invoke, a unit with nothing to measure, or one for
-   * which the policy turns the rule off or sets no limit.
+   * which the policy turns the rule off or sets no limit. For a rule with a
+   * condition, `absent` means the answer rests on a value that does not exist.
    */
   readonly reason: "absent" | "disabled" | "draft" | "explicit-only" | "unavailable";
   readonly targets?: readonly TargetName[];
@@ -123,8 +124,8 @@ export interface LintPolicyChange {
   readonly after?: LintRuleSetting;
   /** Missing when the rule didn't judge these units then. */
   readonly before?: LintRuleSetting;
-  /** The count a package's rule read before and reads now, when that is what changed. */
-  readonly counts?: { readonly after: string; readonly before: string };
+  /** What a package's rule judged before and judges now, when that is what changed: a count by name, or a condition in words. */
+  readonly judges?: { readonly after: string; readonly before: string };
   readonly ruleId: LintRuleId;
   /** Empty when the workspace has no unit that the rule judges. */
   readonly units: readonly string[];

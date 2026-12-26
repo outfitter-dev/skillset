@@ -1,4 +1,4 @@
-import { LINT_PRESETS, LintPolicyError, policyRules } from "@skillset/schema";
+import { describeLintRule, LINT_PRESETS, LintPolicyError, policyRules } from "@skillset/schema";
 import type {
   LintPackageIdentity,
   LintPolicyChange,
@@ -215,7 +215,7 @@ export const settingFor = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path?
 /** Why a rule does nothing under a setting, if it does nothing. */
 export const inactiveReason = (ruleId: LintRuleId, { max, severity }: LintRuleSetting): string | undefined => {
   if (severity === "off") return "the policy turns the rule off";
-  // A rule from a package always has the limit its package gives it.
+  // A rule from a package has the limit its package gives it, or needs none.
   return max === undefined && isBuiltIn(ruleId) && "fact" in policyRules[ruleId] ? "no limit is set" : undefined;
 };
 
@@ -260,7 +260,7 @@ const packagesOf = (policy: ResolvedLintPolicy): Pick<LintPolicySummary, "packag
 /**
  * What changes for these units between two policies: where a rule runs, its
  * severity, and its limit. A rule from a package can also be new, be gone, or
- * count something else under the same name.
+ * judge something else under the same name.
  */
 export const comparePolicies = (
   before: ResolvedLintPolicy,
@@ -274,23 +274,26 @@ export const comparePolicies = (
         : settingFor(policy, ruleId, unit?.path);
     const effect = (policy: ResolvedLintPolicy, setting: LintRuleSetting | undefined) => {
       if (setting === undefined || inactiveReason(ruleId, setting) !== undefined) return "off";
-      const { count = "", subject = "" } = packageRules(policy).get(ruleId) ?? {};
-      return `${setting.severity} ${setting.max} ${subject} ${count}`;
+      const { count, subject = "", when } = packageRules(policy).get(ruleId) ?? {};
+      return `${setting.severity} ${setting.max} ${subject} ${JSON.stringify(when ?? count ?? "")}`;
     };
     // A package can drop a rule, or point it at another kind of unit, so either side can judge a unit alone.
     const judged = units.filter((unit) => judges(before, ruleId, unit) || judges(after, ruleId, unit));
+    const [read, reads] = [before, after].map((policy) => {
+      const rule = packageRules(policy).get(ruleId);
+      return rule === undefined ? undefined : describeLintRule(rule);
+    });
     const groups = new Map<string, LintPolicyChange & { readonly units: string[] }>();
     for (const unit of judged.length === 0 ? [undefined] : judged) {
       const now = settingIn(after, unit);
       const then = settingIn(before, unit);
       if (effect(before, then) === effect(after, now)) continue;
-      const [counted, counts] = [before, after].map((policy) => packageRules(policy).get(ruleId)?.count);
       const change = {
         ...(now === undefined ? {} : { after: now }),
         ...(then === undefined ? {} : { before: then }),
-        ...(now === undefined || then === undefined || counted === undefined || counts === undefined || counted === counts
+        ...(now === undefined || then === undefined || read === undefined || reads === undefined || read === reads
           ? {}
-          : { counts: { after: counts, before: counted } }),
+          : { judges: { after: reads, before: read } }),
       };
       const key = JSON.stringify(change);
       const group = groups.get(key) ?? { ...change, ruleId, units: [] };

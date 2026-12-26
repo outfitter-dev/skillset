@@ -9,11 +9,11 @@ export type RuleId = keyof Rules;
 /** Every preset of this package that a policy can list under `extends`. */
 export type PresetName = keyof typeof manifest.presets;
 
-/** What a policy can set for each rule. A rule that counts has a limit. */
+/** What a policy can set for each rule. A rule with a `max` has a limit. */
 export type RuleSettings = {
   readonly [Id in RuleId]?:
     | Severity
-    | (Rules[Id] extends { readonly count: string }
+    | (Rules[Id] extends { readonly max: number }
         ? { readonly max?: number; readonly severity?: Severity }
         : { readonly severity: Severity });
 };

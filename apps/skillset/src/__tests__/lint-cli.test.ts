@@ -786,6 +786,107 @@ describe("lint packages", () => {
     expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(`${SHORT}: doesn't apply, now error over 7`);
   });
 
+  test("a rule with a condition reports, explains and compares like a counted one", async () => {
+    const EXPANDED = "acme/expanded";
+    const USAGE = "acme/usage";
+    const REACH = "acme/reach";
+    const conditions = (fact = "bodyCharacters") => [
+      "version: 1",
+      "namespace: acme",
+      "rules:",
+      `  ${EXPANDED}:`,
+      "    subject: skill",
+      `    when: { fact: ${fact}, phase: rendered, gt: max }`,
+      "    max: 10",
+      "    message: Too much loads with the skill",
+      "    examples:",
+      `      - { facts: { ${fact}: { source: 1, rendered: 10 } }, expect: pass }`,
+      `      - { facts: { ${fact}: { source: 1, rendered: 11 } }, expect: finding }`,
+      `  ${REACH}:`,
+      "    subject: workspace",
+      "    when: { fact: sharedReaderCount, gt: max }",
+      "    max: 0",
+      "    message: A shared file is read",
+      "    examples:",
+      "      - { facts: { sharedReaderCount: 0 }, expect: pass }",
+      "      - { facts: { sharedReaderCount: 1 }, expect: finding }",
+      `  ${USAGE}:`,
+      "    subject: skill",
+      "    when: { heading: Notes, level: 2, phase: source }",
+      "    message: Move notes out of the skill",
+      "    examples:",
+      `      - { body: "## Notes\\n", expect: finding }`,
+      `      - { body: "~~~\\n## Notes\\n~~~\\n", expect: pass }`,
+    ].join("\n");
+    const root = await contractFixture({
+      ...WITHOUT_POLICY,
+      ".skillset/shared/inner.md": "Inner text that is long enough to count.\n",
+      ".skillset/skills/beta/SKILL.md": skill("beta", "# Beta\n\n```md\n## Notes\n```"),
+      ".skillset/skills/gamma/SKILL.md": skill("gamma", "# Gamma\n\n## Notes"),
+      "lint/acme/skillset.lint-package.yaml": conditions(),
+      "skillset.lint.yaml": `version: 1\npackages: { acme: ./lint/acme }\nrules: { ${EXPANDED}: { max: 30 } }\n`,
+    });
+    const { exitCode, report } = await lint(root);
+    expect(exitCode).toBe(0);
+    expect(report.findings).toMatchObject([
+      {
+        // Alpha is one line as authored. What it includes is what loads, and the include is where to look.
+        contributors: [{ path: ".skillset/shared/outer.md" }],
+        message: "Too much loads with the skill: body characters (rendered) is 50; the limit is 30",
+        owners: ["skill:alpha"],
+        phase: "rendered",
+        range: { line: 6, path: ".skillset/skills/alpha/SKILL.md" },
+        ruleId: EXPANDED,
+        threshold: { max: 30, unit: "characters" },
+      },
+      {
+        // Inner is read by alpha through outer. One finding names the file that reaches furthest.
+        actual: 1,
+        message: "A shared file is read: shared reader count is 1; the limit is 0",
+        owners: ["workspace"],
+        range: { path: ".skillset/shared/inner.md" },
+        ruleId: REACH,
+      },
+      {
+        // Beta has the same line inside a code fence, and is not reported.
+        message: 'Move notes out of the skill: heading "Notes" on line 8',
+        owners: ["skill:gamma"],
+        phase: "source",
+        range: { line: 8, path: ".skillset/skills/gamma/SKILL.md" },
+        ruleId: USAGE,
+        severity: "warning",
+      },
+    ]);
+    expect(report.coverage.filter(({ ruleId }) => ruleId.startsWith("acme/"))).toMatchObject([
+      { evaluated: 3, ruleId: EXPANDED, state: "ran" },
+      { evaluated: 1, ruleId: REACH, state: "ran" },
+      { evaluated: 3, ruleId: USAGE, state: "ran" },
+    ]);
+
+    const gamma = flat((await runSkillsetCli("explain", ".skillset/skills/gamma/SKILL.md", "--root", root)).stdout);
+    expect(gamma).toContain(`${EXPANDED}: warning over 30 (severity: package acme in lint/acme; limit: skillset.lint.yaml)`);
+    expect(gamma).toContain(`${USAGE}: warning (package acme in lint/acme)`);
+
+    // The shared file has no unit of its own, and the finding that points at it still shows.
+    expect(flat((await runSkillsetCli("explain", ".skillset/shared/inner.md", "--root", root)).stdout)).toContain("A shared file is read: shared reader count is 1; the limit is 0");
+
+    // A rule that reads no max takes none, in a policy as in the types.
+    await Bun.write(join(root, "skillset.lint.yaml"), `version: 1\npackages: { acme: ./lint/acme }\nrules: { ${USAGE}: { max: 1 } }\n`);
+    const refused = await runSkillsetCli("check", "--only", "lint", "--root", root);
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.stderr).toContain(`rules.${USAGE} has an unknown key "max"; expected severity`);
+
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\npackages: { acme: ./lint/acme }\n");
+    await commitFixture(root);
+    await Bun.write(join(root, "lint/acme/skillset.lint-package.yaml"), conditions("bodyLines"));
+    const since = await lint(root, "--since", "HEAD");
+    expect(since.report.selection?.policyChanges).toMatchObject({
+      state: "observed",
+      value: [{ judges: { after: "bodyLines (rendered) > max", before: "bodyCharacters (rendered) > max" }, ruleId: EXPANDED }],
+    });
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain("it judged bodyCharacters (rendered) > max, and now judges bodyLines (rendered) > max");
+  });
+
   test("--since trusts a pin that did not move, and says so when the pinned version is no longer installed", async () => {
     const root = await contractFixture({ ...WITHOUT_POLICY, ...installed("1.2.0"), ".gitignore": "node_modules/", "skillset.lint.yaml": pinned("1.2.0") });
     await commitFixture(root);

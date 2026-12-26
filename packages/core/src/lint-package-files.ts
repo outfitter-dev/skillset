@@ -6,6 +6,7 @@ import { LintPolicyError, parseLintPackage, type LintPackageRef } from "@skillse
 import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "./fs-existence";
 import { parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
 import { findLink } from "./lint-source-links";
+import { markdownHeadings } from "./markdown-headings";
 import { isPathInside, isRelativePathInside, logicalDiagnosticPath } from "./path";
 import { realpath } from "./workspace-fs";
 
@@ -58,7 +59,7 @@ async function readManifest(read: ReadPolicyFile, identity: LintPackageSource["i
   }
   if (found.length > 1) throw new LintPolicyError(`found ${found.map(({ file }) => file).join(" and ")}; keep one manifest`);
   try {
-    const parsed = parseLintPackage(parseData(manifest.file, manifest.text));
+    const parsed = parseLintPackage(parseData(manifest.file, manifest.text), markdownHeadings);
     if (parsed.namespace !== identity.namespace) {
       throw new LintPolicyError(`its namespace is ${parsed.namespace}, so declare it as packages.${parsed.namespace}`);
     }
