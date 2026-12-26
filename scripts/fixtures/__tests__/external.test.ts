@@ -1,7 +1,7 @@
 import * as adoptionFindings from "../../../packages/core/src/adoption-findings";
 import { expect, spyOn, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../test-helpers/skillset-config";
-import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { createOperationReport } from "@skillset/core/internal/report";
@@ -135,6 +135,19 @@ test("compareTrees flags dropped files that a generated file still names", async
   expect(comparison.referencedOmissions).toEqual([
     { path: "index.js", referencedBy: ["scripts/start.sh"] },
   ]);
+});
+
+test("findReferencedOmissions skips symlinks, including dangling ones", async () => {
+  const generated = await fixture({ "run.sh": "node index.js\n" });
+  await symlink("missing-target.sh", join(generated, "dangling.sh"));
+
+  const found = await findReferencedOmissions(
+    generated,
+    ["dangling.sh", "run.sh"],
+    ["index.js"]
+  );
+
+  expect(found).toEqual([{ path: "index.js", referencedBy: ["run.sh"] }]);
 });
 
 test("findReferencedOmissions matches whole path tokens only", async () => {

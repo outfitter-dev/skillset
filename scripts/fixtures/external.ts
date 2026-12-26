@@ -24,7 +24,7 @@
  * harden into assertions once the numbers settle.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
 import type { SkillsetRenderResult } from "@skillset/core";
@@ -275,7 +275,8 @@ function referencePattern(path: string): RegExp {
 
 /**
  * Find unexplained original-only files that some generated file still names.
- * Reads only generated files, skips any over {@link REFERENCE_SCAN_MAX_BYTES},
+ * Reads only regular generated files, skips symlinks and any file over
+ * {@link REFERENCE_SCAN_MAX_BYTES},
  * and returns results sorted by path for deterministic reports.
  */
 export async function findReferencedOmissions(
@@ -289,7 +290,9 @@ export async function findReferencedOmissions(
   const referencedBy = new Map<string, string[]>();
   for (const generatedPath of [...generatedPaths].sort(compareStrings)) {
     const absolute = join(generatedRoot, generatedPath);
-    const info = await stat(absolute);
+    // lstat, not stat: a symlink (possibly dangling or pointing outside the
+    // tree) is compared by its target elsewhere and is never read here.
+    const info = await lstat(absolute);
     if (!info.isFile() || info.size > REFERENCE_SCAN_MAX_BYTES) {continue;}
     const text = await readFile(absolute, "utf-8");
     for (const { path, pattern } of patterns) {
