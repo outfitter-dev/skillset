@@ -380,3 +380,25 @@ function validEvidence(
     ...overrides,
   };
 }
+
+describe("SET-468 Codex marketplace catalogs", () => {
+  test("records the home and repository catalogs Codex 0.154.0 reads, in order", () => {
+    const evidence = listProviderLocationEvidence().find((entry) => entry.surface === "codex-cli");
+    const catalogs = (evidence?.facts ?? []).flatMap((fact) =>
+      fact.kind === "marketplace" && fact.status === "verified" && fact.path.endsWith(".json") ? [fact.path] : []
+    );
+    expect(catalogs).toEqual([
+      "$HOME/.agents/plugins/marketplace.json",
+      "$HOME/.agents/plugins/api_marketplace.json",
+      "$HOME/.claude-plugin/marketplace.json",
+      "$HOME/.cursor-plugin/marketplace.json",
+      "<repo-root>/.agents/plugins/marketplace.json",
+      "<repo-root>/.agents/plugins/api_marketplace.json",
+      "<repo-root>/.claude-plugin/marketplace.json",
+      "<repo-root>/.cursor-plugin/marketplace.json",
+    ]);
+    expect(evidence?.sources).toContainEqual(expect.objectContaining({
+      url: "https://github.com/openai/codex/blob/6b9826e3aa83b1a5947db50f4332cb9c65f1b340/codex-rs/core-plugins/src/marketplace.rs",
+    }));
+  });
+});
