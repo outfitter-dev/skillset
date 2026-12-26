@@ -156,4 +156,9 @@ export interface ManagedProjection {
   readonly emitterFormatVersion: number;
   readonly inputHash: string;
   readonly surfaces: readonly PlannedSurface[];
+  /**
+   * Paths owned by targets this run does not manage. Apply leaves them alone
+   * and carries their ownership history forward unchanged.
+   */
+  readonly preservedPaths?: readonly string[];
 }

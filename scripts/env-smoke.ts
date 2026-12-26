@@ -8,10 +8,53 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const root = path.join(import.meta.dir, "..");
+
+const BARE_IMPORT =
+  /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'./][^"']*)\1/gu;
+
+/** The package a bare specifier names: `@scope/name` or `name`. */
+const packageOf = (specifier: string): string => {
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] ?? "");
+};
+
+/**
+ * Every bare import in packed code and declarations must name a declared
+ * dependency or a Node built-in, so a consumer that type-checks with
+ * `skipLibCheck: false` (or reads the files directly) resolves all of them.
+ * Comments are skipped so documentation examples do not count as imports.
+ */
+const assertResolvablePackedImports = async (
+  files: Map<string, Blob>,
+  manifest: { dependencies?: Record<string, string> }
+): Promise<void> => {
+  const declared = new Set(Object.keys(manifest.dependencies ?? {}));
+  const unresolvable: string[] = [];
+  for (const [name, file] of files) {
+    if (!/\.(?:ts|js|mjs)$/u.test(name)) {
+      continue;
+    }
+    const code = (await file.text())
+      .replace(/\/\*[\s\S]*?\*\//gu, "")
+      .replace(/^\s*\/\/.*$/gmu, "");
+    for (const match of code.matchAll(BARE_IMPORT)) {
+      const specifier = match[2] ?? "";
+      if (specifier.startsWith("node:") || isBuiltin(specifier)) {
+        continue;
+      }
+      if (!declared.has(packageOf(specifier))) {
+        unresolvable.push(`${name}: ${specifier}`);
+      }
+    }
+  }
+  assert.deepEqual(unresolvable, [], "Packed files import undeclared packages");
+};
+
 const smoke = await mkdtemp(path.join(tmpdir(), "skillset-env-pack-"));
 try {
   await Bun.$`bun pm pack --destination ${smoke} --quiet`.cwd(
@@ -29,7 +72,6 @@ try {
   for (const file of [
     "LICENSE",
     "NOTICE.md",
-    "src/index.ts",
     "dist/index.js",
     "dist/types/index.d.ts",
     "dist/jsonc-parser-LICENSE.md",
@@ -51,6 +93,7 @@ try {
   const packedManifest = files.get("package/package.json");
   assert.ok(packedManifest);
   const manifest = await packedManifest.json();
+  await assertResolvablePackedImports(files, manifest);
   assert.notEqual(manifest.private, true, "Env must be publishable");
   assert.equal(manifest.publishConfig?.access, "public");
   assert.equal(manifest.dependencies["@skillset/core"], undefined);

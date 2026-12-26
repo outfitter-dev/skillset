@@ -10,7 +10,7 @@
 
 import { ok } from "../config/result";
 import type { Result } from "../config/result";
-import type { BinerConfig } from "../config/schema";
+import type { BinerConfig, Target } from "../config/schema";
 import { planJsonWrite } from "./project-json";
 import { hasProvenanceMarker, inputHash } from "./provenance";
 import { EMITTER_FORMAT_VERSION } from "./types";
@@ -27,8 +27,12 @@ export const compileProjection = (
   config: BinerConfig,
   adapters: readonly EmitterAdapter[],
   binerTomlSource: string,
-  surfaceCompilers: readonly NativeSurfaceCompiler[] = []
+  surfaceCompilers: readonly NativeSurfaceCompiler[] = [],
+  managedTargets?: readonly Target[]
 ): Result<ManagedProjection> => {
+  // Without a managed list every registered target may be retired.
+  const manages = (target: Target): boolean =>
+    managedTargets === undefined || managedTargets.includes(target);
   const hash = inputHash(binerTomlSource);
   const byTarget = new Map(adapters.map((a) => [a.target, a]));
   const surfaces: PlannedSurface[] = [];
@@ -40,6 +44,17 @@ export const compileProjection = (
       errors.push(`surface:${compiler.id} is registered more than once`);
     }
     compilerIds.add(compiler.id);
+  }
+
+  // Shared surfaces that an unmanaged, unselected target would activate stay
+  // with that target's owner, so they are never retired here.
+  const unmanagedSurfaceIds = new Set<string>();
+  for (const adapter of adapters) {
+    if (!config.targets.includes(adapter.target) && !manages(adapter.target)) {
+      for (const id of adapter.activates ?? []) {
+        unmanagedSurfaceIds.add(id);
+      }
+    }
   }
 
   const activeSurfaceIds = new Set<string>();
@@ -73,10 +88,24 @@ export const compileProjection = (
     }
   };
 
+  // Paths an unmanaged target owns keep their ownership history on apply.
+  const preservedPaths = new Set<string>();
+  const preserve = (planned: readonly PlannedSurface[]): void => {
+    for (const surface of planned) {
+      preservedPaths.add(surface.path);
+    }
+  };
+
   for (const compiler of surfaceCompilers) {
     const owner = `surface:${compiler.id}`;
+    const shared = unmanagedSurfaceIds.has(compiler.id);
+    if (shared) {
+      preserve(compiler.retire({ inputHash: hash }));
+    }
     if (!activeSurfaceIds.has(compiler.id)) {
-      collect(owner, compiler.retire({ inputHash: hash }));
+      if (!shared) {
+        collect(owner, compiler.retire({ inputHash: hash }));
+      }
       continue;
     }
     const planned = compiler.plan(config, { inputHash: hash });
@@ -84,7 +113,13 @@ export const compileProjection = (
       errors.push(...planned.errors);
       continue;
     }
-    collect(owner, planned.value);
+    // A surface an unmanaged target still uses is never retired here.
+    collect(
+      owner,
+      shared
+        ? planned.value.filter((surface) => surface.kind !== "retire-file")
+        : planned.value
+    );
   }
 
   for (const target of config.targets) {
@@ -102,11 +137,14 @@ export const compileProjection = (
   }
 
   for (const adapter of adapters) {
-    if (!config.targets.includes(adapter.target)) {
-      collect(
-        `target:${adapter.target}`,
-        adapter.retire?.({ inputHash: hash }) ?? []
-      );
+    if (config.targets.includes(adapter.target)) {
+      continue;
+    }
+    const retired = adapter.retire?.({ inputHash: hash }) ?? [];
+    if (manages(adapter.target)) {
+      collect(`target:${adapter.target}`, retired);
+    } else {
+      preserve(retired);
     }
   }
 
@@ -116,6 +154,9 @@ export const compileProjection = (
   return ok({
     emitterFormatVersion: EMITTER_FORMAT_VERSION,
     inputHash: hash,
+    ...(preservedPaths.size === 0
+      ? {}
+      : { preservedPaths: [...preservedPaths].sort() }),
     surfaces,
   });
 };

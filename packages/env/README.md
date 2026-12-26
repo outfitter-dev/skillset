@@ -35,6 +35,20 @@ if (
 }
 ```
 
+## Leaving other targets alone
+
+When the source stops selecting a target, `check`, `apply` and `doctor` retire the files they wrote for it. A consumer that manages only some targets can pass `managedTargets` in the source input. Only those targets, and the shared files that only they produce, are retired; files of other targets stay as they are and are not reported.
+
+```ts
+check(process.cwd(), process.env, {
+  source,
+  value,
+  managedTargets: ["claude", "codex", "bb", "cursor"],
+});
+```
+
+Without `managedTargets`, every registered target the source does not select is retired, as before.
+
 ## Files shared with a host
 
 Some hosts keep their own settings in a file this package also writes. A rewrite keeps the host's other settings and always sets the managed fields back to the declared values, so change those in the environment source.
@@ -51,6 +65,6 @@ If a pull updates both a generated BB setup script and its environment declarati
 
 ## Runtimes and packed consumers
 
-The package supports Bun and Node 20 or newer. Bun uses the TypeScript source export. A packed install exposes built ESM to Node and declarations compatible with TypeScript Bundler and NodeNext resolution. The Node entry bundles the JSONC implementation and its MIT notice so consumers can bundle the package again. Its other runtime dependencies install separately. `bun pm pack` builds that entry through the package's `prepack` script. The archive includes the source, MIT license and Biner/Climb attribution.
+The package supports Bun and Node 20 or newer. A packed install exposes built ESM to Node and declarations compatible with TypeScript Bundler and NodeNext resolution. The Node entry bundles the JSONC implementation and its MIT notice so consumers can bundle the package again. Its other runtime dependencies install separately. `bun pm pack` builds that entry through the package's `prepack` script. The archive includes the MIT license and Biner/Climb attribution. It does not ship the TypeScript source, which imports workspace packages that are not published.
 
-`bun scripts/env-smoke.ts` packs and installs the archive outside the workspace and exercises its public API under both runtimes. It checks multiline TOML quote preservation, repeated Codex apply and refusal to rewrite foreign date/time values.
+`bun scripts/env-smoke.ts` packs and installs the archive outside the workspace and exercises its public API under both runtimes. It checks that every bare import in the packed code and declarations names a declared dependency or a Node built-in, multiline TOML quote preservation, repeated Codex apply and refusal to rewrite foreign date/time values.

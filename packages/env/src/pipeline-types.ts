@@ -1,4 +1,4 @@
-import type { BinerConfig } from "./config/schema";
+import type { BinerConfig, Target } from "./config/schema";
 import type { ResolvedWrite } from "./emit/project";
 import type { ManagedProjection } from "./emit/types";
 import type { StateManifest } from "./ownership/state";
@@ -19,4 +19,11 @@ export interface LoadedRepo {
 export interface SourceInput {
   readonly value: unknown;
   readonly source: string;
+  /**
+   * The targets this consumer manages. When set, only these targets (and the
+   * shared surfaces only they activate) are retired when the source does not
+   * select them; files of other targets are left alone. When omitted, every
+   * registered target the source does not select is retired.
+   */
+  readonly managedTargets?: readonly Target[];
 }

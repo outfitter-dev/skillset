@@ -84,7 +84,8 @@ export const loadRepo = (
     config.value,
     ADAPTERS,
     source,
-    SURFACE_COMPILERS
+    SURFACE_COMPILERS,
+    input?.managedTargets
   );
   if (!projection.ok) {
     return projection;
