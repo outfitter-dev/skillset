@@ -324,7 +324,8 @@ export const manifestAfterApply = (
   emitterFormatVersion: number,
   inputHash: string,
   writes: readonly ResolvedWrite[],
-  previous: StateManifest | null = null
+  previous: StateManifest | null = null,
+  preservedPaths: readonly string[] = []
 ): Omit<StateManifest, "generator"> => {
   const files: Record<string, FileRecord> = {};
   for (const write of writes) {
@@ -337,6 +338,13 @@ export const manifestAfterApply = (
         : { lastManagedHash: contentHash(write.managedContent.desired) }),
       ...(claudeLinks === undefined ? {} : { claudeLinks }),
     };
+  }
+  // Targets this apply does not manage keep their last-emitted records.
+  for (const path of preservedPaths) {
+    const record = previous?.files[path];
+    if (record !== undefined && files[path] === undefined) {
+      files[path] = record;
+    }
   }
   return { emitterFormatVersion, files, inputHash };
 };

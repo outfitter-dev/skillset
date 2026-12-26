@@ -218,7 +218,8 @@ export const apply = (
           EMITTER_FORMAT_VERSION,
           repo.projection.inputHash,
           owned,
-          repo.state
+          repo.state,
+          repo.projection.preservedPaths
         )
       );
     } catch (error) {

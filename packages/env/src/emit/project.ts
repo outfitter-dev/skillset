@@ -88,10 +88,22 @@ export const compileProjection = (
     }
   };
 
+  // Paths an unmanaged target owns keep their ownership history on apply.
+  const preservedPaths = new Set<string>();
+  const preserve = (planned: readonly PlannedSurface[]): void => {
+    for (const surface of planned) {
+      preservedPaths.add(surface.path);
+    }
+  };
+
   for (const compiler of surfaceCompilers) {
     const owner = `surface:${compiler.id}`;
+    const shared = unmanagedSurfaceIds.has(compiler.id);
+    if (shared) {
+      preserve(compiler.retire({ inputHash: hash }));
+    }
     if (!activeSurfaceIds.has(compiler.id)) {
-      if (!unmanagedSurfaceIds.has(compiler.id)) {
+      if (!shared) {
         collect(owner, compiler.retire({ inputHash: hash }));
       }
       continue;
@@ -101,7 +113,13 @@ export const compileProjection = (
       errors.push(...planned.errors);
       continue;
     }
-    collect(owner, planned.value);
+    // A surface an unmanaged target still uses is never retired here.
+    collect(
+      owner,
+      shared
+        ? planned.value.filter((surface) => surface.kind !== "retire-file")
+        : planned.value
+    );
   }
 
   for (const target of config.targets) {
@@ -119,11 +137,14 @@ export const compileProjection = (
   }
 
   for (const adapter of adapters) {
-    if (!config.targets.includes(adapter.target) && manages(adapter.target)) {
-      collect(
-        `target:${adapter.target}`,
-        adapter.retire?.({ inputHash: hash }) ?? []
-      );
+    if (config.targets.includes(adapter.target)) {
+      continue;
+    }
+    const retired = adapter.retire?.({ inputHash: hash }) ?? [];
+    if (manages(adapter.target)) {
+      collect(`target:${adapter.target}`, retired);
+    } else {
+      preserve(retired);
     }
   }
 
@@ -133,6 +154,9 @@ export const compileProjection = (
   return ok({
     emitterFormatVersion: EMITTER_FORMAT_VERSION,
     inputHash: hash,
+    ...(preservedPaths.size === 0
+      ? {}
+      : { preservedPaths: [...preservedPaths].sort() }),
     surfaces,
   });
 };

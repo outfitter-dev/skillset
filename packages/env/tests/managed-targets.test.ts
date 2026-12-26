@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import { T3_PROJECT_PATH } from "../src/adapters/t3code";
+import { WORKTREEINCLUDE_PATH } from "../src/surfaces/worktreeinclude";
 import type { Target } from "../src/config/schema";
 import { apply, check, doctor } from "../src/pipeline";
 import type { SourceInput } from "../src/pipeline-types";
@@ -77,6 +78,47 @@ describe("managed targets limit retirement", () => {
         ? checked.value.report.refusals
         : checked.errors;
       expect(errors.join("\n")).toContain(T3_PROJECT_PATH);
+    } finally {
+      sb.cleanup();
+    }
+  });
+});
+
+describe("managed targets keep the history of targets they leave alone", () => {
+  test("a later apply of the skipped target still refuses a hand edit", () => {
+    const { sb, t3, t3Path } = withManagedT3();
+    try {
+      unwrap(apply(sb.repo, sb.env, input(BB_SOURCE, ["bb"])));
+      const edited = t3.replace(
+        "./scripts/bootstrap.sh",
+        "./scripts/local-bootstrap.sh"
+      );
+      expect(edited).not.toBe(t3);
+      writeFileSync(t3Path, edited);
+
+      const reapplied = apply(sb.repo, sb.env, input(T3_SOURCE));
+      const errors = reapplied.ok
+        ? reapplied.value.report.refusals
+        : reapplied.errors;
+      expect(errors.join("\n")).toContain(T3_PROJECT_PATH);
+      expect(readFileSync(t3Path, "utf-8")).toBe(edited);
+    } finally {
+      sb.cleanup();
+    }
+  });
+
+  test("a surface an unmanaged target shares is not retired", () => {
+    const sb = sandbox(true);
+    try {
+      const claude = `version = 1\ntargets = ["claude"]\n[share]\ncopy = [".env"]\n`;
+      unwrap(apply(sb.repo, sb.env, input(claude)));
+      const includePath = nodePath.join(sb.repo, WORKTREEINCLUDE_PATH);
+      const include = readFileSync(includePath, "utf-8");
+
+      const applied = unwrap(apply(sb.repo, sb.env, input(BB_SOURCE, ["bb"])));
+      expect(applied.report.refusals).toEqual([]);
+      expect(applied.written).not.toContain(WORKTREEINCLUDE_PATH);
+      expect(readFileSync(includePath, "utf-8")).toBe(include);
     } finally {
       sb.cleanup();
     }
