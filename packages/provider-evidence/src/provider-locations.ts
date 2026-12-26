@@ -148,6 +148,14 @@ const cursorHookFiles = [
   },
 ] as const;
 
+/** Codex checks each root for these catalogs in order and reads the first that exists. */
+const CODEX_MARKETPLACE_CATALOGS = [
+  ".agents/plugins/marketplace.json",
+  ".agents/plugins/api_marketplace.json",
+  ".claude-plugin/marketplace.json",
+  ".cursor-plugin/marketplace.json",
+] as const;
+
 const entries = [
   evidence({
     facts: [
@@ -237,6 +245,7 @@ const entries = [
         "<installed-plugin-root>/skills/<skill>/SKILL.md"
       ),
       verified("marketplace", "${CODEX_HOME}/.tmp/marketplaces/<marketplace>"),
+      ...codexMarketplaceCatalogs(),
       verified(
         "marketplace",
         "${CODEX_HOME}/config.toml",
@@ -638,6 +647,17 @@ function unknown(
   return { kind, reason, status: "unknown" };
 }
 
+function codexMarketplaceCatalogs(): readonly ProviderLocationFact[] {
+  const roots = [
+    { note: "Personal catalog; the first listed catalog that exists under the home directory wins.", root: "$HOME" },
+    { note: "Workspace catalog directly under the working directory the client passes; checked before its Git root, and found without a Git repository.", root: "<cwd>" },
+    { note: "Repository catalog at the working directory's Git root; used only when the working directory itself has none.", root: "<repo-root>" },
+  ] as const;
+  return roots.flatMap(({ note, root }) =>
+    CODEX_MARKETPLACE_CATALOGS.map((catalog) => verified("marketplace", `${root}/${catalog}`, note))
+  );
+}
+
 function codexSources(): readonly ProviderLocationSource[] {
   const revision = "6b9826e3aa83b1a5947db50f4332cb9c65f1b340";
   return [
@@ -654,6 +674,14 @@ function codexSources(): readonly ProviderLocationSource[] {
     {
       note: "Released Codex 0.154.0 marketplace installation root.",
       url: `https://github.com/openai/codex/blob/${revision}/codex-rs/core-plugins/src/installed_marketplaces.rs`,
+    },
+    {
+      note: "Released Codex 0.154.0 marketplace catalog discovery: the home directory, then each working directory and, failing that, its Git root, each checked for four catalog paths in order.",
+      url: `https://github.com/openai/codex/blob/${revision}/codex-rs/core-plugins/src/marketplace.rs`,
+    },
+    {
+      note: "Rolling plugin packaging docs naming the repository, legacy-compatible and personal catalogs, checked 2026-12-26.",
+      url: "https://developers.openai.com/plugins/build/plugins",
     },
   ];
 }
