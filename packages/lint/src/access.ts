@@ -74,3 +74,5 @@ export const widestAccess = (left: LintAccess, right: LintAccess): LintAccess =>
   onlyGranted: left.onlyGranted === true && right.onlyGranted === true,
   limits: left.limits.filter((limit) => right.limits.includes(limit)),
 });
+
+// FOR-77 trial marker, never merged.
