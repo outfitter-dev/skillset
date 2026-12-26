@@ -381,6 +381,16 @@ describe("a package rule with a condition", () => {
         subject: "skill",
         when: { all: [{ fact: "descriptionCharacters", gt: 0, phase: "source" }, { not: { phase: "rendered", present: true, property: "license" } }] },
       },
+      "acme/no-license": {
+        ...text,
+        examples: [
+          { expect: "finding", facts: { bodyCharacters: 1 }, properties: { license: "MIT" } },
+          { expect: "pass", facts: { bodyCharacters: 1 }, properties: { license: null } },
+        ],
+        message: "A skill leaves its license to the repository",
+        subject: "skill",
+        when: { any: [{ fact: "bodyCharacters", gt: 100, phase: "source" }, { phase: "rendered", present: true, property: "license" }] },
+      },
       "acme/low": {
         ...text,
         examples: [
@@ -464,6 +474,21 @@ describe("a package rule with a condition", () => {
       severity: "warning",
       targets: ["claude"],
       threshold: { max: 100, unit: "characters" },
+    }]);
+  });
+
+  test("a value that is set names the copies that carry it, and not its text", async () => {
+    const set = facts([skillUnit("s")], [
+      fact("skill/bodyCharacters", "s", seen(40)),
+      fact("skill/license", "s", seen("MIT"), rendered("claude/s/SKILL.md")),
+      fact("skill/license", "s", absent, rendered("codex/s/SKILL.md", "codex")),
+    ]);
+    const { findings } = await run("acme/no-license", set);
+    expect(findings).toMatchObject([{
+      artifacts: ["claude/s/SKILL.md"],
+      message: "A skill leaves its license to the repository: license (rendered) is set",
+      phase: "rendered",
+      targets: ["claude"],
     }]);
   });
 

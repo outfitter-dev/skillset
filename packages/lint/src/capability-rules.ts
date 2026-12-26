@@ -275,6 +275,7 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
 const describeMatch = ({ leaf, source, value }: LintWhenMatch<LintFact>): string => {
   const phase = lintFacts[source.id].phases.length === 1 ? "" : ` (${source.phase})`;
   if (leaf.fact !== undefined) return `${words(leaf.fact)}${phase} is ${format(Number(value))}`;
+  if (leaf.present !== undefined) return `${leaf.property}${phase} is set`;
   if (leaf.property !== undefined) return `${leaf.property}${phase} is ${JSON.stringify(value)}`;
   const { line, text } = value as LintHeading;
   return `heading ${JSON.stringify(text)}${source.phase === "source" ? ` on line ${line}` : " in the rendered body"}`;

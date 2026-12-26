@@ -240,7 +240,7 @@ const matchesIn = (leaf: LintWhenLeaf, max: number | undefined, value: number | 
     if (against === undefined) throw new TypeError(`${leaf.fact} is compared with max, and the rule has none`);
     return typeof value === "number" && TESTS[operator](value, against) ? [value] : [];
   }
-  if (leaf.property !== undefined) return typeof value === "string" && value === leaf.equals ? [value] : [];
+  if (leaf.property !== undefined) return typeof value === "string" && (leaf.present === true || value === leaf.equals) ? [value] : [];
   return typeof value === "string" || typeof value === "number"
     ? []
     : value.filter(({ level, text }) => text === leaf.heading && (leaf.level === undefined || leaf.level === level));
@@ -262,7 +262,7 @@ const judgeLeaf = <Source>(leaf: LintWhenLeaf, max: number | undefined, readings
   if (leaf.present !== undefined) {
     // Presence asks whether the value exists, so a value that does not is an answer.
     if (!observed && unknown !== undefined) return unknown;
-    return observed === leaf.present ? { matches: [], state: "true" } : { state: "false" };
+    return observed === leaf.present ? { matches, state: "true" } : { state: "false" };
   }
   if (matches.length > 0) return { matches, state: "true" };
   if (unknown !== undefined) return unknown;
