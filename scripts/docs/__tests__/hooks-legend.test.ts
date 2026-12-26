@@ -58,7 +58,7 @@ test("retains native PreToolUse constraints and makes field-level evidence gaps 
   });
   const cursorInput = legend.providers.cursor.events.preToolUse?.input;
   expect(cursorInput && "fields" in cursorInput ? cursorInput.fields : []).toEqual(
-    expect.arrayContaining([{ name: "tool_input", required: false }, { name: "conversation_id", required: true }])
+    expect.arrayContaining([{ name: "tool_input", required: null }, { name: "conversation_id", required: true }])
   );
   expect(legend.events.PreToolUse?.providers.cursor.fidelity).toBe("partial");
 });

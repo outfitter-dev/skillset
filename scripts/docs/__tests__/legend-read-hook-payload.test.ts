@@ -230,3 +230,21 @@ test("withholds a shell command unless content is requested", () => {
   });
   expect(fields.shellCommand).toEqual({ nativeField: "tool_input.command", status: "withheld" });
 });
+
+test("does not report the directory after a shell command as where it started", () => {
+  // A successful `cd src` leaves the after-tool payload's cwd at the new directory.
+  for (const [target, hookEventName] of [
+    ["claude", "PostToolUse"],
+    ["claude", "PostToolUseFailure"],
+    ["codex", "PostToolUse"],
+  ] as const) {
+    const after = read(target, {
+      cwd: "/repo/src",
+      hook_event_name: hookEventName,
+      tool_input: { command: "cd src" },
+      tool_name: "Bash",
+    }, true);
+    expect(after.fields.shellWorkingDirectory?.status).toBe("outOfScope");
+    expect(after.fields.shellCommand).toMatchObject({ status: "read", value: "cd src" });
+  }
+});

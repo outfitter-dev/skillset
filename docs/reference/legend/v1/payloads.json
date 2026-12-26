@@ -585,14 +585,12 @@
           "nativeFields": [
             "cwd"
           ],
-          "scope": "cwd on Bash and PowerShell calls in the same events as the shell command.",
+          "scope": "cwd on Bash and PowerShell calls in the events before a shell command runs.",
           "events": {
             "only": [
               "PreToolUse",
               "PermissionRequest",
               "PermissionDenied",
-              "PostToolUse",
-              "PostToolUseFailure",
               "PreSkillShellCommand"
             ]
           },
@@ -602,7 +600,7 @@
               "PowerShell"
             ]
           },
-          "reason": "Claude's shell tools take no working directory. cwd follows Claude into worktrees and after cd, so it is the directory the command starts in.",
+          "reason": "Claude's shell tools take no working directory. cwd follows Claude into worktrees and after cd, so before a command runs it is the directory the command starts in. After a command, cwd may already reflect a cd the command made, so after-tool events are left out.",
           "evidenceIds": [
             "claude:hooks-docs"
           ]
@@ -612,12 +610,11 @@
           "nativeFields": [
             "cwd"
           ],
-          "scope": "cwd on Bash calls in PreToolUse, PermissionRequest and PostToolUse input.",
+          "scope": "cwd on Bash calls in PreToolUse and PermissionRequest input.",
           "events": {
             "only": [
               "PreToolUse",
-              "PermissionRequest",
-              "PostToolUse"
+              "PermissionRequest"
             ]
           },
           "tools": {

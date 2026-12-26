@@ -6833,7 +6833,7 @@
             "fields": [
               {
                 "name": "command",
-                "required": false
+                "required": true
               },
               {
                 "name": "conversation_id",
@@ -6845,7 +6845,7 @@
               },
               {
                 "name": "duration",
-                "required": false
+                "required": true
               },
               {
                 "name": "generation_id",
@@ -6869,11 +6869,11 @@
               },
               {
                 "name": "output",
-                "required": false
+                "required": true
               },
               {
                 "name": "sandbox",
-                "required": false
+                "required": true
               },
               {
                 "name": "transcript_path",
@@ -7038,7 +7038,7 @@
             "fields": [
               {
                 "name": "command",
-                "required": false
+                "required": null
               },
               {
                 "name": "conversation_id",
@@ -7050,7 +7050,7 @@
               },
               {
                 "name": "cwd",
-                "required": false
+                "required": null
               },
               {
                 "name": "generation_id",
@@ -7074,7 +7074,7 @@
               },
               {
                 "name": "sandbox",
-                "required": false
+                "required": null
               },
               {
                 "name": "transcript_path",
@@ -7148,7 +7148,7 @@
             "fields": [
               {
                 "name": "attachments",
-                "required": false
+                "required": null
               },
               {
                 "name": "conversation_id",
@@ -7180,7 +7180,7 @@
               },
               {
                 "name": "prompt",
-                "required": false
+                "required": null
               },
               {
                 "name": "transcript_path",
@@ -7328,11 +7328,11 @@
               },
               {
                 "name": "cwd",
-                "required": false
+                "required": null
               },
               {
                 "name": "duration",
-                "required": false
+                "required": true
               },
               {
                 "name": "generation_id",
@@ -7356,19 +7356,19 @@
               },
               {
                 "name": "tool_input",
-                "required": false
+                "required": null
               },
               {
                 "name": "tool_name",
-                "required": false
+                "required": null
               },
               {
                 "name": "tool_output",
-                "required": false
+                "required": true
               },
               {
                 "name": "tool_use_id",
-                "required": false
+                "required": null
               },
               {
                 "name": "transcript_path",
@@ -7444,19 +7444,19 @@
               },
               {
                 "name": "cwd",
-                "required": false
+                "required": null
               },
               {
                 "name": "duration",
-                "required": false
+                "required": true
               },
               {
                 "name": "error_message",
-                "required": false
+                "required": true
               },
               {
                 "name": "failure_type",
-                "required": false
+                "required": true
               },
               {
                 "name": "generation_id",
@@ -7468,7 +7468,7 @@
               },
               {
                 "name": "is_interrupt",
-                "required": false
+                "required": true
               },
               {
                 "name": "model",
@@ -7484,15 +7484,15 @@
               },
               {
                 "name": "tool_input",
-                "required": false
+                "required": null
               },
               {
                 "name": "tool_name",
-                "required": false
+                "required": null
               },
               {
                 "name": "tool_use_id",
-                "required": false
+                "required": null
               },
               {
                 "name": "transcript_path",
@@ -7592,7 +7592,7 @@
             "fields": [
               {
                 "name": "agent_message",
-                "required": false
+                "required": null
               },
               {
                 "name": "conversation_id",
@@ -7604,7 +7604,7 @@
               },
               {
                 "name": "cwd",
-                "required": false
+                "required": null
               },
               {
                 "name": "generation_id",
@@ -7628,15 +7628,15 @@
               },
               {
                 "name": "tool_input",
-                "required": false
+                "required": null
               },
               {
                 "name": "tool_name",
-                "required": false
+                "required": null
               },
               {
                 "name": "tool_use_id",
-                "required": false
+                "required": null
               },
               {
                 "name": "transcript_path",
@@ -7722,7 +7722,7 @@
               },
               {
                 "name": "duration_ms",
-                "required": false
+                "required": true
               },
               {
                 "name": "error_message",
@@ -7730,7 +7730,7 @@
               },
               {
                 "name": "final_status",
-                "required": false
+                "required": true
               },
               {
                 "name": "generation_id",
@@ -7742,7 +7742,7 @@
               },
               {
                 "name": "is_background_agent",
-                "required": false
+                "required": true
               },
               {
                 "name": "model",
@@ -7758,11 +7758,11 @@
               },
               {
                 "name": "reason",
-                "required": false
+                "required": true
               },
               {
                 "name": "session_id",
-                "required": false
+                "required": true
               },
               {
                 "name": "transcript_path",
@@ -7838,7 +7838,7 @@
               },
               {
                 "name": "is_background_agent",
-                "required": false
+                "required": true
               },
               {
                 "name": "model",
@@ -7854,7 +7854,7 @@
               },
               {
                 "name": "session_id",
-                "required": false
+                "required": true
               },
               {
                 "name": "transcript_path",
@@ -7990,7 +7990,7 @@
               },
               {
                 "name": "is_parallel_worker",
-                "required": false
+                "required": true
               },
               {
                 "name": "model",
@@ -8006,27 +8006,27 @@
               },
               {
                 "name": "parent_conversation_id",
-                "required": false
+                "required": true
               },
               {
                 "name": "subagent_id",
-                "required": false
+                "required": true
               },
               {
                 "name": "subagent_model",
-                "required": false
+                "required": true
               },
               {
                 "name": "subagent_type",
-                "required": false
+                "required": true
               },
               {
                 "name": "task",
-                "required": false
+                "required": true
               },
               {
                 "name": "tool_call_id",
-                "required": false
+                "required": true
               },
               {
                 "name": "transcript_path",
@@ -8094,7 +8094,7 @@
             "fields": [
               {
                 "name": "agent_transcript_path",
-                "required": false
+                "required": true
               },
               {
                 "name": "conversation_id",
@@ -8106,11 +8106,11 @@
               },
               {
                 "name": "description",
-                "required": false
+                "required": true
               },
               {
                 "name": "duration_ms",
-                "required": false
+                "required": true
               },
               {
                 "name": "generation_id",
@@ -8122,11 +8122,11 @@
               },
               {
                 "name": "loop_count",
-                "required": false
+                "required": true
               },
               {
                 "name": "message_count",
-                "required": false
+                "required": true
               },
               {
                 "name": "model",
@@ -8142,27 +8142,27 @@
               },
               {
                 "name": "modified_files",
-                "required": false
+                "required": true
               },
               {
                 "name": "status",
-                "required": false
+                "required": true
               },
               {
                 "name": "subagent_type",
-                "required": false
+                "required": true
               },
               {
                 "name": "summary",
-                "required": false
+                "required": true
               },
               {
                 "name": "task",
-                "required": false
+                "required": true
               },
               {
                 "name": "tool_call_count",
-                "required": false
+                "required": true
               },
               {
                 "name": "transcript_path",
@@ -8978,7 +8978,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:583726a44b0bfab379bbcc8aba1973310b5a26930bbf73d5534606ea4b9728e0"
+      "contentHash": "sha256:14028a7c66129674546eb282bb937d969ee289437444d45b51267015ce4daa97"
     },
     "cursor:AfterTabFileEdit": {
       "basis": "provider-docs",
@@ -9022,7 +9022,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:27b996df8f161b770ae037dacf0020cdecfcb23a04a36996e18576ad37f00f0e"
+      "contentHash": "sha256:408898b4d98c02331c74969afe0e2fba0fc5340877d232fc87c620f4459cbf41"
     },
     "cursor:BeforeSubmitPrompt": {
       "basis": "provider-docs",
@@ -9033,7 +9033,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:603abc475aedbf3a5dee5366c782da8eb8d9f1e61a28be57385195554c9cbcc9"
+      "contentHash": "sha256:276f1adcd5c1c12f98dfd887e304c5ceb3d20421f424ee402d09a1751bae9896"
     },
     "cursor:BeforeTabFileRead": {
       "basis": "provider-docs",
@@ -9066,7 +9066,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:15dc3a003c78a5d96595c13762f3015a7f6da99c9844acb49e4cc5df28dcafdb"
+      "contentHash": "sha256:87fc72a39493bb3a1b7fad2c019e9466da1067c098058d317296f3c0ab181191"
     },
     "cursor:PostToolUseFailure": {
       "basis": "provider-docs",
@@ -9077,7 +9077,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:513d2cb38be3149bc5f2079d056bcf6850e161fc4d9580abd89457d85e07de9a"
+      "contentHash": "sha256:8e9c8f371d4bd3bde63afae56a1c23be3c9dccd7e9a49e528e61d30a4678d0f0"
     },
     "cursor:PreCompact": {
       "basis": "provider-docs",
@@ -9099,7 +9099,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:f8df11f50c0aaf0d704cb33b21cd69996c2a19ab08794cc68e3dfddcd3d38451"
+      "contentHash": "sha256:4d4fc0b22032ddfcb05002456fbad3e7c53cf697ba529e3f568261ea2deeb709"
     },
     "cursor:SessionEnd": {
       "basis": "provider-docs",
@@ -9110,7 +9110,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:6edb00131a30e6fc2b1204a66f9f6b37925c703b7f81d8767d9680f23044ab49"
+      "contentHash": "sha256:bd7fcff12b80b0170ad43dd2e74e3705c7d3effbf3848954b24ff1de691f20b3"
     },
     "cursor:SessionStart": {
       "basis": "provider-docs",
@@ -9121,7 +9121,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:5094c0eac79e38799c044009734aefc61733632509875d47a1bfcc9dcba4f3e6"
+      "contentHash": "sha256:7dd92e7d58a501dcc2cf4285b09742b82890a9a7467c5c9f40e72ed73d8d5da2"
     },
     "cursor:Stop": {
       "basis": "provider-docs",
@@ -9143,7 +9143,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:3bdc3f4689c16affb603c50fc3c7d0a26c5de8a7b8505ec5668263f88f67052c"
+      "contentHash": "sha256:16c1b8f345199e35d764c44f95e7e0815f6716cf4fd0e5322e469db9ca3b53bd"
     },
     "cursor:SubagentStop": {
       "basis": "provider-docs",
@@ -9154,7 +9154,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:d55616ff58f8312f4fde9fcd641fd21a97b26d959729ce4aaa97b6fa727d8d87"
+      "contentHash": "sha256:e242019b809289cda2187d47f8e8fa7a3c9d9a074a1bd986034d6cf5c1953766"
     },
     "cursor:WorkspaceOpen": {
       "basis": "provider-docs",
@@ -9176,7 +9176,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:5aff57875537e21e701ba8025574b98876b95f55c1715f23be3dd9ae036bf78e"
+      "contentHash": "sha256:7b44c37071a5eda1e99d61815efa106e88c518eecebc6177aa164a986827709b"
     }
   }
 }
