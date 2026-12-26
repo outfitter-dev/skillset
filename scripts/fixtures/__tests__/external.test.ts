@@ -154,17 +154,20 @@ test("findReferencedOmissions matches whole path tokens only", async () => {
   const generated = await fixture({
     "a.sh": "cat index.json my-index.js index.jsx\n",
     "b.json": '{"command":"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh"}\n',
-    "c.md": "See `server.js`.\n",
+    "c.md": "See `server.js` and ./lib/util.js.\n",
+    "d.sh": "node ${CLAUDE_PLUGIN_ROOT}/vendor/index.js\ncat run/config.json\n",
   });
 
   const found = await findReferencedOmissions(
     generated,
-    ["a.sh", "b.json", "c.md"],
-    ["index.js", "scripts/run.sh", "server.js", "CHANGELOG.md", "unused.js"]
+    ["a.sh", "b.json", "c.md", "d.sh"],
+    ["index.js", "lib/util.js", "run", "scripts/run.sh", "server.js", "CHANGELOG.md", "unused.js"]
   );
 
-  // index.js only appears inside longer names; CHANGELOG.md is repository-only.
+  // index.js only appears inside longer names or under vendor/; run only as a
+  // directory; CHANGELOG.md is repository-only.
   expect(found).toEqual([
+    { path: "lib/util.js", referencedBy: ["c.md"] },
     { path: "scripts/run.sh", referencedBy: ["b.json"] },
     { path: "server.js", referencedBy: ["c.md"] },
   ]);

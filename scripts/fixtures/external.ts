@@ -261,14 +261,19 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
+/** A root variable or `./` that may lead a bundle-relative path. */
+const REFERENCE_ROOT_PREFIX = String.raw`(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}/|\$[A-Za-z_][A-Za-z0-9_]*/|\./)?`;
+
 /**
- * A reference is the omitted path as a whole token: not preceded by a name
- * character (a `/` is allowed, so `${ROOT}/scripts/run.sh` matches) and not
- * followed by one, so `index.js` does not match `index.json` or `my-index.js`.
+ * A reference is the omitted path as a complete path token. It may follow a
+ * root variable such as `${CLAUDE_PLUGIN_ROOT}/` or `./`, but no other path
+ * segment, so `vendor/index.js` does not name a root `index.js`. Nothing that
+ * extends the name may follow, so `index.js` does not match `index.json`,
+ * `my-index.js` or the directory in `index.js/x`.
  */
 function referencePattern(path: string): RegExp {
   return new RegExp(
-    `(?<![A-Za-z0-9._-])${escapeRegExp(path)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`,
+    String.raw`(?<![A-Za-z0-9._/-])${REFERENCE_ROOT_PREFIX}${escapeRegExp(path)}(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])`,
     "u"
   );
 }
