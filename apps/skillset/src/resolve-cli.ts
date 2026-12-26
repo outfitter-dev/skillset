@@ -329,6 +329,11 @@ function printResolveText(data: ResolveReport): void {
       "skillset: authored conflicts must be resolved before generated output can be regenerated"
     );
     for (const path of data.authored) console.error(`  ${path}`);
+    if (data.authored.some((path) => path.endsWith("/skillset.lock") && !path.startsWith(".skillset/"))) {
+      console.error(
+        "skillset: a skillset.lock listed here is not from this workspace; if a nested workspace generated it, run skillset resolve --root <that workspace> --yes"
+      );
+    }
     console.error(
       "skillset: resolve those by hand, then rerun skillset resolve --yes"
     );

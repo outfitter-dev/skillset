@@ -114,4 +114,15 @@ describe.skipIf(process.platform === "win32")("a source name with a backslash", 
     );
     await expect(read(root, "skillset.lock")).rejects.toThrow("ENOENT");
   });
+
+  test("an installed dependency's file is left alone", async () => {
+    const root = await workspace({
+      ".skillset/plugins/p/skills/q/SKILL.md": SKILL.replace("name: s", "name: q"),
+      ".skillset/skills/s/SKILL.md": SKILL,
+      ".skillset/plugins/p/skillset.yaml": "skillset:\n  name: p\n  description: Use p.\n",
+      ".skillset/plugins/p/node_modules/x/a\\b.txt": "text\n",
+    });
+    await buildSkillset(root);
+    expect(await read(root, "skillset.lock")).toContain("schemaVersion");
+  });
 });

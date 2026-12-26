@@ -170,7 +170,7 @@ skillset resolve
 skillset resolve --yes
 ```
 
-`resolve` regenerates the whole projection from the merged source and stages every generated path that repair writes or removes: the conflicted generated paths, and any other output the merged source creates, changes, or deletes. While Git still reports authored files as unmerged, it names them for you to fix by hand and does not render. It does not scan file contents for conflict markers, so never stage an authored file that still contains them. It works inside a linked Git worktree.
+`resolve` regenerates the whole projection from the merged source and stages every generated path that repair writes or removes: the conflicted generated paths, and any other output the merged source creates, changes, or deletes. While Git still reports authored files as unmerged, it names them for you to fix by hand and does not render. It does not scan file contents for conflict markers, so never stage an authored file that still contains them. It works inside a linked Git worktree. A conflicted `skillset.lock` from a nested workspace is listed with the authored files: run `skillset resolve --root <that workspace> --yes` for it.
 
 If either side of a conflicted generated file no longer matches its own lock, someone edited it after it was generated. `resolve` then blocks without regenerating or staging anything, because regenerating would silently discard that edit. `resolve` names those paths. Carry any edit worth keeping into canonical source, settle those files by hand, and then run `resolve` again for the rest. See the [`resolve` reference](reference/cli/resolve.md).
 

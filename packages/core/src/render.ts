@@ -3219,6 +3219,7 @@ async function hashMarketplaceSource(
   return `sha256:${hash.digest("hex")}`;
 }
 
+/** Directories at the top of the source root that hold records, not source. */
 const RECORD_DIRECTORIES = new Set(["cache", "changes", "snapshots"]);
 
 /**
@@ -3230,6 +3231,8 @@ async function assertPortableSourceNames(graph: BuildGraph): Promise<void> {
   const visit = async (directory: string): Promise<void> => {
     const entries = await readdir(directory, { withFileTypes: true });
     for (const entry of entries.toSorted((left, right) => compareStrings(left.name, right.name))) {
+      // Installed dependencies are never rendered, and nobody can rename their files.
+      if (entry.name === "node_modules") continue;
       const path = join(directory, entry.name);
       if (entry.name.includes("\\")) {
         throw new InputValidationError(
