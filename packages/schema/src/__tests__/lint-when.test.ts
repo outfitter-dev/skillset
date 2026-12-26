@@ -59,6 +59,8 @@ describe("a when condition", () => {
     ["an expression", { eval: "bodyLines > 10" }, `it has "eval"`],
     ["a file to read", { path: "../secrets.md" }, `it has "path"`],
     ["an unknown fact", { fact: "words", gt: 1 }, `when.fact names "words", which a skill does not have; expected bodyCharacters`],
+    ["a fact that is not text", { fact: { toString: 1 }, gt: 1 }, "when.fact must be the name of a skill fact; expected bodyCharacters"],
+    ["a property that is a list", { present: true, property: [{ toString: 1 }] }, "when.property must be the name of a skill fact; expected description, license"],
     ["a fact that is a path", { fact: "../../etc/passwd", gt: 1 }, "which a skill does not have"],
     ["a fact of another subject", { fact: "pluginCount", gt: 1 }, `when.fact names "pluginCount", which a skill does not have`],
     ["a text fact compared as a number", { fact: "description", gt: 1, phase: "source" }, "when.fact is description, which is not a number; test it with property or heading"],

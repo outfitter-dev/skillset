@@ -208,6 +208,8 @@ const spread = (value: unknown, at: string, id: LintFactId, kind: keyof typeof V
   const byPhase = isPolicyRecord(value) ? checkKeys(value, at, phases) : Object.fromEntries(phases.map((phase) => [phase, value]));
   return Object.entries(byPhase).map(([phase, one]) => {
     if (one !== null && !VALUES[kind].is(one)) throw new LintPolicyError(`${at} must be ${VALUES[kind].what}, null for a value that does not exist, or a mapping by ${phases.join(" and ")}`);
+    // A blank description is a missing one, so an example with 0 would prove a rule that never fires.
+    if (one === 0 && id === "skill/descriptionCharacters") throw new LintPolicyError(`${at} can't be 0, because a missing description has no count; use null, or test { property: description, present: false }`);
     return [`${id} ${phase}`, one as number | string | null];
   });
 };

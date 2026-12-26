@@ -242,7 +242,7 @@ An example must give everything the condition reads, so it can't pass by leaving
 
 - `facts` for each count, and `properties` for each text.
 - `body` for a heading test. It is Markdown text, read by the same reader that reads a real skill.
-- A value is plain, or `{ source: ..., rendered: ... }` when the two phases differ. `null` says the value doesn't exist. A property can't be blank or have space around it, because no fact is.
+- A value is plain, or `{ source: ..., rendered: ... }` when the two phases differ. `null` says the value doesn't exist. A property can't be blank or have space around it, because no fact is. `descriptionCharacters` can't be 0 in a condition's example, because a missing description has no count. To find one, test `{ property: description, phase: source, present: false }`.
 
 An example that the rule would leave out is an error, because that is neither a finding nor a pass.
 

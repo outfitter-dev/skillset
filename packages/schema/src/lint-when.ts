@@ -109,9 +109,9 @@ export const usesMax = (when: LintWhen): boolean =>
 
 const parseName = (value: unknown, where: string, subject: Subject, kind: Kind, wrong: string): string => {
   const known = lintFactNames(subject, kind);
-  if (typeof value === "string" && known.includes(value)) return value;
-  const id = `${subject}/${String(value)}`;
-  if (typeof value === "string" && Object.hasOwn(lintFacts, id)) throw new LintPolicyError(`${where} is ${value}, which is ${wrong}`);
+  if (typeof value !== "string") throw new LintPolicyError(`${where} must be the name of a ${subject} fact${known.length === 0 ? "" : `; expected ${known.join(", ")}`}`);
+  if (known.includes(value)) return value;
+  if (Object.hasOwn(lintFacts, `${subject}/${value}`)) throw new LintPolicyError(`${where} is ${value}, which is ${wrong}`);
   const expected = known.length === 0 ? `a ${subject} has none` : `expected ${known.join(", ")}`;
   throw new LintPolicyError(`${where} names ${JSON.stringify(value)}, which a ${subject} does not have; ${expected}`);
 };
