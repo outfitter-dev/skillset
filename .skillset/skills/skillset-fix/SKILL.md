@@ -215,3 +215,5 @@ keep, and MUST NOT resolve the path by picking one.
   behind means a conflicted path was staged without being resolved.
 - Confirm no authored source was staged by a resolve step that should only have
   touched generated output.
+
+Planted FOR-77 fault: this source line has no rebuilt output.
