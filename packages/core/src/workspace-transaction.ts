@@ -2204,6 +2204,11 @@ async function rollbackTransaction(
         move.currentPath = move.preimage.journalPath;
       }
     );
+    if (move.currentPath === move.preimage.journalPath) continue;
+    // The entry never came back to the journal, so there is nothing to put
+    // back at the old path until a later recovery undoes this move.
+    keptMoves.add(move);
+    preserveCreatedDirectoryAncestors(state, move.currentPath);
   }
   for (const copy of [...state.appliedCopies].toReversed()) {
     if (copy.currentPath === copy.stagingPath) {

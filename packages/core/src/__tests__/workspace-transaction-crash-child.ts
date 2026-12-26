@@ -114,9 +114,21 @@ export const rewriteCrashPlan: WorkspaceTransactionPlan = {
   ],
 };
 
+/** Moves two files to new names and writes a third. */
+export const moveCrashPlan: WorkspaceTransactionPlan = {
+  moves: [
+    { from: "docs/a.md", to: "docs/b.md" },
+    { from: "docs/c.md", to: "docs/d.md" },
+  ],
+  writes: [
+    { content: "z after\n", path: "docs/z.md" },
+  ],
+};
+
 export async function seedRewriteWorkspace(root: string): Promise<void> {
   await mkdir(join(root, "docs"), { recursive: true });
   await writeFile(join(root, "docs/a.md"), "a before\n");
+  await writeFile(join(root, "docs/c.md"), "c before\n");
   await writeFile(join(root, "docs/readme.md"), "readme before\n");
 }
 
@@ -154,7 +166,7 @@ export interface CrashPoint {
   readonly index: number;
   /** For `file-copy`: the copy already wrote its first byte. */
   readonly partial?: boolean;
-  readonly plan?: "case" | "prefix" | "rewrite" | "shape";
+  readonly plan?: "case" | "prefix" | "rewrite" | "shape" | "move";
 }
 
 const die = (): never => {
@@ -170,7 +182,7 @@ if (import.meta.main) {
   const point = JSON.parse(encoded) as CrashPoint;
   let installs = 0;
   let copies = 0;
-  const plans = { case: caseCrashPlan, crash: crashPlan, prefix: prefixCrashPlan, rewrite: rewriteCrashPlan, shape: shapeCrashPlan };
+  const plans = { case: caseCrashPlan, crash: crashPlan, prefix: prefixCrashPlan, rewrite: rewriteCrashPlan, shape: shapeCrashPlan, move: moveCrashPlan };
   const hooks: WorkspaceTransactionTestHooks = {
     ...(point.hook === "file-copy"
       ? {

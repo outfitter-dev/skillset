@@ -12,6 +12,7 @@ import {
   WorkspaceTransactionBusyError,
   WorkspaceTransactionRecoveredError,
   WorkspaceTransactionRecoveryError,
+  type WorkspaceTransactionPlan,
 } from "../workspace-transaction";
 import {
   createWorkspaceTransactionInterrupt,
@@ -394,7 +395,7 @@ test("a second recovery leaves a file created under the new name after a case-on
   try {
     await seedRewriteWorkspace(root);
     const before = await snapshotTree(root);
-    await crashAt(root, { hook: "write-install", index: 0, plan: "rewrite" });
+    await crashAt(root, { hook: "write-install", index: 1, plan: "rewrite" });
     // Something occupies the other original, so the first recovery keeps the journal.
     await writeFile(join(root, "docs/a.md"), "blocks\n");
     await expect(recoverWorkspaceTransactions(root)).rejects.toBeInstanceOf(WorkspaceTransactionRecoveryError);
@@ -403,6 +404,54 @@ test("a second recovery leaves a file created under the new name after a case-on
     await rm(join(root, "docs/a.md"));
     await recoverWorkspaceTransactions(root);
     expect(await snapshotTree(root)).toEqual({ ...before, "docs/README.md": "a later file\n" });
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a move whose undo failed once is undone by the next recovery", async () => {
+  const root = await createTestFixtureRoot("transaction-undo-failed-");
+  try {
+    await seedRewriteWorkspace(root);
+    const before = await snapshotTree(root);
+    const plan: WorkspaceTransactionPlan = {
+      moves: [
+        { from: "docs/a.md", to: "docs/b.md" },
+        { from: "docs/readme.md", to: "docs/README.md" },
+      ],
+      writes: [{ content: "new\n", path: "docs/new.md" }],
+    };
+    const failure = await applyWorkspaceTransaction(root, plan, {
+      testHooks: {
+        beforeRollback: (action) => {
+          if (action.kind === "restore-move") throw new Error("injected undo failure");
+        },
+        beforeWriteInstall: () => {
+          throw new Error("injected write failure");
+        },
+      },
+    }).catch((error: unknown) => error);
+    expect(String(failure)).toContain("injected undo failure");
+    expect(await readFile(join(root, "docs/b.md"), "utf8")).toBe("a before\n");
+    expect(await journalsAt(root)).toHaveLength(1);
+    await recoverWorkspaceTransactions(root);
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("recovery leaves a file at the new name alone once the original was returned by hand", async () => {
+  const root = await createTestFixtureRoot("transaction-returned-by-hand-");
+  try {
+    await seedRewriteWorkspace(root);
+    const before = await snapshotTree(root);
+    await crashAt(root, { hook: "write-install", index: 0, plan: "move" });
+    await writeFile(join(root, "docs/c.md"), "c before\n");
+    await writeFile(join(root, "docs/d.md"), "user work\n");
+    await recoverWorkspaceTransactions(root);
+    expect(await snapshotTree(root)).toEqual({ ...before, "docs/d.md": "user work\n" });
+    expect(await journalsAt(root)).toEqual([]);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

@@ -122,8 +122,14 @@ export async function assessInterruptedJournal(
   const preimageIndexByPath = new Map(
     manifest.preimages.map((preimage, index) => [preimage.path, index] as const)
   );
-  const appliedMoves: { currentPath: string; index: number }[] = [];
-  const undoneByMove = new Set<number>();
+  const moveCandidates: {
+    currentPath: string;
+    index: number;
+    preimageIndex: number;
+    /** The journal still holds a part of this move, so it was applied. */
+    proven: boolean;
+    target: Stats | undefined;
+  }[] = [];
   const caseStagingDirectories: string[] = [];
   for (const [index, move] of manifest.moves.entries()) {
     const preimageIndex = preimageIndexByPath.get(move.from);
@@ -165,8 +171,29 @@ export async function assessInterruptedJournal(
     // A write that replaces the moved file itself sets that file aside first.
     // The rollback puts it back at the new path before it undoes the move.
     const setAside = latePreimages.some((late) => manifest.writes[late]?.path === move.to);
+    const proven = currentPath !== undefined || setAside;
     currentPath ??= target === undefined && !setAside ? undefined : targetPath;
     if (currentPath === undefined) continue;
+    moveCandidates.push({ currentPath, index, preimageIndex, proven, target });
+  }
+  const appliedMoves: { currentPath: string; index: number }[] = [];
+  const undoneByMove = new Set<number>();
+  for (const { currentPath, index, preimageIndex, proven, target } of moveCandidates) {
+    const from = manifest.moves[index]?.from;
+    if (from === undefined) continue;
+    // An entry at the old path that this transaction did not put there means
+    // someone returned the original by hand. The entry at the new path is then
+    // theirs, so it is left alone. Where names ignore case, the moved entry
+    // itself also answers to its old name.
+    const source = await inspect(from);
+    if (
+      !proven &&
+      source !== undefined &&
+      !(target !== undefined && sameFile(source, target)) &&
+      !moveCandidates.some((other) => other.index !== index && manifest.moves[other.index]?.to === from)
+    ) {
+      continue;
+    }
     appliedMoves.push({ currentPath, index });
     undoneByMove.add(preimageIndex);
   }
