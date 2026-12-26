@@ -728,7 +728,7 @@ describe("SET-299 CLI request characterization", () => {
       args: ["trial", "drafts/a.yaml", "--adopt", "acme/a", "--reviewed", "abc", "--yes", "--root", ROOT, "--json"],
       expected: {
         command: "trial",
-        request: { draftPath: "drafts/a.yaml", givenRoot: ROOT, jsonOutput: true, reviewed: "abc", rootPath: ROOT, rules: ["acme/a"], yes: true },
+        request: { draftPath: "drafts/a.yaml", jsonOutput: true, reviewed: "abc", rootPath: ROOT, rules: ["acme/a"], yes: true },
       },
     },
     {

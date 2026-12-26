@@ -15,6 +15,8 @@ import type {
 } from "@skillset/schema";
 
 import { cliFailureResult, CliUsageError, createCliResult } from "./cli-output";
+import { printableLine } from "./printable";
+import { quoteShellArgument } from "./recovery-guidance";
 
 /**
  * One step of writing a lint rule. The command line and the local MCP server
@@ -48,22 +50,62 @@ export const RULE_AUTHORING_COMMANDS = {
   trial: "trial",
 } as const satisfies Record<RuleAuthoringOperation["kind"], string>;
 
+/** Refuse a value that was given and says nothing, before anything is read. Every caller gets the same error. */
+function refuseBlank(operation: RuleAuthoringOperation): void {
+  const need = (value: string | undefined, what: string) => {
+    if (value !== undefined && value.trim() === "") {
+      throw new CliUsageError(`skillset: ${RULE_AUTHORING_COMMANDS[operation.kind]} needs ${what}; it was blank`);
+    }
+  };
+  switch (operation.kind) {
+    case "brief": return need(operation.request.intent, "what the rule should catch, in your own words");
+    case "check": return need(operation.path, "the path of a draft or a package");
+    case "facts": return;
+    case "trial": {
+      need(operation.draftPath, "the path of a draft");
+      for (const rule of operation.rules) need(rule, "a rule to adopt, such as skill/body-lines");
+      need(operation.adopt?.reviewed, "the digest of the preview you reviewed");
+    }
+  }
+}
+
+/**
+ * The command that adopts what a preview shows, for a person to run or to
+ * approve. It names the workspace, so it does the same from any directory.
+ */
+function adoptCommandOf(rootPath: string, { adoption, digest, draft, policy, status }: LintDraftReport): LintDraftReport["adoptCommand"] {
+  if (adoption !== undefined || status !== "ready" || policy.changes.length === 0) return undefined;
+  const argv = [
+    "skillset",
+    "trial",
+    // A path that starts with a hyphen would be read as an option.
+    draft.path.startsWith("-") ? `./${draft.path}` : draft.path,
+    "--root",
+    rootPath,
+    ...draft.rules.flatMap(({ ruleId, selected }) => selected ? ["--adopt", ruleId] : []),
+    "--reviewed",
+    digest,
+    "--yes",
+  ];
+  return { argv, ...(argv.some((one) => printableLine(one) !== one) ? {} : { shell: argv.map(quoteShellArgument).join(" ") }) };
+}
+
 /** Run one operation against the workspace at `rootPath`. Only an adoption writes, and only the policy file. */
 export async function runRuleAuthoring(rootPath: string, operation: RuleAuthoringOperation): Promise<RuleAuthoringOutcome> {
+  refuseBlank(operation);
   switch (operation.kind) {
     case "brief": return { data: briefMissingLintFact(operation.request), kind: "brief" };
     case "check": return { data: await validateLintSource(rootPath, operation.path), kind: "check" };
     case "facts": return { data: await listLintFacts(await loadBuildGraph(rootPath)), kind: "facts" };
     case "trial": {
       const { adopt, draftPath, rules } = operation;
-      return {
-        data: await previewLintDraft(await loadBuildGraph(rootPath), {
-          ...(adopt === undefined ? {} : { adopt }),
-          draftPath,
-          ...(rules.length === 0 ? {} : { rules }),
-        }),
-        kind: "trial",
-      };
+      const report = await previewLintDraft(await loadBuildGraph(rootPath), {
+        ...(adopt === undefined ? {} : { adopt }),
+        draftPath,
+        ...(rules.length === 0 ? {} : { rules }),
+      });
+      const adoptCommand = adoptCommandOf(rootPath, report);
+      return { data: { ...report, ...(adoptCommand === undefined ? {} : { adoptCommand }) }, kind: "trial" };
     }
   }
 }

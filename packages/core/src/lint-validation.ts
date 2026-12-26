@@ -9,6 +9,7 @@ import {
   parseLintPackageRefs,
   type LintMissingFact,
   type LintPackageExampleOutcome,
+  type LintPackageRef,
   type LintScope,
   type LintValidationError,
   type LintValidationReport,
@@ -17,9 +18,10 @@ import YAML from "yaml";
 
 import { InputValidationError } from "./input-validation-error";
 import { readLintDraft } from "./lint-draft";
-import { loadLintPackage, PACKAGE_MANIFESTS } from "./lint-package-files";
+import { loadLintPackage, locateLintPackage, PACKAGE_MANIFESTS, type LintPackageDeclaration } from "./lint-package-files";
 import { parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
-import { POLICY_FILES } from "./lint-policy-files";
+import { followPreset, POLICY_FILES } from "./lint-policy-files";
+import { findLink } from "./lint-source-links";
 import { isRelativePathInside } from "./path";
 
 type Data = Record<string, unknown>;
@@ -52,62 +54,79 @@ export async function validateLintSource(rootPath: string, given: string): Promi
     return text;
   };
   const errors: LintValidationError[] = [];
+  const manifests = new Set<string>();
   const outcomes = new Map<string, LintPackageExampleOutcome & { readonly file: string }>();
   const fail = (error: unknown, fallback: string) => {
     if (!(error instanceof LintPolicyError)) throw error;
     const located = locate(error, fallback, texts);
     if (!errors.some((one) => one.file === located.file && one.message === located.message)) errors.push(located);
   };
-  /** Load one package directory, and return the rules it defines. */
-  const loadPackage = async (directory: string, from: string, namespace?: string): Promise<readonly string[]> => {
-    const manifest = await manifestOf(remember, directory);
-    if (manifest === undefined && namespace === undefined) {
-      errors.push({ file: directory, message: `${directory} has no ${PACKAGE_MANIFESTS.join(" or ")}` });
-      return [];
-    }
-    const onExample = (outcome: LintPackageExampleOutcome) =>
-      void outcomes.set(`${directory} ${outcome.ruleId} ${outcome.index}`, { ...outcome, file: manifest ?? directory });
+  /**
+   * Check one package as `file` declares it, by path or by pin, with the presets a policy would check. Until its
+   * manifest is found, a problem is about `blame`. Without a namespace, it is declared under the one it gives itself.
+   */
+  const checkPackage = async (
+    { namespace, ...declared }: Omit<LintPackageDeclaration, "namespace"> & { readonly namespace?: string },
+    blame: string
+  ): Promise<readonly string[]> => {
+    let about = blame;
     try {
-      const reference = `./${path.posix.relative(path.posix.dirname(from), directory) || "."}`;
-      const loaded = await loadLintPackage(rootPath, remember, { file: from, namespace: namespace ?? await namespaceOf(remember, manifest), reference }, onExample);
-      return Object.keys(loaded.manifest.rules);
+      const { path: directory } = await locateLintPackage(rootPath, { ...declared, namespace: namespace ?? "package" });
+      const manifest = await manifestOf(remember, directory);
+      if (manifest === undefined && namespace === undefined) throw new LintPolicyError(`${directory} has no ${PACKAGE_MANIFESTS.join(" or ")}`);
+      if (manifest !== undefined) {
+        about = manifest;
+        manifests.add(manifest);
+      }
+      const source = await loadLintPackage(
+        rootPath,
+        remember,
+        { ...declared, namespace: namespace ?? namespaceOf(about, texts.get(about)) },
+        (outcome) => void outcomes.set(`${outcome.ruleId} ${outcome.index}`, { ...outcome, file: about })
+      );
+      for (const preset of Object.keys(source.manifest.presets)) {
+        try {
+          await followPreset(source, preset);
+        } catch (error) {
+          if (!(error instanceof LintPolicyError)) throw error;
+          const where = `presets.${preset}.extends`;
+          errors.push({ file: about, message: error.message, where, ...position(texts.get(about), where) });
+          // Every preset on the way to a cycle has the same one, so the first is enough.
+          break;
+        }
+      }
+      return Object.keys(source.manifest.rules);
     } catch (error) {
-      fail(error, manifest ?? directory);
+      fail(error, about);
       return [];
     }
   };
 
-  const isDirectory = await stat(path.join(rootPath, file)).then((entry) => entry.isDirectory(), () => false);
+  // A link is refused before anything behind it is looked at, so that the answer doesn't say what is there.
+  const isDirectory = !hasLink(rootPath, file) && await stat(path.join(rootPath, file)).then((entry) => entry.isDirectory(), () => false);
   const kind = isDirectory || isManifest(file) ? "package" : "draft";
   let rules: readonly string[] = [];
-  const manifests = new Set<string>();
   if (kind === "package") {
     const directory = isDirectory ? file : path.posix.dirname(file);
     // Declared from the workspace root, as the workspace's own policy would.
-    rules = await loadPackage(directory, POLICY_FILES[0] ?? "skillset.lint.yaml");
-    for (const name of PACKAGE_MANIFESTS) manifests.add(path.posix.join(directory, name));
+    rules = await checkPackage({ file: POLICY_FILES[0] ?? "skillset.lint.yaml", reference: `./${directory}` }, directory);
   } else {
+    let problem: unknown;
     try {
-      const draft = await readLintDraft(rootPath, remember, file, (outcome) => {
-        const source = draftPackages(file, texts.get(file)).find(({ namespace }) => outcome.ruleId.startsWith(`${namespace}/`));
-        void outcomes.set(`${source?.directory ?? ""} ${outcome.ruleId} ${outcome.index}`, { ...outcome, file: source?.directory ?? file });
-      });
-      rules = Object.keys(draft.rules).toSorted();
+      rules = Object.keys((await readLintDraft(rootPath, remember, file, () => {})).rules).toSorted();
     } catch (error) {
-      fail(error, file);
+      problem = error;
     }
-    // The draft stops at its first problem, so each package it declares is also read on its own.
-    for (const { directory, namespace } of draftPackages(file, texts.get(file))) {
-      for (const name of PACKAGE_MANIFESTS) manifests.add(path.posix.join(directory, name));
-      if (errors.length > 0) await loadPackage(directory, file, namespace);
-    }
+    // The draft stops at its first problem and doesn't say which file an example is in, so each package is also read on its own.
+    for (const [namespace, reference] of draftPackages(file, texts.get(file))) await checkPackage({ file, namespace, reference }, file);
+    // Last, because a problem in a package is then one that is already listed, at a manifest that is now known.
+    if (problem !== undefined) fail(problem, file);
   }
   const examples = [...outcomes.values()].toSorted((left, right) =>
     left.ruleId === right.ruleId ? left.index - right.index : left.ruleId < right.ruleId ? -1 : 1
   );
-  for (const { file: from, index, problem, ruleId } of examples) {
+  for (const { file: manifest, index, problem, ruleId } of examples) {
     if (problem === undefined) continue;
-    const manifest = [...manifests].find((name) => texts.has(name) && name.startsWith(`${from}/`)) ?? from;
     const where = `rules.${ruleId}.examples[${index}]`;
     errors.push({ file: manifest, message: problem, where, ...position(texts.get(manifest), where) });
   }
@@ -123,17 +142,27 @@ export async function validateLintSource(rootPath: string, given: string): Promi
   };
 }
 
+/** Whether a symbolic link is on the way to a path. One that can't be looked at is left for the read to report. */
+function hasLink(rootPath: string, file: string): boolean {
+  try {
+    return findLink(rootPath, [file], [], () => false) !== undefined;
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error)) throw error;
+    return false;
+  }
+}
+
 async function manifestOf(read: ReadPolicyFile, directory: string): Promise<string | undefined> {
   for (const name of PACKAGE_MANIFESTS) {
     const file = path.posix.join(directory, name);
-    if (await read(file).catch(() => undefined) !== undefined) return file;
+    if (await read(file) !== undefined) return file;
   }
   return undefined;
 }
 
 /** The namespace a manifest gives itself, so that it can be declared under that name. */
-async function namespaceOf(read: ReadPolicyFile, manifest: string | undefined): Promise<string> {
-  const data = manifest === undefined ? undefined : dataOf(manifest, await read(manifest).catch(() => undefined));
+function namespaceOf(manifest: string, text: string | undefined): string {
+  const data = dataOf(manifest, text);
   return isRecord(data) && typeof data.namespace === "string" ? data.namespace : "package";
 }
 
@@ -146,15 +175,12 @@ const dataOf = (file: string, text: string | undefined): unknown => {
   }
 };
 
-/** The package directories a draft declares by path. One it can't read gives none. */
-function draftPackages(file: string, text: string | undefined): readonly { readonly directory: string; readonly namespace: string }[] {
+/** The packages a draft declares, by namespace. One it can't read gives none. */
+function draftPackages(file: string, text: string | undefined): readonly (readonly [namespace: string, reference: LintPackageRef])[] {
   try {
-    return Object.entries(parseLintPackageRefs(dataOf(file, text))).flatMap(([namespace, reference]) => {
-      if (typeof reference !== "string") return [];
-      const directory = path.posix.join(path.posix.dirname(file), reference).replace(/\/$/u, "");
-      return isRelativePathInside(directory, { path: path.posix }) ? [{ directory, namespace }] : [];
-    });
-  } catch {
+    return Object.entries(parseLintPackageRefs(dataOf(file, text)));
+  } catch (error) {
+    if (!(error instanceof LintPolicyError)) throw error;
     return [];
   }
 }

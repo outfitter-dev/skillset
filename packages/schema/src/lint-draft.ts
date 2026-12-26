@@ -149,6 +149,16 @@ export interface LintDraftReport {
     readonly undo?: LintDraftUndo;
     readonly written: readonly string[];
   };
+  /**
+   * The command that adopts what this preview shows. Missing when nothing is
+   * left to adopt, or when the rules can't be adopted as they are.
+   */
+  readonly adoptCommand?: {
+    /** The program and its arguments, with the workspace root. Run them as they are, without a shell. */
+    readonly argv: readonly string[];
+    /** The same command for a POSIX shell. Missing when an argument has a character that is not safe to print or paste. */
+    readonly shell?: string;
+  };
   readonly baseline: LintDraftSide;
   /** Why the selected rules can't be adopted. Empty when they can. */
   readonly blocked: readonly LintDraftRefusal[];

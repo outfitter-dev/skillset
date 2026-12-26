@@ -312,10 +312,11 @@ Skillset reads the YAML or JSON manifest, not the TypeScript, so write the typed
 
 A condition can read only the facts in the tables above. A rule can't compute one of its own. `skillset trial facts` lists them with what your workspace has for each. If your rule needs a number or a text that isn't there, ask for the fact with a fixture that fails for that reason alone:
 
-1. Run `skillset trial brief <subject>/<name> --kind <count|text> --reason "<what the rule should catch>"`, for example `skillset trial brief skill/codeBlockCount --kind count --reason "A skill should have at most three code blocks"`. It prints a proposed package manifest and draft that use the fact, the error the manifest fails with today, and what an issue must say about the fact. It writes nothing.
+1. Run `skillset trial brief <subject>/<name> --kind <count|text> --reason "<what the rule should catch>"`, for example `skillset trial brief skill/codeBlockCount --kind count --reason "A skill should have at most three code blocks"`. It prints a proposed package manifest and draft that use the fact, the error the manifest fails with today, and what an issue must say about the fact. It writes nothing. When a fact has that name but is of another kind, such as `skill/headings` for a count, it says what that fact can answer and how to ask for a new one under another name.
 2. Add the two proposed files by hand, and replace the placeholder limit and example values with real ones.
 3. Run `skillset trial check proposals/<name>`. It reports an error such as `when.fact names "codeBlockCount", which a skill does not have`, with the file and line, and prints the brief command again.
 4. Open an issue in the Skillset repository with the files and that error. Say what the fact counts, for which subject and phase, and what it is when there is nothing to count.
+5. If the fact is then measured both as authored and as rendered, add `phase: source` or `phase: rendered` to the condition. The proposed rule has no phase, and a rule must give one for a fact that has two.
 
 The fixture is done when the package loads, its examples pass, and the workspace gets the finding. Until then, the rule can't be adopted, which is better than a rule that guesses. Don't write the rule against another fact as a stand-in.
 
@@ -443,7 +444,7 @@ policy skillset.lint.yaml
 
 reviewed: sha256:59e7…4b32
 skillset: preview only; to adopt these rules, run
-  skillset trial drafts/tighten.yaml --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
+  skillset trial drafts/tighten.yaml --root /path/to/workspace --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
 ```
 
 A preview writes nothing, runs nothing from the draft, and makes no network calls. `--adopt <rule>` tries only the rules you name, and can be repeated. `--json` gives the same report as data, with the schema `skillset.lint.draft@1`.
@@ -465,7 +466,7 @@ Adoption doesn't write a setting for those rules. Their findings appear under `o
 
 ### Adopt Rules From a Draft
 
-The preview ends with a digest and the command that adopts what you reviewed. The digest covers the draft, the selected rules, every policy file and package manifest that was read, the measured workspace, both reports, and everything else the preview shows. Adoption runs the preview again and writes only when the digest is the same:
+The preview ends with a digest and the command that adopts what you reviewed. The command names the workspace, so you can run it from any directory. The JSON report has the same command in `adoptCommand`, as a list of arguments in `argv` and as text for a shell in `shell`. When a path has a character that isn't safe to paste, there is no `shell`, and the text output shows the list of arguments. The digest covers the draft, the selected rules, every policy file and package manifest that was read, the measured workspace, both reports, and everything else the preview shows. Adoption runs the preview again and writes only when the digest is the same:
 
 ```bash
 skillset trial drafts/tighten.yaml --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
@@ -494,7 +495,7 @@ An adoption ends with how to undo it. Each line names one entry it wrote, what i
 to undo
   remove packages.markers (adoption wrote ./lint/markers, from drafts/tighten.yaml, package lint/markers)
   remove rules.markers/alpha (adoption wrote warning, from drafts/tighten.yaml, package lint/markers)
-  Edit skillset.lint.yaml by hand. Remove a rules or packages section that is left with no entry, because a policy can't have an empty one. Removing a packages entry also turns off the other rules of that package.
+  Edit skillset.lint.yaml by hand. If a rules or packages section is left with no entry, remove its key too or write {} after it, because a policy can't have a blank one. Removing a packages entry also turns off the other rules of that package.
 ```
 
 For an entry that replaced an earlier setting, the line says `set <entry> back to` with the earlier setting. When adoption created the policy file, deleting the file undoes it. There is no undo command: you make the edit, and `skillset explain <path>` shows where each setting comes from afterwards. The JSON report has the same steps in `adoption.undo`.
@@ -537,13 +538,13 @@ The work goes in this order:
 ```
 
 - The server works on one workspace, the one given at start. No tool takes another root, and a path outside the workspace is refused.
-- It is read-only unless you start it with `--write`. Without that flag `trial_adopt` isn't listed, and a call to it is refused with the reason.
+- It is read-only unless you start it with `--write`. Without that flag `trial_adopt` isn't listed, and a call to it is refused with the reason. A person can then run the command that `trial_preview` returns in `data.adoptCommand`.
 - With `--write`, `trial_adopt` still needs the `reviewed` digest of a preview, and refuses when anything the digest covers has changed since. It writes the one policy file that `skillset trial --yes` writes.
-- It opens no network connection, runs no code from the workspace, a draft, or a package, and reads no file outside the workspace.
+- It opens no network connection, and runs no code from the workspace, a draft, or a package. The only program it can start is Git, with `git check-ignore`, to learn whether Git ignores an output directory. Git reads its own configuration for that, which can be outside the workspace, such as `~/.gitconfig`. Skillset itself reads only the workspace.
 
 Each tool returns the JSON that its command prints with `--json`, as `structuredContent` and as text. `isError` is true when the command would exit with a code other than `0`, and the code is in `exitCode`. So a refused adoption, an invalid draft, and an incomplete listing each come back as a result to read, not as a protocol error.
 
-The server speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`, and the client starts with `initialize`. It has tools only. A client that speaks only a later version that has no `initialize` can't connect yet.
+The server speaks protocol versions `2025-11-25`, `2025-06-18`, and `2024-11-05`, and the client starts with `initialize`. A client that asks for any other version is offered `2025-11-25`. That includes `2025-03-26`, which requires a server to accept batches of messages, because this server takes one message at a time. It has tools only. A client that speaks only a later version that has no `initialize` can't connect yet.
 
 ## See What Applies
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { MCP_PROTOCOL_VERSIONS, serveMcp, type McpTool } from "../mcp-stdio";
+import { MAX_LINE_BYTES, MCP_PROTOCOL_VERSIONS, serveMcp, type McpTool } from "../mcp-stdio";
 
 type Json = Record<string, unknown>;
 
@@ -54,7 +54,8 @@ describe("the MCP server over stdio", () => {
         },
       });
     }
-    for (const version of ["2026-07-28", "1999-01-01", ""]) {
+    // 2025-03-26 requires a server to take batches, and this one refuses them, so it doesn't claim that version.
+    for (const version of ["2025-03-26", "2026-07-28", "1999-01-01", ""]) {
       const [answer] = await serve([initialize(version)]);
       expect((answer?.result as Json).protocolVersion).toBe("2025-11-25");
     }
@@ -159,6 +160,74 @@ describe("the MCP server over stdio", () => {
     const answers = await serve(lines, bytes);
     expect(answers.map(({ id }) => id)).toEqual([0, 1, 2]);
     expect(((answers[1]?.result as Json).structuredContent as Json).text).toBe("héllo ✓");
+  });
+
+  test("never runs two calls at once, and answers in order", async () => {
+    let running = 0;
+    const log: string[] = [];
+    const slow: McpTool = {
+      ...echo,
+      // The first call takes longest, so one that didn't wait for it would start and end before it.
+      call: async (args) => {
+        running += 1;
+        log.push(`start ${args.n} with ${running} running`);
+        await Bun.sleep(30 - Number(args.n) * 10);
+        log.push(`end ${args.n}`);
+        running -= 1;
+        return { content: [], isError: false, structuredContent: args };
+      },
+    };
+    const call = (n: number) => `${JSON.stringify(request(n, "tools/call", { arguments: { n }, name: "echo" }))}\n`;
+    const answered: unknown[] = [];
+    await serveMcp({
+      // Two calls in one chunk, and a third in the next.
+      input: (async function* input() {
+        yield `${JSON.stringify(initialize())}\n${call(0)}${call(1)}`;
+        yield call(2);
+      })(),
+      instructions: "",
+      name: "test",
+      tools: [slow],
+      version: "0",
+      write: (line) => void answered.push((JSON.parse(line) as Json).id),
+    });
+    expect(log).toEqual(["start 0 with 1 running", "end 0", "start 1 with 1 running", "end 1", "start 2 with 1 running", "end 2"]);
+    expect(answered).toEqual([0, 0, 1, 2]);
+  });
+
+  test("stops after the message it is on when it is told to", async () => {
+    const stop = new AbortController();
+    const answered: unknown[] = [];
+    await serveMcp({
+      input: (async function* input() {
+        yield `${JSON.stringify(request(1, "ping"))}\n${JSON.stringify(request(2, "ping"))}\n`;
+      })(),
+      instructions: "",
+      name: "test",
+      signal: stop.signal,
+      tools: [echo],
+      version: "0",
+      write: (line) => {
+        answered.push((JSON.parse(line) as Json).id);
+        stop.abort();
+      },
+    });
+    expect(answered).toEqual([1]);
+  });
+
+  test("limits a line by its bytes, whether or not it arrives in one piece", async () => {
+    const [head = "", tail = ""] = JSON.stringify(request(1, "ping", { pad: "|" })).split("|");
+    const room = MAX_LINE_BYTES - head.length - tail.length;
+    // Two bytes a character, so a count of characters would let twice the limit through.
+    const wide = (bytes: number) => `${head}${"é".repeat(Math.floor(bytes / 2))}${"x".repeat(bytes % 2)}${tail}`;
+    const inPieces = (text: string) => {
+      const all = new TextEncoder().encode(text);
+      return Array.from({ length: Math.ceil(all.length / 1_000_000) }, (_, index) => all.subarray(index * 1_000_000, (index + 1) * 1_000_000));
+    };
+    for (const chunks of [undefined, inPieces]) {
+      const answers = await serve([wide(room), wide(room + 1), request(2, "ping")], chunks);
+      expect(answers.map((answer) => [answer.id, errorOf(answer)?.code])).toEqual([[1, undefined], [null, -32_700], [2, undefined]]);
+    }
   });
 
   test("drops a line that is too long and carries on", async () => {

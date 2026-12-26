@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { lintFactMeanings, lintFacts, type LintFactEntry, type LintFactId } from "@skillset/schema";
+import { LINT_PACKAGE_SUBJECTS, lintFactMeanings, lintFacts, parseLintPackage, type LintFactEntry, type LintFactId } from "@skillset/schema";
+import YAML from "yaml";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { InputValidationError } from "../input-validation-error";
 import { briefMissingLintFact } from "../lint-fact-brief";
+import { previewLintDraft } from "../lint-draft";
 import { listLintFacts } from "../lint-fact-list";
 import { validateLintSource } from "../lint-validation";
 import { loadBuildGraph } from "../resolver";
@@ -180,6 +182,102 @@ describe("checking a draft or a package", () => {
       expect(report.missingFacts).toEqual([{ file: "lint/blocks/skillset.lint-package.yaml", kind: "count", name: "codeBlockCount", ruleId: "blocks/few", subject: "skill" }]);
     }
   });
+
+  test("names a missing text, and a missing count that a count rule reads", async () => {
+    const rule = (name: string, reads: string) =>
+      `  blocks/${name}:\n    subject: plugin\n    ${reads}\n    message: x\n    examples: []\n`;
+    const root = await workspace({
+      "lint/blocks/skillset.lint-package.yaml": `version: 1\nnamespace: blocks\nrules:\n${
+        rule("owner", "when: { not: { property: owner, present: true } }")
+      }${rule("size", "count: fileSize\n    max: 1")}`,
+    });
+    expect((await validateLintSource(root, "lint/blocks")).missingFacts.map(({ kind, name, ruleId, subject }) => [ruleId, subject, name, kind])).toEqual([
+      ["blocks/owner", "plugin", "owner", "text"],
+      ["blocks/size", "plugin", "fileSize", "count"],
+    ]);
+  });
+
+  test("reads every package of a draft that already has a problem", async () => {
+    const root = await workspace({
+      ...WORKSPACE,
+      "lint/broken/skillset.lint-package.yaml": "version: 2\nnamespace: broken\n",
+      "lint/markers/skillset.lint-package.yaml": WRONG_PACKAGE,
+      "lint/blocks/skillset.lint-package.yaml": BLOCKS_PACKAGE,
+      // The draft stops at the first of these, in order of their names.
+      "drafts/all.yaml": "version: 1\npackages:\n  broken: ../lint/broken\n  gone: ../lint/gone\n  blocks: ../lint/blocks\n  markers: ../lint/markers\nrules:\n  markers/alpha: warning\n",
+    });
+    const report = await validateLintSource(root, "drafts/all.yaml");
+    expect(report.errors.map(({ file, message }) => [file, message.slice(0, 40)])).toEqual([
+      ["lint/blocks/skillset.lint-package.yaml", `rules.blocks/few.when.all[1].fact names `],
+      ["lint/broken/skillset.lint-package.yaml", "the package has version 2, and this Skil"],
+      ["drafts/all.yaml", "packages.gone is lint/gone, which has no"],
+      [PACKAGE_PATH, "rules.markers/beta.examples[2] expects a"],
+    ]);
+    expect(report.missingFacts.map(({ name }) => name)).toEqual(["codeBlockCount"]);
+    expect(report.examples).toHaveLength(5);
+  });
+
+  test("refuses presets that extend each other, as a preview does", async () => {
+    const presets = `presets:\n  markers/a: { extends: [markers/b] }\n  markers/b:\n    extends: [markers/a]\n`;
+    const manifest = `${WORKSPACE[PACKAGE_PATH]}${presets}`;
+    const root = await workspace({ ...WORKSPACE, [PACKAGE_PATH]: manifest });
+    const cycle = "markers/a extends markers/b extends markers/a, which is a cycle";
+    await expect(previewLintDraft(await loadBuildGraph(root), { draftPath: DRAFT_PATH })).rejects.toThrow(cycle);
+    for (const path of [DRAFT_PATH, "lint/markers"]) {
+      const report = await validateLintSource(root, path);
+      expect(report.status).toBe("invalid");
+      expect(report.errors).toEqual([{
+        column: 25,
+        file: PACKAGE_PATH,
+        line: manifest.split("\n").findIndex((text) => text.includes("markers/a: {")) + 1,
+        message: cycle,
+        where: "presets.markers/a.extends",
+      }]);
+    }
+  });
+
+  test("locates a problem in a pinned package in that package's own manifest", async () => {
+    const manifestPath = "node_modules/@team/rules/skillset.lint-package.yaml";
+    const pinned = (manifest: string, namespace: string, version = "1.2.0") => ({
+      "node_modules/@team/rules/package.json": JSON.stringify({ name: "@team/rules", version }),
+      [manifestPath]: manifest,
+      "drafts/pinned.yaml": `version: 1\npackages:\n  ${namespace}: { name: "@team/rules", version: 1.2.0 }\nrules:\n  skill/body-lines: error\n`,
+    });
+    const wrong = await validateLintSource(await workspace(pinned(WRONG_PACKAGE, "markers")), "drafts/pinned.yaml");
+    expect(wrong.errors).toEqual([{
+      column: 9,
+      file: manifestPath,
+      line: WRONG_PACKAGE.split("\n").findIndex((text) => text.includes("wrong on purpose")) + 1,
+      message: expect.stringContaining("rules.markers/beta.examples[2] expects a pass"),
+      where: "rules.markers/beta.examples[2]",
+    }]);
+
+    const missing = await validateLintSource(await workspace(pinned(BLOCKS_PACKAGE, "blocks")), "drafts/pinned.yaml");
+    expect(missing.errors).toMatchObject([{ file: manifestPath, line: 9, where: "rules.blocks/few.when.all[1].fact" }]);
+    expect(missing.missingFacts).toEqual([{ file: manifestPath, kind: "count", name: "codeBlockCount", ruleId: "blocks/few", subject: "skill" }]);
+
+    // What another version holds says nothing about the pinned one, so only the pin is a problem.
+    const other = await validateLintSource(await workspace(pinned(BLOCKS_PACKAGE, "blocks", "1.3.0")), "drafts/pinned.yaml");
+    expect(other.errors).toMatchObject([{ file: "drafts/pinned.yaml", line: 3, message: expect.stringContaining("packages.blocks pins @team/rules 1.2.0, but"), where: "packages.blocks" }]);
+    expect(other.missingFacts).toEqual([]);
+  });
+
+  test("answers alike for every link, and never says what is behind one", async () => {
+    const outside = await workspace({ "real/skillset.lint-package.yaml": WRONG_PACKAGE, "file.yaml": "version: 1\n" });
+    const root = await workspace();
+    for (const [name, target] of [["directory", "real"], ["file", "file.yaml"], ["nothing", "none"]] as const) {
+      await symlink(join(outside, target), join(root, "lint", name));
+    }
+    await symlink(outside, join(root, "lint/parent"));
+    const seen = async (path: string, link = path) => JSON.parse(JSON.stringify(await validateLintSource(root, path)).replaceAll(path, "<path>").replaceAll(link, "<link>"));
+    const nothing = await seen("lint/nothing");
+    expect(nothing).toMatchObject({ errors: [{ file: "<path>", message: "<path> is a symbolic link; a lint policy must be a regular file" }], kind: "draft", rules: [], status: "invalid" });
+    expect(await seen("lint/directory")).toEqual(nothing);
+    expect(await seen("lint/file")).toEqual(nothing);
+    const below = await seen("lint/parent/none", "lint/parent");
+    expect(below.errors[0].message).toBe("<link> is a symbolic link; a lint policy must be a regular file");
+    expect(await seen("lint/parent/real", "lint/parent")).toEqual(below);
+  });
 });
 
 describe("a brief for a missing fact", () => {
@@ -224,7 +322,33 @@ describe("a brief for a missing fact", () => {
   test("proposes a property test for a text, for any subject a package rule has", () => {
     const brief = briefMissingLintFact({ intent: "A plugin needs an owner", kind: "text", name: "owner", subject: "plugin" });
     expect(brief.fixture?.expectedError).toBe(`rules.proposed/owner.when.property names "owner", which a plugin does not have; a plugin has none`);
-    expect(brief.fixture?.files[0]?.text).toContain("property: owner");
+    // The whole manifest, so that nothing in it but the missing fact can be what stops it.
+    expect(YAML.parse(brief.fixture?.files[0]?.text ?? "")).toEqual({
+      version: 1,
+      namespace: "proposed",
+      rules: {
+        "proposed/owner": {
+          subject: "plugin",
+          when: { property: "owner", present: false },
+          message: "A plugin needs an owner",
+          examples: [
+            { name: "without the value", properties: { owner: null }, expect: "finding" },
+            { name: "with the value", properties: { owner: "example" }, expect: "pass" },
+          ],
+        },
+      },
+    });
+  });
+
+  test("says to add a phase when the fact turns out to have two", () => {
+    for (const [kind, two] of [["count", "bodyCharacters"], ["text", "license"]] as const) {
+      const { fixture } = briefMissingLintFact({ intent: "x", kind, name: "newFact", subject: "skill" });
+      expect(fixture?.doneWhen).toStartWith("If newFact is measured both as authored and as rendered, add phase: source or phase: rendered beside it in the condition first");
+      // Stand in for the day the fact is measured in both phases, with one that is.
+      const manifest = (fixture?.files[0]?.text ?? "").replaceAll("newFact", two);
+      expect(() => parseLintPackage(YAML.parse(manifest))).toThrow("must give a phase, source or rendered");
+      expect(() => parseLintPackage(YAML.parse(manifest.replace(`: ${two}\n`, `: ${two}\n      phase: rendered\n`)))).not.toThrow();
+    }
   });
 
   test("says that a fact exists, and proposes nothing", () => {
@@ -232,9 +356,30 @@ describe("a brief for a missing fact", () => {
     expect(brief).toMatchObject({ existing: { id: "skill/license", readAs: "property" }, status: "exists" });
     expect(brief.fixture).toBeUndefined();
     expect(brief.evidence).toBeUndefined();
-    expect(brief.next).toBe("Write the rule with property: license. No request is needed.");
-    // Asked for as the other kind, it still exists, and the reason says what it is.
-    expect(briefMissingLintFact({ intent: "x", kind: "count", name: "license", subject: "skill" }).reason).toContain("already has license, which is a text");
+    expect(brief.next).toBe("Write the rule with property: license, and phase: source or phase: rendered. No request is needed.");
+  });
+
+  test("never says to write a rule with a fact that can't answer the kind of question asked", () => {
+    const ask = (kind: "count" | "text", name: string) => briefMissingLintFact({ intent: "x", kind, name, subject: "skill" });
+    for (const subject of LINT_PACKAGE_SUBJECTS) {
+      for (const { kind: has, name } of briefMissingLintFact({ intent: "x", kind: "count", name: "noSuchFact", subject }).subjectFacts) {
+        for (const kind of ["count", "text"] as const) {
+          const { existing, fixture, next, status } = briefMissingLintFact({ intent: "x", kind, name, subject });
+          const answers = has === (kind === "count" ? "number" : "text");
+          expect([subject, name, kind, status]).toEqual([subject, name, kind, answers ? "exists" : "other-kind"]);
+          expect(next.startsWith("Write the rule with")).toBe(answers);
+          expect([existing?.name, fixture]).toEqual([name, undefined]);
+        }
+      }
+    }
+    const headings = ask("count", "headings");
+    expect(headings.reason).toContain("`heading: <text>` finds a skill whose body has a heading with exactly that text. It can't answer this question, because it gives no number to compare.");
+    expect(headings.next).toContain("Don't write the rule against headings as a stand-in.");
+    expect(headings.next).toContain("run skillset trial brief skill/<new name> --kind count");
+    expect(headings.subjectFacts).not.toBeEmpty();
+    expect(ask("count", "license").reason).toContain("already has license, which is a text");
+    expect(ask("count", "license").reason).toContain("`property: license` tests whether the text is there, or is one you give. It can't answer this question, because it gives no number to compare.");
+    expect(ask("text", "fileCount").reason).toContain("`fact: fileCount` compares the count with a number. It can't answer this question, because it gives no text to test.");
   });
 
   test("refuses a request it can't state", () => {

@@ -66,7 +66,7 @@ export async function loadLintPolicy(
           const earlier = declared.get(namespace);
           if (earlier === undefined) {
             // A preset that names a missing one, or itself, is an error before any policy extends it.
-            await checkPresets(source, follow);
+            await checkPresets(source);
             declared.set(namespace, { from: file, source });
           } else if (JSON.stringify(earlier.source.identity) !== JSON.stringify(source.identity)) {
             throw new LintPolicyError(`declares ${describe(source)} as ${namespace}, and ${earlier.from} declares ${describe(earlier.source)}; one namespace is one package`);
@@ -103,9 +103,13 @@ export async function loadLintPolicy(
   }
 }
 
-async function checkPresets(source: LintPackageSource, follow: Parameters<typeof orderPolicyLayers>[1]): Promise<void> {
+/** Follow what one preset of a package extends. A preset that is missing, or that extends itself, is an error. */
+export const followPreset = (source: LintPackageSource, preset: string): Promise<ResolvedLintPolicy> =>
+  orderPolicyLayers(presetOf(preset, source), async (reference, from) => presetOf(reference, source, from.path));
+
+async function checkPresets(source: LintPackageSource): Promise<void> {
   try {
-    for (const preset of Object.keys(source.manifest.presets)) await orderPolicyLayers(presetOf(preset, source), follow);
+    for (const preset of Object.keys(source.manifest.presets)) await followPreset(source, preset);
   } catch (error) {
     if (!(error instanceof LintPolicyError)) throw error;
     throw new LintPolicyError(`package ${source.identity.namespace} at ${source.identity.path}: ${error.message}`, { cause: error });

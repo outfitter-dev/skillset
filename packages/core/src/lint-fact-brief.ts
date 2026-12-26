@@ -21,6 +21,16 @@ const refuse = (message: string): never => {
   throw new InputValidationError(`skillset: lint brief: ${message}`);
 };
 
+/** Whether a new fact could have this name. It is also safe to print in a command, because it is only letters and digits. */
+export const isLintFactName = (name: string): boolean => /^[a-z][A-Za-z0-9]*$/u.test(name);
+
+/** What a rule can ask of a fact of each kind. */
+const ANSWERS = {
+  headings: (_name: string) => "`heading: <text>` finds a skill whose body has a heading with exactly that text",
+  number: (name: string) => `\`fact: ${name}\` compares the count with a number`,
+  text: (name: string) => `\`property: ${name}\` tests whether the text is there, or is one you give`,
+} as const;
+
 /** `codeBlockCount` as `code-block-count`, for a rule and a directory. */
 const kebab = (name: string): string => name.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 
@@ -41,18 +51,28 @@ export function briefMissingLintFact(request: LintFactBriefRequest): LintFactBri
     refuse(`a rule in a package judges a ${LINT_PACKAGE_SUBJECTS.join(", a ").replace(/, a (\w+)$/u, ", or the $1")}; received ${JSON.stringify(request.subject)}`);
   const { kind, name } = request;
   if (kind !== "count" && kind !== "text") refuse(`a fact is a count or a text; received ${JSON.stringify(kind)}`);
-  if (!/^[a-z][A-Za-z0-9]*$/u.test(name)) refuse(`name the fact as the others are named, such as codeBlockCount; received ${JSON.stringify(name)}`);
+  if (!isLintFactName(name)) refuse(`name the fact as the others are named, such as codeBlockCount; received ${JSON.stringify(name)}`);
 
   const requested = { kind, name };
   const shared = { intent, requested, schema: LINT_FACT_BRIEF_SCHEMA, subject, subjectFacts: describeLintFacts(subject) } as const;
   const id = `${subject}/${name}`;
   if (Object.hasOwn(lintFacts, id)) {
     const existing = describeLintFact(id as LintFactId);
+    const has = `A ${subject} already has ${name}, which is ${existing.kind === "number" ? "a count" : existing.kind === "text" ? "a text" : "the list of headings"}: ${existing.meaning}`;
+    if (existing.kind !== (kind === "count" ? "number" : "text")) {
+      return {
+        ...shared,
+        existing,
+        next: `Don't write the rule against ${name} as a stand-in. If another of the subject's facts answers it, use that one. If none does, ask for a new fact under a name of its own, because ${name} is taken: run skillset trial brief ${subject}/<new name> --kind ${kind} --reason "<what the rule should catch>", which gives the fixture and what an issue must say.`,
+        reason: `${has} In a rule, ${ANSWERS[existing.kind](name)}. It can't answer this question, because it gives no ${kind === "count" ? "number to compare" : "text to test"}.`,
+        status: "other-kind",
+      };
+    }
     return {
       ...shared,
       existing,
-      next: `Write the rule with ${existing.readAs ?? "fact"}: ${name}. No request is needed.`,
-      reason: `A ${subject} already has ${name}, which is ${existing.kind === "number" ? "a count" : existing.kind === "text" ? "a text" : "the list of headings"}: ${existing.meaning}`,
+      next: `Write the rule with ${existing.readAs ?? "fact"}: ${name}${existing.phases.length === 1 ? "" : `, and ${existing.phases.map((phase) => `phase: ${phase}`).join(" or ")}`}. No request is needed.`,
+      reason: has,
       status: "exists",
     };
   }
@@ -96,7 +116,7 @@ export function briefMissingLintFact(request: LintFactBriefRequest): LintFactBri
     ],
     fixture: {
       command: `skillset trial check ${directory}`,
-      doneWhen: `The package loads, both examples hold, and skillset trial ${draftPath} shows the finding on the unit that should get one.`,
+      doneWhen: `If ${name} is measured both as authored and as rendered, add phase: source or phase: rendered beside it in the condition first, because a rule must then say which one it reads. After that, the package loads, both examples hold, and skillset trial ${draftPath} shows the finding on the unit that should get one.`,
       expectedError,
       files: [
         {

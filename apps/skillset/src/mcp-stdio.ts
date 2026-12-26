@@ -8,8 +8,12 @@
  * order they arrive, so two calls never run at once.
  */
 
-/** The revisions this server speaks, newest first. All of them open with `initialize`. */
-export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
+/**
+ * The revisions this server speaks, newest first. All of them open with
+ * `initialize`. 2025-03-26 is left out, because it alone requires a server to
+ * take a batch of messages, and this one takes them one at a time.
+ */
+export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2024-11-05"] as const;
 
 const PARSE_ERROR = -32_700;
 const INVALID_REQUEST = -32_600;
@@ -17,8 +21,8 @@ const METHOD_NOT_FOUND = -32_601;
 const INVALID_PARAMS = -32_602;
 const INTERNAL_ERROR = -32_603;
 
-/** The longest line read. A longer one is answered with a parse error and dropped. */
-const MAX_LINE_BYTES = 4 * 1024 * 1024;
+/** The longest line read, in bytes and without its line break. A longer one is answered with a parse error and dropped. */
+export const MAX_LINE_BYTES = 4 * 1024 * 1024;
 
 type Json = Record<string, unknown>;
 type RequestId = number | string;
@@ -50,6 +54,8 @@ export interface McpServerOptions {
   readonly name: string;
   /** Why a tool that isn't listed can't be called, for a name the server knows and withholds. */
   readonly refusal?: (tool: string) => string | undefined;
+  /** Stops the server after the message it is on, when nobody can read its answers. */
+  readonly signal?: AbortSignal;
   readonly tools: readonly McpTool[];
   readonly version: string;
   readonly write: (line: string) => void;
@@ -129,22 +135,48 @@ export async function serveMcp(options: McpServerOptions): Promise<void> {
     }
   };
 
-  const decoder = new TextDecoder();
-  let pending = "";
-  let dropping = false;
-  for await (const chunk of options.input) {
-    pending += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-    for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n")) {
-      const line = pending.slice(0, end).replace(/\r$/u, "");
-      pending = pending.slice(end + 1);
-      if (dropping) dropping = false;
+  try {
+    for await (const line of linesOf(options.input)) {
+      if (options.signal?.aborted === true) return;
+      if (line === undefined) fail(null, new RpcError(PARSE_ERROR, "Parse error: the message is too long"));
       else if (line.trim() !== "") await handle(line);
     }
-    if (pending.length > MAX_LINE_BYTES) {
-      pending = "";
-      if (!dropping) fail(null, new RpcError(PARSE_ERROR, "Parse error: the message is too long"));
-      dropping = true;
+  } catch (error) {
+    // Input that was closed because the server is stopping ends in an error, and that is the end it asked for.
+    if (options.signal?.aborted !== true) throw error;
+  }
+}
+
+const LINE_FEED = 10;
+
+/** Each line of the input, or `undefined` for one that is too long. No more than one line's limit is kept in memory. */
+async function* linesOf(input: McpServerOptions["input"]): AsyncGenerator<string | undefined> {
+  const encoder = new TextEncoder();
+  let parts: Uint8Array[] = [];
+  let length = 0;
+  let isTooLong = false;
+  for await (const chunk of input) {
+    const bytes = typeof chunk === "string" ? encoder.encode(chunk) : chunk;
+    for (let start = 0; start < bytes.length;) {
+      const found = bytes.indexOf(LINE_FEED, start);
+      const end = found === -1 ? bytes.length : found;
+      length += end - start;
+      if (!isTooLong && length > MAX_LINE_BYTES) {
+        isTooLong = true;
+        parts = [];
+        yield undefined;
+      }
+      if (!isTooLong) parts.push(bytes.subarray(start, end));
+      if (found !== -1) {
+        if (!isTooLong) yield decode(parts);
+        parts = [];
+        length = 0;
+        isTooLong = false;
+      }
+      start = end + 1;
     }
   }
-  if (!dropping && pending.trim() !== "") await handle(pending);
+  if (!isTooLong && length > 0) yield decode(parts);
 }
+
+const decode = (parts: readonly Uint8Array[]): string => new TextDecoder().decode(Buffer.concat(parts));

@@ -19,8 +19,8 @@ const POSITIONAL: Readonly<Partial<Record<Subcommand, string>>> = { brief: "<sub
 
 /**
  * `trial <draft-path>` previews or adopts. `trial facts`, `trial check`,
- * `trial brief`, and `trial serve` are the other steps of writing a rule. A
- * draft that has one of those names is written `./facts`.
+ * `trial brief`, and `trial serve` are the other steps of writing a rule. No
+ * draft can have one of those names, because a draft ends in `.yaml` or `.json`.
  */
 export const parseTrialCommandRequest = (
   args: readonly string[],
@@ -55,7 +55,7 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
   }
   const text = (flag: string): string | undefined => typeof flags[flag] === "string" ? flags[flag] : undefined;
   const need = <Value>(value: Value | undefined, what: string): Value => {
-    if (value === undefined || value === "") throw new CliUsageError(`skillset: ${route} requires ${what}`);
+    if (value === undefined) throw new CliUsageError(`skillset: ${route} requires ${what}`);
     return value;
   };
   const output = { jsonOutput: flags["--json"] === true, rootPath: resolveCliRoot(context, text("--root")) };
@@ -95,9 +95,7 @@ function parsePreview(args: readonly string[], context: CliParseContext): TrialC
     if (option === undefined) break;
     switch (option.flag) {
       case "--adopt": {
-        const rule = reader.readRequiredOptionValue(option);
-        if (rule.trim() === "") throw new CliUsageError("skillset: trial --adopt needs a rule, such as skill/body-lines");
-        rules.push(rule);
+        rules.push(reader.readRequiredOptionValue(option));
         break;
       }
       case "--json": {
@@ -139,7 +137,6 @@ function parsePreview(args: readonly string[], context: CliParseContext): TrialC
   }
   return {
     draftPath,
-    ...(rootPath === undefined ? {} : { givenRoot: rootPath }),
     jsonOutput,
     reviewed,
     rootPath: resolveCliRoot(context, rootPath),

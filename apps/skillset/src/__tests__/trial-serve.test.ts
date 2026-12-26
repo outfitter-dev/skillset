@@ -194,6 +194,18 @@ describe("skillset trial serve", () => {
       { args: { path: "../outside.yaml" }, cli: ["trial", "check", "../outside.yaml"], exitCode: 1, tool: "trial_check" },
       { args: { draft: DRAFT_PATH }, cli: ["trial", DRAFT_PATH], exitCode: 0, tool: "trial_preview" },
       { args: { draft: DRAFT_PATH, rules: ["markers/alpha"] }, cli: ["trial", DRAFT_PATH, "--adopt", "markers/alpha"], exitCode: 0, tool: "trial_preview" },
+      // What was given and is blank is refused by the operation, so the code and the words are the same for both.
+      ...["", "  "].flatMap((blank) => [
+        { args: { path: blank }, cli: ["trial", "check", blank], exitCode: 2, tool: "trial_check" },
+        { args: { draft: blank }, cli: ["trial", blank], exitCode: 2, tool: "trial_preview" },
+        { args: { draft: DRAFT_PATH, rules: [blank] }, cli: ["trial", DRAFT_PATH, "--adopt", blank], exitCode: 2, tool: "trial_preview" },
+        {
+          args: { draft: DRAFT_PATH, reviewed: blank, rules: ["markers/alpha"] },
+          cli: ["trial", DRAFT_PATH, "--adopt", "markers/alpha", "--reviewed", blank, "--yes"],
+          exitCode: 2,
+          tool: "trial_adopt",
+        },
+      ]),
       { args: { draft: "drafts/none.yaml" }, cli: ["trial", "drafts/none.yaml"], exitCode: 1, tool: "trial_preview" },
       {
         args: { draft: DRAFT_PATH, reviewed: "sha256:never-printed", rules: ["markers/alpha"] },
@@ -216,6 +228,12 @@ describe("skillset trial serve", () => {
       const fromCli = await runSkillsetCli(...brief.cli, "--json");
       expect(fields(resultOf<unknown>(await client.call("trial_brief", brief.args)))).toEqual(fields(JSON.parse(fromCli.stdout)));
       expect(Object.keys(fields(JSON.parse(fromCli.stdout))).length).toBeGreaterThan(100);
+      for (const [fact, intent] of [["skill/codeBlockCount", ""], ["skill/codeBlockCount", " \n"], ["", INTENT]] as const) {
+        const blank = await runSkillsetCli("trial", "brief", fact, "--kind", "count", "--reason", intent, "--json");
+        const answer = resultOf<unknown>(await client.call("trial_brief", { fact, intent, kind: "count" }));
+        expect([blank.exitCode, answer.exitCode, answer.diagnostics[0]?.code]).toEqual([2, 2, "cli.usage"]);
+        expect(fields(answer)).toEqual(fields(JSON.parse(blank.stdout)));
+      }
     });
     expect(await tree(root)).toEqual(before);
 
@@ -256,8 +274,13 @@ describe("skillset trial serve", () => {
       expect(refused.result).toBeUndefined();
       expect(refused.error).toEqual({
         code: -32_602,
-        message: "Unknown tool: trial_adopt. This server is read-only, so it can't adopt rules. A person can restart it with --write, or run the command that the preview names.",
+        message: "Unknown tool: trial_adopt. This server is read-only, so it can't adopt rules. A person can restart it with --write, or run the command that trial_preview returns in data.adoptCommand.",
       });
+      // That command is in the result this client got, whole, and it is the one the command line prints.
+      const { argv, shell } = preview.data.adoptCommand ?? {};
+      expect(argv?.slice(0, 5)).toEqual(["skillset", "trial", DRAFT_PATH, "--root", root]);
+      expect(argv?.slice(-3)).toEqual(["--reviewed", preview.data.digest, "--yes"]);
+      expect((await runSkillsetCli("trial", DRAFT_PATH, "--root", root)).stdout).toEndWith(`\n  ${shell}\n`);
       // No read-only tool takes the arguments that would make it write.
       const smuggled = resultOf<unknown>(await client.call("trial_preview", { draft: DRAFT_PATH, reviewed: preview.data.digest, rules: ["markers/alpha"], yes: true }));
       expect(smuggled).toMatchObject({ exitCode: 2, kind: "diagnostics" });
@@ -356,7 +379,9 @@ describe("skillset trial serve", () => {
     expect((await client.request("server/discover", {})).error).toEqual({ code: -32_601, message: "Method not found: server/discover" });
     expect((await client.raw("{ not json", null)).error?.code).toBe(-32_700);
     // A version from after the handshake was dropped gets the newest one this server speaks.
-    expect((await client.initialize("2026-07-28")).protocolVersion).toBe("2025-11-25");
+    const hello = await client.initialize("2026-07-28");
+    expect(hello.protocolVersion).toBe("2025-11-25");
+    expect(hello.instructions).toContain("a person runs the command that trial_preview returns in data.adoptCommand");
     expect((await client.request("tools/call", { name: "no_such_tool" })).error).toEqual({ code: -32_602, message: "Unknown tool: no_such_tool" });
     expect((await client.request("resources/list")).error?.code).toBe(-32_601);
     expect((await client.close()).exitCode).toBe(0);

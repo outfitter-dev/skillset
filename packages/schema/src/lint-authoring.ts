@@ -142,13 +142,13 @@ export interface LintFactBriefRequest {
  * in it stands in for the missing fact.
  */
 export interface LintFactBrief {
-  /** What an issue must say before the fact can be added. Missing when the fact exists. */
+  /** What an issue must say before the fact can be added. Missing when the name is taken. */
   readonly evidence?: readonly string[];
-  /** The fact by that name, when it exists. No brief is needed then. */
+  /** The fact by that name, when it exists. */
   readonly existing?: Omit<LintFactEntry, "workspace">;
   /**
    * Files to add to a workspace by hand. The package fails to load for one
-   * reason alone, which is `expectedError`. Missing when the fact exists.
+   * reason alone, which is `expectedError`. Missing when the name is taken.
    */
   readonly fixture?: {
     /** The command that shows the error once the files are in place. */
@@ -165,8 +165,12 @@ export interface LintFactBrief {
   readonly reason: string;
   readonly requested: { readonly kind: "count" | "text"; readonly name: string };
   readonly schema: typeof LINT_FACT_BRIEF_SCHEMA;
-  /** `exists` when a fact has that name already. */
-  readonly status: "exists" | "missing";
+  /**
+   * `exists` when a fact has that name and answers the kind of question asked.
+   * `other-kind` when it has that name and can't: `reason` says what it does
+   * answer, and `next` how to ask for another fact.
+   */
+  readonly status: "exists" | "missing" | "other-kind";
   readonly subject: LintScope;
   /** Every fact the subject has now, to check that none answers the intent. */
   readonly subjectFacts: readonly Omit<LintFactEntry, "workspace">[];

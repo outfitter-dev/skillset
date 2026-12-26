@@ -211,7 +211,7 @@ function undoOf(draft: LintDraftSource, file: string, existed: boolean, changes:
     created: !existed,
     file,
     note: existed
-      ? `Edit ${file} by hand. Remove a rules or packages section that is left with no entry, because a policy can't have an empty one. Removing a packages entry also turns off the other rules of that package.`
+      ? `Edit ${file} by hand. If a rules or packages section is left with no entry, remove its key too or write {} after it, because a policy can't have a blank one. Removing a packages entry also turns off the other rules of that package.`
       : `Adoption created ${file}, so deleting the file reverses all of it.`,
     steps: changes.map((change): LintDraftUndoStep => {
       const source = packageOf(change.kind === "package" ? change.namespace : change.ruleId.slice(0, change.ruleId.indexOf("/")));

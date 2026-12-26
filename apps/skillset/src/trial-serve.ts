@@ -4,6 +4,7 @@ import type { SkillsetCliResult } from "@skillset/schema";
 
 import { cliFailureResult, CliUsageError } from "./cli-output";
 import { cliVersion } from "./cli-version";
+import { onClosedOutput } from "./closed-output";
 import { serveMcp, type McpTool, type McpToolResult } from "./mcp-stdio";
 import { parseFactId, RULE_AUTHORING_COMMANDS, ruleAuthoringResultFor, type RuleAuthoringOperation } from "./rule-authoring";
 
@@ -19,21 +20,24 @@ const DRAFT = text("The draft policy file, as a path from the workspace root.");
 const schema = (properties: Record<string, unknown>, required: readonly string[]) =>
   ({ additionalProperties: false, properties, required, type: "object" });
 
-/** A wrong argument is the caller's to fix, so it is said in the words a command line would use. */
+/**
+ * A wrong argument is the caller's to fix, so it is said in the words a command
+ * line would use. A blank one is refused by the operation, for both alike.
+ */
 function reader(tool: string, args: Args, known: readonly string[]) {
   const unknown = Object.keys(args).find((key) => !known.includes(key));
   if (unknown !== undefined) throw new CliUsageError(`skillset: ${tool} takes ${known.join(", ") || "no arguments"}; received ${unknown}`);
   return {
     list(key: string): readonly string[] {
       const value = args[key] ?? [];
-      if (!Array.isArray(value) || value.some((one) => typeof one !== "string" || one.trim() === "")) {
+      if (!Array.isArray(value) || value.some((one) => typeof one !== "string")) {
         throw new CliUsageError(`skillset: ${tool} needs ${key} as a list of rule ids`);
       }
       return value as readonly string[];
     },
     text(key: string): string {
       const value = args[key];
-      if (typeof value !== "string" || value.trim() === "") throw new CliUsageError(`skillset: ${tool} needs ${key} as text`);
+      if (typeof value !== "string") throw new CliUsageError(`skillset: ${tool} needs ${key} as text`);
       return value;
     },
   };
@@ -88,7 +92,7 @@ const TOOLS: readonly ToolSource[] = [
   },
   {
     command: "trial",
-    description: "Preview what a draft policy changes: each example's outcome, the findings it adds, removes, and changes, the lint status on each side, the entries adoption would write, and the digest that names what was reviewed. Writes nothing. Same result as `skillset trial <draft> [--adopt <rule>]... --json`.",
+    description: "Preview what a draft policy changes: each example's outcome, the findings it adds, removes, and changes, the lint status on each side, the entries adoption would write, the digest that names what was reviewed, and in `adoptCommand` the command that adopts it. Writes nothing. Same result as `skillset trial <draft> [--adopt <rule>]... --json`.",
     inputSchema: schema({ draft: DRAFT, rules: { ...RULES, description: "The rules of the draft to try. Every rule it sets, when left out." } }, ["draft"]),
     name: "trial_preview",
     operation: (args) => {
@@ -153,26 +157,34 @@ export interface TrialServeRequest {
 /**
  * Serve the rule authoring tools for one workspace over standard input and
  * output until the input closes. The workspace is fixed here and no tool takes
- * another. The server reads that workspace and nothing else, opens no network
- * connection, and runs nothing from the workspace.
+ * another. The server opens no network connection and runs nothing from the
+ * workspace. The one program it can start is `git check-ignore`, to learn
+ * whether Git ignores an output directory, and Git reads its own configuration
+ * for that. Everything else it reads is in the workspace.
  */
 export async function runTrialServe({ rootPath, write }: TrialServeRequest): Promise<void> {
   const isDirectory = await stat(rootPath).then((entry) => entry.isDirectory(), () => false);
   if (!isDirectory) throw new CliUsageError(`skillset: trial serve needs a workspace directory; ${rootPath} is not one`, "trial serve");
   process.stderr.write(`skillset: serving lint rule tools for ${rootPath} over stdio, ${write ? "with adoption on" : "read-only"}\n`);
+  const stop = new AbortController();
+  onClosedOutput(() => {
+    stop.abort();
+    process.stdin.destroy();
+  });
   await serveMcp({
     input: process.stdin,
     instructions: [
       "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, and trial_preview to see what a draft changes.",
       write
         ? "trial_adopt writes the reviewed rules to the workspace's lint policy file. Call it only after the person has seen the preview and asked for it, with the digest that preview returned."
-        : "This server is read-only. Adopting rules needs a person to run the command the preview names, or to restart the server with --write.",
+        : "This server is read-only. To adopt rules, a person runs the command that trial_preview returns in data.adoptCommand, or restarts the server with --write.",
       "Every tool returns the document that the matching skillset command prints with --json.",
     ].join(" "),
     name: "skillset",
     refusal: (tool) => tool === ADOPT_TOOL && !write
-      ? "This server is read-only, so it can't adopt rules. A person can restart it with --write, or run the command that the preview names."
+      ? "This server is read-only, so it can't adopt rules. A person can restart it with --write, or run the command that trial_preview returns in data.adoptCommand."
       : undefined,
+    signal: stop.signal,
     tools: ruleAuthoringTools(rootPath, { write }),
     version: cliVersion,
     write: (line) => void process.stdout.write(line),

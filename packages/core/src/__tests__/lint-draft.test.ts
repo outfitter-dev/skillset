@@ -404,7 +404,7 @@ describe("adoption", () => {
       undo: {
         created: false,
         file: POLICY_PATH,
-        note: expect.stringContaining("Remove a rules or packages section that is left with no entry"),
+        note: expect.stringContaining("If a rules or packages section is left with no entry, remove its key too or write {} after it, because a policy can't have a blank one."),
         steps: [
           { action: "remove", entry: "packages.markers", origin: { draft: DRAFT_PATH, package: markers }, wrote: "./lint/markers" },
           { action: "remove", entry: "rules.markers/alpha", origin: { draft: DRAFT_PATH, package: markers }, wrote: { severity: "warning" } },
@@ -526,6 +526,14 @@ packages:
     // A refusal and a repeat write nothing, so they have nothing to undo.
     expect((await adopt(root, [DESCRIPTION, "markers/beta"])).adoption).toEqual({ refusals: [], state: "unchanged", written: [] });
     expect((await adopt(root, [DESCRIPTION], "sha256:stale")).adoption?.undo).toBeUndefined();
+  });
+
+  test("the undo note is right about a section with no entry", async () => {
+    const load = async (text: string) => loadLintPolicy(await workspace({ [POLICY_PATH]: text }));
+    for (const section of ["rules", "packages"]) {
+      expect(await load(`version: 1\n${section}: {}\n`)).toBeDefined();
+      await expect(load(`version: 1\n${section}:\n`)).rejects.toThrow(`${section} must be a mapping`);
+    }
   });
 
   test("creates the policy file when the workspace has none", async () => {

@@ -6,6 +6,7 @@ import type { LintDraftReport } from "@skillset/schema";
 
 import { DRAFT_PATH, POLICY_PATH, WORKSPACE, WRONG_PACKAGE, PACKAGE_PATH } from "../../../../packages/core/src/__tests__/lint-draft-fixture";
 import { parseTrialCommandRequest } from "../trial-args";
+import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 import { contractFixture, runSkillsetCli } from "./contract-test-helpers";
 
 /** Every file under the root with its bytes, to show that a command wrote nothing. */
@@ -64,6 +65,53 @@ describe("the steps of writing a rule, as commands", () => {
     expect(PACKAGE_PATH in before).toBe(true);
   });
 
+  test("trial check puts a name into a command only when trial brief takes it, and prints no control character", async () => {
+    const names = ["x; touch pwned #", "$(touch pwned)", "two\\nlines", "clear\\e[2J", "code-blocks", ""];
+    const rules = names.map((name, index) => `  bad/r${index}: { subject: skill, when: { fact: "${name}", gt: 1 }, message: x, examples: [] }\n`);
+    const root = await contractFixture({
+      ...WORKSPACE,
+      "lint/bad/skillset.lint-package.yaml": `version: 1\nnamespace: bad\nrules:\n${rules.join("")}  "bad/\\e[2J\\nskillset: is valid": { subject: skill, count: codeBlockCount }\n`,
+    });
+    const { exitCode, stdout } = await runSkillsetCli("trial", "check", "lint/bad", "--root", root);
+    expect(exitCode).toBe(1);
+    expect(stdout.match(/^ +skillset trial brief .*$/gmu)).toEqual([`  skillset trial brief skill/codeBlockCount --kind count --reason "<what the rule should catch>"`]);
+    const text = stdout.replaceAll(/\s+/gu, " ");
+    expect(text).toContain(`bad/r1 needs a count of the skill named "$(touch pwned)", which no fact can be named.`);
+    expect(text).toContain(String.raw`bad/r2 needs a count of the skill named "two\nlines"`);
+    expect(text).toContain(String.raw`bad/r3 needs a count of the skill named "clear\u001b[2J"`);
+    expect(text).toContain(String.raw`bad/\u{1b}[2J skillset: is valid needs skill/codeBlockCount`);
+    expect(stdout.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    expect(stdout).not.toMatch(/^skillset: is valid/mu);
+  });
+
+  test("trial facts prints a sample from the workspace with no control character", async () => {
+    const root = await contractFixture({ ...WORKSPACE, ".skillset/skills/a1/SKILL.md": `---\nname: a1\ndescription: "Use \\x7F\\u202E\\e[2J it."\n---\n\nBody.\n` });
+    const { stdout } = await runSkillsetCli("trial", "facts", "--root", root);
+    expect(stdout).toContain(String.raw`"Use \u{7f}\u{202e}\u001b[2J it."`);
+    expect(stdout.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+  });
+
+  test("says nothing when standard output is closed", async () => {
+    const root = await contractFixture(WORKSPACE);
+    for (const args of [["facts"], ["check", DRAFT_PATH], ["check", DRAFT_PATH, "--json"], [DRAFT_PATH], ["serve"]]) {
+      const proc = Bun.spawn({
+        cmd: ["sh", "-c", `{ "$@"; echo "exit $?" >&2; } | :`, "sh", ...skillsetCliArgv("trial", ...args, "--root", root)],
+        env: process.env,
+        stderr: "pipe",
+        stdin: "pipe",
+        stdout: "ignore",
+      });
+      if (args[0] === "serve") {
+        // The input stays open, so the server has to end on its own once nobody can read its answer.
+        proc.stdin.write(`{"id":1,"jsonrpc":"2.0","method":"ping"}\n{"id":2,"jsonrpc":"2.0","method":"ping"}\n`);
+        proc.stdin.flush();
+      }
+      const stderr = await new Response(proc.stderr).text();
+      expect([args[0], stderr.replace(/^skillset: serving .*\n/u, "")]).toEqual([args[0], "exit 0\n"]);
+      proc.stdin.end();
+    }
+  }, 60_000);
+
   test("trial brief prints the request and writes nothing", async () => {
     const root = await contractFixture(WORKSPACE);
     const before = await tree(root);
@@ -94,6 +142,13 @@ describe("the steps of writing a rule, as commands", () => {
     expect(exists.stdout).toContain("skillset: the fact exists, so there is nothing to ask for\n");
     expect(exists.stdout).not.toContain("proposed file");
 
+    const other = await runSkillsetCli("trial", "brief", "skill/headings", "--kind", "count", "--reason", "Few headings");
+    expect(other.exitCode).toBe(0);
+    expect(other.stdout).toContain("fact of another kind skill/headings (count)\n");
+    expect(other.stdout).toContain("facts a skill has\n");
+    expect(other.stdout).not.toContain("nothing to ask for");
+    expect(other.stdout).not.toContain("Write the rule with");
+
     const refused = await runSkillsetCli("trial", "brief", "rules/owner", "--kind", "text", "--reason", "An owner");
     expect(refused.exitCode).toBe(1);
     expect(refused.stderr).toContain("skillset: lint brief: a rule in a package judges a plugin, a skill, or the workspace");
@@ -113,6 +168,14 @@ describe("the steps of writing a rule, as commands", () => {
     expect(text).toContain(`Edit ${POLICY_PATH} by hand.`);
     expect(text).toContain(`skillset: adopted 2 rules into ${POLICY_PATH}`);
   });
+
+  test("an adoption that replaces a setting prints what to set it back to", async () => {
+    const root = await contractFixture({ ...WORKSPACE, [POLICY_PATH]: "version: 1\nrules:\n  skill/description-budget: { max: 500, severity: error }\n" });
+    const args = ["trial", DRAFT_PATH, "--adopt", "skill/description-budget", "--root", root];
+    const { digest } = (JSON.parse((await runSkillsetCli(...args, "--json")).stdout) as { readonly data: LintDraftReport }).data;
+    const { stdout } = await runSkillsetCli(...args, "--reviewed", digest, "--yes");
+    expect(stdout.replaceAll(/\s+/gu, " ")).toContain(`to undo set rules.skill/description-budget back to error, max 500 (adoption wrote error, max 300, from ${DRAFT_PATH})`);
+  });
 });
 
 describe("trial arguments", () => {
@@ -129,8 +192,6 @@ describe("trial arguments", () => {
     });
     expect(parse("serve")).toEqual({ rootPath: "/work", subcommand: "serve", write: false });
     expect(parse("serve", "--write", "--root", "/repo")).toEqual({ rootPath: "/repo", subcommand: "serve", write: true });
-    // A draft with a route's name is still reachable by its path.
-    expect(parse("./facts")).toMatchObject({ draftPath: "./facts", yes: false });
     expect(parse("drafts/facts.yaml")).toMatchObject({ draftPath: "drafts/facts.yaml" });
   });
 
