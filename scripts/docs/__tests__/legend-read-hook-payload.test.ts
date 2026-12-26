@@ -211,12 +211,13 @@ test("reads a Cursor shell event that carries no tool name, but not an MCP launc
   expect(shell.fields.shellWorkingDirectory).toMatchObject({ nativeField: "cwd", value: "/repo" });
 
   const tool = read("cursor", {
+    cwd: "/repo",
     hook_event_name: "preToolUse",
-    tool_input: { command: "ls", working_directory: "/repo/sub" },
+    tool_input: { command: "ls", cwd: "/repo/sub" },
     tool_name: "Shell",
   }, true);
   expect(tool.fields.shellCommand).toMatchObject({ nativeField: "tool_input.command", value: "ls" });
-  expect(tool.fields.shellWorkingDirectory).toMatchObject({ nativeField: "tool_input.working_directory", value: "/repo/sub" });
+  expect(tool.fields.shellWorkingDirectory).toMatchObject({ nativeField: "tool_input.cwd", value: "/repo/sub" });
 
   const mcp = read("cursor", { command: "npx server", hook_event_name: "beforeMCPExecution" }, true);
   expect(mcp.fields.shellCommand?.status).toBe("outOfScope");

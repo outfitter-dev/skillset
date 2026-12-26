@@ -632,11 +632,11 @@
           "nativeFields": [
             [
               "tool_input",
-              "working_directory"
+              "cwd"
             ],
             "cwd"
           ],
-          "scope": "tool_input.working_directory on Shell calls in preToolUse input, then cwd; cwd in beforeShellExecution input.",
+          "scope": "tool_input.cwd on Shell calls in preToolUse input, then cwd; cwd in beforeShellExecution input.",
           "events": {
             "only": [
               "preToolUse",
@@ -648,7 +648,7 @@
               "Shell"
             ]
           },
-          "reason": "Documented only before the command runs. When a preToolUse Shell call has no working_directory, cwd is read instead. postToolUse and afterShellExecution do not document the command's directory.",
+          "reason": "Documented only before the command runs. When a preToolUse Shell call has no tool_input.cwd, cwd is read instead. postToolUse and afterShellExecution do not document the command's directory.",
           "evidenceIds": [
             "cursor:hooks-reference"
           ]
