@@ -3,7 +3,7 @@
   "id": "kitchen-v2",
   "label": "Invented kitchen catalog after consolidation, six skills",
   "kind": "pinned",
-  "source": { "contentHash": "invented-fixture-v2", "target": "claude" },
+  "source": { "commit": "invented-commit-v2", "contentHash": "invented-fixture-v2", "target": "claude" },
   "skills": [
     {
       "id": "allergen-check",

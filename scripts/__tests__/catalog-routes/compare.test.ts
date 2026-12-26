@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { compareMenus } from "../../catalog-routes/compare";
-import { CAREFUL_V2, judgeOf, kitchen, reviewed, rowOf } from "./fixture";
+import { renderReport } from "../../catalog-routes/render";
+import { answer, CAREFUL_V2, judgeOf, kitchen, referencePacketFor, reviewed, rowOf, skillPacketFor, withSkills } from "./fixture";
 
 const RECORDED = "recorded:reviewer-a";
 const REFERENCES = { "shared-01": "references/prep-list.md", "shared-02": "references/relabel-sweep.md", "shared-10": "none" };
@@ -76,7 +77,7 @@ describe("catalog route comparison", () => {
   test("the rename case: the right skill without its playbook is a failure of its own", async () => {
     const report = await reviewed(CAREFUL_V2, { ...REFERENCES, "shared-02": "none" });
     const row = rowOf(report, "kitchen-v2", RECORDED, "shared-02");
-    expect(row.expected).toEqual({ expect: { kind: "skill", reference: "references/relabel-sweep.md", skill: "run-service" }, explicitOnly: false, via: "merged" });
+    expect(row.expected).toEqual({ expect: { kind: "skill", reference: "references/relabel-sweep.md", skill: "run-service" }, explicitOnly: false, via: "merged", wasExplicitOnly: false });
     expect(row.selection).toBe("match");
     expect(row.reference).toBe("skipped");
     expect(row.content).toEqual({ entryBodyCharacters: 2100, referenceCharacters: 0 });
@@ -107,7 +108,7 @@ describe("catalog route comparison", () => {
     expect(rowOf(report, "kitchen-v2", RECORDED, "shared-01").unavailableHandoffs).toEqual(["stock-count"]);
     // The body of `run-service` names only skills the menu has, so opening no file loads no stale name.
     expect(rowOf(report, "kitchen-v2", RECORDED, "shared-10").unavailableHandoffs).toEqual([]);
-    expect(judgeOf(report, "kitchen-v2", RECORDED).groups.shared.handoffs).toEqual({ requests: 2, skills: ["stock-count", "tasting-notes"] });
+    expect(judgeOf(report, "kitchen-v2", RECORDED).groups.shared.handoffs).toEqual({ requests: 2, skills: ["stock-count", "tasting-notes"], unknownRequests: 0 });
     expect(report.menus[0]?.handoffs).toEqual([]);
   });
 
@@ -121,7 +122,7 @@ describe("catalog route comparison", () => {
     const offered = await reviewed({ ...CAREFUL_V2, "shared-09": "close-down" });
     expect(rowOf(offered, "kitchen-v2", RECORDED, "shared-09").selection).toBe("explicit-only");
     const { explicitOnly, selection } = judgeOf(offered, "kitchen-v2", RECORDED).groups.shared;
-    expect(explicitOnly).toEqual({ chosen: 1, expected: 1 });
+    expect(explicitOnly).toEqual({ chosen: 1, expected: 1, newlyOffered: 0 });
     expect(selection.match).toBe(9);
   });
 
@@ -137,6 +138,9 @@ describe("catalog route comparison", () => {
     // Six requests have an unknown body or file: three unsettled choices and three unanswered files.
     expect(content.unknownRequests).toBe(6);
     expect(content.entryBodyCharacters).toBe(800 + 700);
+    // A stale name in text nobody can see is not a zero.
+    expect(judgeOf(report, "kitchen-v2", RECORDED).groups.shared.handoffs).toEqual({ requests: 0, skills: [], unknownRequests: 6 });
+    expect(renderReport(report)).toContain("naming a skill this menu lacks 0, requests whose loaded text is unknown 6");
     const pair = report.menus[1]?.agreement.find(({ group }) => group === "shared");
     expect(pair?.incomparable).toBe(2);
   });
@@ -148,9 +152,52 @@ describe("catalog route comparison", () => {
     expect(content).toEqual({
       entryBodyCharacters: 2100 * 3 + 1400 * 2 + 950 + 800 + 700,
       menuCharacters: 482,
+      // Three requests open `run-service` and two open `pantry`, and each body is one file.
+      oncePerGroup: { entryBodyCharacters: 2100 + 1400 + 950 + 800 + 700, referenceCharacters: 1300 + 1250 },
       referenceCharacters: 1300 + 1250,
       unknownRequests: 0,
     });
-    expect(menu?.expectedContent.shared).toEqual({ entryBodyCharacters: 11_550, menuCharacters: 482, referenceCharacters: 2550 });
+    expect(menu?.expectedContent.shared).toEqual({
+      entryBodyCharacters: 11_550,
+      menuCharacters: 482,
+      oncePerGroup: { entryBodyCharacters: 5950, referenceCharacters: 2550 },
+      referenceCharacters: 2550,
+    });
+    expect(renderReport(report)).toContain(
+      "5. Content loaded: menu 482 characters once, entry bodies 11550 and references 2550 with a file counted once per request, or 5950 and 2550 with a file counted once per group"
+    );
+  });
+
+  test("a tie between files is recorded, broken by path order, and counted", async () => {
+    const input = withSkills(await kitchen(), "kitchen-v2", (skill) =>
+      skill.id === "run-service" ? { ...skill, references: skill.references.map((reference) => ({ ...reference, cue: "Open for the prep list." })) } : skill);
+    // Both files now share the request's words equally; only the path that sorts first is chosen.
+    const requests = input.requests.map((request) => (request.id === "shared-01" ? { ...request, prompt: "Run a service: open something." } : request));
+    const report = compareMenus({ ...input, requests });
+    const row = rowOf(report, "kitchen-v2", "lexical", "shared-01");
+    expect(row.referenceTies).toEqual(["references/prep-list.md", "references/relabel-sweep.md"]);
+    expect(row.referenceChoice).toEqual({ kind: "reference", path: "references/prep-list.md" });
+    expect(row.reference).toBe("reached");
+    const { reference } = judgeOf(report, "kitchen-v2", "lexical").groups.shared;
+    expect(reference).toMatchObject({ reachedByTieBreak: 1, ties: 1 });
+    expect(renderReport(report)).toContain("(1 ties, 1 reached only by the tie-break)");
+  });
+
+  test("a qualified handoff counts when its bare id is a skill some menu knows", async () => {
+    const names = ["/tasting-notes", "$stock-count", "bistro:prep-list", "/tmp", "$home", "/pantry", "node:path"];
+    const input = withSkills(await kitchen(), "kitchen-v2", (skill) => (skill.id === "bookings" ? { ...skill, namedIds: names } : skill));
+    const report = compareMenus(input);
+    expect(report.menus[1]?.handoffs.find(({ skill }) => skill === "bookings")?.names).toEqual(["prep-list", "stock-count", "tasting-notes"]);
+    expect(rowOf(report, "kitchen-v2", "lexical", "shared-07").unavailableHandoffs).toEqual(["prep-list", "stock-count", "tasting-notes"]);
+  });
+
+  test("a reviewer's notes from both stages reach the report rows", async () => {
+    const input = await kitchen();
+    const noted = (file: ReturnType<typeof answer>, note: string) => ({ ...file, choices: file.choices.map((choice) => ({ ...choice, note })) });
+    const first = noted(answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2), "Chose from the menu.");
+    const second = noted(answer(referencePacketFor(input, "kitchen-v2", first), REFERENCES), "Chose from the cues.");
+    const report = compareMenus({ ...input, choices: [first, second] });
+    expect(rowOf(report, "kitchen-v2", RECORDED, "shared-01")).toMatchObject({ note: "Chose from the menu.", referenceNote: "Chose from the cues." });
+    expect(rowOf(report, "kitchen-v2", RECORDED, "shared-05").referenceNote).toBeUndefined();
   });
 });

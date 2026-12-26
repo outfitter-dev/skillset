@@ -1,70 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 
-import { runCatalogRoutes } from "../../catalog-routes/cli";
 import { countCharacters } from "../../catalog-routes/contract";
-import { parseJson, parseMenu, parseProbes, parseRequests } from "../../catalog-routes/parse";
-import { namedIds, sharedRequests, snapshotWorkspace } from "../../catalog-routes/snapshot";
-import { createTestFixtureRoot } from "../../test-helpers/fixture-root";
-import { initializeTestGitRepository } from "../../test-helpers/git-remote";
-import { fixturePath } from "./fixture";
-
-const PLUGIN = ".skillset/plugins/garden";
-
-function skill(name: string, description: string, body: string, frontmatter = ""): string {
-  return `---\nname: ${name}\ndescription: ${description}\n${frontmatter}---\n\n${body}\n`;
-}
-
-function probes(entries: readonly (readonly [string, string])[]): string {
-  const listed = entries.map(([prompt, expected], index) => `  - name: probe ${index + 1}\n    prompt: ${prompt}\n    expect:\n      skill: ${expected}\n`);
-  return `activation:\n${listed.join("")}checks:\n  projection: true\n`;
-}
-
-const PLANT_BODY = [
-  "# Plant out",
-  "",
-  "Move seedlings to their beds. Hand the feeding plan to `compost-heap`.",
-  "",
-  "- [hardening playbook](references/hardening.md) when the seedlings were raised under glass.",
-  "",
-  "```sh",
-  "`fenced-name`",
-  "```",
-].join("\n");
-
-const GARDEN: Readonly<Record<string, string>> = {
-  "skillset.yaml": "compile:\n  targets: [claude, codex]\n",
-  [`${PLUGIN}/skillset.yaml`]: "skillset:\n  name: garden\n  description: An invented garden plugin.\n",
-  [`${PLUGIN}/skills/plant-out/SKILL.md`]: skill("plant-out", "Move seedlings from the trays to their beds.", PLANT_BODY),
-  [`${PLUGIN}/skills/plant-out/references/hardening.md`]: "# Hardening\n\nLeave the trays outside by day for a week. Then use `prune-hedge`.\n",
-  [`${PLUGIN}/skills/prune-hedge/SKILL.md`]: skill("prune-hedge", "Cut the hedge back hard.", "# Prune\n\nCut.", "implicit_invocation: false\n"),
-  [`${PLUGIN}/skills/water-beds/SKILL.md`]: skill("water-beds", "Water the beds in the evening.", "# Water\n\nWater."),
-  ".skillset/tests/triggers.yaml": probes([
-    ["Move the tomato seedlings to bed three.", "plant-out"],
-    ["The beds are dry.", "water-beds"],
-    ["Give the beds a soak tonight.", "water-beds"],
-  ]),
-  ".skillset/tests/repeat.yaml": probes([["The beds are dry.", "water-beds"]]),
-};
-
-async function workspace(files: Readonly<Record<string, string>>, parent?: string): Promise<string> {
-  const root = parent === undefined ? await createTestFixtureRoot("catalog-routes-") : path.join(parent, "repo");
-  for (const [file, content] of Object.entries(files)) {
-    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
-    await writeFile(path.join(root, file), content);
-  }
-  return root;
-}
-
-async function readJson(file: string): Promise<unknown> {
-  return parseJson(await readFile(file, "utf8"), file);
-}
+import { parseMenu } from "../../catalog-routes/parse";
+import { namedIds, snapshotWorkspace } from "../../catalog-routes/snapshot";
+import { GARDEN, PLANT_BODY, PLUGIN, skill, workspace } from "./garden";
 
 describe("menu snapshot", () => {
   test("measures the menu one target sees from the compiler's own render", async () => {
     const { menu, probes: declared } = await snapshotWorkspace({ id: "garden-v1", label: "Garden", root: await workspace(GARDEN) });
-    expect(menu.kind).toBe("pinned");
+    // Nothing pins these files, so the menu says so.
+    expect(menu.kind).toBe("working-tree");
     expect(menu.source).toMatchObject({ target: "claude" });
     expect(menu.source?.contentHash).toMatch(/^[0-9a-f]{64}$/u);
     expect(menu.source?.commit).toBeUndefined();
@@ -108,92 +53,23 @@ describe("menu snapshot", () => {
 
   test("reads code spans with the Markdown parser", () => {
     expect(namedIds("Use `plant-out`, not `Plant Out` or `a b`.\n\n    `indented-code`\n")).toEqual(["plant-out"]);
-  });
-});
-
-describe("shared requests", () => {
-  const set = (menu: string, entries: readonly (readonly [string, string])[]) =>
-    parseProbes({ menu, probes: entries.map(([prompt, expected], index) => ({ name: `p${index}`, prompt, skill: expected, test: "t" })), schema: "catalog-route-probes@1", skipped: 0 });
-
-  test("keeps the prompts every side has, with each side's own expectation", () => {
-    const old = set("old", [["One.", "a"], ["Two.", "b"], ["One.", "a"], ["Three.", "c"]]);
-    const next = set("new", [["Two.", "b"], ["One.", "z"], ["Four.", "d"]]);
-    const { counts, requests } = sharedRequests(old, [next]);
-    expect(counts).toEqual({ baselineDistinct: 3, baselineProbes: 4, changed: { new: 1 }, shared: 2 });
-    expect(requests.baseline).toBe("old");
-    expect(requests.requests).toEqual([
-      { authored: { new: { kind: "skill", skill: "z" } }, expect: { kind: "skill", skill: "a" }, id: "shared-01", origin: "shared", prompt: "One." },
-      { authored: { new: { kind: "skill", skill: "b" } }, expect: { kind: "skill", skill: "b" }, id: "shared-02", origin: "shared", prompt: "Two." },
-    ]);
+    // A qualified name is kept as written. Paths, package scopes, variables and commands are not names.
+    expect(namedIds("`garden:plant-out` `/plant-out` `$plant-out` `/garden:plant-out`")).toEqual(["$plant-out", "/garden:plant-out", "/plant-out", "garden:plant-out"]);
+    expect(namedIds("`skills/plant-out` `/skills/plant-out` `./plant-out` `@garden/plant-out` `$PLANT_OUT` `${plant-out}` `plant-out.md` `/plant-out now` `a:b:plant-out`")).toEqual([]);
   });
 
-  test("one prompt that expects two skills on one side is an error", () => {
-    expect(() => sharedRequests(set("old", [["One.", "a"], ["One.", "b"]]), [])).toThrow(/expects both `a` and `b`/u);
-  });
-});
-
-describe("catalog-routes command", () => {
-  test("snapshots a commit, not the checkout, and finds the shared requests", async () => {
-    const out = await createTestFixtureRoot("catalog-routes-out-");
-    const repo = await workspace(GARDEN, out);
-    const commit = await initializeTestGitRepository(repo, { disposableRoot: out });
-    // An uncommitted edit must not reach a pinned menu.
-    await writeFile(path.join(repo, PLUGIN, "skills/water-beds/SKILL.md"), skill("water-beds", "Edited after the commit.", "# Water"));
-    const printed = await runCatalogRoutes([
-      "snapshot", "--id", "garden-v1", "--label", "Garden", "--repo", repo, "--commit", "HEAD",
-      "--menu-out", path.join(out, "v1.menu.json"), "--probes-out", path.join(out, "v1.probes.json"),
-    ]);
-    expect(printed).toStartWith("menu garden-v1: 3 skills, 4 probes (0 skipped)");
-    const menu = parseMenu(await readJson(path.join(out, "v1.menu.json")));
-    expect(menu.source?.commit).toBe(commit);
-    expect(menu.source?.tree).toMatch(/^[0-9a-f]{40}$/u);
-    expect(menu.skills.find(({ id }) => id === "water-beds")?.description).toBe("Water the beds in the evening.");
-
-    const later = await workspace({ ...GARDEN, ".skillset/tests/triggers.yaml": probes([["The beds are dry.", "water-beds"], ["Trim the hedge.", "prune-hedge"]]) });
-    await runCatalogRoutes([
-      "snapshot", "--id", "garden-v2", "--label", "Garden later", "--root", later,
-      "--menu-out", path.join(out, "v2.menu.json"), "--probes-out", path.join(out, "v2.probes.json"),
-    ]);
-    const summary = await runCatalogRoutes([
-      "shared", "--baseline", path.join(out, "v1.probes.json"), "--other", path.join(out, "v2.probes.json"), "--out", path.join(out, "shared.json"),
-    ]);
-    expect(summary).toBe("4 baseline probes, 3 distinct prompts, 1 shared; 0 expect a different id in garden-v2");
-    const { requests } = parseRequests(await readJson(path.join(out, "shared.json")));
-    expect(requests.map(({ authored, prompt }) => [prompt, authored])).toEqual([["The beds are dry.", { "garden-v2": { kind: "skill", skill: "water-beds" } }]]);
-    await expect(runCatalogRoutes(["snapshot", "--id", "x", "--label", "X", "--repo", repo, "--commit", "no-such-rev", "--menu-out", "a", "--probes-out", "b"])).rejects.toThrow(/git rev-parse/u);
+  test("the content hash covers the Codex file that says who may invoke a skill", async () => {
+    const codex = async (implicit: boolean) => {
+      const sidecar = { [`${PLUGIN}/skills/water-beds/agents/openai.yaml`]: `policy:\n  allow_implicit_invocation: ${implicit}\n` };
+      return (await snapshotWorkspace({ id: "a", label: "A", root: await workspace({ ...GARDEN, ...sidecar }), target: "codex" })).menu;
+    };
+    const [closed, open] = [await codex(false), await codex(true)];
+    // The rendered skills read the same either way. Only the file beside one of them differs.
+    expect(closed.skills).toEqual(open.skills.map((entry) => (entry.id === "water-beds" ? { ...entry, explicitOnly: true } : entry)));
+    expect(open.source?.contentHash).not.toBe(closed.source?.contentHash ?? "");
   });
 
-  test("writes packets apart from their keys, then compares with the answers", async () => {
-    const out = await createTestFixtureRoot("catalog-routes-run-");
-    const inputs = [
-      "--menu", fixturePath("kitchen-v1.menu.json"), "--menu", fixturePath("kitchen-v2.menu.json"), "--menu", fixturePath("kitchen-v2-terse.menu.json"),
-      "--requests", fixturePath("shared.requests.json"), "--requests", fixturePath("near-misses.requests.json"),
-      "--mapping", fixturePath("kitchen-v2.mapping.json"),
-    ];
-    const packets = path.join(out, "packets");
-    const keys = path.join(out, "keys");
-    await expect(runCatalogRoutes(["packet", ...inputs, "--out-dir", packets, "--key-dir", packets])).rejects.toThrow(/different directory/u);
-    const listed = await runCatalogRoutes(["packet", ...inputs, "--out-dir", packets, "--key-dir", keys]);
-    expect(listed.split("\n")).toHaveLength(3);
-    const names = (await readdir(packets)).sort();
-    expect(names.every((name) => /^packet-[0-9a-f]{12}\.skill\.json$/u.test(name))).toBe(true);
-    expect((await readdir(keys)).sort()).toEqual(names.map((name) => name.replace(".json", ".key.json")));
-
-    // Answer every request of one packet with `unknown`, as a reviewer who cannot tell would.
-    const [name = ""] = names;
-    const packet = await readFile(path.join(packets, name), "utf8");
-    const hash = /"hash": "([0-9a-f]{64})"/u.exec(packet)?.[1] ?? "";
-    const asked = [...packet.matchAll(/"request": "(q\d+)"/gu)].map((match) => match[1] ?? "");
-    const choices = path.join(out, "choices.json");
-    await writeFile(choices, JSON.stringify({ choices: asked.map((request) => ({ choice: "unknown", request })), packet: hash, reviewer: "unsure", schema: "catalog-route-choices@1" }));
-    const summary = await runCatalogRoutes(["compare", ...inputs, "--choices", choices, "--out", path.join(out, "report.json"), "--summary", path.join(out, "summary.txt")]);
-    expect(summary).toContain("Offline simulation. No agent was activated");
-    expect(summary).toContain("recorded:unsure (recorded), 10 requests");
-    expect(summary).toContain("0 match, 0 wrong, 0 not in menu, 0 explicit-only, 10 unknown, 0 missing");
-    expect(await readFile(path.join(out, "summary.txt"), "utf8")).toBe(summary);
-    expect(JSON.stringify(await readJson(path.join(out, "report.json")))).toContain('"agentActivated":false');
-
-    await expect(runCatalogRoutes(["compare", ...inputs, "--grade", "yes", "--out", "x"])).rejects.toThrow(/unknown flag `--grade`/u);
-    await expect(runCatalogRoutes(["run"])).rejects.toThrow(/usage:/u);
+  test("a target the workspace does not build is an error, not an empty menu", async () => {
+    await expect(snapshotWorkspace({ id: "a", label: "A", root: await workspace(GARDEN), target: "cursor" })).rejects.toThrow(/builds no skill for cursor/u);
   });
 });

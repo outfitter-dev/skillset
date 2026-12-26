@@ -1,11 +1,9 @@
 import {
-  CatalogRouteError,
   CHOICES_SCHEMA,
   MAPPING_SCHEMA,
   MENU_SCHEMA,
   PROBES_SCHEMA,
   REQUESTS_SCHEMA,
-  RESERVED_ANSWERS,
   type ChoiceFile,
   type Expectation,
   type Mapping,
@@ -19,65 +17,10 @@ import {
   type RouteRequest,
   type SkillMapping,
 } from "./contract";
-
-type Fields = Readonly<Record<string, unknown>>;
-
-const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+import { count, fail, fields, id, list, referencePath, schema, string, text, unique } from "./parse-fields";
 
 /** Keys of a provider trial report, which belongs to `skillset eval` and never to this report. */
 const PROVIDER_RUN_KEYS = ["command", "outcome", "outcomes", "target", "trials", "workspace"];
-
-function fail(label: string, message: string): never {
-  throw new CatalogRouteError(`catalog-routes: ${label} ${message}`);
-}
-
-function fields(value: unknown, label: string, required: readonly string[], optional: readonly string[] = []): Fields {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) fail(label, "must be an object");
-  const entries: Fields = Object.fromEntries(Object.entries(value));
-  for (const key of required) if (entries[key] === undefined) fail(label, `needs \`${key}\``);
-  const unknown = Object.keys(entries).filter((key) => !required.includes(key) && !optional.includes(key));
-  if (unknown.length > 0) fail(label, `has unknown ${unknown.map((key) => `\`${key}\``).join(", ")}`);
-  return entries;
-}
-
-function text(value: unknown, label: string): string {
-  if (typeof value !== "string" || value.trim() === "") fail(label, "must be a non-empty string");
-  return value;
-}
-
-function count(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) fail(label, "must be a whole number, zero or more");
-  return value;
-}
-
-function list<Item>(value: unknown, label: string, read: (item: unknown, label: string) => Item): readonly Item[] {
-  if (!Array.isArray(value)) fail(label, "must be a list");
-  return value.map((item, index) => read(item, `${label}[${index}]`));
-}
-
-function unique(values: readonly string[], label: string): void {
-  const repeated = values.find((value, index) => values.indexOf(value) !== index);
-  if (repeated !== undefined) fail(label, `repeats \`${repeated}\``);
-}
-
-function schema<Name extends string>(value: unknown, expected: Name, label: string): Name {
-  if (value !== expected) fail(label, `must have schema \`${expected}\`; an unknown version is never read as this one`);
-  return expected;
-}
-
-function id(value: unknown, label: string): string {
-  const name = text(value, label);
-  if (!ID.test(name)) fail(label, `\`${name}\` must be lowercase words joined by hyphens`);
-  if (RESERVED_ANSWERS.some((reserved) => reserved === name)) fail(label, `\`${name}\` is an answer word, not an id`);
-  return name;
-}
-
-function referencePath(value: unknown, label: string): string {
-  const path = text(value, label);
-  if (path.startsWith("/") || path.split("/").includes("..")) fail(label, `\`${path}\` must stay inside the skill directory`);
-  if (RESERVED_ANSWERS.some((reserved) => reserved === path)) fail(label, `\`${path}\` is an answer word, not a path`);
-  return path;
-}
 
 function expectation(value: unknown, label: string): Expectation {
   if (value === "none") return { kind: "none" };
@@ -93,7 +36,7 @@ function reference(value: unknown, label: string): MenuReference {
   const entry = fields(value, label, ["path", "characters"], ["cue", "namedIds"]);
   return {
     characters: count(entry.characters, `${label}.characters`),
-    cue: typeof entry.cue === "string" ? entry.cue : "",
+    cue: entry.cue === undefined ? "" : string(entry.cue, `${label}.cue`),
     namedIds: list(entry.namedIds ?? [], `${label}.namedIds`, text),
     path: referencePath(entry.path, `${label}.path`),
   };
@@ -126,17 +69,21 @@ function source(value: unknown, label: string): MenuSource {
 
 export function parseMenu(value: unknown, label = "menu"): Menu {
   const entry = fields(value, label, ["schema", "id", "label", "kind", "skills"], ["source"]);
-  if (entry.kind !== "pinned" && entry.kind !== "candidate") fail(`${label}.kind`, "must be `pinned` or `candidate`");
+  if (entry.kind !== "pinned" && entry.kind !== "working-tree" && entry.kind !== "candidate") fail(`${label}.kind`, "must be `pinned`, `working-tree` or `candidate`");
   const skills = list(entry.skills, `${label}.skills`, skill);
   unique(skills.map((item) => item.id), `${label}.skills`);
-  if (entry.kind === "pinned" && entry.source === undefined) fail(label, "is pinned, so it needs the `source` it was measured from");
+  const measured = entry.source === undefined ? undefined : source(entry.source, `${label}.source`);
+  if (entry.kind === "candidate" && measured !== undefined) fail(label, "is a candidate nobody has built, so it cannot have a `source`");
+  if (entry.kind !== "candidate" && measured === undefined) fail(label, `is \`${entry.kind}\`, so it needs the \`source\` it was measured from`);
+  if (entry.kind === "pinned" && measured?.commit === undefined) fail(label, "is pinned, so its `source` needs the `commit`");
+  if (entry.kind === "working-tree" && measured?.commit !== undefined) fail(label, "was measured from a working tree, so its `source` cannot name a `commit`");
   return {
     id: id(entry.id, `${label}.id`),
     kind: entry.kind,
     label: text(entry.label, `${label}.label`),
     schema: schema(entry.schema, MENU_SCHEMA, label),
     skills,
-    ...(entry.source === undefined ? {} : { source: source(entry.source, `${label}.source`) }),
+    ...(measured === undefined ? {} : { source: measured }),
   };
 }
 
@@ -252,16 +199,6 @@ export function parseChoices(value: unknown, label = "choices"): ChoiceFile {
     reviewer: text(entry.reviewer, `${label}.reviewer`),
     schema: schema(entry.schema, CHOICES_SCHEMA, label),
   };
-}
-
-/** Read JSON text from a file a person or another tool wrote. */
-export function parseJson(content: string, label: string): unknown {
-  try {
-    const value: unknown = JSON.parse(content);
-    return value;
-  } catch (error) {
-    return fail(label, `is not JSON: ${error instanceof Error ? error.message : String(error)}`);
-  }
 }
 
 function expectationJson(expect: Expectation): unknown {

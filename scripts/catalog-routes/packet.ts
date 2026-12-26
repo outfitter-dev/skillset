@@ -7,16 +7,13 @@ import {
   offeredSkills,
   PACKET_SCHEMA,
   type ChoiceFile,
-  type Judge,
   type Menu,
   type OfferedReference,
   type OfferedSkill,
   type PacketStage,
-  type ReferenceChoice,
   type RouteRequest,
-  type SkillChoice,
 } from "./contract";
-import type { ResolvedMenu } from "./mapping";
+import { destinationOf, type ResolvedMenu } from "./mapping";
 
 export interface PacketRequest {
   readonly prompt: string;
@@ -38,11 +35,18 @@ export interface Packet {
   readonly stage: PacketStage;
 }
 
+export interface KeyMenu {
+  readonly id: string;
+  readonly kind: Menu["kind"];
+  readonly label: string;
+  readonly requests: readonly { readonly expect: string; readonly id: string; readonly origin: string; readonly request: string }[];
+}
+
 /** What the packet hides. It stays with whoever compares, never with a reviewer. */
 export interface PacketKey {
-  readonly menu: { readonly id: string; readonly kind: Menu["kind"]; readonly label: string };
+  /** Every menu that produces this packet. Menus that offer the same entries share one. */
+  readonly menus: readonly KeyMenu[];
   readonly packet: string;
-  readonly requests: readonly { readonly expect: string; readonly id: string; readonly origin: string; readonly request: string }[];
   readonly schema: typeof KEY_SCHEMA;
   readonly stage: PacketStage;
 }
@@ -65,7 +69,7 @@ function sha256(text: string): string {
 }
 
 /** Hidden request names, in an order that owes nothing to the order they were written in. */
-function blindNames(requests: readonly RouteRequest[]): ReadonlyMap<string, string> {
+export function blindNames(requests: readonly RouteRequest[]): ReadonlyMap<string, string> {
   const order = requests
     .map(({ id, prompt }) => ({ id, rank: sha256(`${id}\n${prompt}`) }))
     .sort((left, right) => compareText(left.rank, right.rank));
@@ -89,20 +93,24 @@ function seal(stage: PacketStage, menu: readonly OfferedSkill[], requests: reado
 }
 
 function describe(resolved: ResolvedMenu, id: string): string {
-  const expect = resolved.destinations.get(id)?.expect;
-  if (expect === undefined || expect.kind === "none") return "none";
+  const { expect } = destinationOf(resolved, id);
+  if (expect.kind === "none") return "none";
   return expect.reference === undefined ? expect.skill : `${expect.skill} + ${expect.reference}`;
 }
 
 function key(packet: Packet, menu: Menu, requests: readonly RouteRequest[], resolved: ResolvedMenu, names: ReadonlyMap<string, string>): PacketKey {
   const listed = new Set(packet.requests.map(({ request }) => request));
   return {
-    menu: { id: menu.id, kind: menu.kind, label: menu.label },
+    menus: [{
+      id: menu.id,
+      kind: menu.kind,
+      label: menu.label,
+      requests: requests
+        .map(({ id, origin }) => ({ expect: describe(resolved, id), id, origin, request: names.get(id) ?? "" }))
+        .filter(({ request }) => listed.has(request))
+        .sort((left, right) => compareText(left.request, right.request)),
+    }],
     packet: packet.hash,
-    requests: requests
-      .map(({ id, origin }) => ({ expect: describe(resolved, id), id, origin, request: names.get(id) ?? "" }))
-      .filter(({ request }) => listed.has(request))
-      .sort((left, right) => compareText(left.request, right.request)),
     schema: KEY_SCHEMA,
     stage: packet.stage,
   };
@@ -111,6 +119,17 @@ function key(packet: Packet, menu: Menu, requests: readonly RouteRequest[], reso
 export interface SealedPacket {
   readonly key: PacketKey;
   readonly packet: Packet;
+}
+
+/** One entry for each packet, whose key lists every menu that produced it. */
+export function mergeSealed(sealed: readonly SealedPacket[]): readonly SealedPacket[] {
+  const merged = new Map<string, SealedPacket>();
+  for (const next of sealed) {
+    const { key, packet } = merged.get(next.packet.hash) ?? next;
+    const added = next.key.menus.filter(({ id }) => !key.menus.some((menu) => menu.id === id));
+    merged.set(packet.hash, { key: { ...key, menus: [...key.menus, ...added] }, packet });
+  }
+  return [...merged.values()];
 }
 
 /** The skill-stage packet: every request beside the entries the menu offers. */
@@ -124,7 +143,10 @@ export function skillPacket(menu: Menu, requests: readonly RouteRequest[], resol
   return { key: key(packet, menu, requests, resolved, names), packet };
 }
 
-function check(choices: ChoiceFile, packet: Packet): ReadonlyMap<string, string> {
+export type Answer = ChoiceFile["choices"][number];
+
+/** The answers in a file, by hidden request name, after checking that they answer this packet. */
+export function answersTo(choices: ChoiceFile, packet: Packet): ReadonlyMap<string, Answer> {
   if (choices.packet !== packet.hash) {
     throw new CatalogRouteError(
       `catalog-routes: choices from \`${choices.reviewer}\` answer packet ${choices.packet.slice(0, 12)}, not ${packet.hash.slice(0, 12)}. The menu or the requests changed, so write a new packet and have it answered again`
@@ -133,7 +155,7 @@ function check(choices: ChoiceFile, packet: Packet): ReadonlyMap<string, string>
   const known = new Set(packet.requests.map(({ request }) => request));
   const stray = choices.choices.find(({ request }) => !known.has(request));
   if (stray !== undefined) throw new CatalogRouteError(`catalog-routes: choices from \`${choices.reviewer}\` answer \`${stray.request}\`, which the packet does not ask`);
-  return new Map(choices.choices.map(({ choice, request }) => [request, choice]));
+  return new Map(choices.choices.map((answer) => [answer.request, answer]));
 }
 
 /**
@@ -143,82 +165,15 @@ function check(choices: ChoiceFile, packet: Packet): ReadonlyMap<string, string>
  */
 export function referencePacket(menu: Menu, requests: readonly RouteRequest[], resolved: ResolvedMenu, skillChoices: ChoiceFile): SealedPacket {
   const first = skillPacket(menu, requests, resolved);
-  const answers = check(skillChoices, first.packet);
+  const answers = answersTo(skillChoices, first.packet);
   const names = blindNames(requests);
   const listed = requests.flatMap(({ id, prompt }): PacketRequest[] => {
     const request = names.get(id) ?? "";
-    const chosen = offeredSkills(menu).find((skill) => skill.id === answers.get(request));
+    const chosen = offeredSkills(menu).find((skill) => skill.id === answers.get(request)?.choice);
     if (chosen === undefined || chosen.references.length === 0) return [];
     const references = chosen.references.map(({ cue, path }) => ({ cue, path })).sort((left, right) => compareText(left.path, right.path));
     return [{ prompt, references, request, skill: chosen.id }];
   }).sort((left, right) => compareText(left.request, right.request));
   const packet = seal("reference", [], listed);
   return { key: key(packet, menu, requests, resolved, names), packet };
-}
-
-/**
- * A judge that replays a reviewer's recorded choices for one menu. The packets
- * are derived again from the current inputs, and choices that answer any other
- * packet are refused, so an answer never outlives the menu it was given for.
- */
-export function recordedJudge(
-  menu: Menu,
-  requests: readonly RouteRequest[],
-  resolved: ResolvedMenu,
-  skillChoices: ChoiceFile,
-  referenceChoices?: ChoiceFile
-): Judge {
-  const names = blindNames(requests);
-  const skills = check(skillChoices, skillPacket(menu, requests, resolved).packet);
-  const second = referenceChoices === undefined ? undefined : referencePacket(menu, requests, resolved, skillChoices).packet;
-  const references = second === undefined || referenceChoices === undefined ? undefined : check(referenceChoices, second);
-  const asked = new Set(second?.requests.map(({ request }) => request));
-  return {
-    id: `recorded:${skillChoices.reviewer}`,
-    kind: "recorded",
-    reference(request, _skill, offered) {
-      if (offered.length === 0) return { choice: { kind: "none" } };
-      const name = names.get(request.id) ?? "";
-      const answer = asked.has(name) ? references?.get(name) : undefined;
-      if (answer === undefined) return undefined;
-      const choice: ReferenceChoice = answer === "none" || answer === "unknown" ? { kind: answer } : { kind: "reference", path: answer };
-      return { choice };
-    },
-    skill(request) {
-      const answer = skills.get(names.get(request.id) ?? "");
-      if (answer === undefined) return undefined;
-      const choice: SkillChoice = answer === "none" || answer === "unknown" ? { kind: answer } : { kind: "skill", skill: answer };
-      return { choice };
-    },
-  };
-}
-
-/**
- * Match each choices file to the menu and stage it answers. A file that
- * answers no packet these inputs produce is stale, and is an error.
- */
-export function recordedJudges(
-  menus: readonly { readonly menu: Menu; readonly resolved: ResolvedMenu }[],
-  requests: readonly RouteRequest[],
-  files: readonly ChoiceFile[]
-): ReadonlyMap<string, readonly Judge[]> {
-  const used = new Set<ChoiceFile>();
-  const judges = new Map<string, Judge[]>();
-  for (const { menu, resolved } of menus) {
-    const hash = skillPacket(menu, requests, resolved).packet.hash;
-    for (const first of files.filter((file) => file.packet === hash)) {
-      used.add(first);
-      const followUp = referencePacket(menu, requests, resolved, first).packet.hash;
-      const second = files.find((file) => file.packet === followUp && file.reviewer === first.reviewer);
-      if (second !== undefined) used.add(second);
-      judges.set(menu.id, [...(judges.get(menu.id) ?? []), recordedJudge(menu, requests, resolved, first, second)]);
-    }
-  }
-  const stale = files.find((file) => !used.has(file));
-  if (stale !== undefined) {
-    throw new CatalogRouteError(
-      `catalog-routes: choices from \`${stale.reviewer}\` answer packet ${stale.packet.slice(0, 12)}, which these menus and requests do not produce. The inputs changed since the packet was written, or a reference-stage file has no skill-stage file from the same reviewer`
-    );
-  }
-  return judges;
 }

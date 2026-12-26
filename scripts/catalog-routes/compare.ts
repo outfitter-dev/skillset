@@ -4,7 +4,6 @@ import {
   menuCharacters,
   offeredSkills,
   REPORT_SCHEMA,
-  type Expectation,
   type Judge,
   type Menu,
   type RequestOrigin,
@@ -12,16 +11,18 @@ import {
   type SkillChoice,
 } from "./contract";
 import { lexicalJudge } from "./judges";
-import { resolveDestinations, type Destination, type ResolvedMenu } from "./mapping";
-import { recordedJudges } from "./packet";
+import { staticHandoffs, unavailable } from "./handoffs";
+import { destinationOf, isNewlyOffered, type Destination } from "./mapping";
+import { expectedContent, measure } from "./measures";
+import { resolveMenus } from "./menus";
+import { recordedJudges } from "./recorded";
 import {
   SIMULATION_STATEMENT,
+  wanted,
   type Agreement,
   type CompareInput,
-  type ExpectedContent,
   type JudgeReport,
   type LoadedContent,
-  type Measures,
   type MenuReport,
   type ReferenceOutcome,
   type Report,
@@ -33,19 +34,16 @@ export type * from "./report";
 
 const ORIGINS: readonly RequestOrigin[] = ["shared", "near-miss"];
 
-/** What implicit routing should choose: a skill only a person can invoke is never the answer. */
-function wanted({ expect, explicitOnly }: Destination): Expectation {
-  return explicitOnly ? { kind: "none" } : expect;
-}
-
-function selectionOutcome(menu: Menu, expect: Expectation, choice: SkillChoice | undefined): SelectionOutcome {
+function selectionOutcome(menu: Menu, expected: Destination, choice: SkillChoice | undefined): SelectionOutcome {
+  const expect = wanted(expected);
   if (choice === undefined) return "missing";
   if (choice.kind === "unknown") return "unknown";
-  if (choice.kind === "none") return expect.kind === "none" ? "match" : "wrong";
+  if (choice.kind === "none") return expect.kind === "none" ? "match" : isNewlyOffered(expected) ? "newly-offered" : "wrong";
   const skill = menu.skills.find(({ id }) => id === choice.skill);
   if (skill === undefined) return "not-in-menu";
   if (skill.explicitOnly) return "explicit-only";
-  return expect.kind === "skill" && expect.skill === choice.skill ? "match" : "wrong";
+  if (expect.kind !== "skill" || expect.skill !== choice.skill) return "wrong";
+  return isNewlyOffered(expected) ? "newly-offered" : "match";
 }
 
 function judge(menu: Menu, request: RouteRequest, expected: Destination, by: Judge, knownIds: ReadonlySet<string>): Row {
@@ -53,7 +51,7 @@ function judge(menu: Menu, request: RouteRequest, expected: Destination, by: Jud
   const asked = { id: request.id, prompt: request.prompt };
   const first = by.skill(asked, offeredSkills(menu).map(({ description, id }) => ({ description, id })));
   const choice = first?.choice;
-  const selection = selectionOutcome(menu, expect, choice);
+  const selection = selectionOutcome(menu, expected, choice);
   const opened = choice?.kind === "skill" ? menu.skills.find(({ id }) => id === choice.skill) : undefined;
   const second = opened === undefined
     ? undefined
@@ -63,7 +61,7 @@ function judge(menu: Menu, request: RouteRequest, expected: Destination, by: Jud
 
   let reference: ReferenceOutcome = "not-required";
   if (expect.kind === "skill" && expect.reference !== undefined) {
-    if (selection !== "match") reference = "blocked";
+    if (opened?.id !== expect.skill) reference = "blocked";
     else if (referenceChoice === undefined) reference = "missing";
     else if (referenceChoice.kind === "unknown") reference = "unknown";
     else if (referenceChoice.kind === "none") reference = "skipped";
@@ -76,75 +74,21 @@ function judge(menu: Menu, request: RouteRequest, expected: Destination, by: Jud
     entryBodyCharacters: settled ? 0 : (opened?.bodyCharacters ?? null),
     referenceCharacters: settled || referenceChoice?.kind === "none" ? 0 : (file?.characters ?? null),
   };
-  const has = new Set(menu.skills.map(({ id }) => id));
-  const named = [...(opened?.namedIds ?? []), ...(file?.namedIds ?? [])];
   return {
     choice,
     content,
     expected,
+    ...(first?.note === undefined ? {} : { note: first.note }),
     origin: request.origin,
     reference,
     referenceChoice,
+    ...(second?.note === undefined ? {} : { referenceNote: second.note }),
+    referenceTies: second?.ties ?? [],
     request: request.id,
     selection,
     ties: first?.ties ?? [],
-    unavailableHandoffs: [...new Set(named.filter((id) => knownIds.has(id) && !has.has(id)))].sort(compareText),
+    unavailableHandoffs: unavailable(menu, knownIds, [...(opened?.namedIds ?? []), ...(file?.namedIds ?? [])]),
   };
-}
-
-function measure(menu: Menu, rows: readonly Row[]): Measures {
-  const selected = (outcome: SelectionOutcome) => rows.filter((row) => row.selection === outcome).length;
-  const referred = (outcome: ReferenceOutcome) => rows.filter((row) => row.reference === outcome).length;
-  const known = rows.filter(({ content }) => content.entryBodyCharacters !== null && content.referenceCharacters !== null);
-  const handed = rows.filter((row) => row.unavailableHandoffs.length > 0);
-  return {
-    content: {
-      entryBodyCharacters: known.reduce((total, { content }) => total + (content.entryBodyCharacters ?? 0), 0),
-      menuCharacters: menuCharacters(menu),
-      referenceCharacters: known.reduce((total, { content }) => total + (content.referenceCharacters ?? 0), 0),
-      unknownRequests: rows.length - known.length,
-    },
-    explicitOnly: { chosen: selected("explicit-only"), expected: rows.filter(({ expected }) => expected.explicitOnly).length },
-    handoffs: {
-      requests: handed.length,
-      skills: [...new Set(handed.flatMap((row) => row.unavailableHandoffs))].sort(compareText),
-    },
-    reference: {
-      blocked: referred("blocked"),
-      missing: referred("missing"),
-      "not-in-skill": referred("not-in-skill"),
-      reached: referred("reached"),
-      required: rows.length - referred("not-required"),
-      skipped: referred("skipped"),
-      unknown: referred("unknown"),
-      wrong: referred("wrong"),
-    },
-    requests: rows.length,
-    selection: {
-      "explicit-only": selected("explicit-only"),
-      match: selected("match"),
-      matchedByTieBreak: rows.filter((row) => row.selection === "match" && row.ties.length > 1).length,
-      missing: selected("missing"),
-      "not-in-menu": selected("not-in-menu"),
-      ties: rows.filter((row) => row.ties.length > 1).length,
-      unknown: selected("unknown"),
-      wrong: selected("wrong"),
-    },
-  };
-}
-
-function expectedContent(menu: Menu, requests: readonly RouteRequest[], resolved: ResolvedMenu): ExpectedContent {
-  let entryBodyCharacters = 0;
-  let referenceCharacters = 0;
-  for (const request of requests) {
-    const destination = resolved.destinations.get(request.id);
-    const expect = destination === undefined ? undefined : wanted(destination);
-    if (expect?.kind !== "skill") continue;
-    const skill = menu.skills.find(({ id }) => id === expect.skill);
-    entryBodyCharacters += skill?.bodyCharacters ?? 0;
-    referenceCharacters += skill?.references.find(({ path }) => path === expect.reference)?.characters ?? 0;
-  }
-  return { entryBodyCharacters, menuCharacters: menuCharacters(menu), referenceCharacters };
 }
 
 function sameChoice(left: SkillChoice, right: SkillChoice): boolean {
@@ -166,36 +110,19 @@ function agreement(judges: readonly JudgeReport[]): Agreement[] {
   );
 }
 
-function staticHandoffs(menu: Menu, knownIds: ReadonlySet<string>): MenuReport["handoffs"] {
-  const has = new Set(menu.skills.map(({ id }) => id));
-  const missing = (names: readonly string[]) => [...new Set(names.filter((id) => knownIds.has(id) && !has.has(id)))].sort(compareText);
-  return menu.skills.flatMap((skill) => [
-    { names: missing(skill.namedIds), skill: skill.id },
-    ...skill.references.map((reference) => ({ names: missing(reference.namedIds), reference: reference.path, skill: skill.id })),
-  ]).filter(({ names }) => names.length > 0);
-}
-
 /**
  * Compare menus on one set of requests. The lexical judge always runs, and each
  * recorded choices file adds a judge for the menu whose packet it answers.
  */
 export function compareMenus(input: CompareInput): Report {
-  const baseline = input.menus.find(({ id }) => id === input.baseline);
-  if (baseline === undefined) throw new CatalogRouteError(`catalog-routes: the requests are written against menu \`${input.baseline}\`, which was not given`);
-  const repeated = input.menus.find((menu, index) => input.menus.findIndex(({ id }) => id === menu.id) !== index);
-  if (repeated !== undefined) throw new CatalogRouteError(`catalog-routes: two menus are called \`${repeated.id}\``);
-
   const knownIds = new Set([...input.menus.flatMap(({ skills }) => skills.map(({ id }) => id)), ...input.mappings.flatMap(({ skills }) => Object.keys(skills))]);
-  const resolved = input.menus.map((menu) => ({ menu, resolved: resolveDestinations(input.requests, baseline, menu, input.mappings) }));
+  const resolved = resolveMenus(input);
   const recorded = recordedJudges(resolved, input.requests, input.choices ?? []);
   const inGroup = (group: RequestOrigin) => input.requests.filter(({ origin }) => origin === group);
 
   const menus = resolved.map(({ menu, resolved: destinations }): MenuReport => {
     const judges = [lexicalJudge, ...(recorded.get(menu.id) ?? [])].map((by): JudgeReport => {
-      const rows = input.requests.flatMap((request) => {
-        const expected = destinations.destinations.get(request.id);
-        return expected === undefined ? [] : [judge(menu, request, expected, by, knownIds)];
-      });
+      const rows = input.requests.map((request) => judge(menu, request, destinationOf(destinations, request.id), by, knownIds));
       const of = (group: RequestOrigin) => measure(menu, rows.filter((row) => row.origin === group));
       return { groups: { "near-miss": of("near-miss"), shared: of("shared") }, judge: by.id, kind: by.kind, rows };
     });
@@ -212,6 +139,10 @@ export function compareMenus(input: CompareInput): Report {
       judges,
       kind: menu.kind,
       label: menu.label,
+      newlyOffered: {
+        requests: input.requests.map(({ id }) => id).filter((id) => isNewlyOffered(destinationOf(destinations, id))),
+        skills: destinations.newlyOffered,
+      },
       size: {
         explicitOnly: menu.skills.filter(({ explicitOnly }) => explicitOnly).map(({ id }) => id).sort(compareText),
         menuCharacters: menuCharacters(menu),
@@ -224,7 +155,8 @@ export function compareMenus(input: CompareInput): Report {
   });
 
   return {
-    baseline: baseline.id,
+    baseline: input.baseline,
+    inputs: input.inputs,
     menus,
     requests: { "near-miss": inGroup("near-miss").length, shared: inGroup("shared").length },
     schema: REPORT_SCHEMA,

@@ -3,12 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { compareMenus } from "../../catalog-routes/compare";
 import { CatalogRouteError } from "../../catalog-routes/contract";
 import { parseChoices } from "../../catalog-routes/parse";
-import { answer, CAREFUL_V2, judgeOf, kitchen, menuOf, referencePacketFor, skillPacketFor } from "./fixture";
+import { answer, CAREFUL_V2, judgeOf, keyOf, kitchen, menuOf, referencePacketFor, skillPacketFor } from "./fixture";
 
 describe("blinded packets", () => {
   test("a packet carries the requests and the offered menu and nothing that gives the answer away", async () => {
     const input = await kitchen();
-    const { key, packet } = skillPacketFor(input, "kitchen-v2");
+    const sealed = skillPacketFor(input, "kitchen-v2");
+    const { key, packet } = sealed;
     const text = JSON.stringify(packet);
     expect(packet.requests).toHaveLength(13);
     expect(packet.menu.map(({ id }) => id)).toEqual(["allergen-check", "bookings", "complaints", "pantry", "run-service"]);
@@ -19,9 +20,9 @@ describe("blinded packets", () => {
     // Only a person can invoke `close-down`, so the menu never offers it.
     expect(text).not.toContain("close-down");
     expect(Object.keys(packet).sort()).toEqual(["answer", "hash", "menu", "requests", "schema", "stage", "task"]);
-    expect(key.menu).toEqual({ id: "kitchen-v2", kind: "pinned", label: menuOf(input, "kitchen-v2").label });
+    expect(keyOf(sealed)).toMatchObject({ id: "kitchen-v2", kind: "pinned", label: menuOf(input, "kitchen-v2").label });
     expect(key.packet).toBe(packet.hash);
-    expect(key.requests.find(({ id }) => id === "shared-02")?.expect).toBe("run-service + references/relabel-sweep.md");
+    expect(keyOf(sealed).requests.find(({ id }) => id === "shared-02")?.expect).toBe("run-service + references/relabel-sweep.md");
   });
 
   test("request names are hidden, stable, and not in the order the requests were written", async () => {
@@ -29,16 +30,19 @@ describe("blinded packets", () => {
     const first = skillPacketFor(input, "kitchen-v2");
     const again = skillPacketFor({ ...input, requests: input.requests.toReversed() }, "kitchen-v2");
     expect(again.packet.hash).toBe(first.packet.hash);
-    expect(first.key.requests.map(({ id }) => id)).not.toEqual(input.requests.map(({ id }) => id));
-    expect(first.packet.requests.map(({ request }) => request)).toEqual(first.key.requests.map(({ request }) => request));
+    expect(keyOf(first).requests.map(({ id }) => id)).not.toEqual(input.requests.map(({ id }) => id));
+    // Sorting by id would put the groups back together, so the order must not follow the ids either.
+    expect(keyOf(first).requests.map(({ id }) => id)).not.toEqual(input.requests.map(({ id }) => id).sort());
+    expect(first.packet.requests.map(({ request }) => request)).toEqual(keyOf(first).requests.map(({ request }) => request));
   });
 
   test("the reference stage shows only the files of the skill the reviewer chose", async () => {
     const input = await kitchen();
     const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
-    const { key, packet } = referencePacketFor(input, "kitchen-v2", first);
+    const sealed = referencePacketFor(input, "kitchen-v2", first);
+    const { packet } = sealed;
     expect(packet.stage).toBe("reference");
-    expect(key.requests.map(({ id }) => id).sort()).toEqual(["shared-01", "shared-02", "shared-10"]);
+    expect(keyOf(sealed).requests.map(({ id }) => id).sort()).toEqual(["shared-01", "shared-02", "shared-10"]);
     expect(packet.requests.every(({ skill }) => skill === "run-service")).toBe(true);
     expect(packet.requests[0]?.references?.map(({ path }) => path)).toEqual(["references/prep-list.md", "references/relabel-sweep.md"]);
     expect(JSON.stringify(packet)).not.toContain("shared-");
@@ -91,5 +95,27 @@ describe("blinded packets", () => {
     expect(() => parseChoices({ choices: [], packet: "abc", reviewer: "a", schema: "catalog-route-choices@2" })).toThrow(/unknown version/u);
     expect(() => parseChoices({ choices: [], model: "some-model", packet: "abc", reviewer: "a", schema: "catalog-route-choices@1" })).toThrow(/unknown `model`/u);
     expect(() => parseChoices({ choices: [{ choice: "a", request: "q01" }, { choice: "b", request: "q01" }], packet: "abc", reviewer: "a", schema: "catalog-route-choices@1" })).toThrow(/repeats `q01`/u);
+  });
+
+  test("the menu in a packet is in id order, whatever order the file lists", async () => {
+    const input = await kitchen();
+    const reversed = { ...input, menus: input.menus.map((menu) => ({ ...menu, skills: menu.skills.toReversed() })) };
+    const packet = skillPacketFor(reversed, "kitchen-v2").packet;
+    expect(packet.menu.map(({ id }) => id)).toEqual(["allergen-check", "bookings", "complaints", "pantry", "run-service"]);
+    expect(packet.hash).toBe(skillPacketFor(input, "kitchen-v2").packet.hash);
+  });
+
+  test("the two stages of one judge come from the same reviewer", async () => {
+    const input = await kitchen();
+    const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
+    const second = answer(referencePacketFor(input, "kitchen-v2", first), { "shared-02": "none" }, "reviewer-b");
+    expect(() => compareMenus({ ...input, choices: [first, second] })).toThrow(/choices from `reviewer-b` answer packet .* no skill-stage file from the same reviewer/u);
+  });
+
+  test("the fixture packets keep the hashes earlier answers were given for", async () => {
+    const input = await kitchen();
+    const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
+    expect(["kitchen-v1", "kitchen-v2", "kitchen-v2-terse"].map((id) => skillPacketFor(input, id).packet.hash.slice(0, 12))).toEqual(["f12884fb3857", "ba95c1b8692e", "f10f2d136199"]);
+    expect(referencePacketFor(input, "kitchen-v2", first).packet.hash.slice(0, 12)).toBe("3d9498e703f3");
   });
 });

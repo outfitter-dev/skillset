@@ -5,6 +5,7 @@ import { isExplicitOnly, observeWorkspace } from "@skillset/core/internal/lint-f
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import { targetNames } from "@skillset/core/internal/targets";
 import { loadSkillsetTestDeclarationsFromGraph } from "@skillset/core/internal/test-declaration";
+import { CODEX_SKILL_SIDECAR_FILE } from "@skillset/provider-evidence";
 import { Parser } from "commonmark";
 
 import {
@@ -13,14 +14,14 @@ import {
   countCharacters,
   MENU_SCHEMA,
   PROBES_SCHEMA,
-  REQUESTS_SCHEMA,
   type Menu,
   type MenuSkill,
   type ProbeSet,
-  type RequestSet,
 } from "./contract";
+import { skillName } from "./handoffs";
 
 export interface SnapshotOptions {
+  /** The commit `root` was unpacked from. Without one the menu is a `working-tree` menu. */
   readonly commit?: string;
   readonly id: string;
   readonly label: string;
@@ -35,15 +36,17 @@ export interface Snapshot {
   readonly probes: ProbeSet;
 }
 
-const NAMED_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-
-/** Identifiers a Markdown text names in code spans, as the Markdown parser reads them. */
+/**
+ * Names a Markdown text puts in code spans, as the Markdown parser reads them
+ * and as the author wrote them. A name may be qualified, as in `/skill`. The
+ * comparison decides whether it means a skill, because only it knows every id.
+ */
 export function namedIds(markdown: string): readonly string[] {
   const names = new Set<string>();
   const walker = new Parser().parse(markdown).walker();
   for (let event = walker.next(); event !== null; event = walker.next()) {
     const literal = event.entering && event.node.type === "code" ? event.node.literal : null;
-    if (literal !== null && NAMED_ID.test(literal)) names.add(literal);
+    if (literal !== null && skillName(literal) !== undefined) names.add(literal);
   }
   return [...names].sort(compareText);
 }
@@ -61,7 +64,9 @@ function cue(body: string, file: string): string {
 export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snapshot> {
   const target = targetNames().find((name) => name === (options.target ?? "claude"));
   if (target === undefined) throw new CatalogRouteError(`catalog-routes: \`${options.target}\` is not a target; use one of ${targetNames().join(", ")}`);
-  const graph = await loadBuildGraph(options.root);
+  const graph = await loadBuildGraph(options.root).catch((error: unknown) => {
+    throw new CatalogRouteError(`catalog-routes: could not read the workspace at ${options.root}: ${error instanceof Error ? error.message : String(error)}`);
+  });
   const { described } = await observeWorkspace(graph);
   if (described.state !== "observed") {
     throw new CatalogRouteError(`catalog-routes: the workspace did not render, so its menu is unknown: ${described.reason}`);
@@ -95,6 +100,9 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
         hash.update(`${file}\n${content}\n`);
         return { characters: countCharacters(content), cue: cue(artifact.body, relative), namedIds: namedIds(content), path: relative };
       });
+    // Codex reads who may invoke a skill from a file beside it, so that file feeds the menu too.
+    const sidecar = path.posix.join(directory, CODEX_SKILL_SIDECAR_FILE);
+    if (target === "codex" && files.has(sidecar)) hash.update(`${sidecar}\n${read(sidecar)}\n`);
     skills.set(id, {
       bodyCharacters: countCharacters(artifact.body),
       description,
@@ -104,6 +112,7 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
       references,
     });
   }
+  if (skills.size === 0) throw new CatalogRouteError(`catalog-routes: the workspace builds no skill for ${target}, so there is no menu to measure`);
 
   const declarations = await loadSkillsetTestDeclarationsFromGraph(graph);
   const declared = declarations.flatMap((declaration) =>
@@ -115,7 +124,7 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
   return {
     menu: {
       id: options.id,
-      kind: "pinned",
+      kind: options.commit === undefined ? "working-tree" : "pinned",
       label: options.label,
       schema: MENU_SCHEMA,
       skills: [...skills.values()].sort((left, right) => compareText(left.id, right.id)),
@@ -127,55 +136,5 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
       },
     },
     probes: { menu: options.id, probes, schema: PROBES_SCHEMA, skipped: declared.length - probes.length },
-  };
-}
-
-export interface SharedRequests {
-  readonly counts: {
-    readonly baselineDistinct: number;
-    readonly baselineProbes: number;
-    /** Shared requests whose expected skill id differs, for each other menu. */
-    readonly changed: Readonly<Record<string, number>>;
-    readonly shared: number;
-  };
-  readonly requests: RequestSet;
-}
-
-function distinct({ menu, probes }: ProbeSet): ReadonlyMap<string, string> {
-  const byPrompt = new Map<string, string>();
-  for (const { prompt, skill } of probes) {
-    const earlier = byPrompt.get(prompt);
-    if (earlier !== undefined && earlier !== skill) {
-      throw new CatalogRouteError(`catalog-routes: menu \`${menu}\` has one prompt that expects both \`${earlier}\` and \`${skill}\``);
-    }
-    byPrompt.set(prompt, skill);
-  }
-  return byPrompt;
-}
-
-/**
- * The requests every probe set has, word for word, with the expectation each
- * side wrote. A prompt that any side lacks is left out and counted.
- */
-export function sharedRequests(baseline: ProbeSet, others: readonly ProbeSet[]): SharedRequests {
-  const first = distinct(baseline);
-  const rest = others.map((set) => ({ menu: set.menu, prompts: distinct(set) }));
-  const shared = [...first].filter(([prompt]) => rest.every(({ prompts }) => prompts.has(prompt)));
-  const width = Math.max(2, String(shared.length).length);
-  const requests = shared.map(([prompt, skill], index) => ({
-    authored: Object.fromEntries(rest.map(({ menu, prompts }) => [menu, { kind: "skill" as const, skill: prompts.get(prompt) ?? skill }])),
-    expect: { kind: "skill" as const, skill },
-    id: `shared-${String(index + 1).padStart(width, "0")}`,
-    origin: "shared" as const,
-    prompt,
-  }));
-  return {
-    counts: {
-      baselineDistinct: first.size,
-      baselineProbes: baseline.probes.length,
-      changed: Object.fromEntries(rest.map(({ menu, prompts }) => [menu, shared.filter(([prompt, skill]) => prompts.get(prompt) !== skill).length])),
-      shared: shared.length,
-    },
-    requests: { baseline: baseline.menu, requests, schema: REQUESTS_SCHEMA },
   };
 }

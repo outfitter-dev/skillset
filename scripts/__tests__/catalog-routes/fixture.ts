@@ -2,10 +2,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { compareMenus, type CompareInput, type JudgeReport, type Report } from "../../catalog-routes/compare";
-import { CHOICES_SCHEMA, type ChoiceFile, type Menu } from "../../catalog-routes/contract";
+import { CHOICES_SCHEMA, type ChoiceFile, type Menu, type MenuSkill } from "../../catalog-routes/contract";
 import { resolveDestinations } from "../../catalog-routes/mapping";
-import { referencePacket, skillPacket, type Packet } from "../../catalog-routes/packet";
-import { parseJson, parseMapping, parseMenu, parseRequests } from "../../catalog-routes/parse";
+import { referencePacket, skillPacket, type KeyMenu, type SealedPacket } from "../../catalog-routes/packet";
+import { parseMapping, parseMenu, parseRequests } from "../../catalog-routes/parse";
+import { parseJson } from "../../catalog-routes/parse-fields";
 
 export const FIXTURE = path.join(import.meta.dir, "../../catalog-routes/fixture");
 
@@ -21,6 +22,7 @@ export async function kitchen(): Promise<CompareInput> {
   const near = await load("near-misses.requests.json", parseRequests);
   return {
     baseline: shared.baseline,
+    inputs: [],
     mappings: [await load("kitchen-v2.mapping.json", parseMapping)],
     menus: [
       await load("kitchen-v1.menu.json", parseMenu),
@@ -37,6 +39,11 @@ export function menuOf(input: CompareInput, id: string): Menu {
   return menu;
 }
 
+/** The same input with some skills of one menu changed. */
+export function withSkills(input: CompareInput, id: string, change: (skill: MenuSkill) => MenuSkill): CompareInput {
+  return { ...input, menus: input.menus.map((menu) => (menu.id === id ? { ...menu, skills: menu.skills.map(change) } : menu)) };
+}
+
 function resolved(input: CompareInput, id: string) {
   return resolveDestinations(input.requests, menuOf(input, input.baseline), menuOf(input, id), input.mappings);
 }
@@ -49,17 +56,24 @@ export function referencePacketFor(input: CompareInput, id: string, choices: Cho
   return referencePacket(menuOf(input, id), input.requests, resolved(input, id), choices);
 }
 
+/** The one menu a packet that was not merged with another belongs to. */
+export function keyOf({ key }: SealedPacket): KeyMenu {
+  const [menu] = key.menus;
+  if (menu === undefined || key.menus.length > 1) throw new Error("expected a key for one menu");
+  return menu;
+}
+
 /**
  * Answer a packet as a reviewer would, given answers by real request id. A
  * request without an answer is left out of the file.
  */
 export function answer(
-  sealed: { readonly key: { readonly requests: readonly { readonly id: string; readonly request: string }[] }; readonly packet: Packet },
+  sealed: SealedPacket,
   answers: Readonly<Record<string, string>>,
   reviewer = "reviewer-a"
 ): ChoiceFile {
   return {
-    choices: sealed.key.requests.flatMap(({ id, request }) => {
+    choices: keyOf(sealed).requests.flatMap(({ id, request }) => {
       const choice = answers[id];
       return choice === undefined ? [] : [{ choice, request }];
     }),

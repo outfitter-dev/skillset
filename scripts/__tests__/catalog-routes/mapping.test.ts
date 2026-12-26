@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { compareMenus, type CompareInput } from "../../catalog-routes/compare";
 import type { Mapping, SkillMapping } from "../../catalog-routes/contract";
-import { resolveDestinations } from "../../catalog-routes/mapping";
-import { parseMapping, parseMenu, parseRequests } from "../../catalog-routes/parse";
+import { destinationOf, resolveDestinations } from "../../catalog-routes/mapping";
+import { parseMapping } from "../../catalog-routes/parse";
 import { kitchen, menuOf } from "./fixture";
 
 function resolve(input: CompareInput, mapping: Mapping, menu = "kitchen-v2") {
@@ -23,12 +23,12 @@ describe("destination mapping", () => {
     const input = await kitchen();
     const { destinations, unmappedSkills } = resolve(input, input.mappings[0] ?? parseMapping({}));
     const of = (id: string) => destinations.get(id);
-    expect(of("shared-01")).toEqual({ expect: { kind: "skill", reference: "references/prep-list.md", skill: "run-service" }, explicitOnly: false, via: "merged" });
-    expect(of("shared-03")).toEqual({ expect: { kind: "skill", skill: "pantry" }, explicitOnly: false, via: "renamed" });
-    expect(of("shared-06")).toEqual({ expect: { kind: "skill", skill: "complaints" }, explicitOnly: false, via: "request" });
-    expect(of("shared-08")).toEqual({ expect: { kind: "none" }, explicitOnly: false, via: "removed" });
-    expect(of("shared-09")).toEqual({ expect: { kind: "skill", skill: "close-down" }, explicitOnly: true, via: "kept" });
-    expect(of("near-01")).toEqual({ expect: { kind: "none" }, explicitOnly: false, via: "baseline" });
+    expect(of("shared-01")).toEqual({ expect: { kind: "skill", reference: "references/prep-list.md", skill: "run-service" }, explicitOnly: false, via: "merged", wasExplicitOnly: false });
+    expect(of("shared-03")).toEqual({ expect: { kind: "skill", skill: "pantry" }, explicitOnly: false, via: "renamed", wasExplicitOnly: false });
+    expect(of("shared-06")).toEqual({ expect: { kind: "skill", skill: "complaints" }, explicitOnly: false, via: "request", wasExplicitOnly: false });
+    expect(of("shared-08")).toEqual({ expect: { kind: "none" }, explicitOnly: false, via: "removed", wasExplicitOnly: false });
+    expect(of("shared-09")).toEqual({ expect: { kind: "skill", skill: "close-down" }, explicitOnly: true, via: "kept", wasExplicitOnly: true });
+    expect(of("near-01")).toEqual({ expect: { kind: "none" }, explicitOnly: false, via: "baseline", wasExplicitOnly: false });
     expect(destinations.size).toBe(13);
     expect(unmappedSkills).toEqual([]);
   });
@@ -56,7 +56,7 @@ describe("destination mapping", () => {
     const { "shared-06": _dropped, ...requests } = mapping.requests;
     expect(() => resolve(input, { ...mapping, requests })).toThrow(/was split in menu `kitchen-v2`. Give the request its own destination: bookings or complaints/u);
     expect(() => resolve(input, { ...mapping, requests: { ...requests, "shared-06": { kind: "skill", skill: "pantry" } } })).toThrow(/not one of the parts/u);
-    expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "shared-03": { kind: "skill", skill: "pantry" } } })).toThrow(/was not split/u);
+    expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "shared-03": { kind: "skill", skill: "pantry" } } })).toThrow(/was not split or merged/u);
     expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "shared-99": { kind: "skill", skill: "bookings" } } })).toThrow(/no request is called `shared-99`/u);
   });
 
@@ -65,6 +65,7 @@ describe("destination mapping", () => {
       ["tasting-notes", { kind: "kept" }, /is kept, but the menu does not have it/u],
       ["allergen-check", { kind: "removed" }, /is removed, but the menu still has it/u],
       ["allergen-check", { kind: "renamed", to: "pantry" }, /is renamed, but the menu still has it/u],
+      ["allergen-check", { kind: "merged", to: "pantry" }, /is merged, but the menu still has it/u],
       ["stock-count", { kind: "renamed", to: "larder" }, /names `larder`, which menu `kitchen-v2` does not have/u],
       ["prep-list", { kind: "merged", reference: "references/missing.md", to: "run-service" }, /names `references\/missing.md`, which `run-service`/u],
     ];
@@ -86,37 +87,86 @@ describe("destination mapping", () => {
     const requests = input.requests.map((request) => (request.id === "near-02" ? { ...request, expect: { kind: "skill" as const, skill: "larder" } } : request));
     expect(() => compareMenus({ ...input, requests })).toThrow(/request `near-02` names `larder`, which menu `kitchen-v1` does not have/u);
   });
-});
 
-describe("input files", () => {
-  const menu = { id: "a", kind: "candidate", label: "A", schema: "catalog-route-menu@1", skills: [] };
-
-  test("an unknown schema version or key is an error", () => {
-    expect(() => parseMenu({ ...menu, schema: "catalog-route-menu@2" })).toThrow(/unknown version/u);
-    expect(() => parseMenu({ ...menu, score: 3 })).toThrow(/unknown `score`/u);
-    expect(() => parseMapping({ from: "a", schema: "catalog-route-mapping@1", skills: { b: { kind: "moved" } }, to: ["c"] })).toThrow(/must be `kept`, `renamed`, `merged`, `split` or `removed`/u);
-    expect(() => parseMapping({ from: "a", schema: "catalog-route-mapping@1", skills: { b: { kind: "removed", to: "c" } }, to: ["c"] })).toThrow(/takes no `to`/u);
-    expect(() => parseMapping({ from: "a", schema: "catalog-route-mapping@1", skills: { b: { kind: "split", to: [{ skill: "c" }] } }, to: ["c"] })).toThrow(/two or more destinations/u);
+  test("a file the baseline expects stays with a skill that was kept or renamed", async () => {
+    const input = await kitchen();
+    const [mapping] = input.mappings;
+    if (mapping === undefined) throw new Error("no mapping");
+    const guide = { characters: 10, cue: "", namedIds: [], path: "references/guide.md" };
+    const reads = ["allergen-check", "pantry", "stock-count"];
+    const menus = input.menus.map((menu) => ({ ...menu, skills: menu.skills.map((skill) => (reads.includes(skill.id) ? { ...skill, references: [guide] } : skill)) }));
+    const requests = input.requests.map((request) =>
+      request.expect.kind === "skill" && reads.includes(request.expect.skill) ? { ...request, expect: { ...request.expect, reference: guide.path } } : request);
+    const { destinations } = resolve({ ...input, menus, requests }, mapping);
+    expect(destinations.get("shared-05")).toMatchObject({ expect: { reference: guide.path, skill: "allergen-check" }, via: "kept" });
+    expect(destinations.get("shared-03")).toMatchObject({ expect: { reference: guide.path, skill: "pantry" }, via: "renamed" });
   });
 
-  test("a pinned menu needs its source, and a candidate is labeled as one", () => {
-    expect(() => parseMenu({ ...menu, kind: "pinned" })).toThrow(/is pinned, so it needs the `source`/u);
-    expect(parseMenu(menu).kind).toBe("candidate");
-    expect(() => parseMenu({ ...menu, kind: "proposed" })).toThrow(/`pinned` or `candidate`/u);
+  test("a merge neither drops nor replaces a file the request expects", async () => {
+    const input = await kitchen();
+    const [mapping] = input.mappings;
+    if (mapping === undefined) throw new Error("no mapping");
+    const guide = { characters: 10, cue: "", namedIds: [], path: "references/guide.md" };
+    const menus = input.menus.map((menu) =>
+      menu.id === "kitchen-v1" ? { ...menu, skills: menu.skills.map((skill) => (skill.id === "prep-list" || skill.id === "supplier-order" ? { ...skill, references: [guide] } : skill)) } : menu);
+    const withFile = (id: string) => ({
+      ...input,
+      menus,
+      requests: input.requests.map((request) => (request.id === id && request.expect.kind === "skill" ? { ...request, expect: { ...request.expect, reference: guide.path } } : request)),
+    });
+    // `supplier-order` was merged without a file, which would drop it; `prep-list` with one, which would replace it.
+    expect(() => resolve(withFile("shared-04"), mapping)).toThrow(/request `shared-04` expects `references\/guide.md` of `supplier-order`.*Give the request its own destination/u);
+    expect(() => resolve(withFile("shared-01"), mapping)).toThrow(/request `shared-01` expects `references\/guide.md` of `prep-list`/u);
+    const own = (skill: string, reference: string): Mapping => ({ ...mapping, requests: { ...mapping.requests, "shared-01": { kind: "skill", reference, skill } } });
+    expect(resolve(withFile("shared-01"), own("run-service", "references/relabel-sweep.md")).destinations.get("shared-01")).toMatchObject({
+      expect: { reference: "references/relabel-sweep.md", skill: "run-service" }, via: "request",
+    });
+    expect(() => resolve(withFile("shared-01"), own("run-service", "references/none-such.md"))).toThrow(/names `references\/none-such.md`/u);
+    expect(() => resolve(withFile("shared-01"), { ...mapping, requests: { ...mapping.requests, "shared-01": { kind: "skill", skill: "pantry" } } })).toThrow(/goes to pantry, but `prep-list` was merged into `run-service`/u);
   });
 
-  test("an id may not be an answer word, and a reference stays inside its skill", () => {
-    const skill = { bodyCharacters: 1, description: "A skill.", id: "none" };
-    expect(() => parseMenu({ ...menu, skills: [skill] })).toThrow(/`none` is an answer word/u);
-    const escaping = { ...skill, id: "b", references: [{ characters: 1, path: "../other/SKILL.md" }] };
-    expect(() => parseMenu({ ...menu, skills: [escaping] })).toThrow(/must stay inside the skill directory/u);
-    expect(() => parseMenu({ ...menu, skills: [{ ...skill, id: "b" }, { ...skill, id: "b" }] })).toThrow(/repeats `b`/u);
+  test("a request that expects none cannot be given a destination", async () => {
+    const input = await kitchen();
+    const [mapping] = input.mappings;
+    if (mapping === undefined) throw new Error("no mapping");
+    expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "near-01": { kind: "skill", skill: "pantry" } } })).toThrow(/request `near-01` expects none, so the mapping to `kitchen-v2` cannot give it a destination/u);
   });
 
-  test("requests are unique by id and by prompt", () => {
-    const request = { expect: "none", id: "r1", origin: "shared", prompt: "One." };
-    const set = { baseline: "a", requests: [request, { ...request, id: "r2" }], schema: "catalog-route-requests@1" };
-    expect(() => parseRequests(set)).toThrow(/prompts repeats/u);
-    expect(() => parseRequests({ ...set, requests: [{ ...request, origin: "invented" }] })).toThrow(/`shared` or `near-miss`/u);
+  test("an id that every object inherits is looked up like any other", async () => {
+    const input = await kitchen();
+    const [mapping] = input.mappings;
+    if (mapping === undefined) throw new Error("no mapping");
+    const renamed = (id: string) => (id === "tasting-notes" ? "constructor" : id);
+    const menus = input.menus.map((menu) => ({ ...menu, skills: menu.skills.map((skill) => ({ ...skill, id: renamed(skill.id) })) }));
+    const requests = input.requests.map((request) => ({
+      ...request,
+      expect: request.expect.kind === "skill" ? { ...request.expect, skill: renamed(request.expect.skill) } : request.expect,
+    }));
+    const { "tasting-notes": _dropped, ...skills } = mapping.skills;
+    // The mapping does not place `constructor`, so the request is an error and not a dropped row.
+    expect(() => compareMenus({ ...input, mappings: [{ ...mapping, skills }], menus, requests })).toThrow(/request `shared-08` expects `constructor`, which the mapping to `kitchen-v2` does not place/u);
+    const others = requests.filter(({ id }) => id !== "shared-08");
+    expect(resolve({ ...input, menus, requests: others }, { ...mapping, skills }).unmappedSkills).toEqual(["constructor"]);
+    // A request may use such an id too.
+    const called = input.requests.map((request) => (request.id === "shared-03" ? { ...request, id: "constructor" } : request));
+    const report = compareMenus({ ...input, requests: called });
+    expect(report.menus.map(({ judges }) => judges[0]?.rows.length)).toEqual([13, 13, 13]);
+  });
+
+  test("a request without a destination throws", () => {
+    expect(() => destinationOf({ destinations: new Map(), newlyOffered: [], unmappedSkills: [] }, "shared-01")).toThrow(/request `shared-01` has no destination/u);
+  });
+
+  test("an expectation written for a menu nobody names, or against the baseline, is refused", async () => {
+    const input = await kitchen();
+    const wrote = (menu: string, skill: string) => ({
+      ...input,
+      requests: input.requests.map((request) => (request.id === "shared-03" ? { ...request, authored: { ...request.authored, [menu]: { kind: "skill" as const, skill } } } : request)),
+    });
+    expect(() => compareMenus(wrote("kitchen-v3", "pantry"))).toThrow(/request `shared-03` has an expectation for menu `kitchen-v3`, which no given menu or mapping names/u);
+    expect(() => compareMenus(wrote("kitchen-v1", "pantry"))).toThrow(/maps to stock-count in menu `kitchen-v1`, but the expectation written for that menu is pantry/u);
+    expect(compareMenus(wrote("kitchen-v1", "stock-count")).menus).toHaveLength(3);
+    // The mapping names the menu this run leaves out.
+    expect(compareMenus({ ...input, menus: input.menus.filter(({ id }) => id !== "kitchen-v2") }).menus).toHaveLength(2);
   });
 });

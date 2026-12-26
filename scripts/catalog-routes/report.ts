@@ -1,8 +1,14 @@
-import type { ChoiceFile, Judge, Mapping, Menu, MenuSource, ReferenceChoice, RequestOrigin, RouteRequest, SkillChoice } from "./contract";
+import type { ChoiceFile, Expectation, Judge, Menu, MenuSource, ReferenceChoice, RequestOrigin, SkillChoice } from "./contract";
 import { REPORT_SCHEMA } from "./contract";
-import type { Destination } from "./mapping";
+import type { Destination, NewlyOffered } from "./mapping";
+import type { MenuInput } from "./menus";
 
-export type SelectionOutcome = "explicit-only" | "match" | "missing" | "not-in-menu" | "unknown" | "wrong";
+/**
+ * `newly-offered` stands in for `match` when only a person could invoke the
+ * skill in the baseline and this menu offers it. Choosing the skill, or none,
+ * is then right by one menu and wrong by the other, so the reader decides.
+ */
+export type SelectionOutcome = "explicit-only" | "match" | "missing" | "newly-offered" | "not-in-menu" | "unknown" | "wrong";
 
 /** `skipped` is the right skill opened without the file the request needs. */
 export type ReferenceOutcome = "blocked" | "missing" | "not-in-skill" | "not-required" | "reached" | "skipped" | "unknown" | "wrong";
@@ -13,13 +19,23 @@ export interface LoadedContent {
   readonly referenceCharacters: number | null;
 }
 
+/** What implicit routing should choose: a skill only a person can invoke is never the answer. */
+export function wanted({ expect, explicitOnly }: Destination): Expectation {
+  return explicitOnly ? { kind: "none" } : expect;
+}
+
 export interface Row {
   readonly choice: SkillChoice | undefined;
   readonly content: LoadedContent;
   readonly expected: Destination;
+  /** What the reviewer wrote beside the skill choice. */
+  readonly note?: string;
   readonly origin: RequestOrigin;
   readonly reference: ReferenceOutcome;
   readonly referenceChoice: ReferenceChoice | undefined;
+  /** What the reviewer wrote beside the file choice. */
+  readonly referenceNote?: string;
+  readonly referenceTies: readonly string[];
   readonly request: string;
   readonly selection: SelectionOutcome;
   readonly ties: readonly string[];
@@ -27,18 +43,38 @@ export interface Row {
   readonly unavailableHandoffs: readonly string[];
 }
 
+/** Characters summed over requests, so a file two requests load counts twice. */
+export interface SummedContent {
+  readonly entryBodyCharacters: number;
+  /** The same routes with each body and each file counted once for the whole group. */
+  readonly oncePerGroup: { readonly entryBodyCharacters: number; readonly referenceCharacters: number };
+  readonly referenceCharacters: number;
+}
+
 /** The five measures for one judge on one group of requests. They are never added together. */
 export interface Measures {
-  readonly content: {
-    readonly entryBodyCharacters: number;
+  readonly content: SummedContent & {
     readonly menuCharacters: number;
-    readonly referenceCharacters: number;
     /** Requests whose body or reference size is unknown and so is left out of the sums. */
     readonly unknownRequests: number;
   };
-  readonly explicitOnly: { readonly chosen: number; readonly expected: number };
-  readonly handoffs: { readonly requests: number; readonly skills: readonly string[] };
-  readonly reference: Readonly<Record<Exclude<ReferenceOutcome, "not-required">, number>> & { readonly required: number };
+  readonly explicitOnly: {
+    readonly chosen: number;
+    readonly expected: number;
+    /** Requests whose skill was explicit-only in the baseline and is offered here, whatever the judge chose. */
+    readonly newlyOffered: number;
+  };
+  readonly handoffs: {
+    readonly requests: number;
+    readonly skills: readonly string[];
+    /** Requests whose loaded text is not fully known, so a handoff in it would go unseen. */
+    readonly unknownRequests: number;
+  };
+  readonly reference: Readonly<Record<Exclude<ReferenceOutcome, "not-required">, number>> & {
+    readonly reachedByTieBreak: number;
+    readonly required: number;
+    readonly ties: number;
+  };
   readonly requests: number;
   readonly selection: Readonly<Record<SelectionOutcome, number>> & { readonly matchedByTieBreak: number; readonly ties: number };
 }
@@ -59,10 +95,8 @@ export interface Agreement {
   readonly same: number;
 }
 
-export interface ExpectedContent {
-  readonly entryBodyCharacters: number;
+export interface ExpectedContent extends SummedContent {
   readonly menuCharacters: number;
-  readonly referenceCharacters: number;
 }
 
 export interface MenuReport {
@@ -74,6 +108,8 @@ export interface MenuReport {
   readonly judges: readonly JudgeReport[];
   readonly kind: Menu["kind"];
   readonly label: string;
+  /** Skills only a person could invoke in the baseline that this menu offers, and the requests that expect them. */
+  readonly newlyOffered: { readonly requests: readonly string[]; readonly skills: readonly NewlyOffered[] };
   readonly size: {
     readonly explicitOnly: readonly string[];
     readonly menuCharacters: number;
@@ -84,8 +120,18 @@ export interface MenuReport {
   readonly unmappedSkills: readonly string[];
 }
 
+/** A file the comparison read, named so a report can be traced to its inputs. */
+export interface InputFile {
+  /** File name without its directory. */
+  readonly file: string;
+  readonly kind: "choices" | "mapping" | "menu" | "requests";
+  /** SHA-256 of the file's bytes. */
+  readonly sha256: string;
+}
+
 export interface Report {
   readonly baseline: string;
+  readonly inputs: readonly InputFile[];
   readonly menus: readonly MenuReport[];
   readonly requests: Readonly<Record<RequestOrigin, number>>;
   readonly schema: typeof REPORT_SCHEMA;
@@ -97,12 +143,9 @@ export interface Report {
   };
 }
 
-export interface CompareInput {
-  readonly baseline: string;
+export interface CompareInput extends MenuInput {
   readonly choices?: readonly ChoiceFile[];
-  readonly mappings: readonly Mapping[];
-  readonly menus: readonly Menu[];
-  readonly requests: readonly RouteRequest[];
+  readonly inputs: readonly InputFile[];
 }
 
 export const SIMULATION_STATEMENT =

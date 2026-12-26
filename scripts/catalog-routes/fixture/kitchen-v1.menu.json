@@ -3,7 +3,7 @@
   "id": "kitchen-v1",
   "label": "Invented kitchen catalog, nine skills",
   "kind": "pinned",
-  "source": { "contentHash": "invented-fixture-v1", "target": "claude" },
+  "source": { "commit": "invented-commit-v1", "contentHash": "invented-fixture-v1", "target": "claude" },
   "skills": [
     { "id": "allergen-check", "description": "Check a dish against the allergen sheet before it goes on the menu.", "bodyCharacters": 900 },
     { "id": "close-down", "description": "Shut the kitchen down for the night. Only on the head chef's direct instruction.", "bodyCharacters": 700, "explicitOnly": true },

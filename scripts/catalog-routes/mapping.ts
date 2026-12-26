@@ -1,5 +1,6 @@
 import {
   CatalogRouteError,
+  own,
   type Expectation,
   type Mapping,
   type Menu,
@@ -13,10 +14,19 @@ export interface Destination {
   readonly explicitOnly: boolean;
   readonly expect: Expectation;
   readonly via: "baseline" | "request" | SkillMapping["kind"];
+  /** Only a person could invoke the skill the baseline expects. */
+  readonly wasExplicitOnly: boolean;
+}
+
+/** A skill only a person could invoke in the baseline, and the offered skills it became. */
+export interface NewlyOffered {
+  readonly skill: string;
+  readonly to: readonly string[];
 }
 
 export interface ResolvedMenu {
   readonly destinations: ReadonlyMap<string, Destination>;
+  readonly newlyOffered: readonly NewlyOffered[];
   /** Baseline skills the mapping does not place. No request expects one of them. */
   readonly unmappedSkills: readonly string[];
 }
@@ -46,6 +56,32 @@ function isExplicitOnly(expect: Expectation, menu: Menu): boolean {
   return expect.kind === "skill" && menu.skills.some(({ explicitOnly, id }) => explicitOnly && id === expect.skill);
 }
 
+/** The skill was explicit-only in the baseline and this menu offers it, or the skill it became, to a model. */
+export function isNewlyOffered({ expect, explicitOnly, wasExplicitOnly }: Destination): boolean {
+  return wasExplicitOnly && !explicitOnly && expect.kind === "skill";
+}
+
+/** What the menu should do with a request. A request without a destination is a bug, never a row to skip. */
+export function destinationOf({ destinations }: ResolvedMenu, request: string): Destination {
+  const destination = destinations.get(request);
+  if (destination === undefined) throw new CatalogRouteError(`catalog-routes: request \`${request}\` has no destination`);
+  return destination;
+}
+
+function newlyOffered(mapping: Mapping, baseline: Menu, menu: Menu): readonly NewlyOffered[] {
+  const offered = (id: string) => menu.skills.some((skill) => skill.id === id && !skill.explicitOnly);
+  return baseline.skills.filter(({ explicitOnly }) => explicitOnly).flatMap(({ id }) => {
+    const entry = own(mapping.skills, id);
+    // A skill the mapping leaves out may still be there under its own id.
+    const became = entry === undefined || entry.kind === "kept" ? [id]
+      : entry.kind === "removed" ? []
+      : entry.kind === "split" ? entry.to.flatMap((part) => (part.kind === "skill" ? [part.skill] : []))
+      : [entry.to];
+    const to = [...new Set(became.filter(offered))];
+    return to.length === 0 ? [] : [{ skill: id, to }];
+  });
+}
+
 function checkMapping(mapping: Mapping, baseline: Menu, menu: Menu, problems: string[]): void {
   const has = (id: string) => menu.skills.some((skill) => skill.id === id);
   for (const [from, entry] of Object.entries(mapping.skills)) {
@@ -66,6 +102,7 @@ function checkMapping(mapping: Mapping, baseline: Menu, menu: Menu, problems: st
         checkExists({ kind: "skill", skill: entry.to }, menu, label, problems);
         break;
       case "merged":
+        if (has(from)) problems.push(`${label} is merged, but the menu still has it`);
         checkExists({ kind: "skill", skill: entry.to, ...(entry.reference === undefined ? {} : { reference: entry.reference }) }, menu, label, problems);
         break;
       case "split":
@@ -75,18 +112,22 @@ function checkMapping(mapping: Mapping, baseline: Menu, menu: Menu, problems: st
   }
 }
 
-function mapped(request: RouteRequest, mapping: Mapping, menu: Menu, problems: string[]): Destination | undefined {
+function mapped(request: RouteRequest, mapping: Mapping, baseline: Menu, menu: Menu, problems: string[]): Destination | undefined {
   const label = `request \`${request.id}\``;
-  if (request.expect.kind === "none") return { expect: request.expect, explicitOnly: false, via: "baseline" };
+  const override = own(mapping.requests, request.id);
+  if (request.expect.kind === "none") {
+    if (override !== undefined) problems.push(`${label} expects none, so the mapping to \`${menu.id}\` cannot give it a destination of its own`);
+    return { expect: request.expect, explicitOnly: false, via: "baseline", wasExplicitOnly: false };
+  }
   const { reference, skill } = request.expect;
-  const entry = mapping.skills[skill];
-  const override = mapping.requests[request.id];
+  const wasExplicitOnly = isExplicitOnly(request.expect, baseline);
+  const entry = own(mapping.skills, skill);
   if (entry === undefined) {
     problems.push(`${label} expects \`${skill}\`, which the mapping to \`${menu.id}\` does not place. Say whether it was kept, renamed, merged, split or removed`);
     return undefined;
   }
-  if (entry.kind !== "split" && override !== undefined) {
-    problems.push(`${label} has its own destination in the mapping to \`${menu.id}\`, but \`${skill}\` was not split`);
+  if (entry.kind !== "split" && entry.kind !== "merged" && override !== undefined) {
+    problems.push(`${label} has its own destination in the mapping to \`${menu.id}\`, but \`${skill}\` was not split or merged`);
     return undefined;
   }
   switch (entry.kind) {
@@ -97,6 +138,15 @@ function mapped(request: RouteRequest, mapping: Mapping, menu: Menu, problems: s
     case "renamed":
       return finish({ kind: "skill", skill: entry.to, ...(reference === undefined ? {} : { reference }) }, "renamed");
     case "merged":
+      if (override !== undefined) {
+        if (override.kind === "skill" && override.skill === entry.to) return finish(override, "request");
+        problems.push(`${label} goes to ${describe(override)}, but \`${skill}\` was merged into \`${entry.to}\``);
+        return undefined;
+      }
+      if (reference !== undefined) {
+        problems.push(`${label} expects \`${reference}\` of \`${skill}\`, which was merged into \`${entry.to}\` in menu \`${menu.id}\`. Give the request its own destination, so its file is neither dropped nor replaced`);
+        return undefined;
+      }
       return finish({ kind: "skill", skill: entry.to, ...(entry.reference === undefined ? {} : { reference: entry.reference }) }, "merged");
     case "split":
       if (override === undefined) {
@@ -112,7 +162,19 @@ function mapped(request: RouteRequest, mapping: Mapping, menu: Menu, problems: s
 
   function finish(expect: Expectation, via: Destination["via"]): Destination {
     checkExists(expect, menu, label, problems);
-    return { expect, explicitOnly: isExplicitOnly(expect, menu), via };
+    return { expect, explicitOnly: isExplicitOnly(expect, menu), via, wasExplicitOnly };
+  }
+}
+
+/** An expectation written for a menu must agree with where the request goes. One without a file leaves the file open. */
+function checkAuthored(request: RouteRequest, menu: Menu, expect: Expectation, problems: string[]): void {
+  const authored = own(request.authored, menu.id);
+  if (authored === undefined) return;
+  const agrees = authored.kind === "skill" && authored.reference === undefined && expect.kind === "skill"
+    ? authored.skill === expect.skill
+    : sameExpectation(authored, expect);
+  if (!agrees) {
+    problems.push(`request \`${request.id}\` maps to ${describe(expect)} in menu \`${menu.id}\`, but the expectation written for that menu is ${describe(authored)}`);
   }
 }
 
@@ -132,9 +194,11 @@ export function resolveDestinations(
   if (menu.id === baseline.id) {
     for (const request of requests) {
       checkExists(request.expect, menu, `request \`${request.id}\``, problems);
-      destinations.set(request.id, { expect: request.expect, explicitOnly: isExplicitOnly(request.expect, menu), via: "baseline" });
+      checkAuthored(request, menu, request.expect, problems);
+      const explicitOnly = isExplicitOnly(request.expect, menu);
+      destinations.set(request.id, { expect: request.expect, explicitOnly, via: "baseline", wasExplicitOnly: explicitOnly });
     }
-    return finish([]);
+    return finish([], []);
   }
   const matching = mappings.filter((mapping) => mapping.from === baseline.id && mapping.to.includes(menu.id));
   const [mapping] = matching;
@@ -148,22 +212,15 @@ export function resolveDestinations(
     if (!requests.some((request) => request.id === id)) problems.push(`mapping to \`${menu.id}\`: no request is called \`${id}\``);
   }
   for (const request of requests) {
-    const destination = mapped(request, mapping, menu, problems);
+    const destination = mapped(request, mapping, baseline, menu, problems);
     if (destination === undefined) continue;
     destinations.set(request.id, destination);
-    const authored = request.authored[menu.id];
-    const agrees = authored === undefined ||
-      (authored.kind === "skill" && authored.reference === undefined && destination.expect.kind === "skill"
-        ? authored.skill === destination.expect.skill
-        : sameExpectation(authored, destination.expect));
-    if (!agrees && authored !== undefined) {
-      problems.push(`request \`${request.id}\` maps to ${describe(destination.expect)} in menu \`${menu.id}\`, but the expectation written for that menu is ${describe(authored)}`);
-    }
+    checkAuthored(request, menu, destination.expect, problems);
   }
-  return finish(baseline.skills.map(({ id }) => id).filter((id) => mapping.skills[id] === undefined));
+  return finish(baseline.skills.map(({ id }) => id).filter((id) => own(mapping.skills, id) === undefined), newlyOffered(mapping, baseline, menu));
 
-  function finish(unmappedSkills: readonly string[]): ResolvedMenu {
+  function finish(unmappedSkills: readonly string[], offered: readonly NewlyOffered[]): ResolvedMenu {
     if (problems.length > 0) throw new CatalogRouteError(`catalog-routes: ${problems.length} mapping problem(s)\n- ${problems.join("\n- ")}`);
-    return { destinations, unmappedSkills };
+    return { destinations, newlyOffered: offered, unmappedSkills };
   }
 }

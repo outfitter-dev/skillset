@@ -9,9 +9,9 @@ export const PROBES_SCHEMA = "catalog-route-probes@1";
 export const REQUESTS_SCHEMA = "catalog-route-requests@1";
 export const MAPPING_SCHEMA = "catalog-route-mapping@1";
 export const PACKET_SCHEMA = "catalog-route-packet@1";
-export const KEY_SCHEMA = "catalog-route-key@1";
+export const KEY_SCHEMA = "catalog-route-key@2";
 export const CHOICES_SCHEMA = "catalog-route-choices@1";
-export const REPORT_SCHEMA = "catalog-route-report@1";
+export const REPORT_SCHEMA = "catalog-route-report@2";
 
 /** Words a reviewer writes instead of an id, so no skill or reference may use them. */
 export const RESERVED_ANSWERS = ["none", "unknown"] as const;
@@ -20,7 +20,7 @@ export interface MenuReference {
   /** Lines of the entry body that name this file; empty when the body never does. */
   readonly cue: string;
   readonly characters: number;
-  /** Identifiers the file names in code spans. */
+  /** Names in the file's code spans that could be a skill, as written. */
   readonly namedIds: readonly string[];
   /** Path inside the skill directory, such as `references/guide.md`. */
   readonly path: string;
@@ -32,14 +32,14 @@ export interface MenuSkill {
   /** Only a person can invoke the skill, so a menu never offers it. */
   readonly explicitOnly: boolean;
   readonly id: string;
-  /** Identifiers the entry body names in code spans. */
+  /** Names in the entry body's code spans that could be a skill, as written. */
   readonly namedIds: readonly string[];
   readonly references: readonly MenuReference[];
 }
 
 export interface MenuSource {
   readonly commit?: string;
-  /** Hash of the rendered files the menu was measured from. */
+  /** Hash of every rendered file a field of the menu was read from. */
   readonly contentHash: string;
   readonly target: string;
   readonly tree?: string;
@@ -47,8 +47,8 @@ export interface MenuSource {
 
 export interface Menu {
   readonly id: string;
-  /** `pinned` is measured from a commit; `candidate` is a proposal nobody has built. */
-  readonly kind: "candidate" | "pinned";
+  /** `pinned` is measured from a commit, `working-tree` from files no commit fixes, and `candidate` is a proposal nobody has built. */
+  readonly kind: "candidate" | "pinned" | "working-tree";
   readonly label: string;
   readonly schema: typeof MENU_SCHEMA;
   readonly skills: readonly MenuSkill[];
@@ -102,7 +102,7 @@ export type SkillMapping =
 
 export interface Mapping {
   readonly from: string;
-  /** Destination for one request, required where its skill was split. */
+  /** Destination for one request, required where its skill was split and allowed where it was merged. */
   readonly requests: Readonly<Record<string, Expectation>>;
   readonly schema: typeof MAPPING_SCHEMA;
   readonly skills: Readonly<Record<string, SkillMapping>>;
@@ -148,6 +148,8 @@ export interface JudgedRequest {
 
 export interface Judgment<Choice> {
   readonly choice: Choice;
+  /** What the reviewer wrote beside the choice. */
+  readonly note?: string;
   /** Every option that shared the top place, when more than one did. */
   readonly ties?: readonly string[];
 }
@@ -171,6 +173,11 @@ export class CatalogRouteError extends Error {
 /** Unicode code points, the unit lint facts use for characters. */
 export function countCharacters(text: string): number {
   return [...text].length;
+}
+
+/** The entry an object holds under an id. An id such as `constructor` must not reach an inherited property. */
+export function own<Value>(record: Readonly<Record<string, Value>>, id: string): Value | undefined {
+  return Object.hasOwn(record, id) ? record[id] : undefined;
 }
 
 export function compareText(left: string, right: string): number {
