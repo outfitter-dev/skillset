@@ -41,6 +41,12 @@ export interface RuntimeReferenceSource {
   readonly origin?: SourceOrigin;
   /** Plugin-relative paths of the imported files this file names. */
   readonly referencedPaths: readonly string[];
+  /**
+   * The subset named relative to the referencing file's own directory, such as
+   * `./helper.js` in `scripts/start.sh`. Every other reference names the package
+   * root and must ship at its package path.
+   */
+  readonly relativePaths?: readonly string[];
 }
 
 export interface RuntimeReferenceFindingSource extends RuntimeReferenceSource {
@@ -104,14 +110,17 @@ function packageDirectory(path: string): string {
  * A root variable always names the package root, and a token relative to the
  * referencing file's directory names the file there.
  */
-function namesPackageFile(content: string, referencing: string, path: string, packagePaths: ReadonlySet<string>): boolean {
+function namesPackageFile(
+  content: string, referencing: string, path: string, packagePaths: ReadonlySet<string>
+): "package" | "relative" | undefined {
   // Every pattern ends in the file's own name, so a file without it cannot match.
-  if (!content.includes(path.slice(path.lastIndexOf("/") + 1))) return false;
+  if (!content.includes(path.slice(path.lastIndexOf("/") + 1))) return undefined;
   const directory = packageDirectory(referencing);
-  if (directory !== "" && path.startsWith(directory) && relativePattern(path.slice(directory.length)).test(content)) return true;
-  if (!referencePattern(path).test(content)) return false;
-  if (directory === "" || !packagePaths.has(`${directory}${path}`)) return true;
-  return rootVariablePattern(path).test(content);
+  const rootReference = referencePattern(path).test(content)
+    && (directory === "" || !packagePaths.has(`${directory}${path}`) || rootVariablePattern(path).test(content));
+  if (rootReference) return "package";
+  if (directory !== "" && path.startsWith(directory) && relativePattern(path.slice(directory.length)).test(content)) return "relative";
+  return undefined;
 }
 
 export function isDocumentationPath(path: string): boolean {
@@ -166,8 +175,15 @@ export async function captureRuntimeReferences(
     const content = await regularFileText(pluginRoot, pluginPath);
     if (content === undefined) continue;
     const referencing = packagePath(pluginPath);
-    const referencedPaths = candidates.filter((path) =>
-      path !== pluginPath && namesPackageFile(content, referencing, packagePath(path), packagePaths));
+    const referencedPaths: string[] = [];
+    const relativePaths: string[] = [];
+    for (const path of candidates) {
+      if (path === pluginPath) continue;
+      const kind = namesPackageFile(content, referencing, packagePath(path), packagePaths);
+      if (kind === undefined) continue;
+      referencedPaths.push(path);
+      if (kind === "relative") relativePaths.push(path);
+    }
     if (referencedPaths.length === 0) continue;
     const origin = source.origin?.(pluginPath);
     sources.push({
@@ -177,6 +193,7 @@ export async function captureRuntimeReferences(
       contentHash: digest(content),
       ...(origin === undefined ? {} : { origin }),
       referencedPaths,
+      ...(relativePaths.length === 0 ? {} : { relativePaths }),
     });
   }
   return sources;
@@ -195,21 +212,27 @@ export function qualifyRuntimeReferenceSources(
     const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins.claude, "claude", plugin)}`;
     const byPath = new Map(build.data.map((file) => [file.path, file]));
     const packageFiles = build.data.filter((file) => file.path.startsWith(`${outputRoot}/`));
-    const pluginDirectory = source.path.endsWith(source.pluginPath) ? source.path.slice(0, source.path.length - source.pluginPath.length) : undefined;
-    // A referenced file counts as shipped at its package path, or anywhere in the
-    // package its render provenance names it, as when companion files move
-    // together (`subagents/` to `agents/`) and a relative import still resolves.
-    const shipped = (pluginPath: string) => byPath.has(`${outputRoot}/${packagePath(pluginPath)}`)
-      || (pluginDirectory !== undefined && packageFiles.some((file) =>
-        file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, `${pluginDirectory}${pluginPath}`)));
     // A file the package does not ship cannot fail at runtime for naming another.
     // Provenance decides: a renderer may ship the file under another path, such
     // as a Cursor hook file under `.cursor-plugin/`, and scoped sources for
     // different providers share one package path.
-    const shippedSource = packageFiles.some((file) =>
-      file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path))
-      || unattributedShipment(byPath.get(`${outputRoot}/${packagePath(source.pluginPath)}`), source.pluginPath, plugin.targets);
-    if (!shippedSource) return [];
+    const renderedPaths = packageFiles
+      .filter((file) => file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path))
+      .map((file) => file.path);
+    const sourcePackagePath = `${outputRoot}/${packagePath(source.pluginPath)}`;
+    if (unattributedShipment(byPath.get(sourcePackagePath), source.pluginPath, plugin.targets)) renderedPaths.push(sourcePackagePath);
+    if (renderedPaths.length === 0) return [];
+    const relative = new Set(source.relativePaths ?? []);
+    const sourceDirectory = packageDirectory(packagePath(source.pluginPath));
+    // A root reference resolves only at its package path. A file-relative one
+    // resolves beside wherever the referencing file was rendered, so companions
+    // that move together (`subagents/` to `agents/`) still resolve.
+    const shipped = (pluginPath: string) => {
+      const target = packagePath(pluginPath);
+      if (!relative.has(pluginPath)) return byPath.has(`${outputRoot}/${target}`);
+      const suffix = target.slice(sourceDirectory.length);
+      return renderedPaths.some((rendered) => byPath.has(`${packageDirectory(rendered)}${suffix}`));
+    };
     const omittedPaths = source.referencedPaths.filter((path) => !shipped(path));
     return omittedPaths.length === 0 ? [] : [{ ...source, omittedPaths }];
   });

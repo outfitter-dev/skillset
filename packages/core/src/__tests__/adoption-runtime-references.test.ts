@@ -185,3 +185,9 @@ test("binary files and files without the referenced name are not scanned as refe
   const { sources } = await plugin({ "index.js": "", "assets/logo.bin": "\u0000index.js", "scripts/other.sh": "echo hi" });
   expect(sources).toEqual([]);
 });
+
+test("a root reference to a relocated companion is still omitted", async () => {
+  const { root, sources } = await plugin({ "subagents/config.json": "{}", "scripts/start.sh": "cat \"${CLAUDE_PLUGIN_ROOT}/subagents/config.json\"" });
+  const moved = emitted("scripts/start.sh", { path: "agents/config.json", sourcePath: `${pluginDir}/subagents/config.json` });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), moved).map((source) => source.omittedPaths)).toEqual([["subagents/config.json"]]);
+});
