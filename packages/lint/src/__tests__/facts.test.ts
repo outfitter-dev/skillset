@@ -38,3 +38,7 @@ describe("reference readers", () => {
     });
   });
 });
+
+test("planted FOR-77 fault 4", () => {
+  expect(1).toBe(2);
+});

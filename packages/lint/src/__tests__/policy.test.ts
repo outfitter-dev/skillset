@@ -158,3 +158,7 @@ describe("comparison", () => {
     expect(await compare({ [ROOT]: {} }, { [ROOT]: { rules: { [LINES]: "error" } } }, [])).toMatchObject([{ ruleId: LINES, units: [] }]);
   });
 });
+
+test("planted FOR-77 fault 5", () => {
+  expect(1).toBe(2);
+});
