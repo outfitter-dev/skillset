@@ -4,9 +4,9 @@ description: Records the scope, dispositions, evidence links, and remaining revi
 
 # SET-433 transform inventory overview
 
-**Status: open; this is a reviewable inventory, not issue completion.** Code baseline `5b53799f470916d97eac13a4b7ecb8ab96762648`; external comparison baseline `8a5d5b282ade4f5aa2fa8e506fe1297890bce037`. The hook-binding guard (`f640`) and resource-literal correction (`2a933`) each received independent review 5/5; full verification recorded 4,470 and 4,484 passes respectively, with three known deferred native-size failures in each run. The supports suffix fix (`5b53799f`) received review 5/5 and 223 focused passes; full verification recorded 4,496 passes and the same three deferred native-size failures. None is an aggregate green-gate claim.
+**Status: closed on 2026-12-26.** See [Closeout](#closeout-2026-12-26) for what landed, the follow-ups that own the remaining questions, and the accepted exceptions (none). The rest of this page is the October inventory as it was reviewed. Code baseline `5b53799f470916d97eac13a4b7ecb8ab96762648`; external comparison baseline `8a5d5b282ade4f5aa2fa8e506fe1297890bce037`.
 
-This inventory records recognized input, emitted shape, implementation owner, tests, evidence and limitations. It classifies local serialization as such without requiring provider runtime proof. Native file preservation is not proof of provider execution; source normalization and destination equivalence are separate. The [SET-433 issue](https://linear.app/outfitter/issue/SET-433/audit-skillset-for-hard-coded-transforms-and-implicit-target) remains open for evidence review, approved exceptions and external semantic-fidelity work.
+This inventory records recognized input, emitted shape, implementation owner, tests, evidence and limitations. It classifies local serialization as such without requiring provider runtime proof. Native file preservation is not proof of provider execution; source normalization and destination equivalence are separate. The [SET-433 issue](https://linear.app/outfitter/issue/SET-433/audit-skillset-for-hard-coded-transforms-and-implicit-target) is closed by the closeout below.
 
 ## Dispositions
 
@@ -59,6 +59,33 @@ D1 cannot follow from string equality, schema validity or a source URL alone. [A
 | External preservation | Historical #805 retains all 88 source-relative qualifications. The subsequent [license recapture](./2026-10-30-set-433-external-comparison.md#license-boundary-recapture) records three selected projections and four blocked fixtures; historical A/B/C repeatability is not transferred to this single capture. |
 | Provider semantics | D2 local serialization and bounded D3 native representation have structural/source evidence. Hook payload/environment/matcher and MCP source-owner proof remain D4. No universal provider-runtime equivalence is accepted. |
 | Focused follow-ups | SET-439 owns missing runtime dependencies and explicit membership shape; SET-438 lifecycle scan/readiness; SET-442 field/provenance review; SET-444 fixture infrastructure and expectations. Linked work is not completed by this inventory. |
-| Exceptions | None accepted. Historical notice loss, missing dependencies and changed declared membership remain documented gaps; preserving D4 unknowns is not an exception. SET-433 remains open for final evidence/acceptance review. |
+| Exceptions | None accepted. Historical notice loss, missing dependencies and changed declared membership remain documented gaps; preserving D4 unknowns is not an exception. SET-433 is closed; see [Closeout](#closeout-2026-12-26). |
 
 Drafts [#805](https://github.com/outfitter-dev/skillset/pull/805) and [#806](https://github.com/outfitter-dev/skillset/pull/806) publish the retained evidence and license correction. Exact verification and release-record limits are stated on the comparison page. Nothing here marks the campaign merged, runtime-qualified or complete.
+
+## Closeout (2026-12-26)
+
+Checked against `main` at `a349ee93d7`.
+
+**What landed.** The October drafts were closed unmerged and their changes came in through [#979](https://github.com/outfitter-dev/skillset/pull/979) and [#989](https://github.com/outfitter-dev/skillset/pull/989). Each repair's regression tests are on `main` under their original names: hook bindings across source moves (draft [#799](https://github.com/outfitter-dev/skillset/pull/799)), literal resource links ([#800](https://github.com/outfitter-dev/skillset/pull/800)), supports suffixes ([#801](https://github.com/outfitter-dev/skillset/pull/801)), omitted hook status ([#803](https://github.com/outfitter-dev/skillset/pull/803)), cached remote origins ([#804](https://github.com/outfitter-dev/skillset/pull/804)) and native license notices ([#806](https://github.com/outfitter-dev/skillset/pull/806)). The transform registry pins every built-in entry to `lowering: "none"` with a reason, and `packages/transforms/src/__tests__/safety-policy.test.ts` requires recognition and collision coverage for each one, so no built-in lowers a recognized span today.
+
+**Accepted exceptions: none.** No D6 row remains. Keeping a D4 unknown is the intended behavior, not an exception.
+
+**Questions this audit hands on.** Each has an owning issue; none is settled here.
+
+| Question | Owner |
+| --- | --- |
+| Hook event timing, matcher, payload and output equivalence before `lossless-adaptive` reads as provider equivalence (D4) | [SET-934](https://linear.app/outfitter/issue/SET-934), which records per-provider hook facts in the hooks and payload legends; [SET-1004](https://linear.app/outfitter/issue/SET-1004) added shell command and working directory readings in [#1117](https://github.com/outfitter-dev/skillset/pull/1117) |
+| Ambiguous adoption input stays verbatim with a migration flag instead of a broad rewrite | [SET-442](https://linear.app/outfitter/issue/SET-442) |
+| Missing runtime dependencies and curated manifest membership | [SET-439](https://linear.app/outfitter/issue/SET-439) |
+| Provider-specific plugin discovery metadata during adoption (Compound) | [SET-449](https://linear.app/outfitter/issue/SET-449) |
+| Migration review lifecycle and readiness | [SET-438](https://linear.app/outfitter/issue/SET-438) |
+| External fidelity classification and regression gating | [SET-444](https://linear.app/outfitter/issue/SET-444) |
+
+**External fixtures today.** `bun run conformance:external` on 2026-12-26 at the same pins as `fixtures/external/repos.yaml`: browserbase and claude-review-loop pass. The other five stop at deliberate refusals rather than writing output:
+
+- compound-engineering, cursor-browser-motion and last30days stop at import, because the plugin declares license metadata and also ships a `LICENSE` file, and the notice-boundary repair refuses to choose between them without explicit source configuration.
+- mattpocock-skills stops at build, because its README links to a skill path that the curated manifest leaves out of the emitted plugin.
+- emilkowalski-skills stops at build on an unresolved imported frontmatter review.
+
+In October four of seven fixtures produced selected output. The drop comes from refusals added since October (the license one is the [#806](https://github.com/outfitter-dev/skillset/pull/806) repair); none is a silent rewrite. Making those fixtures pass again means recording the explicit configuration or review resolution each one asks for, which belongs to [SET-444](https://linear.app/outfitter/issue/SET-444) (fixture expectations) and [SET-439](https://linear.app/outfitter/issue/SET-439) (curated membership).
