@@ -76,7 +76,7 @@ Checked against `main` at `a349ee93d7`.
 | Question | Owner |
 | --- | --- |
 | Hook event timing, matcher, payload and output equivalence before `lossless-adaptive` reads as provider equivalence (D4) | [SET-934](https://linear.app/outfitter/issue/SET-934), which records per-provider hook facts in the hooks and payload legends; [SET-1004](https://linear.app/outfitter/issue/SET-1004) added shell command and working directory readings in [#1117](https://github.com/outfitter-dev/skillset/pull/1117) |
-| Ambiguous adoption input stays verbatim with a migration flag instead of broad lowering | [SET-442](https://linear.app/outfitter/issue/SET-442) |
+| Ambiguous adoption input stays verbatim with a migration flag instead of a broad rewrite | [SET-442](https://linear.app/outfitter/issue/SET-442) |
 | Missing runtime dependencies and curated manifest membership | [SET-439](https://linear.app/outfitter/issue/SET-439) |
 | Provider-specific plugin discovery metadata during adoption (Compound) | [SET-449](https://linear.app/outfitter/issue/SET-449) |
 | Migration review lifecycle and readiness | [SET-438](https://linear.app/outfitter/issue/SET-438) |
