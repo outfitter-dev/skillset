@@ -3,13 +3,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
-import { managedLocksAmong } from "../managed-locks";
+import { enclosingLocks } from "../managed-locks";
 
-test("a configured lock stays managed when it is missing, and a directory at that path is not absence", async () => {
+test("a directory named like a lock holds output and is not a lock", async () => {
   const root = await createTestFixtureRoot("managed-locks-");
-  await writeFile(join(root, "skillset.yaml"), "claude:\n  plugins:\n    path: dist\n");
-  expect(await managedLocksAmong(root, ["dist/skillset.lock", "pkg/.claude/skills/skillset.lock"])).toEqual(["dist/skillset.lock"]);
-
-  await mkdir(join(root, "dist/skillset.lock"), { recursive: true });
-  await expect(managedLocksAmong(root, ["dist/skillset.lock"])).rejects.toMatchObject({ code: "EISDIR" });
+  const directory = ".claude/skills/s/examples/skillset.lock";
+  await mkdir(join(root, directory), { recursive: true });
+  await writeFile(join(root, directory, "README.md"), "An example.\n");
+  expect(await enclosingLocks(root, `${directory}/README.md`)).toEqual([".claude/skills/skillset.lock", "skillset.lock"]);
 });
