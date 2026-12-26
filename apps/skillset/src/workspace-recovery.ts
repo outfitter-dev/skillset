@@ -5,15 +5,19 @@ import {
 } from "@skillset/core/internal/workspace-transaction";
 import {
   describeUnresolvedJournal,
+  escapeTerminalText,
   isBlockingJournal,
 } from "@skillset/core/internal/workspace-transaction-leftover";
 
+import type { ChangeSubcommand } from "./change-workflow";
 import type { CliRequest } from "./cli-request";
 
 /** Entries listed per directory on commands that only report. */
 const REPORTED_ENTRY_LIMIT = 10;
 /** Flags with which the user has confirmed that the command may write. */
 const WRITE_CONFIRMATIONS = new Set(["--fix", "--write", "--yes"]);
+/** Subcommands that write as soon as they run, without a confirmation flag. */
+const UNCONFIRMED_CHANGE_WRITES = new Set<ChangeSubcommand>(["add", "amend", "reason"]);
 /** Commands whose output another program reads, or that never touch workspace files. */
 const UNCHECKED_COMMANDS = new Set<CliRequest["command"]>(["eval", "hooks", "lookup", "test"]);
 
@@ -28,7 +32,7 @@ export interface InterruptedWriteSummary {
 /**
  * Looks for a workspace write that an earlier command never finished.
  *
- * A command the user confirmed for writing rolls it back before doing
+ * A command that is going to write rolls it back before doing
  * anything else, so it plans from a whole workspace. When the leftover
  * cannot be rolled back automatically and still holds workspace files, the
  * confirmed command stops before it writes. Any other command changes
@@ -43,7 +47,7 @@ export async function settleInterruptedWorkspaceWrites(
   if (rootPath === undefined || UNCHECKED_COMMANDS.has(route.command)) return { pending: false };
   const findings = await inspectWorkspaceTransactions(rootPath).catch(() => []);
   if (findings.length === 0) return { pending: false };
-  if (rawArgs.some((arg) => WRITE_CONFIRMATIONS.has(arg))) {
+  if (writesWorkspace(route, rawArgs)) {
     const report = await recoverWorkspaceTransactions(rootPath);
     for (const journal of report.rolledBack) {
       stderr.write(
@@ -64,7 +68,7 @@ export async function settleInterruptedWorkspaceWrites(
     } else if (finding.state === "interrupted") {
       pending = true;
       stderr.write(
-        `skillset: an earlier skillset operation was interrupted and ${finding.journal} holds the files it had set aside\n${renderEntries(finding.entries)}  run a confirmed write, for example \`skillset build --yes\`, to roll it back\n`
+        `skillset: an earlier skillset operation was interrupted and ${escapeTerminalText(finding.journal)} holds the files it had set aside\n${renderEntries(finding.entries)}  run a confirmed write, for example \`skillset build --yes\`, to roll it back\n`
       );
     } else if (finding.state !== "settled") {
       pending ||= isBlockingJournal(finding);
@@ -74,9 +78,19 @@ export async function settleInterruptedWorkspaceWrites(
   return { pending };
 }
 
+function writesWorkspace(route: CliRequest, rawArgs: readonly string[]): boolean {
+  if (rawArgs.some((arg) => WRITE_CONFIRMATIONS.has(arg))) return true;
+  if (route.command === "release") return route.request.releaseSubcommand === "amend";
+  return (
+    route.command === "change" &&
+    route.request.changeSubcommand !== undefined &&
+    UNCONFIRMED_CHANGE_WRITES.has(route.request.changeSubcommand)
+  );
+}
+
 function renderEntries(entries: readonly string[]): string {
   if (entries.length === 0) return "  it holds no workspace files\n";
-  const lines = entries.slice(0, REPORTED_ENTRY_LIMIT).map((entry) => `    ${entry}\n`).join("");
+  const lines = entries.slice(0, REPORTED_ENTRY_LIMIT).map((entry) => `    ${escapeTerminalText(entry)}\n`).join("");
   const omitted = entries.length - Math.min(entries.length, REPORTED_ENTRY_LIMIT);
   return `  it holds:\n${lines}${omitted > 0 ? `    and ${omitted} more\n` : ""}`;
 }

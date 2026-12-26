@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
@@ -59,6 +60,43 @@ export const crashPlan: WorkspaceTransactionPlan = {
   ],
 };
 
+/**
+ * Replaces one directory with a file and one file with a directory. A child
+ * path is then looked up below a regular file, before or after the operation.
+ */
+export const shapeCrashPlan: WorkspaceTransactionPlan = {
+  deletes: ["shape/dir/a.md", "shape/dir/b.md", "shape/file"],
+  writes: [
+    { content: "now a file\n", path: "shape/dir" },
+    { content: "now a child\n", path: "shape/file/child.md" },
+    { content: "z after\n", path: "shape/z.md" },
+  ],
+};
+
+export async function seedShapeWorkspace(root: string): Promise<void> {
+  await mkdir(join(root, "shape/dir"), { recursive: true });
+  await writeFile(join(root, "shape/dir/a.md"), "a before\n");
+  await writeFile(join(root, "shape/dir/b.md"), "b before\n");
+  await writeFile(join(root, "shape/file"), "file before\n");
+  await writeFile(join(root, "shape/z.md"), "z before\n");
+}
+
+/**
+ * Replacements that start with the bytes they replace. An original that is
+ * back at its path then looks like an unfinished copy of its replacement.
+ */
+const PREFIX_SEED = { "p/empty": "", "p/old": "old\n", "p/one": "a" };
+const PREFIX_WRITES = { "p/empty": "xyz", "p/fresh": "fresh\n", "p/one": "abc" };
+export const prefixCrashPlan: WorkspaceTransactionPlan = {
+  deletes: ["p/old"],
+  writes: Object.entries(PREFIX_WRITES).map(([path, content]) => ({ content, path })),
+};
+
+export async function seedPrefixWorkspace(root: string): Promise<void> {
+  await mkdir(join(root, "p"), { recursive: true });
+  for (const [path, content] of Object.entries(PREFIX_SEED)) await writeFile(join(root, path), content);
+}
+
 /** Every file under `root` with its bytes, plus every directory, sorted. */
 export async function snapshotTree(root: string): Promise<Record<string, string>> {
   const snapshot: Record<string, string> = {};
@@ -89,8 +127,11 @@ export async function journalsAt(root: string): Promise<readonly string[]> {
  */
 export interface CrashPoint {
   readonly fail?: number;
-  readonly hook: "apply" | "journal-removal" | "preimage" | "rollback" | "write-install";
+  readonly hook: "apply" | "file-copy" | "journal-removal" | "preimage" | "rollback" | "write-install";
   readonly index: number;
+  /** For `file-copy`: the copy already wrote its first byte. */
+  readonly partial?: boolean;
+  readonly plan?: "prefix" | "shape";
 }
 
 const die = (): never => {
@@ -105,7 +146,25 @@ if (import.meta.main) {
   if (root === undefined || encoded === undefined) throw new Error("usage: <root> <crash point json>");
   const point = JSON.parse(encoded) as CrashPoint;
   let installs = 0;
+  let copies = 0;
+  const plans = { crash: crashPlan, prefix: prefixCrashPlan, shape: shapeCrashPlan };
   const hooks: WorkspaceTransactionTestHooks = {
+    ...(point.hook === "file-copy"
+      ? {
+          failExclusiveCreateWrite: (path: string) => {
+            if (copies === point.index) {
+              // Copies of new content come first, copies of originals after them.
+              const source: Record<string, string> =
+                copies < Object.keys(PREFIX_WRITES).length ? PREFIX_WRITES : PREFIX_SEED;
+              if (point.partial === true) writeFileSync(join(root, path), (source[path] ?? "").slice(0, 1));
+              die();
+            }
+            copies += 1;
+            return undefined;
+          },
+          failHardLink: () => Object.assign(new Error("unsupported"), { code: "EPERM" }),
+        }
+      : {}),
     beforeApply: (_operation, index) => {
       if (point.hook === "apply" && index === point.index) die();
       if (point.fail === index) throw new Error("injected failure");
@@ -124,7 +183,7 @@ if (import.meta.main) {
       installs += 1;
     },
   };
-  await applyWorkspaceTransaction(root, crashPlan, { testHooks: hooks }).catch(() => undefined);
+  await applyWorkspaceTransaction(root, plans[point.plan ?? "crash"], { testHooks: hooks }).catch(() => undefined);
   // Reaching this line means the crash point was past the end of the phase.
   process.exit(3);
 }

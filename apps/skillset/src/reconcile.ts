@@ -20,6 +20,10 @@ import { prepareRepositoryMutationPath } from "@skillset/core/internal/repositor
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 import type { GeneratedEntry } from "@skillset/core/internal/types";
 import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
+import {
+  runUninterruptedWorkspaceWork,
+  trackInterruptibleWork,
+} from "@skillset/core/internal/workspace-transaction-interrupt";
 import { withWorkspaceReadBoundary } from "@skillset/core/internal/workspace-read-boundary";
 
 import {
@@ -204,41 +208,42 @@ export async function reconcileManagedPath(
         throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
       }
       const sourceAbsolute = resolve(rootPath, sourcePath);
-      let sourceWrite: SourceSuggestionWriteReceipt | undefined;
-      try {
-        await testHooks?.beforeSourceWrite?.(sourceAbsolute);
-        outputResolution = await suggestSource(rootPath, managedPath, {
-          ...skillsetOptions,
-          onSourceWrite: (write) => {
-            sourceWrite = write;
-          },
-          ownershipEntries,
-          write: true,
-        });
-        if (!outputResolution.wrote) {
-          throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
-        }
-        await testHooks?.afterSourceWrite?.(sourceAbsolute);
-        await applyBuild(sourceWrite);
-      } catch (error) {
-        if (sourceWrite === undefined) throw error;
+      // One piece of work from the source edit to the rebuild: a request to stop
+      // that lands between the two still takes the source edit back.
+      await trackInterruptibleWork(undefined, async () => {
+        let sourceWrite: SourceSuggestionWriteReceipt | undefined;
         try {
-          await applyWorkspaceTransaction(rootPath, {
-            writes: [{
-              content: sourceWrite.before,
-              expectedContent: sourceWrite.after,
-              path: sourceWrite.path,
-            }],
+          await testHooks?.beforeSourceWrite?.(sourceAbsolute);
+          outputResolution = await suggestSource(rootPath, managedPath, {
+            ...skillsetOptions,
+            onSourceWrite: (write) => {
+              sourceWrite = write;
+            },
+            ownershipEntries,
+            write: true,
           });
-        } catch (rollbackError) {
-          throw new AggregateError(
-            [error, rollbackError],
-            `skillset: reconcile failed and source rollback failed: ${errorMessage(rollbackError)}; original error: ${errorMessage(error)}`,
-            { cause: error }
-          );
+          if (!outputResolution.wrote) {
+            throw new Error(`skillset: output cannot win for ${managedPath}: ${outputResolution.message}`);
+          }
+          await testHooks?.afterSourceWrite?.(sourceAbsolute);
+          await applyBuild(sourceWrite);
+        } catch (error) {
+          if (sourceWrite === undefined) throw error;
+          const { after, before, path } = sourceWrite;
+          try {
+            await runUninterruptedWorkspaceWork(() => applyWorkspaceTransaction(rootPath, {
+              writes: [{ content: before, expectedContent: after, path }],
+            }));
+          } catch (rollbackError) {
+            throw new AggregateError(
+              [error, rollbackError],
+              `skillset: reconcile failed and source rollback failed: ${errorMessage(rollbackError)}; original error: ${errorMessage(error)}`,
+              { cause: error }
+            );
+          }
+          throw error;
         }
-        throw error;
-      }
+      });
     } else {
       await applyBuild();
     }

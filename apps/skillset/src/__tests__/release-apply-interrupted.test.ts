@@ -8,6 +8,8 @@ import {
   runWithWorkspaceTransactionInterrupt,
 } from "@skillset/core/internal/workspace-transaction-interrupt";
 
+import { buildSkillset } from "@skillset/core";
+
 import { addChangeEntry } from "../change-workflow";
 import { applyRelease, planRelease } from "../release";
 import {
@@ -65,6 +67,78 @@ test("release apply rerun after an ended process records the release once", asyn
   expect(await jsonl(root, "releases.jsonl")).toHaveLength(1);
 }, 120_000);
 
+test("release apply rerun builds the output of a release that ended during its build", async () => {
+  const root = await releaseFixture();
+  await buildSkillset(root);
+  await addChangeEntry(root, {
+    bump: "patch",
+    reason: { kind: "inline", value: "Pending change whose release ended during its build." },
+    scopes: ["skill:demo"],
+  });
+  const child = Bun.spawn({
+    cmd: [process.execPath, join(import.meta.dir, "release-apply-crash-child.ts"), root, "build"],
+    stderr: "pipe",
+    stdin: "ignore",
+    stdout: "ignore",
+  });
+  const [stderr] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  expect(child.signalCode, stderr).toBe("SIGKILL");
+  const output = join(root, ".claude/skills/demo/SKILL.md");
+  expect(await readFile(output, "utf8")).not.toContain("0.1.1");
+
+  await Bun.sleep(20);
+  const report = await applyRelease(root, { lock });
+  expect(report.files).toContain(".claude/skills/demo/SKILL.md");
+  expect(await readFile(output, "utf8")).toContain("0.1.1");
+  expect(await jsonl(root, "releases.jsonl")).toHaveLength(1);
+
+  // Finished: a later run neither builds nor records anything.
+  await writeFile(join(root, ".skillset/skills/demo/SKILL.md"), skill("Edited after the release."), "utf8");
+  expect((await applyRelease(root, { lock })).files).toEqual([]);
+  expect(await readFile(output, "utf8")).not.toContain("Edited after the release.");
+}, 120_000);
+
+test.each(["ledger", "history", "state"])("release apply rerun completes the records of a run that ended after %s", async (stage) => {
+  const root = await releaseFixture();
+  const active = await addChangeEntry(root, {
+    bump: "patch",
+    reason: { kind: "inline", value: "Pending change whose release ended between its records." },
+    scopes: ["skill:demo"],
+  });
+  const planned = await planRelease(root);
+  const child = Bun.spawn({
+    cmd: [process.execPath, join(import.meta.dir, "release-apply-crash-child.ts"), root, stage],
+    stderr: "pipe",
+    stdin: "ignore",
+    stdout: "ignore",
+  });
+  const [stderr] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  expect(child.signalCode, stderr).toBe("SIGKILL");
+  expect(await jsonl(root, "releases.jsonl")).toEqual([]);
+
+  await Bun.sleep(20);
+  await applyRelease(root, { lock });
+  const [event, ...more] = (await jsonl(root, "ledger.jsonl")).filter((record) => record.type === "release.applied");
+  expect(more).toEqual([]);
+  expect((await jsonl(root, "history.jsonl")).map((record) => record.id)).toEqual([active.entry.id]);
+  expect(await jsonl(root, "releases.jsonl")).toMatchObject([{
+    appliedAt: event?.createdAt,
+    entries: [active.entry.id],
+    id: planned.releaseId,
+    scopes: planned.scopes.map((scope) => ({
+      bump: "patch",
+      entries: [active.entry.id],
+      nextVersion: "0.1.1",
+      previousVersion: "0.1.0",
+      scope: scope.scope,
+      sourceHash: scope.sourceHash,
+    })),
+  }]);
+  const state = await readFile(join(root, CHANGES, "state.json"), "utf8");
+  expect(state).toContain('"0.1.1"');
+  expect(state).not.toContain('"0.1.2"');
+}, 120_000);
+
 test("release apply rerun applies a change added after the ended run and still records the first one once", async () => {
   const root = await releaseFixture();
   const first = await addChangeEntry(root, {
@@ -112,7 +186,7 @@ async function releaseFixture(): Promise<string> {
   return root;
 }
 
-async function jsonl(root: string, name: string): Promise<readonly { readonly id?: string; readonly type?: string }[]> {
+async function jsonl(root: string, name: string): Promise<readonly { readonly createdAt?: string; readonly id?: string; readonly type?: string }[]> {
   const file = Bun.file(join(root, CHANGES, name));
   if (!(await file.exists())) return [];
   return (await file.text())

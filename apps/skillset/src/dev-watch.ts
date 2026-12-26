@@ -21,6 +21,7 @@ import type { SchemaJsonRecord } from "@skillset/schema";
 import { isPathInside } from "@skillset/core/internal/path";
 
 import { cliExitCode, createCliEventStream } from "./cli-output";
+import { WORKSPACE_WRITE_SIGNALS } from "./process-signals";
 import { codexAgentsMdFormat } from "@skillset/provider-evidence";
 
 export interface DevWatchPlan {
@@ -363,13 +364,11 @@ export async function runDevWatch(
   machineMode?: "jsonl",
   runtime: DevWatchRuntime = {
     addSignalListeners: (listener) => {
-      process.once("SIGINT", listener);
-      process.once("SIGTERM", listener);
+      for (const signal of WORKSPACE_WRITE_SIGNALS) process.once(signal, listener);
     },
     collectDirectories: collectDevWatchDirectories,
     removeSignalListeners: (listener) => {
-      process.off("SIGINT", listener);
-      process.off("SIGTERM", listener);
+      for (const signal of WORKSPACE_WRITE_SIGNALS) process.off(signal, listener);
     },
     runOnce: runDevWatchOnce,
     scheduler: defaultScheduler,

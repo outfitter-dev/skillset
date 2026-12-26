@@ -22,7 +22,8 @@ export async function withProcessSignalAbort<Result>(
   }
 }
 
-const WORKSPACE_WRITE_SIGNALS: readonly NodeJS.Signals[] =
+/** Signals that stop a running workspace write; a watcher must end on each of them too. */
+export const WORKSPACE_WRITE_SIGNALS: readonly NodeJS.Signals[] =
   process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /**

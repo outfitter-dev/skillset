@@ -73,6 +73,56 @@ test("a confirmed write rolls the interrupted write back before it starts and sa
   }
 });
 
+test("commands that write without a confirmation flag settle the leftover first", async () => {
+  const commands = [
+    ["change", "add", "skill:demo", "--bump", "patch", "--reason", "Demo."],
+    ["change", "reason", "@abcdef", "--reason", "Demo."],
+    ["change", "amend", "@abcdef", "--reason", "Demo."],
+    ["release", "amend", "@abcdef", "--reason", "Demo."],
+  ];
+  const root = await createTestFixtureRoot("workspace-recovery-");
+  try {
+    await seedCrashWorkspace(root);
+    const journal = ".skillset-workspace-transaction-older2";
+    await mkdir(join(root, journal, "preimages"), { recursive: true });
+    await writeFile(join(root, journal, "preimages/000000-settings.json"), "stranded\n");
+    for (const command of commands) {
+      const args = [...command, "--root", root];
+      const failure = await settleInterruptedWorkspaceWrites(parseCliRequest(args), args, capture()).catch(
+        (error: unknown) => error
+      );
+      expect({ command, blocked: failure instanceof WorkspaceTransactionBlockedError }).toEqual({ command, blocked: true });
+    }
+    const status = ["change", "status", "--root", root];
+    expect(await settleInterruptedWorkspaceWrites(parseCliRequest(status), status, capture())).toEqual({ pending: true });
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("names read from a leftover are printed without control characters", async () => {
+  const root = await createTestFixtureRoot("workspace-recovery-");
+  try {
+    await seedCrashWorkspace(root);
+    const journal = ".skillset-workspace-transaction-\u001B]0;x\u0007";
+    await mkdir(join(root, journal, "preimages"), { recursive: true });
+    await writeFile(join(root, journal, "preimages/000000-a\u001B[2Jb\u202E.md"), "x\n");
+    const stderr = capture();
+    const status = ["status", "--root", root];
+    await settleInterruptedWorkspaceWrites(parseCliRequest(status), status, stderr);
+    const build = ["build", "--yes", "--root", root];
+    const failure = await settleInterruptedWorkspaceWrites(parseCliRequest(build), build, capture()).catch(
+      (error: unknown) => error
+    );
+    for (const text of [stderr.text(), String(failure)]) {
+      expect(text).toContain("000000-a\\u{1b}[2Jb\\u{202e}.md");
+      expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    }
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
 test("a leftover without a record is reported by read-only commands and stops a confirmed write", async () => {
   const root = await createTestFixtureRoot("workspace-recovery-");
   try {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
@@ -12,6 +12,7 @@ import {
   WorkspaceTransactionBlockedError,
   WorkspaceTransactionBusyError,
 } from "../workspace-transaction";
+import { claimJournalRecovery } from "../workspace-transaction-claim";
 import {
   JOURNAL_MANIFEST_FILE,
   JOURNAL_SETTLED_FILE,
@@ -216,6 +217,72 @@ test("an owner that is still the same running process blocks the next write and 
   } finally {
     other.kill("SIGKILL");
     await other.exited;
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a leftover whose held files cannot be listed is reported and never removed", async () => {
+  const root = await createTestFixtureRoot("transaction-leftover-");
+  try {
+    await seedCrashWorkspace(root);
+    const journal = ".skillset-workspace-transaction-damaged";
+    await mkdir(join(root, journal));
+    // Listing this fails the same way for every user, unlike a permission bit.
+    await writeFile(join(root, journal, "preimages"), "");
+    const message = await expectBlocked(root, journal);
+    expect(message).toContain("preimages (cannot be listed: ENOTDIR)");
+    expect(await journalsAt(root)).toEqual([journal]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a finished write stays in place when its journal cannot be removed", async () => {
+  const root = await createTestFixtureRoot("transaction-leftover-");
+  try {
+    await seedCrashWorkspace(root);
+    const aside = join(root, "journal-moved-aside");
+    const report = await applyWorkspaceTransaction(root, LATER_WRITE, {
+      testHooks: {
+        beforeJournalRemoval: async () => {
+          const [journal] = await journalsAt(root);
+          if (journal === undefined) throw new Error("expected a journal");
+          // Removal now fails: the path is no longer a directory.
+          await rename(join(root, journal), aside);
+          await writeFile(join(root, journal), "");
+        },
+      },
+    });
+    expect(report.operations).toHaveLength(1);
+    expect(await readFile(join(root, "out/a.md"), "utf8")).toBe("a later\n");
+    expect(await readdir(aside)).toContain(JOURNAL_SETTLED_FILE);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("only one of several recoveries takes over from a holder that ended", async () => {
+  const root = await createTestFixtureRoot("transaction-claim-");
+  try {
+    const ended = Bun.spawn([process.execPath, "-e", ""]);
+    await ended.exited;
+    const owner = { hostname: "host", pid: ended.pid, startedAt: "2026-01-01T00:00:00.000Z", token: "ended" };
+    await writeFile(join(root, "recovering-1"), JSON.stringify(owner));
+
+    const claims = await Promise.all(Array.from({ length: 12 }, () => claimJournalRecovery(root)));
+    const held = claims.filter((claim) => claim.kind === "claimed");
+    expect(held).toHaveLength(1);
+    expect(claims.filter((claim) => claim.kind === "held")).toHaveLength(11);
+
+    await held[0]?.release();
+    const next = await claimJournalRecovery(root);
+    expect(next.kind).toBe("claimed");
+
+    // A claim that is still being written has no content yet.
+    await writeFile(join(root, "recovering-3"), "");
+    expect((await claimJournalRecovery(root)).kind).toBe("held");
+    expect((await claimJournalRecovery(join(root, "removed"))).kind).toBe("gone");
+  } finally {
     await rm(root, { force: true, recursive: true });
   }
 });

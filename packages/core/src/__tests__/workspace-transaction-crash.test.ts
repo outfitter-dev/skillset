@@ -26,6 +26,8 @@ import {
   crashPlan,
   journalsAt,
   seedCrashWorkspace,
+  seedPrefixWorkspace,
+  seedShapeWorkspace,
   snapshotTree,
   USER_SETTINGS,
   type CrashPoint,
@@ -202,6 +204,87 @@ test("recovery keeps a file that appeared at a target and keeps the journal that
     await recoverWorkspaceTransactions(root);
     expect(await readFile(join(root, ".claude/settings.json"), "utf8")).toBe(USER_SETTINGS);
     expect(await journalsAt(root)).toEqual([]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a write that swaps a file and a directory is rolled back from every point it can stop at", async () => {
+  const points: CrashPoint[] = [
+    ...[0, 1, 2, 3].map((index): CrashPoint => ({ hook: "preimage", index, plan: "shape" })),
+    ...[0, 1, 2].map((index): CrashPoint => ({ hook: "write-install", index, plan: "shape" })),
+    ...[1, 2, 3, 4, 5].map((index): CrashPoint => ({ fail: 5, hook: "rollback", index, plan: "shape" })),
+  ];
+  await inBatches(points, async (point) => {
+    const root = await createTestFixtureRoot("transaction-shape-crash-");
+    try {
+      await seedShapeWorkspace(root);
+      const before = await snapshotTree(root);
+      await crashAt(root, point);
+      const outcome = await recoverWorkspaceTransactions(root).then(() => "recovered", String);
+      expect({ outcome, point, tree: await snapshotTree(root) }).toEqual({ outcome: "recovered", point, tree: before });
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+}, 60_000);
+
+async function expectPrefixRolledBack(point: CrashPoint): Promise<void> {
+  const root = await createTestFixtureRoot("transaction-prefix-crash-");
+  try {
+    await seedPrefixWorkspace(root);
+    const before = await snapshotTree(root);
+    await crashAt(root, { ...point, plan: "prefix" });
+    const outcome = await recoverWorkspaceTransactions(root).then(() => "recovered", String);
+    expect({ outcome, point, tree: await snapshotTree(root) }).toEqual({ outcome: "recovered", point, tree: before });
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+}
+
+test("a restored original that starts like its replacement survives a second interruption", async () => {
+  // Three writes and three preimages go back, then the journal is removed.
+  await inBatches([0, 1, 2, 3, 4, 5, 6], (index) => expectPrefixRolledBack({ fail: 3, hook: "rollback", index }));
+}, 60_000);
+
+test("without hard links, a file copy that stopped part-way is taken back in either direction", async () => {
+  const points = [0, 1, 2, 3, 4, 5].flatMap((index) =>
+    [false, true].map((partial): CrashPoint => ({ fail: 3, hook: "file-copy", index, partial }))
+  );
+  await inBatches(points, expectPrefixRolledBack);
+}, 60_000);
+
+test("a file created at a vacant target after the interruption is not taken for the transaction's own", async () => {
+  await Promise.all(["", "f", "fresh"].map(async (content) => {
+    const root = await createTestFixtureRoot("transaction-later-file-");
+    try {
+      await seedPrefixWorkspace(root);
+      const before = await snapshotTree(root);
+      await crashAt(root, { hook: "write-install", index: 1, plan: "prefix" });
+      await writeFile(join(root, "p/fresh"), content);
+      await recoverWorkspaceTransactions(root);
+      expect(await snapshotTree(root)).toEqual({ ...before, "p/fresh": content });
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  }));
+});
+
+test("recovery leaves an installed copy that was edited since and finishes once it is moved aside", async () => {
+  const root = await seededRoot();
+  try {
+    const before = await snapshotTree(root);
+    await crashAt(root, { hook: "write-install", index: 2 });
+    await writeFile(join(root, "source/notes-copy/NOTES.md"), "draft written after the crash\n");
+    const failure = await recoverWorkspaceTransactions(root).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WorkspaceTransactionRecoveryError);
+    expect(String(failure)).toContain("source/notes-copy");
+    expect(await readFile(join(root, "source/notes-copy/NOTES.md"), "utf8")).toBe("draft written after the crash\n");
+    expect(await readFile(join(root, ".claude/settings.json"), "utf8")).toBe(USER_SETTINGS);
+    await rename(join(root, "source/notes-copy"), join(root, "kept-draft"));
+    await recoverWorkspaceTransactions(root);
+    await rm(join(root, "kept-draft"), { recursive: true });
+    expect(await snapshotTree(root)).toEqual(before);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

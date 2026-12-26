@@ -26,6 +26,12 @@ import {
 } from "./change-ledger-write";
 import { renameDirectoryNoReplace } from "./directory-rename-no-replace";
 import { supportsGeneratedFileModes } from "./generated-file-mode";
+import { claimJournalRecovery } from "./workspace-transaction-claim";
+import {
+  clearCopyRecord,
+  recordCopyIntent,
+  recordCopyTarget,
+} from "./workspace-transaction-copy-record";
 import { trackInterruptibleWork } from "./workspace-transaction-interrupt";
 import {
   assessInterruptedJournal,
@@ -33,6 +39,7 @@ import {
 } from "./workspace-transaction-recovery";
 import {
   describeUnresolvedJournal,
+  escapeTerminalText,
   entriesHaveSameContent,
   isBlockingJournal,
   removeAbandonedJournal,
@@ -42,11 +49,12 @@ import {
   createJournalOwner,
   inspectWorkspaceTransactionJournals,
   isAbandonedUnverifiedJournal,
-  isOwnerProcessRunning,
   JOURNAL_APPENDS_DIRECTORY,
+  JOURNAL_MANIFEST_FILE,
   JOURNAL_SETTLED_FILE,
   JOURNAL_STAGED_FILE,
   journalEntryName,
+  journalMarkerExists,
   lstatOptional,
   publishJournalAppend,
   publishJournalManifest,
@@ -318,8 +326,8 @@ export class WorkspaceTransactionRecoveryError extends Error {
 
   public constructor(journal: string, failures: readonly string[]) {
     super(
-      `skillset: could not finish rolling back an interrupted skillset operation; ${journal} still holds what was not restored:\n${failures
-        .map((failure) => `  ${failure}`)
+      `skillset: could not finish rolling back an interrupted skillset operation; ${escapeTerminalText(journal)} still holds what was not restored:\n${failures
+        .map((failure) => `  ${escapeTerminalText(failure)}`)
         .join("\n")}\nmove the entry that occupies each listed path aside, then run the command again`
     );
     this.name = "WorkspaceTransactionRecoveryError";
@@ -429,6 +437,8 @@ interface AppliedMove {
 }
 
 interface AppliedCopy {
+  /** The installed copy no longer matches its source, so rollback leaves it. */
+  readonly changed?: boolean;
   currentPath: string;
   readonly copy: NormalizedCopy;
   readonly stagingPath: string;
@@ -593,7 +603,13 @@ async function runWorkspaceTransaction(
     await publishJournalMarker(state.journalPath, JOURNAL_SETTLED_FILE);
     committed = true;
     await options.testHooks?.beforeJournalRemoval?.();
-    await cleanupCommittedTransaction(state);
+    try {
+      await cleanupCommittedTransaction(state);
+    } catch {
+      // The write is complete and the entries it replaced may already be
+      // gone, so there is nothing to roll back to. The journal is marked as
+      // finished and the next write removes what is left of it.
+    }
     return {
       appendedPaths: [...new Set(state.appliedAppends.map((append) => append.path.relative))].toSorted(compareStrings),
       operations: prepared.operations,
@@ -601,11 +617,10 @@ async function runWorkspaceTransaction(
       workspaceRoot: resolvedWorkspaceRoot,
     };
   } catch (error) {
-    if (committed) {
-      // Only the journal's own removal failed. Withdraw the commit point
-      // first so an interruption during this rollback is still rolled back.
-      await rm(nodePath.join(state.journalPath, JOURNAL_SETTLED_FILE));
-    }
+    if (committed) throw error;
+    // Publishing the commit point can fail after the marker appeared. Take it
+    // back first, so an interruption during this rollback is rolled back too.
+    await rm(nodePath.join(state.journalPath, JOURNAL_SETTLED_FILE), { force: true });
     const rollbackFailures = await rollbackTransaction(
       state,
       options.testHooks
@@ -675,9 +690,13 @@ async function recoverResolvedWorkspace(
       }
       continue;
     }
-    const release = await claimJournalRecovery(journalPath, finding.journal);
+    const claim = await claimJournalRecovery(journalPath);
+    if (claim.kind === "held") throw new WorkspaceTransactionBusyError(finding.journal, undefined);
+    // Another run finished this recovery since the journal was inspected.
+    if (claim.kind === "gone") continue;
     try {
-      if (finding.state === "settled") {
+      if ((await lstatOptional(nodePath.join(journalPath, JOURNAL_MANIFEST_FILE))) === undefined) continue;
+      if (finding.state === "settled" || (await journalMarkerExists(journalPath, JOURNAL_SETTLED_FILE))) {
         await removeSettledJournal(workspaceRoot, journalPath, finding.manifest);
         settled.push(finding.journal);
         continue;
@@ -689,65 +708,10 @@ async function recoverResolvedWorkspace(
       }
       rolledBack.push(finding.journal);
     } finally {
-      await release();
+      await claim.release();
     }
   }
   return { rolledBack, settled, unresolved, workspaceRoot };
-}
-
-/**
- * One process recovers a journal at a time. The claim names its holder, so a
- * claim whose holder died is taken over.
- */
-async function claimJournalRecovery(
-  journalPath: string,
-  journal: string
-): Promise<() => Promise<void>> {
-  const claimPath = nodePath.join(journalPath, "recovering");
-  const owner = createJournalOwner();
-  const write = async (): Promise<boolean> => {
-    try {
-      await writeFile(claimPath, JSON.stringify(owner), { flag: "wx" });
-      return true;
-    } catch (error) {
-      if (isAlreadyExists(error)) return false;
-      throw error;
-    }
-  };
-  try {
-    if (!(await write())) {
-      const holder: unknown = await readFile(claimPath, "utf8")
-        .then((text) => JSON.parse(text) as unknown)
-        .catch(() => undefined);
-      const pid =
-        typeof holder === "object" && holder !== null && "pid" in holder && typeof holder.pid === "number"
-          ? holder.pid
-          : undefined;
-      const processStart =
-        typeof holder === "object" &&
-        holder !== null &&
-        "processStart" in holder &&
-        typeof holder.processStart === "string"
-          ? holder.processStart
-          : undefined;
-      if (
-        pid !== undefined &&
-        pid !== process.pid &&
-        isOwnerProcessRunning({ pid, ...(processStart === undefined ? {} : { processStart }) })
-      ) {
-        throw new WorkspaceTransactionBusyError(journal, undefined);
-      }
-      await rm(claimPath, { force: true });
-      if (!(await write())) throw new WorkspaceTransactionBusyError(journal, undefined);
-    }
-  } catch (error) {
-    releaseJournalOwner(owner);
-    throw error;
-  }
-  return async () => {
-    releaseJournalOwner(owner);
-    await rm(claimPath, { force: true });
-  };
 }
 
 async function removeSettledJournal(
@@ -820,12 +784,13 @@ async function rebuildInterruptedState(
     });
   }
   const appliedCopies: AppliedCopy[] = [];
-  for (const index of assessment.appliedCopies) {
+  for (const index of [...assessment.appliedCopies, ...assessment.changedCopies]) {
     const record = manifest.copies[index];
     if (record === undefined) continue;
     const from = normalizePath(workspaceRoot, record.from);
     const to = normalizePath(workspaceRoot, record.to);
     appliedCopies.push({
+      ...(assessment.changedCopies.includes(index) ? { changed: true } : {}),
       copy: { from, operation: { from: from.relative, kind: "copy", to: to.relative }, to },
       currentPath: to.absolute,
       stagingPath: nodePath.join(journalPath, "copies", record.name),
@@ -1511,6 +1476,7 @@ async function applyCopies(
       throw transactionError(`missing staged copy: ${copy.from.relative}`);
     }
     const outcome = await installWithoutReplacing(
+      state.journalPath,
       hooks,
       applied.currentPath,
       copy.to
@@ -1649,6 +1615,7 @@ async function applyMoves(
       Object.assign(applied, { caseStagingDirectory });
     }
     const outcome = await installWithoutReplacing(
+      state.journalPath,
       hooks,
       applied.currentPath,
       move.to
@@ -1827,6 +1794,7 @@ async function applyWrites(
     state.appliedWrites.push(applied);
     await hooks?.beforeWriteInstall?.(write.path.relative);
     const outcome = await installWithoutReplacing(
+      state.journalPath,
       hooks,
       applied.currentPath,
       write.path,
@@ -1855,6 +1823,7 @@ async function applyWrites(
  * Bun FFI and fail closed when that guarantee is unavailable.
  */
 async function installWithoutReplacing(
+  journalPath: string,
   hooks: WorkspaceTransactionTestHooks | undefined,
   sourcePath: string,
   target: NormalizedPath,
@@ -1884,6 +1853,7 @@ async function installWithoutReplacing(
       // giving up content atomicity on those volumes only — matching the
       // non-transactional write path's `wx` convention.
       const outcome = await installFileByExclusiveCreate(
+        journalPath,
         hooks,
         sourcePath,
         target,
@@ -1892,6 +1862,9 @@ async function installWithoutReplacing(
       if (outcome === "occupied") {
         return "occupied";
       }
+      await rm(sourcePath);
+      await clearCopyRecord(journalPath, sourcePath);
+      return "installed";
     }
     await rm(sourcePath);
     return "installed";
@@ -1917,6 +1890,7 @@ function isHardLinkUnsupported(error: unknown): boolean {
 }
 
 async function installFileByExclusiveCreate(
+  journalPath: string,
   hooks: WorkspaceTransactionTestHooks | undefined,
   sourcePath: string,
   target: NormalizedPath,
@@ -1924,9 +1898,11 @@ async function installFileByExclusiveCreate(
 ): Promise<"installed" | "occupied"> {
   const content = await readFile(sourcePath);
   let handle: Awaited<ReturnType<typeof open>>;
+  await recordCopyIntent(journalPath, sourcePath);
   try {
     handle = await open(target.absolute, "wx");
   } catch (error) {
+    await clearCopyRecord(journalPath, sourcePath);
     if (isAlreadyExists(error)) {
       return "occupied";
     }
@@ -1936,6 +1912,7 @@ async function installFileByExclusiveCreate(
   // must remove it, or a failed transaction leaves a partial file that blocks
   // preimage restore during rollback.
   try {
+    await recordCopyTarget(journalPath, sourcePath, await handle.stat());
     const injectedWriteFailure = hooks?.failExclusiveCreateWrite?.(
       target.relative
     );
@@ -1953,6 +1930,7 @@ async function installFileByExclusiveCreate(
   } catch (error) {
     await handle.close().catch(() => undefined);
     await rm(target.absolute, { force: true });
+    await clearCopyRecord(journalPath, sourcePath);
     throw error;
   }
   return "installed";
@@ -2213,6 +2191,12 @@ async function rollbackTransaction(
     await run(
       { kind: "restore-copy", path: copy.copy.to.relative },
       async () => {
+        if (copy.changed === true) {
+          preserveCreatedDirectoryAncestors(state, copy.currentPath);
+          throw transactionError(
+            `copy no longer matches its source ${copy.copy.from.relative}; it was left in place`
+          );
+        }
         await rename(copy.currentPath, copy.stagingPath);
         copy.currentPath = copy.stagingPath;
       }
@@ -2335,6 +2319,7 @@ async function restorePreimageWithoutOverwrite(
   preimage: Preimage
 ): Promise<void> {
   const outcome = await installWithoutReplacing(
+    state.journalPath,
     hooks,
     preimage.journalPath,
     preimage.path

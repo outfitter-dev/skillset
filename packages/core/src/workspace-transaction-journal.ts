@@ -25,6 +25,9 @@ import { resolveSkillsetXdgPaths } from "./xdg";
  * - `appends/<n>.json`  one record per stream append, written before it
  * - `settled`           the transaction committed or was rolled back in full;
  *                       only the journal's own removal remains
+ * - `copying/`          one record per file copy under way, on volumes without
+ *                       hard links
+ * - `recovering-<n>`    the claim of a process that recovers this journal
  * - `preimages/`, `late-preimages/`, `copies/`, `writes/`  staged entries
  *
  * The manifest is sealed with a key kept in the user's Skillset state
@@ -238,7 +241,7 @@ export async function journalMarkerExists(
 export async function inspectWorkspaceTransactionJournals(
   workspaceRoot: string
 ): Promise<readonly WorkspaceTransactionJournalFinding[]> {
-  const names = (await readdir(workspaceRoot, { withFileTypes: true }).catch(() => []))
+  const names = (await readdir(workspaceRoot, { withFileTypes: true }))
     .filter(
       (entry) =>
         entry.isDirectory() && entry.name.startsWith(WORKSPACE_TRANSACTION_JOURNAL_PREFIX)
@@ -289,7 +292,7 @@ async function inspectJournal(
   return { ...base, state: "interrupted" };
 }
 
-function isJournalOwnerAlive(owner: WorkspaceTransactionJournalOwner): boolean {
+export function isJournalOwnerAlive(owner: WorkspaceTransactionJournalOwner): boolean {
   if (owner.pid === process.pid) {
     // A journal this process left behind after a failed rollback has no
     // running transaction behind it any more.
@@ -437,32 +440,51 @@ export async function listHeldEntries(
   // Only these two directories hold entries taken out of the workspace; the
   // rest of the journal is staged new content.
   for (const directory of ["preimages", "late-preimages"]) {
-    const names = (await readdir(nodePath.join(journalPath, directory)).catch(() => [] as string[]))
-      .toSorted(compareStrings);
-    for (const name of names) {
+    let names: readonly string[];
+    try {
+      names = await readdir(nodePath.join(journalPath, directory));
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? String(error.code) : "unknown error";
+      // Only a missing directory holds nothing. One that cannot be listed may
+      // hold workspace files, so it counts as an entry and is never removed.
+      if (code !== "ENOENT") entries.push(`${directory} (cannot be listed: ${code})`);
+      continue;
+    }
+    for (const name of names.toSorted(compareStrings)) {
       const held = `${directory}/${name}`;
       const original = known.get(held);
-      entries.push(original === undefined ? held : `${held} -> ${original}`);
+      entries.push(original === undefined ? held : `${held} -> ${original.replaceAll(nodePath.sep, "/")}`);
     }
   }
   return entries;
 }
 
-function parseManifest(value: unknown): WorkspaceTransactionJournalManifest | undefined {
-  if (!isRecord(value) || value.schemaVersion !== JOURNAL_SCHEMA_VERSION) return;
-  const { owner } = value;
+export function parseJournalOwner(value: unknown): WorkspaceTransactionJournalOwner | undefined {
   if (
-    !isRecord(owner) ||
-    typeof owner.hostname !== "string" ||
-    typeof owner.pid !== "number" ||
-    !Number.isSafeInteger(owner.pid) ||
-    owner.pid <= 0 ||
-    typeof owner.startedAt !== "string" ||
-    typeof owner.token !== "string" ||
-    (owner.processStart !== undefined && typeof owner.processStart !== "string")
+    !isRecord(value) ||
+    typeof value.hostname !== "string" ||
+    typeof value.pid !== "number" ||
+    !Number.isSafeInteger(value.pid) ||
+    value.pid <= 0 ||
+    typeof value.startedAt !== "string" ||
+    typeof value.token !== "string" ||
+    (value.processStart !== undefined && typeof value.processStart !== "string")
   ) {
     return;
   }
+  return {
+    hostname: value.hostname,
+    pid: value.pid,
+    ...(value.processStart === undefined ? {} : { processStart: value.processStart }),
+    startedAt: value.startedAt,
+    token: value.token,
+  };
+}
+
+function parseManifest(value: unknown): WorkspaceTransactionJournalManifest | undefined {
+  if (!isRecord(value) || value.schemaVersion !== JOURNAL_SCHEMA_VERSION) return;
+  const owner = parseJournalOwner(value.owner);
+  if (owner === undefined) return;
   const preimages = parseRecords(value.preimages, (record) =>
     isEntryName(record.name) && typeof record.path === "string"
       ? { name: record.name, path: record.path }

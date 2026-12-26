@@ -5,6 +5,7 @@ import { open, readdir, readFile, rm } from "node:fs/promises";
 import nodePath from "node:path";
 
 import { compareStrings, isPathInside } from "./path";
+import { dropFinishedCopyRecords, isInterruptedCopy } from "./workspace-transaction-copy-record";
 import {
   JOURNAL_STAGED_FILE,
   journalMarkerExists,
@@ -15,6 +16,7 @@ import {
   type JournalAppendRecord,
   type WorkspaceTransactionJournalManifest,
 } from "./workspace-transaction-journal";
+import { entriesHaveSameContent } from "./workspace-transaction-leftover";
 
 /**
  * What an interrupted transaction had done, read back from the disk.
@@ -32,6 +34,11 @@ export interface InterruptedJournalAssessment {
   /** Writes installed at their target with the transaction's own bytes. */
   readonly appliedWrites: readonly number[];
   readonly caseStagingDirectories: readonly string[];
+  /**
+   * Installed copies that no longer match their source: someone edited one of
+   * the two since. The copy may hold the only version of that work.
+   */
+  readonly changedCopies: readonly number[];
   readonly createdDirectories: readonly { readonly identity: Stats; readonly path: string }[];
   /** Preimages still held in the journal. */
   readonly heldPreimages: readonly number[];
@@ -57,6 +64,12 @@ export async function assessInterruptedJournal(
   };
   const inspect = (relative: string): Promise<Stats | undefined> =>
     inspectWorkspaceEntry(workspaceRoot, resolve(relative));
+  // The entry at a workspace path is the journal's own when it is a second
+  // link to the held file or the recorded, unfinished copy of it.
+  const isOwnInstall = async (heldPath: string, held: Stats, target: Stats, relative: string) =>
+    sameFile(held, target) ||
+    (held.isFile() && (await isInterruptedCopy(journalPath, heldPath, resolve(relative), target)));
+  await dropFinishedCopyRecords(journalPath);
   // Apply phases start only after every preimage and copy is in the journal.
   const staged = await journalMarkerExists(journalPath, JOURNAL_STAGED_FILE);
 
@@ -74,9 +87,17 @@ export async function assessInterruptedJournal(
       await rm(latePath);
       late = undefined;
     }
+    if (
+      late !== undefined &&
+      target !== undefined &&
+      (await isInterruptedCopy(journalPath, latePath, targetPath, target))
+    ) {
+      await rm(targetPath);
+      target = undefined;
+    }
     const staging = await lstatOptional(stagingPath);
     if (staging !== undefined && target?.isFile() === true) {
-      if (sameFile(staging, target) || (await isPartialCopy(targetPath, stagingPath))) {
+      if (await isOwnInstall(stagingPath, staging, target, write.path)) {
         // The install stopped between taking the target and releasing the
         // staged file; the staged file is still the transaction's copy.
         await rm(targetPath);
@@ -120,7 +141,7 @@ export async function assessInterruptedJournal(
       }
     }
     if (held !== undefined) {
-      if (target !== undefined && held.isFile() && sameFile(held, target)) {
+      if (target !== undefined && (await isOwnInstall(preimagePath, held, target, move.to))) {
         await rm(targetPath);
       }
       continue;
@@ -147,18 +168,20 @@ export async function assessInterruptedJournal(
   }
 
   const appliedCopies: number[] = [];
+  const changedCopies: number[] = [];
   const stagedCopies: number[] = [];
   for (const [index, copy] of manifest.copies.entries()) {
     const stagingPath = nodePath.join(journalPath, "copies", copy.name);
     const staging = await lstatOptional(stagingPath);
     const target = await inspect(copy.to);
     if (staging !== undefined) {
-      if (target !== undefined && staging.isFile() && sameFile(staging, target)) {
+      if (target !== undefined && (await isOwnInstall(stagingPath, staging, target, copy.to))) {
         await rm(resolve(copy.to));
       }
       stagedCopies.push(index);
     } else if (staged && target !== undefined) {
-      appliedCopies.push(index);
+      const same = await entriesHaveSameContent(resolve(copy.from), resolve(copy.to));
+      (same ? appliedCopies : changedCopies).push(index);
     }
   }
 
@@ -176,6 +199,13 @@ export async function assessInterruptedJournal(
       // the journal's link to it.
       await rm(preimagePath);
       continue;
+    }
+    if (
+      original !== undefined &&
+      held.isFile() &&
+      (await isInterruptedCopy(journalPath, preimagePath, resolve(preimage.path), original))
+    ) {
+      await rm(resolve(preimage.path));
     }
     heldPreimages.push(index);
   }
@@ -199,6 +229,7 @@ export async function assessInterruptedJournal(
     appliedMoves,
     appliedWrites,
     caseStagingDirectories: [...new Set(caseStagingDirectories)],
+    changedCopies,
     createdDirectories,
     heldPreimages,
     latePreimages,
@@ -221,7 +252,9 @@ export async function listCaseStagingDirectories(parent: string): Promise<readon
 /**
  * Looks at one workspace path without following a symbolic link in any
  * segment. Recovery refuses to act through a link: the entry it would move
- * may no longer be the workspace's own.
+ * may no longer be the workspace's own. A regular file in a parent position
+ * means the path does not exist: the operation replaced a directory with a
+ * file, or was about to replace a file with a directory.
  */
 async function inspectWorkspaceEntry(
   workspaceRoot: string,
@@ -232,6 +265,7 @@ async function inspectWorkspaceEntry(
     current = nodePath.join(current, segment);
     const entry = await lstatOptional(current);
     if (entry === undefined) return;
+    if (entry.isFile() && current !== absolute) return;
     if (entry.isSymbolicLink() || (current !== absolute && !entry.isDirectory())) {
       throw new Error(
         `skillset: workspace transaction recovery refuses to traverse ${nodePath.relative(workspaceRoot, current)}`
@@ -243,16 +277,6 @@ async function inspectWorkspaceEntry(
 
 function sameFile(left: Stats, right: Stats): boolean {
   return left.isFile() && right.isFile() && left.ino !== 0 && left.dev === right.dev && left.ino === right.ino;
-}
-
-/**
- * On volumes without hard links a file is installed by copying the staged
- * bytes. A target that holds a leading part of those bytes is that copy,
- * stopped part-way.
- */
-async function isPartialCopy(targetPath: string, stagingPath: string): Promise<boolean> {
-  const [target, staging] = await Promise.all([readFile(targetPath), readFile(stagingPath)]);
-  return target.length <= staging.length && staging.subarray(0, target.length).equals(target);
 }
 
 async function appendIsPresent(absolutePath: string, append: JournalAppendRecord): Promise<boolean> {

@@ -4,6 +4,7 @@ import { readdir, readFile, readlink, rename, rm } from "node:fs/promises";
 import nodePath from "node:path";
 
 import { compareStrings } from "./path";
+import { isRecoveryClaim } from "./workspace-transaction-claim";
 import {
   JOURNAL_MANIFEST_FILE,
   JOURNAL_SETTLED_FILE,
@@ -18,16 +19,20 @@ import {
  * Removing a tree is not atomic, so the order matters to a later run that
  * finds the directory half removed. The manifest and the settled marker stay
  * until everything else is gone: until then the directory still reads as a
- * finished transaction. The manifest goes next, and what remains is an empty
+ * finished transaction. A recovery claim stays as long, so no second process
+ * takes over a journal that is being removed. The manifest goes next, and what remains is an empty
  * directory without a record, which the next write removes.
  */
 export async function removeJournalDirectory(
   journalPath: string,
   beforeStep?: (name: string) => void
 ): Promise<void> {
-  const names = (await readdir(journalPath).catch(() => [] as string[])).toSorted(compareStrings);
-  for (const name of names) {
-    if (name === JOURNAL_MANIFEST_FILE || name === JOURNAL_SETTLED_FILE) continue;
+  const names = await readdir(journalPath).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+    throw error;
+  });
+  for (const name of names.toSorted(compareStrings)) {
+    if (name === JOURNAL_MANIFEST_FILE || name === JOURNAL_SETTLED_FILE || isRecoveryClaim(name)) continue;
     beforeStep?.(name);
     await rm(nodePath.join(journalPath, name), { force: true, recursive: true });
   }
@@ -108,6 +113,18 @@ export function isBlockingJournal(finding: WorkspaceTransactionJournalFinding): 
 }
 
 /**
+ * Text read from a journal directory, safe to print. A leftover directory can
+ * arrive with a checkout, so its names are shown with control and formatting
+ * characters spelled out.
+ */
+export function escapeTerminalText(text: string): string {
+  return text.replaceAll(
+    /[\p{Cc}\p{Cf}\u2028\u2029]/gu,
+    (character) => `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`
+  );
+}
+
+/**
  * Says what a journal that is not rolled back automatically holds and what
  * the user does about it. `entryLimit` caps the listing for a report that is
  * printed on every command; the refusal of a write lists every entry.
@@ -116,13 +133,13 @@ export function describeUnresolvedJournal(
   finding: WorkspaceTransactionJournalFinding,
   options: { readonly entryLimit?: number } = {}
 ): string {
-  const { journal } = finding;
-  const because = finding.reason ?? "its record cannot be verified";
+  const journal = escapeTerminalText(finding.journal);
+  const because = escapeTerminalText(finding.reason ?? "its record cannot be verified");
   if (finding.entries.length === 0) {
     return `skillset: ${journal} was left by an unfinished skillset operation and is not rolled back automatically because ${because}\n  it holds no workspace files\n`;
   }
   const limit = options.entryLimit ?? finding.entries.length;
-  const listed = finding.entries.slice(0, limit).map((entry) => `    ${entry}\n`).join("");
+  const listed = finding.entries.slice(0, limit).map((entry) => `    ${escapeTerminalText(entry)}\n`).join("");
   const omitted = finding.entries.length - Math.min(limit, finding.entries.length);
   const more =
     omitted > 0 ? `    and ${omitted} more; a refused write lists every one\n` : "";

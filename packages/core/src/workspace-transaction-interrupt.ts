@@ -64,6 +64,27 @@ export function runWithWorkspaceTransactionInterrupt<Result>(
 }
 
 /**
+ * Runs `operation` to its end even when the surrounding interrupt has already
+ * asked workspace writes to stop: undoing an earlier write must not itself be
+ * cancelled. It still counts as active work, so a host does not end the
+ * process part-way through it.
+ */
+export async function runUninterruptedWorkspaceWork<Result>(
+  operation: () => Promise<Result>
+): Promise<Result> {
+  const scope = scopes.getStore();
+  const active = scope === undefined ? undefined : activeCounts.get(scope);
+  if (active === undefined) return operation();
+  const shield = createWorkspaceTransactionInterrupt();
+  active.count += 1;
+  try {
+    return await scopes.run(shield, operation);
+  } finally {
+    active.count -= 1;
+  }
+}
+
+/**
  * Runs one workspace write as interruptible work. `check` throws once the
  * explicit signal or the surrounding interrupt asked the write to stop.
  *
