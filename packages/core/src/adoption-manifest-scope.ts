@@ -1,0 +1,184 @@
+import { createHash } from "node:crypto";
+import { lstat, readFile } from "node:fs/promises";
+import { relative, resolve } from "node:path";
+import type { MigrationFlag } from "@skillset/schema";
+import { ISOLATED_OUT_ROOT, type SkillsetBuildResult } from "./build";
+import { createInitialMigrationFlag } from "./migration-state-reconcile";
+import { compareStrings, isPathInside, resolveInside } from "./path";
+import { pluginBundleRoot } from "./plugin-output";
+import type { BuildGraph, SourceOrigin } from "./types";
+import { isJsonRecord } from "./yaml";
+
+export const MANIFEST_SCOPE_CHANGED_CODE = "adopt.manifest-scope-changed";
+
+/** The native Claude manifest whose `skills` array can curate plugin membership. */
+export const CLAUDE_PLUGIN_MANIFEST = ".claude-plugin/plugin.json";
+
+const MANIFEST_MAX_BYTES = 1024 * 1024;
+
+/** Ephemeral capture of a native manifest that lists its plugin's skills explicitly. */
+export interface ManifestScopeSource {
+  /** Workspace-relative path of the imported manifest. */
+  readonly path: string;
+  /** Workspace-relative path of the owning plugin's `skillset.yaml`. */
+  readonly configPath: string;
+  /** Plugin-relative path of the manifest. */
+  readonly pluginPath: string;
+  readonly contentHash: string;
+  readonly origin?: SourceOrigin;
+  /** Plugin-relative entries of the manifest's `skills` array, without `./` or a trailing slash. */
+  readonly listedEntries: readonly string[];
+  /** Plugin-relative directories of every imported skill (`<dir>/SKILL.md`). */
+  readonly skillDirectories: readonly string[];
+}
+
+export interface ManifestScopeFindingSource extends ManifestScopeSource {
+  /** Skills the generated package ships that the manifest does not list. */
+  readonly widened: readonly string[];
+  /** Listed skills the generated package does not ship. */
+  readonly narrowed: readonly string[];
+}
+
+function digest(content: string): string {
+  return `sha256:${createHash("sha256").update(content).digest("hex")}`;
+}
+
+/** A listed entry names a skill directory, or a directory of skills. */
+function listed(entries: readonly string[], skill: string): boolean {
+  return entries.some((entry) => entry === "" || skill === entry || skill.startsWith(`${entry}/`));
+}
+
+function normalizedEntry(value: string): string | undefined {
+  let entry = value.trim().replaceAll("\\", "/");
+  while (entry.startsWith("./")) entry = entry.slice(2);
+  while (entry.endsWith("/")) entry = entry.slice(0, -1);
+  if (entry === ".") entry = "";
+  // Only literal, plugin-relative entries curate membership; anything else is left unjudged.
+  if (entry.startsWith("/") || /^[A-Za-z]:/u.test(entry) || entry.split("/").includes("..") || /[*?[\]{}]/u.test(entry)) return undefined;
+  return entry;
+}
+
+async function manifestText(pluginRoot: string): Promise<string | undefined> {
+  let current = pluginRoot;
+  const parts = CLAUDE_PLUGIN_MANIFEST.split("/");
+  for (const [index, part] of parts.entries()) {
+    current = resolveInside(current, part);
+    const entry = await lstat(current).catch(() => undefined);
+    if (entry === undefined || entry.isSymbolicLink()) return undefined;
+    if (index === parts.length - 1 ? !entry.isFile() || entry.size > MANIFEST_MAX_BYTES : !entry.isDirectory()) return undefined;
+  }
+  return readFile(current, "utf8");
+}
+
+/**
+ * Capture an explicit Claude `skills` list when the imported plugin holds
+ * skills it does not name. A string `skills` value, or none, is the default
+ * directory scope and is not curated.
+ */
+export async function captureManifestScope(
+  pluginRoot: string,
+  files: readonly string[],
+  source: {
+    readonly workspacePath: (pluginPath: string) => string;
+    readonly configPath: string;
+    readonly origin?: (pluginPath: string) => SourceOrigin | undefined;
+  }
+): Promise<readonly ManifestScopeSource[]> {
+  if (!files.includes(CLAUDE_PLUGIN_MANIFEST)) return [];
+  const content = await manifestText(pluginRoot);
+  if (content === undefined) return [];
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(content);
+  } catch {
+    return [];
+  }
+  if (!isJsonRecord(manifest) || !Array.isArray(manifest.skills)) return [];
+  const listedEntries: string[] = [];
+  for (const value of manifest.skills) {
+    const entry = typeof value === "string" ? normalizedEntry(value) : undefined;
+    if (entry === undefined) return [];
+    listedEntries.push(entry);
+  }
+  const skillDirectories = files
+    .filter((path) => path === "SKILL.md" || path.endsWith("/SKILL.md"))
+    .map((path) => path.slice(0, Math.max(0, path.length - "/SKILL.md".length)))
+    .filter((directory) => directory !== "")
+    .sort(compareStrings);
+  if (skillDirectories.every((directory) => listed(listedEntries, directory))) return [];
+  const origin = source.origin?.(CLAUDE_PLUGIN_MANIFEST);
+  return [{
+    path: source.workspacePath(CLAUDE_PLUGIN_MANIFEST),
+    configPath: source.configPath,
+    pluginPath: CLAUDE_PLUGIN_MANIFEST,
+    contentHash: digest(content),
+    ...(origin === undefined ? {} : { origin }),
+    listedEntries,
+    skillDirectories,
+  }];
+}
+
+/** Only a successful complete render establishes which skills the package ships. */
+export function qualifyManifestScopeSources(
+  sources: readonly ManifestScopeSource[], graph: BuildGraph, build: Pick<SkillsetBuildResult, "ok" | "data">
+): readonly ManifestScopeFindingSource[] {
+  if (!build.ok) return [];
+  return sources.flatMap((source) => {
+    const plugin = graph.plugins.find((item) => resolve(graph.rootPath, item.configPath) === resolve(graph.rootPath, source.configPath));
+    if (plugin === undefined || !source.path.endsWith(source.pluginPath)) return [];
+    const pluginDirectory = resolve(graph.rootPath, source.path.slice(0, source.path.length - source.pluginPath.length));
+    const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins.claude, "claude", plugin)}/`;
+    const shippedSkills = new Set(build.data.flatMap((file) => {
+      if (!file.path.startsWith(outputRoot) || !file.path.endsWith("/SKILL.md") || file.sourcePath === undefined) return [];
+      const sourcePath = resolve(graph.rootPath, file.sourcePath);
+      if (!isPathInside(pluginDirectory, sourcePath)) return [];
+      const relativePath = relative(pluginDirectory, sourcePath).replaceAll("\\", "/");
+      return relativePath.endsWith("/SKILL.md") ? [relativePath.slice(0, -"/SKILL.md".length)] : [];
+    }));
+    const widened = [...shippedSkills].filter((skill) => !listed(source.listedEntries, skill)).sort(compareStrings);
+    const narrowed = source.skillDirectories
+      .filter((skill) => listed(source.listedEntries, skill) && !shippedSkills.has(skill));
+    return widened.length === 0 && narrowed.length === 0 ? [] : [{ ...source, widened, narrowed }];
+  });
+}
+
+function preview(paths: readonly string[]): string {
+  const shown = paths.slice(0, 5).join(", ");
+  return paths.length > 5 ? `${shown} and ${paths.length - 5} more` : shown;
+}
+
+export function manifestScopeFindings(source: ManifestScopeFindingSource, content: string): readonly MigrationFlag[] {
+  if (digest(content) !== source.contentHash) {
+    throw new Error(`skillset: ${source.path} changed after manifest scope capture; repeat adoption before recording projection findings.`);
+  }
+  const listedCount = source.skillDirectories.filter((skill) => listed(source.listedEntries, skill)).length;
+  const changes = [
+    ...(source.widened.length === 0 ? [] : [{
+      kind: "widened",
+      paths: source.widened,
+      message: `${source.pluginPath} lists ${listedCount} of the plugin's ${source.skillDirectories.length} skills, but the generated package ships ${source.widened.length} more: ${preview(source.widened)}. Skillset packages every skill in the plugin source and cannot yet keep an explicit list, so these would ship to everyone who installs the plugin. If they should not ship, move them out of this plugin, for example into another plugin or the workspace's own skills, or remove them; if they should, add them to the manifest list.`,
+    }]),
+    ...(source.narrowed.length === 0 ? [] : [{
+      kind: "narrowed",
+      paths: source.narrowed,
+      message: `${source.pluginPath} lists skills the generated package leaves out: ${preview(source.narrowed)}. Installing the plugin would no longer provide them. Check why the build dropped them, then restore them or remove them from the manifest list.`,
+    }]),
+  ];
+  return changes.map((change) => createInitialMigrationFlag({
+    code: MANIFEST_SCOPE_CHANGED_CODE,
+    severity: "error",
+    disposition: "lossy-unsupported",
+    message: change.message,
+    source: { path: source.path },
+    ...(source.origin === undefined ? {} : { origin: { path: source.origin.path } }),
+    fingerprints: { content: digest(content), context: digest(`manifest-scope:${change.kind}:${change.paths.join("\n")}`) },
+    placement: { kind: "sidecar", reason: "Native manifests must remain byte-identical." },
+    evidence: [
+      { summary: `${source.pluginPath} names skills explicitly: ${source.listedEntries.join(", ") || "(empty list)"}.` },
+      { summary: `Complete successful isolated render ${change.kind === "widened" ? "shipped unlisted" : "left out listed"} skills: ${change.paths.join(", ")}.` },
+      ...(source.origin?.repo === undefined ? [] : [{ summary: "Original repository.", reference: source.origin.repo }]),
+      ...(source.origin?.ref === undefined ? [] : [{ summary: `Original revision: ${source.origin.ref}.` }]),
+    ],
+    relatedReportIds: [],
+  }));
+}
