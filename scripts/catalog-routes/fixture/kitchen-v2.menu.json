@@ -1,0 +1,38 @@
+{
+  "schema": "catalog-route-menu@1",
+  "id": "kitchen-v2",
+  "label": "Invented kitchen catalog after consolidation, six skills",
+  "kind": "pinned",
+  "source": { "contentHash": "invented-fixture-v2", "target": "claude" },
+  "skills": [
+    {
+      "id": "allergen-check",
+      "description": "Check a dish against the allergen sheet before it goes on the menu.",
+      "bodyCharacters": 950,
+      "namedIds": ["run-service", "tasting-notes"]
+    },
+    { "id": "bookings", "description": "Take, move or cancel a table booking.", "bodyCharacters": 700 },
+    { "id": "close-down", "description": "Shut the kitchen down for the night. Only on the head chef's direct instruction.", "bodyCharacters": 700, "explicitOnly": true },
+    { "id": "complaints", "description": "Answer a guest complaint and record what was done about it.", "bodyCharacters": 800 },
+    { "id": "pantry", "description": "Keep the pantry stocked: count the walk-in fridge and the dry store, report what is short, and place or amend the supplier order.", "bodyCharacters": 1400 },
+    {
+      "id": "run-service",
+      "description": "Run a service end to end, loading the playbook each stage needs. Use for the prep list, for a renamed dish or ingredient whose labels and recipe cards must follow, or for the service itself.",
+      "bodyCharacters": 2100,
+      "namedIds": ["allergen-check", "pantry"],
+      "references": [
+        {
+          "path": "references/prep-list.md",
+          "characters": 1300,
+          "cue": "- [prep playbook](references/prep-list.md) when the prep list for a service is not written yet.",
+          "namedIds": ["stock-count"]
+        },
+        {
+          "path": "references/relabel-sweep.md",
+          "characters": 1250,
+          "cue": "- [relabel playbook](references/relabel-sweep.md) when a dish or ingredient was renamed and every label, card and sheet must follow."
+        }
+      ]
+    }
+  ]
+}

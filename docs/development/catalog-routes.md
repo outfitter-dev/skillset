@@ -1,0 +1,127 @@
+---
+description: The catalog route comparison is contributor tooling that sets skill menus side by side on one fixed set of requests, offline.
+---
+
+# Catalog Route Comparison
+
+A consolidated catalog has fewer skills and a shorter menu. That is not the same as routing requests better, because a merged skill has to be chosen and then has to lead to the right file. The catalog route comparison measures both on a fixed set of requests, so a smaller menu and a better outcome can be told apart.
+
+It is contributor tooling under `scripts/catalog-routes/`. It isn't a Skillset command and it adds no public schema. Every command is offline: none starts an agent, calls a model, or uses the network.
+
+## What It Is Not
+
+The report is an offline simulation. A choice in it is what a word matcher or a human reviewer picked from the menu text. It is not evidence of what an agent loads, so the report never says a skill was activated.
+
+Provider trials stay in the [ungraded eval runs](../reference/features/tests-and-evals.md) that `skillset eval run` retains ([ADR-0042](../adrs/0042-ungraded-cross-provider-eval-runs.md)). A trial report can't be passed in as a reviewer's choices: the parser refuses a file with trial fields. Nothing here grades an eval case or changes that contract.
+
+## Inputs
+
+| File | Schema | Holds |
+| --- | --- | --- |
+| Menu | `catalog-route-menu@1` | The skills of one catalog: each description, body size, files, and whether only a person can invoke it. |
+| Probes | `catalog-route-probes@1` | The [activation probes](../reference/features/tests-and-evals.md#activation-probes) a workspace declares. |
+| Requests | `catalog-route-requests@1` | Prompts with the skill, and optionally the file, that the baseline menu should reach. |
+| Mapping | `catalog-route-mapping@1` | Where each baseline skill went in another menu. |
+| Choices | `catalog-route-choices@1` | A reviewer's answers to one blinded packet. |
+
+A menu is `pinned` when `snapshot` measured it from a commit, and `candidate` when someone wrote it as a proposal. The report keeps that label beside every number.
+
+`snapshot` doesn't walk source files. It reads the render and the skill facts the compiler already produces for [lint facts](features/lint-facts.md), and the probes come from the workspace's test declarations. A skill's files are the Markdown files in its rendered directory. The `cue` of a file is the lines of the skill body that name it, which is all a reader has before opening it.
+
+Each request is in one of two groups, and the groups are never counted together:
+
+- `shared` requests exist word for word in every pinned catalog. `shared` finds them from the probe files and keeps the expectation each side wrote.
+- `near-miss` requests are new. Write them to sit close to a boundary between skills, and don't reuse a prompt the catalog's authors have tuned against.
+
+## Mapping
+
+Requests are written against one baseline menu. For every other menu, a mapping says what happened to each baseline skill:
+
+| Kind | Meaning |
+| --- | --- |
+| `kept` | The skill is still there under the same id. |
+| `renamed` | The skill has a new id, given in `to`. |
+| `merged` | The skill became part of `to`. Give `reference` when its text moved to a file of that skill. |
+| `split` | The skill became several. List them in `to`, and give each affected request its own destination under `requests`. |
+| `removed` | Nothing replaces it. The expected choice becomes `none`. |
+
+A request whose expected skill the mapping doesn't place is an error. So is a mapping that disagrees with the menu, such as a kept skill the menu lacks. When a request also carries an expectation written for the other menu, the mapping has to arrive at the same skill.
+
+## The Five Measures
+
+The report gives five measures for each menu, judge, and request group. They are never added into one number, because a menu can improve one and worsen another.
+
+1. **Top-level selection** is whether the judge chose the expected skill from the menu. The outcomes are `match`, `wrong`, `not-in-menu`, `explicit-only`, `unknown`, and `missing`.
+2. **Next reference** applies when the expected route needs a file. `reached` is the right file. `skipped` is the right skill opened without it, which is a failure of its own: a rename request that reaches the merged skill but not its rename playbook counts here. `wrong` is another file, and `blocked` means selection already failed.
+3. **Unavailable handoffs** counts requests whose loaded text names, in a code span, a skill that another compared menu has and this one lacks. The menu also lists every such name in its text.
+4. **Explicit-only exclusions** lists skills only a person can invoke. A menu never offers them. A request that expects one has `none` as its right answer, and a choice that names one is counted as `explicit-only`, not as a match.
+5. **Content loaded** is counted in characters, as [lint facts](features/lint-facts.md#values) count them. The menu is the descriptions of the offered skills, counted once. The entry body and the opened file are summed over the requests of the group.
+
+### What the Numbers Don't Mean
+
+- A lexical match doesn't mean an agent would choose that skill, and a lexical miss doesn't mean it wouldn't. The lexical judge only shows how much the wording of a request and a description overlap.
+- A reviewer's match is one person's reading of the menu text. Record more than one reviewer when the result matters.
+- `unknown` and `missing` are counted as themselves. Neither is a pass, and neither is zero content: a request with an unknown body or file is left out of the content sums and counted in `unknownRequests`.
+- An unavailable handoff is a name, not a proven instruction. A file that lists names, such as a registry, raises the count without handing anything off.
+- Content loaded describes the route a judge chose. `expectedContent` gives the same sizes for the expected route, whatever any judge chose.
+
+## Judges
+
+Both judges sit behind one interface in `contract.ts`, and both see only the offered menu.
+
+The **lexical judge** matches words. It lowercases the text, keeps words of three letters or more, drops a fixed list of stopwords, and drops a final `s` from words longer than three letters. An entry's score is the sum, over the request words it has, of `ln(1 + entries / entriesWithTheWord)`. With no shared word the choice is `none`. A tie goes to the first id in order, and the report lists the tied ids and counts matches that only the tie-break produced.
+
+The **recorded judge** replays a reviewer's choices. `packet` writes a blinded packet for each menu: the requests under hidden names, in an order unrelated to how they were written, beside the offered entries. It has no menu label, expectation, mapping, or group. The key that undoes the blinding is written to a different directory and stays with whoever compares.
+
+A reviewer answers in two stages, as an agent sees a skill's files only after opening the skill. The `skill` packet asks for a skill id, `none`, or `unknown`. Run `packet` again with those answers to write the `reference` packet, which shows each request only the files of the skill that reviewer chose.
+
+Choices name the hash of the packet they answer. `compare` derives the packets again from the current inputs and refuses choices that answer any other packet, so an answer can't outlive the menu or the requests it was given for.
+
+## Run It
+
+The fixture under `scripts/catalog-routes/fixture/` is an invented kitchen catalog with a baseline, its consolidation, and a terse candidate.
+
+```bash
+F=scripts/catalog-routes/fixture
+INPUTS="--menu $F/kitchen-v1.menu.json --menu $F/kitchen-v2.menu.json --menu $F/kitchen-v2-terse.menu.json --requests $F/shared.requests.json --requests $F/near-misses.requests.json --mapping $F/kitchen-v2.mapping.json"
+
+bun scripts/catalog-routes.ts compare $INPUTS --out /tmp/routes/report.json
+bun scripts/catalog-routes.ts packet $INPUTS --out-dir /tmp/routes/packets --key-dir /tmp/routes/keys
+```
+
+Give each reviewer one file from `packets/` and nothing else. A reviewer who has seen a key, a mapping, or another menu's packet is no longer blind. The answer is a JSON file:
+
+```json
+{
+  "schema": "catalog-route-choices@1",
+  "packet": "<the packet's hash>",
+  "reviewer": "<the reviewer's name>",
+  "choices": [{ "request": "q01", "choice": "run-service" }, { "request": "q02", "choice": "none" }]
+}
+```
+
+Pass every answer file with `--choices`, to `packet` for the second stage and to `compare` for the report.
+
+To compare real catalogs, measure each one from its commit and find the requests they share:
+
+```bash
+bun scripts/catalog-routes.ts snapshot --id before --label "Before" --repo <repository> --commit <rev> --menu-out before.menu.json --probes-out before.probes.json
+bun scripts/catalog-routes.ts shared --baseline before.probes.json --other after.probes.json --out shared.requests.json
+```
+
+`snapshot` reads the commit, not the checkout, and records the commit, its tree, and a hash of the rendered files it measured. Keep the inputs and results of a private catalog outside this repository.
+
+## Add a Menu
+
+1. For a built catalog, run `snapshot` with a new `--id`. For a proposal, write the menu file by hand with `"kind": "candidate"` and no `source`. A candidate's sizes are estimates until someone builds it.
+2. Add the menu's id to the `to` list of a mapping, or write another mapping when its skills went somewhere different.
+3. Run `compare` with the extra `--menu`. Fix every mapping problem it reports before reading a number.
+4. Run `packet` again. A new menu has a new packet, and earlier answers stay valid only for the menus they were given for.
+
+## Evidence
+
+```bash
+bun run test:focused -- scripts/__tests__/catalog-routes
+```
+
+The tests under `scripts/__tests__/catalog-routes/` cover each measure with a negative control: a wrong skill, the right skill without its file, a handoff to a missing skill, an explicit-only skill chosen, a stale packet, unknown and missing choices, an unplaced expectation, and a request that shares words with the wrong skill.

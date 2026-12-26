@@ -1,0 +1,16 @@
+{
+  "schema": "catalog-route-requests@1",
+  "baseline": "kitchen-v1",
+  "requests": [
+    { "id": "shared-01", "origin": "shared", "prompt": "Write the prep list for Friday's service.", "expect": { "skill": "prep-list" }, "authored": { "kitchen-v2": { "skill": "run-service" } } },
+    { "id": "shared-02", "origin": "shared", "prompt": "The hake special is now pollock. Change every label, card and sheet to match.", "expect": { "skill": "relabel-sweep" }, "authored": { "kitchen-v2": { "skill": "run-service" } } },
+    { "id": "shared-03", "origin": "shared", "prompt": "Count the dry store and report what is short.", "expect": { "skill": "stock-count" }, "authored": { "kitchen-v2": { "skill": "pantry" } } },
+    { "id": "shared-04", "origin": "shared", "prompt": "Amend the supplier order: double the butter.", "expect": { "skill": "supplier-order" }, "authored": { "kitchen-v2": { "skill": "pantry" } } },
+    { "id": "shared-05", "origin": "shared", "prompt": "Check the new dessert against the allergen sheet.", "expect": { "skill": "allergen-check" }, "authored": { "kitchen-v2": { "skill": "allergen-check" } } },
+    { "id": "shared-06", "origin": "shared", "prompt": "A guest on table four says the soup was cold. Answer the complaint.", "expect": { "skill": "front-desk" }, "authored": { "kitchen-v2": { "skill": "complaints" } } },
+    { "id": "shared-07", "origin": "shared", "prompt": "Take a booking for six on Saturday.", "expect": { "skill": "front-desk" }, "authored": { "kitchen-v2": { "skill": "bookings" } } },
+    { "id": "shared-08", "origin": "shared", "prompt": "Write tasting notes for the new starter.", "expect": { "skill": "tasting-notes" }, "authored": { "kitchen-v2": "none" } },
+    { "id": "shared-09", "origin": "shared", "prompt": "Shut the kitchen down for the night.", "expect": { "skill": "close-down" } },
+    { "id": "shared-10", "origin": "shared", "prompt": "Run tonight's service from the first ticket.", "expect": { "skill": "run-service" }, "authored": { "kitchen-v2": { "skill": "run-service" } } }
+  ]
+}
