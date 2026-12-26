@@ -2493,8 +2493,8 @@ test("SET-41: hooks print emits target runtime suggestions without installing", 
 
   const cursor = await runSkillsetCli("hooks", "print", "--target", "cursor", "--agent-runtime");
   expect(cursor.exitCode).toBe(1);
-  expect(cursor.stderr).toContain("no verified destination for --target cursor");
-  expect(cursor.stderr).toContain("Current primary evidence does not establish a project runtime hook destination for Cursor.");
+  expect(cursor.stderr).toContain("no snippet for --target cursor");
+  expect(cursor.stderr).toContain("flat handler envelope with root fields version, hooks");
 
   const cursorWithoutRuntime = await runSkillsetCli("hooks", "print", "--target", "cursor");
   expect(cursorWithoutRuntime.exitCode).toBe(2);

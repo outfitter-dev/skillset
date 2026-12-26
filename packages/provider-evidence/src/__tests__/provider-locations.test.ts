@@ -287,13 +287,28 @@ describe("SET-538 runtime-hook destinations", () => {
         path: "<project>/.codex/hooks.json",
         status: "verified",
       },
-      cursor: {
+      cursor: expect.objectContaining({
+        hookScope: "project",
         kind: "runtime-hook",
-        reason:
-          "Current primary evidence does not establish a project runtime hook destination for Cursor.",
-        status: "unknown",
-      },
+        path: "<project>/.cursor/hooks.json",
+        status: "verified",
+      }),
     });
+  });
+
+  test("records Cursor user and project hook files from the hooks docs", () => {
+    const user = getProviderRuntimeHookDestination("cursor", undefined, "user");
+    expect(user).toMatchObject({ hookScope: "user", path: "~/.cursor/hooks.json", status: "verified" });
+    expect(() => getProviderRuntimeHookDestination("cursor", undefined, "local")).toThrow("missing provider runtime-hook destination");
+    const evidence = listProviderLocationEvidence().find((entry) => entry.surface === "cursor-ide");
+    for (const fact of evidence?.facts ?? []) {
+      if (fact.kind === "runtime-hook") {
+        expect(fact).toMatchObject({
+          verification: { providerVersion: "unversioned@2026-12-26", verifiedAt: "2026-12-26" },
+        });
+      }
+    }
+    expect(evidence?.sources).toContainEqual(expect.objectContaining({ url: "https://cursor.com/docs/hooks" }));
   });
 
   test("keeps local Claude suggestions and user settings separate from shared hooks", () => {

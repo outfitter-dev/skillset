@@ -1,6 +1,6 @@
 import type { TargetName } from "@skillset/core/internal/types";
 import { isProjectSessionStartTarget, projectSessionStartEntry, projectSessionStartPath } from "@skillset/core/internal/render-project-hooks";
-import { getProviderRuntimeHookDestination } from "@skillset/provider-evidence";
+import { getProviderHookEvidence, getProviderRuntimeHookDestination } from "@skillset/provider-evidence";
 
 import { CliUsageError } from "../cli-output";
 
@@ -207,6 +207,13 @@ function requireRuntimeHookDestination(target: TargetName): string {
   const destination = getProviderRuntimeHookDestination(target, undefined, target === "claude" ? "local" : "project");
   if (destination.status === "unknown") {
     throw new Error(`skillset: hooks print --agent-runtime has no verified destination for --target ${target}: ${destination.reason}`);
+  }
+  // The suggested snippet nests command handlers under matcher groups in a `hooks` root.
+  const { config } = getProviderHookEvidence(target);
+  if (config.handlerEnvelope !== "grouped" || !config.rootFields.includes("hooks")) {
+    throw new Error(
+      `skillset: hooks print --agent-runtime has no snippet for --target ${target}: its hook file uses a ${config.handlerEnvelope} handler envelope with root fields ${config.rootFields.join(", ")}`
+    );
   }
   return destination.path;
 }

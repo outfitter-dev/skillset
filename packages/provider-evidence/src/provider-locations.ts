@@ -135,6 +135,19 @@ const claudeSettings = [
   },
 ] as const;
 
+const cursorHookFiles = [
+  {
+    hookScope: "user",
+    note: "User hooks across projects; scripts run from ~/.cursor/.",
+    path: "~/.cursor/hooks.json",
+  },
+  {
+    hookScope: "project",
+    note: "Project hooks in a trusted workspace; scripts run from the project root.",
+    path: "<project>/.cursor/hooks.json",
+  },
+] as const;
+
 const entries = [
   evidence({
     facts: [
@@ -295,10 +308,12 @@ const entries = [
         "config",
         "Current Cursor plugin documentation does not establish a supported on-disk plugin configuration file."
       ),
-      unknown(
-        "runtime-hook",
-        "Current primary evidence does not establish a project runtime hook destination for Cursor."
-      ),
+      ...cursorHookFiles.map((file) => ({
+        ...file,
+        kind: "runtime-hook" as const,
+        status: "verified" as const,
+        verification: { providerVersion: "unversioned@2026-12-26", verifiedAt: "2026-12-26" },
+      })),
     ],
     providerName: "Cursor",
     providerVersion: "3.17.8",
@@ -329,6 +344,10 @@ const entries = [
       {
         note: "Rolling official permissions reference for user and project configuration paths; it does not pin Cursor 3.17.8.",
         url: "https://cursor.com/docs/reference/permissions",
+      },
+      {
+        note: "Rolling official hooks documentation for user and project hooks.json paths, checked 2026-12-26; it does not pin Cursor 3.17.8.",
+        url: "https://cursor.com/docs/hooks",
       },
     ],
     surface: "cursor-ide",
