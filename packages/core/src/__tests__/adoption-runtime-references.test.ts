@@ -158,3 +158,30 @@ test("a standards-only render still qualifies references in the shared package",
   const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "node ./index.js" });
   expect(qualifyRuntimeReferenceSources(sources, graph(root, []), emitted("scripts/start.sh")).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
 });
+
+test("only plugin-root variables make a path package-relative", async () => {
+  const { sources } = await plugin({
+    "index.js": "",
+    "scripts/home.sh": "node \"${HOME}/index.js\"",
+    "scripts/bare.sh": "node $TMPDIR/index.js",
+    "scripts/root.sh": "node \"$CLAUDE_PLUGIN_ROOT/index.js\"",
+    "scripts/portable.sh": "node \"${PLUGIN_ROOT}/index.js\"",
+  });
+  expect(sources.map((source) => source.pluginPath)).toEqual(["scripts/portable.sh", "scripts/root.sh"]);
+});
+
+test("a referenced file shipped elsewhere in the package by provenance is not omitted", async () => {
+  const { root, sources } = await plugin({ "subagents/config.json": "{}", "subagents/start.js": "import './config.json';" });
+  const moved = emitted(
+    { path: "agents/start.js", sourcePath: `${pluginDir}/subagents/start.js` },
+    { path: "agents/config.json", sourcePath: `${pluginDir}/subagents/config.json` }
+  );
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), moved)).toEqual([]);
+  const alone = emitted({ path: "agents/start.js", sourcePath: `${pluginDir}/subagents/start.js` });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), alone).map((source) => source.omittedPaths)).toEqual([["subagents/config.json"]]);
+});
+
+test("binary files and files without the referenced name are not scanned as references", async () => {
+  const { sources } = await plugin({ "index.js": "", "assets/logo.bin": "\u0000index.js", "scripts/other.sh": "echo hi" });
+  expect(sources).toEqual([]);
+});

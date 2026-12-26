@@ -17,8 +17,17 @@ const REFERENCE_SCAN_MAX_BYTES = 1024 * 1024;
 /** Prose files may name a file without running it, so they never block. */
 const DOCUMENTATION_EXTENSIONS = [".md", ".mdx", ".markdown", ".txt"] as const;
 
-/** A root variable or `./` that may lead a package-relative path. */
-const REFERENCE_ROOT_PREFIX = String.raw`(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}/|\$[A-Za-z_][A-Za-z0-9_]*/|\./)?`;
+/**
+ * Variables a provider sets to the installed plugin's root, plus the portable
+ * placeholder (see `PROVIDER_PLACEHOLDERS` in portable-mcp.ts). Any other
+ * variable, such as `$HOME`, may point anywhere, so a path after it is not
+ * read as package-relative.
+ */
+const PLUGIN_ROOT_VARIABLES = "(?:CLAUDE_PLUGIN_ROOT|CODEX_PLUGIN_ROOT|CURSOR_PLUGIN_ROOT|PLUGIN_ROOT)";
+const ROOT_VARIABLE_PREFIX = String.raw`(?:\$\{${PLUGIN_ROOT_VARIABLES}\}/|\$${PLUGIN_ROOT_VARIABLES}/)`;
+
+/** A plugin-root variable or `./` that may lead a package-relative path. */
+const REFERENCE_ROOT_PREFIX = String.raw`(?:${ROOT_VARIABLE_PREFIX}|\./)?`;
 
 /** Ephemeral capture of one imported plugin file that names other imported files. */
 export interface RuntimeReferenceSource {
@@ -49,7 +58,6 @@ function escapeRegExp(value: string): string {
 
 const TOKEN_START = String.raw`(?<![A-Za-z0-9._/-])`;
 const TOKEN_END = String.raw`(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])`;
-const ROOT_VARIABLE_PREFIX = String.raw`(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}/|\$[A-Za-z_][A-Za-z0-9_]*/)`;
 
 /**
  * A reference is the path as a complete path token. It may follow a root
@@ -57,18 +65,31 @@ const ROOT_VARIABLE_PREFIX = String.raw`(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}/|\$[A-Za
  * so `vendor/index.js` does not name a root `index.js`, and nothing that
  * extends the name may follow, so `index.js` does not match `index.json`.
  */
+const compiled = new Map<string, RegExp>();
+
+/** Patterns are compiled once per path and kind, not once per pair of files. */
+function cachedPattern(source: string): RegExp {
+  let pattern = compiled.get(source);
+  if (pattern === undefined) {
+    if (compiled.size >= 4096) compiled.clear();
+    pattern = new RegExp(source, "u");
+    compiled.set(source, pattern);
+  }
+  return pattern;
+}
+
 function referencePattern(path: string): RegExp {
-  return new RegExp(`${TOKEN_START}${REFERENCE_ROOT_PREFIX}${escapeRegExp(path)}${TOKEN_END}`, "u");
+  return cachedPattern(`${TOKEN_START}${REFERENCE_ROOT_PREFIX}${escapeRegExp(path)}${TOKEN_END}`);
 }
 
 /** The same token led only by a root variable, which always names the package root. */
 function rootVariablePattern(path: string): RegExp {
-  return new RegExp(`${TOKEN_START}${ROOT_VARIABLE_PREFIX}${escapeRegExp(path)}${TOKEN_END}`, "u");
+  return cachedPattern(`${TOKEN_START}${ROOT_VARIABLE_PREFIX}${escapeRegExp(path)}${TOKEN_END}`);
 }
 
 /** The token bare or after `./`, as a path relative to the referencing file's directory. */
 function relativePattern(path: string): RegExp {
-  return new RegExp(`${TOKEN_START}(?:\\./)?${escapeRegExp(path)}${TOKEN_END}`, "u");
+  return cachedPattern(`${TOKEN_START}(?:\\./)?${escapeRegExp(path)}${TOKEN_END}`);
 }
 
 function packageDirectory(path: string): string {
@@ -84,6 +105,8 @@ function packageDirectory(path: string): string {
  * referencing file's directory names the file there.
  */
 function namesPackageFile(content: string, referencing: string, path: string, packagePaths: ReadonlySet<string>): boolean {
+  // Every pattern ends in the file's own name, so a file without it cannot match.
+  if (!content.includes(path.slice(path.lastIndexOf("/") + 1))) return false;
   const directory = packageDirectory(referencing);
   if (directory !== "" && path.startsWith(directory) && relativePattern(path.slice(directory.length)).test(content)) return true;
   if (!referencePattern(path).test(content)) return false;
@@ -116,7 +139,9 @@ async function regularFileText(root: string, path: string): Promise<string | und
       if (!entry.isFile() || entry.size > REFERENCE_SCAN_MAX_BYTES) return undefined;
     } else if (!entry.isDirectory()) return undefined;
   }
-  return readFile(current, "utf8");
+  const text = await readFile(current, "utf8");
+  // Binary files such as images hold no path references worth judging.
+  return text.includes("\u0000") ? undefined : text;
 }
 
 /**
@@ -169,13 +194,20 @@ export function qualifyRuntimeReferenceSources(
     // which providers are enabled, and a standards-only render still ships it.
     const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins.claude, "claude", plugin)}`;
     const byPath = new Map(build.data.map((file) => [file.path, file]));
-    const shipped = (pluginPath: string) => byPath.has(`${outputRoot}/${packagePath(pluginPath)}`);
+    const packageFiles = build.data.filter((file) => file.path.startsWith(`${outputRoot}/`));
+    const pluginDirectory = source.path.endsWith(source.pluginPath) ? source.path.slice(0, source.path.length - source.pluginPath.length) : undefined;
+    // A referenced file counts as shipped at its package path, or anywhere in the
+    // package its render provenance names it, as when companion files move
+    // together (`subagents/` to `agents/`) and a relative import still resolves.
+    const shipped = (pluginPath: string) => byPath.has(`${outputRoot}/${packagePath(pluginPath)}`)
+      || (pluginDirectory !== undefined && packageFiles.some((file) =>
+        file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, `${pluginDirectory}${pluginPath}`)));
     // A file the package does not ship cannot fail at runtime for naming another.
     // Provenance decides: a renderer may ship the file under another path, such
     // as a Cursor hook file under `.cursor-plugin/`, and scoped sources for
     // different providers share one package path.
-    const shippedSource = build.data.some((file) =>
-      file.path.startsWith(`${outputRoot}/`) && file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path))
+    const shippedSource = packageFiles.some((file) =>
+      file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path))
       || unattributedShipment(byPath.get(`${outputRoot}/${packagePath(source.pluginPath)}`), source.pluginPath, plugin.targets);
     if (!shippedSource) return [];
     const omittedPaths = source.referencedPaths.filter((path) => !shipped(path));
