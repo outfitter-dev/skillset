@@ -2,7 +2,7 @@
  * Reads a process environment against the hosts legend.
  *
  * The reader takes the environment and the legend as arguments, so this module
- * has no imports and reads no ambient state (FOR-77 trial edit). The published
+ * has no imports and reads no ambient state. The published
  * `@skillset/legend/hosts` entry binds it to the legend shipped beside it.
  */
 

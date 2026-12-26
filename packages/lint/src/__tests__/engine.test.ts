@@ -75,3 +75,7 @@ describe("lint engine", () => {
     expect(runLintRules([subject])).toEqual([]);
   });
 });
+
+test("planted FOR-77 fault 2", () => {
+  expect(1).toBe(2);
+});
