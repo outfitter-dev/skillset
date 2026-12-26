@@ -10,7 +10,7 @@ import {
   readReportBundle,
 } from "@skillset/core/internal/report-store";
 
-import { checkClonePurity, compareTrees, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
+import { checkClonePurity, classifyOriginalOnly, compareTrees, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
 import type { ExternalRepoEntry, ExternalRunReport } from '../external';
 import {
   persistExternalFixtureReport,
@@ -117,6 +117,35 @@ test("compareTrees buckets identical, different, and one-sided files", async () 
   expect(comparison.different).toEqual(["changed.md"]);
   expect(comparison.originalOnly).toEqual(["nested/original-only.md"]);
   expect(comparison.generatedOnly).toEqual(["generated-only.lock"]);
+});
+
+test("classifyOriginalOnly separates repository-maintenance files from unexplained omissions", () => {
+  const classification = classifyOriginalOnly([
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "hooks/scripts/check-config.sh",
+    "nested/.gitattributes",
+    "package.json",
+    "scripts/.github-token.js",
+  ]);
+
+  expect(classification.repositoryOnly).toEqual([
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "CHANGELOG.md",
+    "nested/.gitattributes",
+  ]);
+  // Licenses, READMEs and runtime files are never assumed safe to drop.
+  expect(classification.unexplained).toEqual([
+    "LICENSE",
+    "README.md",
+    "hooks/scripts/check-config.sh",
+    "package.json",
+    "scripts/.github-token.js",
+  ]);
 });
 
 test("runExternalRepo adopts a marketplace-shaped repo in place and reports round-trips", async () => {
@@ -311,6 +340,48 @@ test("SET-378: runExternalRepo preserves reports after a graph-load build failur
   };
   expect(json.pipelinePassed).toBe(false);
   expect(json.phases.build.status).toBe("failed");
+});
+
+test("SET-444: saved evidence Markdown splits original-only counts without listing paths", async () => {
+  const clone = await gitFixture({
+    ".claude/skills/invalid/SKILL.md": "---\nname: invalid\ndescription: Invalid compatibility.\ncompatibility: 1\n---\n\nImported skill.\n",
+  });
+  const failed = await runExternalRepo("split-counts", clone, ["claude"]);
+  const report = {
+    ...failed,
+    roundTrips: [
+      {
+        comparison: {
+          different: [],
+          generatedOnly: [],
+          identical: [],
+          originalOnly: ["CHANGELOG.md", ".github/workflows/ci.yml", "hooks/check.sh"],
+        },
+        generatedRoot: "generated",
+        kind: "plugin" as const,
+        name: "split",
+        originalRoot: "original",
+        target: "claude" as const,
+      },
+    ],
+  };
+  const reportDir = join(
+    await createTestGitFixtureRoot("skillset-external-report-"),
+    "report"
+  );
+
+  await writeExternalRunReport(reportDir, report, {
+    ref: SHA,
+    repo: "https://github.com/example/split",
+  });
+
+  const markdown = await readFile(join(reportDir, "report.md"), "utf8");
+  expect(markdown).toContain("- original-only files: 1 unexplained, 2 repository-only");
+  expect(markdown).not.toContain("hooks/check.sh");
+  expect(markdown).not.toContain("CHANGELOG.md");
+  const json = await readFile(join(reportDir, "report.json"), "utf8");
+  expect(json).not.toContain("repository-only");
+  expect(json).not.toContain("unexplained");
 });
 
 test("SET-445: external producer persists truthful typed failure phases without detailed content", async () => {
