@@ -11,6 +11,8 @@ export interface LoadedRepo {
   readonly projection: ManagedProjection;
   readonly writes: readonly ResolvedWrite[];
   readonly state: StateManifest | null;
+  /** Why local history could not be looked up in a Git repository, if it could not. */
+  readonly historyError?: string;
   readonly key: string | null;
 }
 

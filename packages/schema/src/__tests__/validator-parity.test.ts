@@ -12,6 +12,7 @@ import {
   skillsetSchemaExamples,
   sourceMetadataContract,
   TARGET_NAMES,
+  testDeclarationContract,
   validateAdaptiveHookUnitSource,
   validateAgentFrontmatter,
   validatePluginConfig,
@@ -21,6 +22,7 @@ import {
   validateSkillFrontmatter,
   validateSourceMetadata,
   validateSplitWorkspaceConfig,
+  validateTestDeclaration,
   validateWorkspaceConfig,
   workspaceConfigContract,
 } from "../index";
@@ -175,7 +177,107 @@ const hookRunFixtures = (runs: readonly SchemaJsonValue[]) =>
     ...TARGET_NAMES.map((target) => ({ ...hookBase, [target]: { run } })),
   ]);
 
+const runtimeExpectationFixtures = (expectations: readonly SchemaJsonValue[]) =>
+  expectations.map((expect) => ({
+    activation: [{ expect: { skill: "demo" }, prompt: "Say demo.", runtime: { expect } }],
+    checks: { projection: true },
+  }));
+const invalidExpectationTexts: readonly SchemaJsonValue[] = [500, true, null, "", " \t", ["forbidden", "secret"]];
+
+const invalidPortableTools: readonly SchemaJsonRecord[] = [
+  { x: 1 },
+  { reed: true },
+  { read: "yes" },
+  { search: 1 },
+  { write: null },
+  { shell: "" },
+  { shell: " " },
+  { shell: ["git *", " "] },
+  { shell: [] },
+  { shell: { allow: true } },
+  { mcp: true },
+  { mcp: { "*": true } },
+  { mcp: { docs: [] } },
+  { mcp: { docs: 1 } },
+  { mcp: { " ": true } },
+  { mcp: { docs: " " } },
+  { mcp: { docs: ["get_*", " "] } },
+];
+const validPortableTools: readonly SchemaJsonRecord[] = [
+  {},
+  { read: true, search: false, write: false },
+  { shell: true },
+  { shell: "git *" },
+  { shell: ["git *", "bun *"] },
+  { mcp: false },
+  { mcp: { docs: true, github: "list_*", linear: ["get_*", "list_*"] } },
+];
+const toolsFixtures = (policies: readonly SchemaJsonValue[]) =>
+  policies.map((tools) => ({ description: "Demo skill.", name: "demo", tools }));
+const attachmentCase = (
+  contract: SkillsetSchemaContract,
+  validator: (value: unknown) => SkillsetSchemaValidationResult,
+  base: SchemaJsonRecord
+): ParityCase => ({
+  contract,
+  invalid: [
+    { auto: [] },
+    { PreToolUse: [] },
+    { auto: [{}] },
+    { auto: [{ match: "Bash" }] },
+    { PreToolUse: [{ providers: ["claude"] }] },
+    { " ": ["guard"] },
+    { auto: [" "] },
+    { PreToolUse: [{ hook: " " }] },
+    { PreToolUse: [{ hook: "guard", match: " " }] },
+    { PreToolUse: [{ hook: "guard", status: " " }] },
+  ].map((hooks) => ({ ...base, hooks })),
+  valid: [
+    {},
+    { auto: ["guard"] },
+    { PreToolUse: [{ hook: "guard" }, { hook: "guard", match: "Bash", providers: ["claude"] }] },
+  ].map((hooks) => ({ ...base, hooks })),
+  validators: [validator],
+});
+
 const cases: Record<string, ParityCase> = {
+  "agent hook attachments": attachmentCase(agentFrontmatterContract, validateAgentFrontmatter, {
+    description: "Reviews code.",
+  }),
+  "plugin hook attachments": attachmentCase(pluginConfigContract, validatePluginConfig, {}),
+  "skill hook attachments": attachmentCase(skillFrontmatterContract, validateSkillFrontmatter, {
+    description: "Reviews code.",
+    name: "review",
+  }),
+  "skill tools policy": {
+    contract: skillFrontmatterContract,
+    invalid: toolsFixtures([
+      "all",
+      true,
+      ...invalidPortableTools,
+      ...TARGET_NAMES.flatMap((target) => [
+        { [target]: true },
+        { [target]: { allow: "" } },
+        { [target]: { allow: " " } },
+        { [target]: { deny: ["Read", " "] } },
+        { [target]: { deny: [] } },
+        { [target]: { allow: true } },
+        ...invalidPortableTools.map((policy) => ({ [target]: policy })),
+      ]),
+      { allow: "Read" },
+      { deny: ["Bash"] },
+    ]),
+    valid: toolsFixtures([
+      "readonly",
+      ...validPortableTools,
+      ...TARGET_NAMES.flatMap((target) => [
+        { read: true, [target]: { allow: "Read", deny: ["Bash(rm *)"] } },
+        { [target]: { allow: false, deny: false } },
+        ...validPortableTools.map((policy) => ({ [target]: policy })),
+      ]),
+    ]),
+    validators: [validateSkillFrontmatter],
+  },
   ...skillsetBlockCases,
   "adaptive hook runtime paths": {
     contract: adaptiveHookContract,
@@ -262,6 +364,37 @@ const cases: Record<string, ParityCase> = {
       { drafts: ["skill:standalone", "plugin.demo.skill:future", "plugin.demo-kit.skill:future"] },
     ],
     validators: [validateSingleFileRootConfig, validateWorkspaceConfig],
+  },
+  "test declaration file checks": {
+    contract: testDeclarationContract,
+    invalid: [
+      { path: " " },
+      { contains: " ", path: "dist/plugin.json" },
+      { contains: 500, path: "dist/plugin.json" },
+    ].map((file) => ({ checks: { files: [file] } })),
+    valid: [
+      { path: "dist/plugin.json" },
+      { contains: "500", path: "dist/plugin.json" },
+    ].map((file) => ({ checks: { files: [file] } })),
+    validators: [validateTestDeclaration],
+  },
+  "test declaration runtime expectation": {
+    contract: testDeclarationContract,
+    invalid: runtimeExpectationFixtures([
+      {},
+      ...invalidExpectationTexts.flatMap((text) => [
+        { contains: text },
+        { notContains: text },
+        { contains: "demo", notContains: text },
+        { contains: text, notContains: "error" },
+      ]),
+    ]),
+    valid: runtimeExpectationFixtures([
+      { contains: "demo" },
+      { notContains: "500" },
+      { contains: "demo", notContains: "500" },
+    ]),
+    validators: [validateTestDeclaration],
   },
   "source metadata": {
     contract: sourceMetadataContract,

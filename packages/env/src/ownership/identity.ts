@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
  * remote identity AND the checkout's git common-directory identity, with an
  * explicit local-only fallback when no remote exists.
  */
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import { isolatedGitEnv } from "../git-env";
@@ -61,11 +61,23 @@ export const normalizeRemoteUrl = (raw: string): string | null => {
   return hostPath;
 };
 
+/** The directory has no Git repository, so there is no local history to read. */
+export class NotARepositoryError extends Error {}
+
+type GitRead =
+  | { readonly kind: "ok"; readonly out: string }
+  /** Git ran and answered with a non-zero exit code. */
+  | { readonly kind: "exit"; readonly code: number; readonly reason: string }
+  /** Git did not start, was killed, or ran out of time. */
+  | { readonly kind: "failed"; readonly reason: string };
+
+const GIT_TIMEOUT_MS = 2000;
+
 const git = (
   cwd: string,
   args: readonly string[],
   env: NodeJS.ProcessEnv
-): string | null => {
+): GitRead => {
   // Engine callers may supply only XDG settings; preserve inherited executable discovery.
   const clean = isolatedGitEnv({ ...process.env, ...env });
   const search = (clean["PATH"] ?? "")
@@ -73,7 +85,7 @@ const git = (
     .filter((entry) => path.isAbsolute(entry))
     .join(path.delimiter);
   if (search.length === 0) {
-    return null;
+    return { kind: "failed", reason: "PATH has no absolute directory" };
   }
   const proc = spawnSync(
     "git",
@@ -95,15 +107,63 @@ const git = (
         PATH: search,
       },
       maxBuffer: 262_144,
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 2000,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: GIT_TIMEOUT_MS,
     }
   );
-  if (proc.status !== 0) {
+  if (proc.status === 0) {
+    return { kind: "ok", out: (proc.stdout ?? "").trim() };
+  }
+  if (proc.status === null) {
+    const reason = proc.error?.message ?? `stopped by ${proc.signal}`;
+    return { kind: "failed", reason };
+  }
+  const [detail = ""] = (proc.stderr ?? "").trim().split("\n");
+  const reason = `exit code ${proc.status}${detail.length > 0 ? `: ${detail}` : ""}`;
+  return { code: proc.status, kind: "exit", reason };
+};
+
+/**
+ * Whether `root` or a parent directory holds a `.git` entry. A link that leads
+ * nowhere is still an entry, and an entry that cannot be examined throws.
+ * `root` must be a real path, because Git walks up from there.
+ */
+const hasGitEntry = (root: string): boolean => {
+  const parent = path.dirname(root);
+  return (
+    lstatSync(path.join(root, ".git"), { throwIfNoEntry: false }) !==
+      undefined ||
+    (parent !== root && hasGitEntry(parent))
+  );
+};
+
+const gitDirectory = (
+  repoRoot: string,
+  flag: "--git-common-dir" | "--git-dir",
+  env: NodeJS.ProcessEnv
+): string => {
+  const read = git(repoRoot, ["rev-parse", flag], env);
+  if (read.kind === "ok" && read.out.length > 0) {
+    return realpathSync(gitCommonDirPath(realpathSync(repoRoot), read.out));
+  }
+  if (!hasGitEntry(realpathSync(repoRoot))) {
+    throw new NotARepositoryError(`${repoRoot} is not a git repository`);
+  }
+  const reason = read.kind === "ok" ? "no output" : read.reason;
+  throw new Error(`git rev-parse ${flag} failed (${reason})`);
+};
+
+/** The configured origin URL, or null when the repository has none. */
+const originUrl = (repoRoot: string, env: NodeJS.ProcessEnv): string | null => {
+  const read = git(repoRoot, ["config", "--get", "remote.origin.url"], env);
+  if (read.kind === "ok") {
+    return read.out;
+  }
+  // `git config --get` exits 1 when the key is not set.
+  if (read.kind === "exit" && read.code === 1) {
     return null;
   }
-  const out = (proc.stdout ?? "").trim();
-  return out.length > 0 ? out : null;
+  throw new Error(`git config --get remote.origin.url failed (${read.reason})`);
 };
 
 /** Resolve Git's common-dir output without misclassifying Windows absolutes. */
@@ -115,26 +175,19 @@ export const gitCommonDirPath = (repoRoot: string, raw: string): string => {
     : path.resolve(repoRoot, raw);
 };
 
-/** Gather identity from a repo root by asking git (read-only). */
+/**
+ * Gather identity from a repo root by asking git (read-only). Throws
+ * `NotARepositoryError` when there is no repository, and any other error when
+ * Git could not answer; the two must not be confused, because a repository
+ * whose identity is unknown may still have local history.
+ */
 export const gatherRepoIdentity = (
   repoRoot: string,
   env: NodeJS.ProcessEnv = process.env
 ): RepoIdentity => {
-  const remoteRaw = git(
-    repoRoot,
-    ["config", "--get", "remote.origin.url"],
-    env
-  );
-  const commonDirRaw = git(repoRoot, ["rev-parse", "--git-common-dir"], env);
-  if (commonDirRaw === null) {
-    throw new Error(`${repoRoot} is not a git repository (no common dir)`);
-  }
-  const gitDirRaw = git(repoRoot, ["rev-parse", "--git-dir"], env);
-  if (gitDirRaw === null) {
-    throw new Error(`${repoRoot} is not a git repository (no git dir)`);
-  }
-  const commonDir = realpathSync(gitCommonDirPath(repoRoot, commonDirRaw));
-  const gitDir = realpathSync(gitCommonDirPath(repoRoot, gitDirRaw));
+  const commonDir = gitDirectory(repoRoot, "--git-common-dir", env);
+  const gitDir = gitDirectory(repoRoot, "--git-dir", env);
+  const remoteRaw = originUrl(repoRoot, env);
   const remote = remoteRaw === null ? null : normalizeRemoteUrl(remoteRaw);
   const name =
     remote?.split("/").at(-1) ?? path.basename(realpathSync(repoRoot));

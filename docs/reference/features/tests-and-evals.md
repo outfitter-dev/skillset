@@ -190,7 +190,7 @@ checks:
   projection: true
 ```
 
-`prompt` and `promptFile` are mutually exclusive. Prompt files resolve inside the active Skillset source root, so committed declarations remain portable. Probe `targets` select the provider invocations; the expected `skill`, `agent`, or `plugin` must be present in the isolated rendering before Skillset launches a runtime. `runtime.expect` supports literal `contains` and `notContains` assertions. This deliberately small vocabulary proves a repeatable fact without introducing model graders, scores, comparisons, or repeated trials.
+`prompt` and `promptFile` are mutually exclusive. Prompt files resolve inside the active Skillset source root, so committed declarations remain portable. Probe `targets` select the provider invocations; the expected `skill`, `agent`, or `plugin` must be present in the isolated rendering before Skillset launches a runtime. `runtime.expect` supports literal `contains` and `notContains` assertions. Each value is a non-empty string, so quote a number: `notContains: "500"`. This deliberately small vocabulary proves a repeatable fact without introducing model graders, scores, comparisons, or repeated trials.
 
 An optional `runtime.claims` array can bind a passing declaration to current
 activation readiness. Each claim names only a canonical `capability` and

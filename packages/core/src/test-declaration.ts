@@ -839,6 +839,20 @@ function readBooleanCheck(
   throw new Error(`skillset: expected ${label} to be true or false`);
 }
 
+/** Refuses unusable text, because an assertion that is skipped always passes. */
+function readAssertionText(
+  record: JsonRecord,
+  key: string,
+  label: string
+): string | undefined {
+  const text = readString(record, key);
+  if (text === undefined && record[key] !== undefined)
+    throw new Error(
+      `skillset: ${label}.${key} must be a non-empty string; quote numbers and booleans`
+    );
+  return text;
+}
+
 function readFileCheck(value: JsonValue, label: string): SkillsetTestCheck {
   if (!isJsonRecord(value))
     throw new Error(`skillset: expected ${label} to be a file check object`);
@@ -851,7 +865,7 @@ function readFileCheck(value: JsonValue, label: string): SkillsetTestCheck {
   const path = readString(value, "path");
   if (path === undefined)
     throw new Error(`skillset: ${label}.path is required`);
-  const contains = readString(value, "contains");
+  const contains = readAssertionText(value, "contains", label);
   if (contains !== undefined) return { kind: "contains", path, text: contains };
   return { kind: "exists", path };
 }
@@ -1002,8 +1016,16 @@ function readSkillsetActivationRuntime(
       );
     }
   }
-  const contains = readString(value.expect, "contains");
-  const notContains = readString(value.expect, "notContains");
+  const contains = readAssertionText(
+    value.expect,
+    "contains",
+    `${label}.expect`
+  );
+  const notContains = readAssertionText(
+    value.expect,
+    "notContains",
+    `${label}.expect`
+  );
   if (contains === undefined && notContains === undefined) {
     throw new Error(
       `skillset: ${label}.expect must include contains or notContains`

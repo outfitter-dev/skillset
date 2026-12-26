@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import {
   readPendingChangeEntries,
+  reasonDirectiveProblem,
   resolvePendingChangeRef,
   type ChangeBump,
   type ChangeCheckOptions,
@@ -168,7 +169,7 @@ export async function addChangeEntry(rootPath: string, options: ChangeAddOptions
     if (retired !== undefined) throw new CliUsageError(`skillset: change scope ${retired}`);
   }
   const scopes = [...new Set(options.scopes.map(sourceUnitSelector))].sort(compareStrings);
-  const reason = await resolveChangeReason(rootPath, options.reason);
+  const reason = await resolvePendingReason(rootPath, options.reason);
   const statusOptions = await detectWorkspaceOptions(rootPath, sourceStatusOptions(options));
 
   return withChangeLedgerMutation(rootPath, statusOptions.sourceDir, options.lock, async (mutation) => {
@@ -238,7 +239,7 @@ export async function addChangeEntry(rootPath: string, options: ChangeAddOptions
 
 export async function updateChangeReason(rootPath: string, options: ChangeReasonOptions): Promise<ChangeReasonReport> {
   const storageOptions = await detectWorkspaceOptions(rootPath, options);
-  const newReason = await resolveChangeReason(rootPath, options.reason);
+  const newReason = await resolvePendingReason(rootPath, options.reason);
 
   return withChangeLedgerMutation(rootPath, storageOptions.sourceDir, options.lock, async (mutation) => {
     const pendingEntries = await readPendingChangeEntries(rootPath, storageOptions);
@@ -532,6 +533,8 @@ function frontmatterMigrationErrors(entry: PendingChangeEntry): string[] {
   if (entry.id === undefined) errors.push("missing id");
   if (entry.bump === undefined) errors.push("missing bump");
   if (entry.scopes.length === 0) errors.push("missing scope");
+  const reasonProblem = reasonDirectiveProblem(entry.reason);
+  if (reasonProblem !== undefined) errors.push(reasonProblem);
   for (const scope of entry.scopes) {
     if ((entry.sourceHashes.get(scope) ?? []).length === 0) errors.push(`missing source hash evidence for ${sourceUnitDisplay(scope)}`);
   }
@@ -654,6 +657,14 @@ async function generateChangeId(
   throw new Error("skillset: failed to generate a unique change id");
 }
 
+/** Reads a reason destined for a pending entry, where directive lines are metadata. */
+async function resolvePendingReason(rootPath: string, input: ChangeReasonInput): Promise<string> {
+  const reason = await resolveChangeReason(rootPath, input);
+  const problem = reasonDirectiveProblem(reason);
+  if (problem !== undefined) throw new CliUsageError(`skillset: ${problem}`);
+  return reason;
+}
+
 export async function resolveChangeReason(rootPath: string, input: ChangeReasonInput): Promise<string> {
   let reason: string | undefined;
   if (input.kind === "inline") reason = input.value;
@@ -686,6 +697,8 @@ function sourceHashForScope(
 }
 
 function parseGroupArgument(value: string): ChangeGroup {
+  // A pending entry stores the group on one directive line.
+  if (/[\r\n]/.test(value)) throw new CliUsageError("skillset: --group must be a single line");
   const splitIndex = value.indexOf(":");
   if (splitIndex > 0 && splitIndex < value.length - 1) {
     return { provider: value.slice(0, splitIndex), id: value.slice(splitIndex + 1) };

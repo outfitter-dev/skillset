@@ -878,15 +878,16 @@ async function inventoryFromGitRef(
   options: SkillsetOptions,
   behavior: { readonly allowPreAdoption?: true } = {}
 ): Promise<BaselineInventory> {
-  const snapshotPath = await snapshotGitRef(rootPath, ref);
+  const resolvedRef = await gitRevParse(rootPath, ref);
+  if (resolvedRef === undefined) throw new Error(`skillset: unknown Git ref ${ref}`);
+  const snapshotPath = await snapshotGitCommit(rootPath, resolvedRef);
   try {
     const inventory =
       behavior.allowPreAdoption === true && (await snapshotPredatesAdoption(snapshotPath, options))
         ? { hashSchema: SOURCE_HASH_SCHEMA, units: [] }
         : await collectGitSnapshotInventory(snapshotPath, options);
-    const resolvedRef = await gitRevParse(rootPath, ref);
     return {
-      baseline: { kind: "git-ref", ref, ...(resolvedRef === undefined ? {} : { resolvedRef }) },
+      baseline: { kind: "git-ref", ref, resolvedRef },
       inventory,
     };
   } finally {
@@ -1197,11 +1198,11 @@ export async function sourceInventoryFromLock(
   };
 }
 
-async function snapshotGitRef(rootPath: string, ref: string): Promise<string> {
+async function snapshotGitCommit(rootPath: string, commit: string): Promise<string> {
   const tempRoot = await mkdtemp(join(tmpdir(), "skillset-ref-"));
   try {
     const tarPath = join(tempRoot, "snapshot.tar");
-    await runCommand(["git", "-C", rootPath, "archive", "--format=tar", "--output", tarPath, ref], rootPath);
+    await runCommand(["git", "-C", rootPath, "archive", "--format=tar", "--output", tarPath, commit], rootPath);
     await runCommand(["tar", "-xf", tarPath, "-C", tempRoot], rootPath);
     await rm(tarPath, { force: true });
     return tempRoot;
@@ -1237,12 +1238,22 @@ async function defaultMergeBase(rootPath: string): Promise<string> {
 }
 
 async function gitRevParse(rootPath: string, ref: string): Promise<string | undefined> {
+  // No Git revision starts with a dash, so such a value is never passed on.
+  if (ref.startsWith("-")) return undefined;
+  // Peel in a second step: a suffix on `:/text` would become part of the search.
+  const object = await gitVerifyRevision(rootPath, ref);
+  return object === undefined ? undefined : gitVerifyRevision(rootPath, `${object}^{commit}`);
+}
+
+/** The object ID a revision names. An exclusion such as `^HEAD` names none. */
+async function gitVerifyRevision(rootPath: string, revision: string): Promise<string | undefined> {
   const resolved = await runCommand(
-    ["git", "-C", rootPath, "rev-parse", "--verify", `${ref}^{commit}`],
+    ["git", "-C", rootPath, "rev-parse", "--verify", revision],
     rootPath,
     { allowFailure: true }
   );
-  return resolved?.trim();
+  const id = resolved?.trim();
+  return id === undefined || id.startsWith("^") ? undefined : id;
 }
 
 async function runCommand(

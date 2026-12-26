@@ -19,7 +19,7 @@ import type { BinerConfig, Target } from "../config/schema";
  * projections, across releases that share the version. Bump it whenever
  * emitted bytes would change for an unchanged config.
  */
-export const EMITTER_FORMAT_VERSION = 3;
+export const EMITTER_FORMAT_VERSION = 4;
 
 export type JsonValue =
   | null

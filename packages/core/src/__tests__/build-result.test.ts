@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
-import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -1153,6 +1153,72 @@ Stale.
       })],
       state: "corrupt-or-unavailable",
     }));
+  });
+
+  it("reads only snapshot stores that hold what Skillset writes", async () => {
+    const changes: ReadonlyArray<readonly [name: string, change: (gitDir: string) => Promise<unknown>]> = [
+      ["remote.origin.url", (gitDir) => appendFile(join(gitDir, "config"), '[remote "origin"]\n\turl = ./elsewhere\n')],
+      ["include.path", (gitDir) => appendFile(join(gitDir, "config"), "[include]\n\tpath = elsewhere\n")],
+      ["extensions.refstorage", (gitDir) => appendFile(join(gitDir, "config"), "[extensions]\n\trefStorage = files://elsewhere\n")],
+      ["config", (gitDir) => rm(join(gitDir, "config"))],
+      ["commondir", (gitDir) => Bun.write(join(gitDir, "commondir"), ".\n")],
+      ["objects/info/alternates", (gitDir) => Bun.write(join(gitDir, "objects/info/alternates"), "../elsewhere\n")],
+    ];
+    for (const [name, change] of changes) {
+      const { root, result } = await managedEditedBackup("# Target edit\n");
+      const runId = result.writes.backupRunId ?? "";
+      await change(join(root, `.skillset/snapshots/${runId}/git`));
+
+      const inspection = await inspectOutputBackups(root);
+      expect(inspection.runs).toEqual([expect.objectContaining({
+        detail: expect.stringContaining(name),
+        runId,
+        state: "corrupt-or-unavailable",
+      })]);
+      await expect(restoreOutputBackup(root, runId, { write: true })).rejects.toThrow(name);
+    }
+  });
+
+  it("keeps a snapshot restorable when the user's Git template and defaults add settings", async () => {
+    const template = await fixture({ config: '[remote "origin"]\n\turl = ./elsewhere\n' });
+    const previous = process.env.GIT_TEMPLATE_DIR;
+    process.env.GIT_TEMPLATE_DIR = template;
+    try {
+      const { root, result } = await managedEditedBackup("# Target edit\n");
+      const gitDir = join(root, `.skillset/snapshots/${result.writes.backupRunId}/git`);
+      // Git writes these two itself when core.sharedRepository is set.
+      await appendFile(join(gitDir, "config"), "[core]\n\tsharedRepository = 1\n[receive]\n\tdenyNonFastforwards = true\n");
+      expect((await inspectOutputBackups(root)).runs).toEqual([expect.objectContaining({ state: "restorable-now" })]);
+    } finally {
+      if (previous === undefined) delete process.env.GIT_TEMPLATE_DIR;
+      else process.env.GIT_TEMPLATE_DIR = previous;
+    }
+  });
+
+  it("restores a snapshot made while the user's Git config sets init defaults", async () => {
+    const settings: Record<string, string> = {
+      GIT_CONFIG_COUNT: "3",
+      GIT_CONFIG_KEY_0: "init.defaultSubmodulePathConfig",
+      GIT_CONFIG_VALUE_0: "true",
+      GIT_CONFIG_KEY_1: "init.defaultRefFormat",
+      GIT_CONFIG_VALUE_1: "reftable",
+      GIT_CONFIG_KEY_2: "init.defaultObjectFormat",
+      GIT_CONFIG_VALUE_2: "sha256",
+    };
+    const previous = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, settings);
+    try {
+      const { root, result } = await managedEditedBackup("# Target edit\n");
+      const runId = result.writes.backupRunId ?? "";
+      expect((await inspectOutputBackups(root)).runs).toEqual([expect.objectContaining({ runId, state: "restorable-now" })]);
+      await restoreOutputBackup(root, runId, { write: true });
+      expect(await readFile(join(root, ".claude/skills/demo/SKILL.md"), "utf8")).toBe("# Target edit\n");
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 
   it("reports unmanaged collisions before writing backups", async () => {

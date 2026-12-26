@@ -423,7 +423,8 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed plugin-config defaults vocabulary. Direct identity and override exclusions are unchanged.
-      "sha256:7f69592ab60c6f9b9e443e2da098903fb0f3df84754c8b9318a81b110d1262d4",
+      // Reviewed the stricter hook attachment shape. Name and description are unchanged.
+      "sha256:753491c4e12dbb5ce8df8a644aec2f330e9f0d5915218c261cc1f0e240e8eb58",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
     fidelity: "exact",
@@ -448,7 +449,8 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:14cf3aa7ae27a5f8feae3c23229b4067176b02410172f2afbf6e50452fc216f7",
+      // Reviewed the stricter `tools` and hook attachment shapes. implicit_invocation is unchanged.
+      "sha256:3bd0da4767d320f827a970841ac77aa8008879d134b46f6fde1fcceaf5182913",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "exact",
@@ -467,7 +469,8 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:02549d43004492e4a241c2c35413b3a129c790ce05513c3ec4eda00f8381653a",
+      // Reviewed the stricter `tools` and hook attachment shapes. implicit_invocation is unchanged.
+      "sha256:26830a040222b7437c3420532130a5a7fd452fcae5ba3fc9a7e3ee8e961e8138",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "equivalent",
@@ -486,7 +489,8 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:a478ef5538751a0ec47e226d2a0939cd3ce9487f639ae991cc741c9eb8245c3a",
+      // Reviewed the stricter hook attachment shape. The projected agent fields are unchanged.
+      "sha256:a868a7dbd9a414e8c145f22d64b33801192c6f797d322d3921d3532cc7f44d11",
     capabilityId: "project-agents",
     featureId: "project-agents",
     fidelity: "partial",
@@ -547,7 +551,8 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed plugin-config defaults. They add no agent component to the pinned Codex plugin format.
-      "sha256:a4c274947f58c11537ab4aabcbd309a49c27eff47a0908cc5f2d6b3a84e0ce72",
+      // Reviewed the stricter hook attachment shape. It adds no agent component.
+      "sha256:183ed499e5365def453d9ba925a6493c68e55110b65386db24e196efefeb983b",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",

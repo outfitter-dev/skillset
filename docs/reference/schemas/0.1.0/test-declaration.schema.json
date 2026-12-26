@@ -134,10 +134,12 @@
                 "properties": {
                   "contains": {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   "notContains": {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   }
                 },
@@ -210,10 +212,12 @@
             "properties": {
               "contains": {
                 "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               "path": {
                 "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               }
             },

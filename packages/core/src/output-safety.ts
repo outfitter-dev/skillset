@@ -1258,7 +1258,8 @@ async function writeGitBackupStorage(
   // Validate and initialize before creating the index root, so a refused path
   // leaves nothing behind in the system temp directory.
   await prepareRepositoryMutationPath(rootPath, absoluteGitDir);
-  await runGit(["init", "--bare", "-q", absoluteGitDir], { cwd: rootPath });
+  // An empty template keeps the user's own template settings out of the store.
+  await runGit(["init", "--bare", "-q", "--template=", absoluteGitDir], { cwd: rootPath });
 
   const indexRoot = await mkdtemp(join(tmpdir(), "skillset-output-backup-index-"));
   const indexPath = join(indexRoot, "index");
@@ -1668,6 +1669,7 @@ async function assertBackupStorage(rootPath: string, manifest: OutputBackupManif
   if (!(await exists(gitDir))) {
     throw new Error(`skillset: backup git store is missing: ${manifest.storage.gitDir}`);
   }
+  await assertBackupStoreIsSelfContained(rootPath, gitDir, manifest.storage.gitDir);
   let ref: string;
   try {
     ref = (await runGit(["--git-dir", gitDir, "rev-parse", "--verify", manifest.storage.ref], { cwd: rootPath })).stdoutText.trim();
@@ -1676,6 +1678,63 @@ async function assertBackupStorage(rootPath: string, manifest: OutputBackupManif
   }
   if (ref !== manifest.storage.commit) {
     throw new Error(`skillset: backup git ref does not match manifest commit: ${manifest.storage.ref}`);
+  }
+}
+
+/** Settings `git init --bare` writes on its own or for a user's `init.*` defaults, in lower case. */
+const BACKUP_STORE_CONFIG_KEYS: ReadonlySet<string> = new Set([
+  "core.bare",
+  "core.filemode",
+  "core.ignorecase",
+  "core.logallrefupdates",
+  "core.precomposeunicode",
+  "core.repositoryformatversion",
+  "core.sharedrepository",
+  "core.symlinks",
+  "extensions.objectformat",
+  "extensions.refstorage",
+  "extensions.submodulepathconfig",
+  "receive.denynonfastforwards",
+]);
+
+/** Ref formats kept inside the store; Git also accepts one that names another directory. */
+const BACKUP_STORE_REF_FORMATS: ReadonlySet<string> = new Set(["files", "reftable"]);
+
+/** Files that make Git read configuration or objects from another directory. */
+const BACKUP_STORE_REDIRECTS = ["commondir", "objects/info/alternates", "objects/info/http-alternates"] as const;
+
+/**
+ * A snapshot store holds everything a restore needs. Settings or files that
+ * Skillset does not write could make Git read from somewhere else, so such a
+ * store is refused before any Git command opens it.
+ */
+async function assertBackupStoreIsSelfContained(rootPath: string, gitDir: string, displayPath: string): Promise<void> {
+  for (const file of BACKUP_STORE_REDIRECTS) {
+    if (await exists(join(gitDir, file))) {
+      throw new Error(`skillset: backup git store ${displayPath} has a file Skillset did not write: ${file}`);
+    }
+  }
+  let settings: readonly { readonly key: string; readonly value: string }[];
+  try {
+    const listed = await runGit(
+      ["config", "--file", join(gitDir, "config"), "--no-includes", "--list", "-z"],
+      { cwd: rootPath }
+    );
+    // Each entry is the key, a line feed and the value, or the key alone.
+    settings = listed.stdoutText.split("\0").filter((entry) => entry.length > 0).map((entry) => {
+      const [key = "", ...value] = entry.split("\n");
+      return { key, value: value.join("\n") };
+    });
+  } catch {
+    throw new Error(`skillset: backup git store ${displayPath} has no readable config`);
+  }
+  const unexpected = settings.find(({ key, value }) => {
+    const name = key.toLowerCase();
+    return !BACKUP_STORE_CONFIG_KEYS.has(name) ||
+      (name === "extensions.refstorage" && !BACKUP_STORE_REF_FORMATS.has(value));
+  });
+  if (unexpected !== undefined) {
+    throw new Error(`skillset: backup git store ${displayPath} has a setting Skillset did not write: ${unexpected.key}`);
   }
 }
 

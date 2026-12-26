@@ -744,6 +744,7 @@
               "anyOf": [
                 {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 {
@@ -751,12 +752,14 @@
                   "properties": {
                     "hook": {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     },
                     "match": {
                       "anyOf": [
                         {
                           "minLength": 1,
+                          "pattern": "\\S",
                           "type": "string"
                         },
                         {
@@ -779,13 +782,18 @@
                     },
                     "status": {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "hook"
+                  ],
                   "type": "object"
                 }
               ]
             },
+            "minItems": 1,
             "type": "array"
           },
           "properties": {
@@ -794,6 +802,7 @@
                 "anyOf": [
                   {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   {
@@ -801,12 +810,14 @@
                     "properties": {
                       "hook": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "match": {
                         "anyOf": [
                           {
                             "minLength": 1,
+                            "pattern": "\\S",
                             "type": "string"
                           },
                           {
@@ -829,15 +840,24 @@
                       },
                       "status": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       }
                     },
+                    "required": [
+                      "hook"
+                    ],
                     "type": "object"
                   }
                 ]
               },
+              "minItems": 1,
               "type": "array"
             }
+          },
+          "propertyNames": {
+            "minLength": 1,
+            "pattern": "\\S"
           },
           "type": "object"
         },
@@ -1995,6 +2015,7 @@
               "anyOf": [
                 {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 {
@@ -2002,12 +2023,14 @@
                   "properties": {
                     "hook": {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     },
                     "match": {
                       "anyOf": [
                         {
                           "minLength": 1,
+                          "pattern": "\\S",
                           "type": "string"
                         },
                         {
@@ -2030,13 +2053,18 @@
                     },
                     "status": {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "hook"
+                  ],
                   "type": "object"
                 }
               ]
             },
+            "minItems": 1,
             "type": "array"
           },
           "properties": {
@@ -2045,6 +2073,7 @@
                 "anyOf": [
                   {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   {
@@ -2052,12 +2081,14 @@
                     "properties": {
                       "hook": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "match": {
                         "anyOf": [
                           {
                             "minLength": 1,
+                            "pattern": "\\S",
                             "type": "string"
                           },
                           {
@@ -2080,15 +2111,24 @@
                       },
                       "status": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       }
                     },
+                    "required": [
+                      "hook"
+                    ],
                     "type": "object"
                   }
                 ]
               },
+              "minItems": 1,
               "type": "array"
             }
+          },
+          "propertyNames": {
+            "minLength": 1,
+            "pattern": "\\S"
           },
           "type": "object"
         },
@@ -3486,6 +3526,7 @@
               "anyOf": [
                 {
                   "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 {
@@ -3493,12 +3534,14 @@
                   "properties": {
                     "hook": {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     },
                     "match": {
                       "anyOf": [
                         {
                           "minLength": 1,
+                          "pattern": "\\S",
                           "type": "string"
                         },
                         {
@@ -3521,13 +3564,18 @@
                     },
                     "status": {
                       "minLength": 1,
+                      "pattern": "\\S",
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "hook"
+                  ],
                   "type": "object"
                 }
               ]
             },
+            "minItems": 1,
             "type": "array"
           },
           "properties": {
@@ -3536,6 +3584,7 @@
                 "anyOf": [
                   {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   {
@@ -3543,12 +3592,14 @@
                     "properties": {
                       "hook": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "match": {
                         "anyOf": [
                           {
                             "minLength": 1,
+                            "pattern": "\\S",
                             "type": "string"
                           },
                           {
@@ -3571,15 +3622,24 @@
                       },
                       "status": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       }
                     },
+                    "required": [
+                      "hook"
+                    ],
                     "type": "object"
                   }
                 ]
               },
+              "minItems": 1,
               "type": "array"
             }
+          },
+          "propertyNames": {
+            "minLength": 1,
+            "pattern": "\\S"
           },
           "type": "object"
         },
@@ -4215,6 +4275,413 @@
               "const": "readonly"
             },
             {
+              "additionalProperties": false,
+              "properties": {
+                "claude": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allow": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "deny": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "mcp": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "minLength": 1,
+                                  "pattern": "\\S",
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "minLength": 1,
+                            "pattern": "^[^*]*[^*\\s][^*]*$"
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "read": {
+                      "type": "boolean"
+                    },
+                    "search": {
+                      "type": "boolean"
+                    },
+                    "shell": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "write": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "codex": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allow": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "deny": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "mcp": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "minLength": 1,
+                                  "pattern": "\\S",
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "minLength": 1,
+                            "pattern": "^[^*]*[^*\\s][^*]*$"
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "read": {
+                      "type": "boolean"
+                    },
+                    "search": {
+                      "type": "boolean"
+                    },
+                    "shell": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "write": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "cursor": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allow": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "deny": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "mcp": {
+                      "anyOf": [
+                        {
+                          "const": false
+                        },
+                        {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "minLength": 1,
+                                  "pattern": "\\S",
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "minLength": 1,
+                            "pattern": "^[^*]*[^*\\s][^*]*$"
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "read": {
+                      "type": "boolean"
+                    },
+                    "search": {
+                      "type": "boolean"
+                    },
+                    "shell": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "write": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "mcp": {
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          {
+                            "items": {
+                              "minLength": 1,
+                              "pattern": "\\S",
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        ]
+                      },
+                      "propertyNames": {
+                        "minLength": 1,
+                        "pattern": "^[^*]*[^*\\s][^*]*$"
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "search": {
+                  "type": "boolean"
+                },
+                "shell": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "minLength": 1,
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  ]
+                },
+                "write": {
+                  "type": "boolean"
+                }
+              },
               "type": "object"
             }
           ]
@@ -4773,10 +5240,12 @@
                     "properties": {
                       "contains": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "notContains": {
                         "minLength": 1,
+                        "pattern": "\\S",
                         "type": "string"
                       }
                     },
@@ -4849,10 +5318,12 @@
                 "properties": {
                   "contains": {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   "path": {
                     "minLength": 1,
+                    "pattern": "\\S",
                     "type": "string"
                   }
                 },

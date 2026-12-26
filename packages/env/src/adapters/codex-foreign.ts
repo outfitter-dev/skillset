@@ -14,6 +14,8 @@ import { tomlString } from "./codex-string";
  * sections, `[[actions]]` keys in observed order. Content that cannot be
  * re-serialized confidently (nested tables, non-scalar leaves, foreign keys
  * inside biner-managed [setup]/[cleanup]) refuses rather than guesses.
+ * Comments are the exception: the parsed document does not hold them, so a
+ * rewrite drops them without a refusal. The package README says so.
  */
 const MANAGED_TOP_KEYS = new Set(["version", "name", "setup", "cleanup"]);
 const ACTION_KEY_ORDER = ["name", "icon", "command"];

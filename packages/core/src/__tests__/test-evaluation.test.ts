@@ -454,6 +454,59 @@ codex:
     });
   });
 
+  it("refuses assertion text that is not a non-empty string", async () => {
+    const probe = (expect: string) => `
+demo:
+  checks:
+    projection: true
+  activation:
+    - prompt: Say demo.
+      expect:
+        skill: demo
+      runtime:
+        expect: ${expect}
+`;
+    const fileCheck = (contains: string) => `
+demo:
+  checks:
+    files:
+      - path: .claude/skills/demo/SKILL.md
+        contains: ${contains}
+`;
+    const load = async (tests: string) => {
+      const root = await fixture({
+        "skillset.yaml": `
+skillset:
+  name: evaluation-root
+claude: true
+codex: false
+cursor: false
+`,
+        ".skillset/skills/demo/SKILL.md": SOURCE,
+        ".skillset/tests.yaml": tests,
+      });
+      return loadSkillsetTestDeclaration(root, "demo");
+    };
+
+    for (const text of ["500", "true", '""', "[forbidden, secret]"]) {
+      await expect(load(probe(`{ contains: x, notContains: ${text} }`))).rejects.toThrow(
+        "notContains must be a non-empty string"
+      );
+      await expect(load(probe(`{ contains: ${text}, notContains: x }`))).rejects.toThrow(
+        "contains must be a non-empty string"
+      );
+      await expect(load(fileCheck(text))).rejects.toThrow(
+        "contains must be a non-empty string"
+      );
+    }
+
+    const { declaration } = await load(probe('{ contains: x, notContains: "500" }'));
+    expect(declaration.activationProbes[0]?.runtime).toMatchObject({
+      contains: "x",
+      notContains: "500",
+    });
+  });
+
   it("fails closed when staging a corrupt workspace lock", async () => {
     const root = await fixture({
       "skillset.yaml": `

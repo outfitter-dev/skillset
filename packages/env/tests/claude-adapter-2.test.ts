@@ -24,7 +24,7 @@ describe("claude adapter — settings.json", () => {
     expect(entry.matcher).toBe("startup");
     expect(entry.hooks[0].type).toBe("command");
     expect(entry.hooks[0].command).toBe(
-      `${SETUP_MARKER_PREFIX} fmt-v3; {\n:\nbun install\n}\nclimb_environment_status=$?\nif [ "$climb_environment_status" -ne 0 ]; then exit "$climb_environment_status"; fi\n{\n:\nbun run build\n}`
+      `${SETUP_MARKER_PREFIX} fmt-v4; {\n:\nbun install\n}\nclimb_environment_status=$?\nif [ "$climb_environment_status" -ne 0 ]; then exit "$climb_environment_status"; fi\n{\n:\nbun run build\n}`
     );
   });
   test("preserves foreign settings keys and foreign SessionStart entries (skillset shape)", () => {

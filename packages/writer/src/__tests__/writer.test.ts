@@ -254,6 +254,16 @@ describe("editJson", () => {
     expect(result.ok && result.text).toContain("// about a");
     expect(result.ok && JSON.parse(result.text.replace("// about a", ""))).toEqual({ a: 1 });
   });
+
+  test("edits a __proto__ key like any other key", () => {
+    const text = '{"__proto__":{"x":1},"a":1}\n';
+    expect(editJson(text, [{ kind: "remove", path: ["__proto__"] }])).toEqual({ ok: true, text: '{"a":1}\n' });
+    const nested = editJson(text, [{ kind: "set", path: ["__proto__", "y"], value: 2 }]);
+    expect(nested.ok && nested.text.replaceAll(/\s/g, "")).toBe('{"__proto__":{"x":1,"y":2},"a":1}');
+    const added = editJson("{}", [{ kind: "set", path: ["__proto__"], value: { x: 1 } }]);
+    expect(added.ok && added.text.replaceAll(/\s/g, "")).toBe('{"__proto__":{"x":1}}');
+    expect(Object.hasOwn(Object.prototype, "x")).toBe(false);
+  });
 });
 
 describe("managed Markdown blocks", () => {

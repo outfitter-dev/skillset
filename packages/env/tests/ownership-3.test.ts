@@ -1,17 +1,26 @@
 // Behavioral parity fixtures ported from Biner under its MIT license.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import nodePath from "node:path";
 
 import {
   gatherRepoIdentity,
   gitCommonDirPath,
+  NotARepositoryError,
   stateKey,
 } from "../src/ownership/identity";
-import { describeWithGit, SLOW } from "./support/slow";
+import { scratchDir } from "./support/fixture";
 import { sandbox } from "./support/pipeline";
 import { createScratch } from "./support/scratch";
-import { scratchDir } from "./support/fixture";
+import { describeWithGit, SLOW } from "./support/slow";
 
 describe("repo identity gathering", () => {
   test("keeps POSIX, drive-letter, and UNC common directories absolute", () => {
@@ -89,7 +98,10 @@ describe("repo identity gathering", () => {
         const head = fixture.repo.git("rev-parse", "HEAD");
         // Climb ran this in a child process. Skillset's test sandbox refuses to
         // start with GIT_DIR set, so the redirect is inherited in-process instead.
-        const inherited = { GIT_DIR: process.env["GIT_DIR"], GIT_WORK_TREE: process.env["GIT_WORK_TREE"] };
+        const inherited = {
+          GIT_DIR: process.env["GIT_DIR"],
+          GIT_WORK_TREE: process.env["GIT_WORK_TREE"],
+        };
         process.env["GIT_DIR"] = nodePath.join(fixture.repo.dir, ".git");
         process.env["GIT_WORK_TREE"] = fixture.repo.dir;
         let created: string;
@@ -110,11 +122,69 @@ describe("repo identity gathering", () => {
       SLOW
     );
   });
+  describeWithGit("a repository reached through a link", () => {
+    test(
+      "keeps the identity of the folder the link leads to",
+      () => {
+        using fixture = createScratch({ layers: [] });
+        const nested = nodePath.join(fixture.repo.dir, "nested");
+        const other = nodePath.join(fixture.root, "other");
+        mkdirSync(nested);
+        mkdirSync(nodePath.join(other, ".git"), { recursive: true });
+        const direct = gatherRepoIdentity(nested, fixture.env).gitCommonDir;
+        for (const link of [
+          nodePath.join(fixture.root, "link"),
+          nodePath.join(other, "link"),
+        ]) {
+          symlinkSync(nested, link);
+          expect(gatherRepoIdentity(link, fixture.env).gitCommonDir).toBe(
+            direct
+          );
+        }
+      },
+      SLOW
+    );
+  });
   test("throws outside a git repository", () => {
     const dir = scratchDir("biner-nogit-");
     try {
       expect(() => gatherRepoIdentity(dir)).toThrow(/not a git repository/u);
     } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+  test("does not treat a dangling .git symlink as a missing repository", () => {
+    const dir = scratchDir("biner-dangling-git-");
+    try {
+      symlinkSync("missing-git-target", nodePath.join(dir, ".git"));
+      let thrown: unknown;
+      try {
+        gatherRepoIdentity(dir);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown).not.toBeInstanceOf(NotARepositoryError);
+      expect((thrown as Error).message).toMatch(/git rev-parse/u);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+  test("does not treat an unreadable .git lookup as a missing repository", () => {
+    const dir = scratchDir("biner-unreadable-git-");
+    try {
+      mkdirSync(nodePath.join(dir, ".git"));
+      chmodSync(dir, 0o000);
+      let thrown: unknown;
+      try {
+        gatherRepoIdentity(dir);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeDefined();
+      expect(thrown).not.toBeInstanceOf(NotARepositoryError);
+    } finally {
+      chmodSync(dir, 0o755);
       rmSync(dir, { force: true, recursive: true });
     }
   });

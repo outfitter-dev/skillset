@@ -61,6 +61,12 @@ export const validateCopyPattern = (raw: string): readonly string[] => {
       `[share] copy pattern ${JSON.stringify(raw)} uses backslashes; use forward slashes`
     );
   }
+  if (body.startsWith("./")) {
+    const corrected = `${raw.slice(0, -body.length)}${body.slice(1)}`;
+    problems.push(
+      `[share] copy pattern ${JSON.stringify(raw)} starts with "./", which never matches in gitignore syntax; use ${JSON.stringify(corrected)} to match from the repository root`
+    );
+  }
   if (raw.endsWith(" ")) {
     problems.push(
       `[share] copy pattern ${JSON.stringify(raw)} has trailing spaces, which gitignore would silently strip`

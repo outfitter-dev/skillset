@@ -7,8 +7,8 @@ import {
   applyEdits,
   findNodeAtLocation,
   modify,
-  parse,
   parseTree,
+  type Node,
   type ParseError,
 } from "jsonc-parser/lib/esm/main.js";
 
@@ -55,9 +55,29 @@ const FORMATTING = {
   formattingOptions: { eol: "\n", insertSpaces: true, tabSize: 2 },
 };
 
+/**
+ * The plain value of a parsed node. Every key becomes an own property; plain
+ * assignment, as in jsonc-parser's `parse`, sets the prototype for `__proto__`.
+ */
+const nodeValue = (node: Node | undefined): unknown => {
+  if (node?.type === "array") return (node.children ?? []).map(nodeValue);
+  if (node?.type !== "object") return node?.value;
+  const value: object = {};
+  for (const property of node.children ?? []) {
+    const [key, child] = property.children ?? [];
+    Object.defineProperty(value, String(key?.value), {
+      configurable: true,
+      enumerable: true,
+      value: nodeValue(child),
+      writable: true,
+    });
+  }
+  return value;
+};
+
 const readValue = (text: string): { value: unknown } | { error: string } => {
   const errors: ParseError[] = [];
-  const value: unknown = parse(text, errors, { allowTrailingComma: true });
+  const value = nodeValue(parseTree(text, errors, { allowTrailingComma: true }));
   if (errors.length > 0) return { error: "the file is not valid JSON" };
   const duplicate = findDuplicateKey(text);
   if (duplicate !== undefined) {

@@ -22,7 +22,11 @@ export const check = (
     return loaded;
   }
   return ok({
-    report: classifyWrites(loaded.value.writes, loaded.value.state),
+    report: classifyWrites(
+      loaded.value.writes,
+      loaded.value.state,
+      loaded.value.historyError
+    ),
     writes: loaded.value.writes,
   });
 };
