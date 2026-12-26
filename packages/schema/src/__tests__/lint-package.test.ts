@@ -106,6 +106,23 @@ describe("lint package manifest", () => {
   });
 });
 
+describe("example outcomes", () => {
+  test("a reader is told what each example expected and got, and a wrong one no longer throws", () => {
+    const wrong = { expect: "pass", facts: { bodyCharacters: 12 }, name: "too long to pass" };
+    const manifest = withExamples(...RULE.examples, wrong);
+    const outcomes: unknown[] = [];
+    const parsed = parseLintPackage(manifest, undefined, (outcome) => void outcomes.push(outcome));
+
+    expect(Object.keys(parsed.rules)).toEqual(["acme/short"]);
+    expect(outcomes).toEqual([
+      { actual: "pass", expect: "pass", index: 0, ruleId: "acme/short" },
+      { actual: "finding", expect: "finding", index: 1, ruleId: "acme/short" },
+      { actual: "finding", expect: "pass", index: 2, name: "too long to pass", problem: "rules.acme/short.examples[2] expects a pass, but bodyCharacters 12 is over the limit of 10", ruleId: "acme/short" },
+    ]);
+    expect(() => parseLintPackage(manifest)).toThrow((outcomes[2] as { problem: string }).problem);
+  });
+});
+
 describe("a rule with a condition", () => {
   test("is kept as written, and only one that reads max takes a limit", () => {
     const { rules } = parseLintPackage(pack({ rules: { "acme/licensed": LICENSED, "acme/short": WHEN, "acme/titled": TITLED } }), readHeadings);

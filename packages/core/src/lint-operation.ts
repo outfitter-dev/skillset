@@ -12,6 +12,7 @@ import {
 } from "@skillset/lint";
 import {
   LINT_REPORT_SCHEMA,
+  type LintDraftFailure,
   type LintFactSet,
   type LintFinding,
   type LintReport,
@@ -103,21 +104,44 @@ export async function lintWorkspace(graph: BuildGraph, options: LintWorkspaceOpt
   return (await lintWithFacts(graph, options)).report;
 }
 
+/** Everything lint reads from one workspace, before any policy judges it. */
+export interface LintObservedWorkspace {
+  readonly checkedSkills: number;
+  readonly emitted: readonly Emitted[];
+  readonly observation: WorkspaceObservation;
+}
+
+/** Render and measure the workspace once. Two policies can then judge the same facts. */
+export async function observeForLint(graph: BuildGraph): Promise<LintObservedWorkspace> {
+  const inspected = await inspectWithDetail(graph);
+  const observation = await observeWorkspace(graph);
+  const { render } = observation;
+  return {
+    checkedSkills: inspected.checkedSkills,
+    emitted: [
+      ...graph.warnings.map(sourceWarningDiagnostic),
+      ...inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail })),
+      ...(render.state === "observed" ? await diagnoseRenderedOutput(graph, render.value) : diagnoseAuthoredScopes(graph)),
+    ],
+    observation,
+  };
+}
+
 /** `lintWorkspace` for a caller that also shows the measurements behind the report. */
 export async function lintWithFacts(
   graph: BuildGraph,
-  { changes, policy }: LintWorkspaceOptions = {}
+  options: LintWorkspaceOptions = {}
 ): Promise<{ readonly facts: LintFactSet; readonly report: LintReport }> {
-  const inspected = await inspectWithDetail(graph);
-  const observation = await observeWorkspace(graph);
+  return lintObserved(graph, await observeForLint(graph), options);
+}
+
+/** Judge a workspace that `observeForLint` has already read. `renderFailure` is the error the report lists for a failed render. */
+export async function lintObserved(
+  graph: BuildGraph,
+  { checkedSkills, emitted, observation }: LintObservedWorkspace,
+  { changes, policy }: LintWorkspaceOptions = {}
+): Promise<{ readonly facts: LintFactSet; readonly renderFailure?: LintDraftFailure; readonly report: LintReport }> {
   const { facts, render } = observation;
-  const emitted: Emitted[] = [
-    ...graph.warnings.map(sourceWarningDiagnostic),
-    ...inspected.issues.map(({ issue, ...detail }) => ({ ...issue, ...detail })),
-  ];
-  emitted.push(...(render.state === "observed"
-    ? await diagnoseRenderedOutput(graph, render.value)
-    : diagnoseAuthoredScopes(graph)));
 
   const findings: LintFinding[] = [];
   const unrecognized: LintUnrecognized[] = [];
@@ -127,9 +151,12 @@ export async function lintWithFacts(
     else findings.push(findingFrom(item, ruleId, facts));
   };
   for (const item of emitted) record(item);
+  let failed: LintDraftFailure | undefined;
   if (render.state === "unavailable") {
     const failure = renderFailure(render, graph.rootPath);
     if (!findings.some((finding) => isSameEscape(finding, failure))) record(failure);
+    const ruleId = ruleFor(failure);
+    failed = { ...unrecognizedFrom(failure), ...(ruleId === undefined ? {} : { ruleId }) };
   }
 
   const capability = runCapabilityRules(facts, policy, await gatherEvidence(graph, observation, changes, policy));
@@ -145,7 +172,7 @@ export async function lintWithFacts(
       {
         plugin: graph.plugins.length,
         rules: graph.rules.length + (graph.nativeRootRuleSource === undefined ? 0 : 1),
-        skill: inspected.checkedSkills,
+        skill: checkedSkills,
       },
       render.state === "unavailable"
     ),
@@ -199,7 +226,7 @@ export async function lintWithFacts(
     },
     unrecognized,
   };
-  return { facts, report };
+  return { facts, ...(failed === undefined ? {} : { renderFailure: failed }), report };
 }
 
 /** What rules that are off by default read, collected only when the policy can turn one on. */

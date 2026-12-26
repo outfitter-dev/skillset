@@ -20,8 +20,8 @@ import {
 } from "../cli-contract";
 
 describe("SET-275 final CLI contract", () => {
-  test("pins the exact 28-command top-level roster without retired aliases", () => {
-    expect(CLI_COMMANDS).toHaveLength(28);
+  test("pins the exact 29-command top-level roster without retired aliases", () => {
+    expect(CLI_COMMANDS).toHaveLength(29);
     expect(new Set(CLI_COMMANDS).size).toBe(CLI_COMMANDS.length);
     expect(CLI_COMMANDS).toEqual([
       "build",
@@ -51,6 +51,7 @@ describe("SET-275 final CLI contract", () => {
       "restore",
       "status",
       "test",
+      "trial",
       "update",
     ]);
     expect(CLI_COMMANDS).toEqual(RUNTIME_CLI_COMMANDS);
@@ -157,6 +158,7 @@ describe("SET-275 final CLI contract", () => {
       "test list": "skillset test list ",
       "test status": "skillset test status ",
       "test tail": "skillset test tail ",
+      trial: "skillset trial <draft-path> ",
       update: "skillset update ",
     } as const satisfies Record<(typeof FINITE_JSON_ROUTES)[number], string>;
     expect(Object.keys(helpFragmentByRoute).toSorted()).toEqual(

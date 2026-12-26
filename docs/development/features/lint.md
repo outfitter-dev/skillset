@@ -6,12 +6,13 @@ description: The lint operation runs every check and capability rule over one wo
 
 `lintWorkspace` runs the existing checks and the capability rules over one resolved [workspace](../../glossary.md#workspace) and returns one report. It renders once, writes nothing, and makes no network or model calls.
 
-Three readers share it, so they can't disagree about a problem:
+Four readers share it, so they can't disagree about a problem:
 
 | Reader | What it shows |
 | --- | --- |
 | `skillset check --only lint [--since <ref>] [--json]` | The report. The JSON envelope carries it whole in `data`. |
 | `skillset explain <path> [--json]` | The findings and measured facts for the unit that owns the path, in the `lint` field |
+| `skillset trial <draft-path> [--json]` | The report with and without a draft's rules, in a `skillset.lint.draft@1` report. See [Trying a Draft](#trying-a-draft). |
 | `workbenchDiagnosticFromLintFinding` in `@skillset/workbench` | A finding as an editor diagnostic, at the same path and line, with the rule ID prefixed by `lint/` |
 
 `skillset check`, `skillset check --only outputs`, `skillset check --ci`, and `skillset build` don't run it and keep their output.
@@ -36,6 +37,10 @@ Three readers share it, so they can't disagree about a problem:
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
 | Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
 | What lint knows about one path | `explainWithLint` in `packages/core/src/lint-explain.ts` |
+| The draft trial contract, `skillset.lint.draft@1` | `packages/schema/src/lint-draft.ts` |
+| Trying a draft against the workspace, the digest, and adoption | `previewLintDraft` in `packages/core/src/lint-draft.ts` |
+| Setting rules and packages in a policy file without rewriting it | `editLintPolicy` in `packages/core/src/lint-policy-edit.ts` |
+| Arguments, text output, and exit codes of `skillset trial` | `trial-args.ts` and `trial-cli.ts` in `apps/skillset/src/` |
 | Git, text output, and exit codes | `check-cli.ts`, `git-changes.ts`, `git-baseline-access.ts`, and `lint-presentation.ts` in `apps/skillset/src/` |
 
 `lintWorkspace` is a private core internal, imported as `@skillset/core/internal/lint-operation`. It takes a loaded build graph, and optionally the changed files and a policy from `loadLintPolicy`. It doesn't run Git or look for a policy file, so a caller that leaves the policy out gets the defaults.
@@ -108,6 +113,41 @@ When the render fails, `explain` still shows the findings and measurements for a
 With a policy, `lint.policy` gives the setting of each rule for the units that own the path, and the default, preset, file, or override each option came from. `lint.policyLayers` lists where the policy comes from. Without a policy it is empty, `lint.policy` has the defaults, and the text leaves them out.
 
 `explain` takes only paths, so it doesn't describe a rule. Each finding carries its message, limit, and advice, and the table below lists the rules.
+
+## Trying a Draft
+
+`previewLintDraft` takes a loaded workspace and the path of a [draft](../../configuration/lint-policy.md#try-a-draft), and returns a `LintDraftReport`. `skillset trial` parses arguments and prints that report as text or JSON. It holds no logic of its own, so another caller can use the same operation.
+
+The operation observes the workspace once with `observeForLint`. `lintObserved` then judges the same facts twice: with the policy as it is, for `baseline`, and with the policy that adoption would write, for `current`. The second policy is the root policy file's text after `editLintPolicy`, loaded through `loadLintPolicy` with a reader that returns that text for the one file. Adoption writes the same text, so a lint run after adoption reports what `current` reported.
+
+| Field | Meaning |
+| --- | --- |
+| `draft.rules` | Each rule the draft sets, whether it is selected, its setting on each side, and `notJudged` with the reason when a selected rule judged nothing |
+| `examples` | Each example of the declared packages, with `expect`, `actual`, and a `problem` when they differ |
+| `baseline`, `current` | Status, summary, incomplete rules, `renderFailure` when the workspace could not be rendered, and the coverage and findings of the selected rules. Each finding has its sources, `expansionPaths`, and `possiblePaths`. |
+| `comparison` | `added` findings only `current` has, `removed` ones only `baseline` has, `changed` ones whose severity or limit differs, with the earlier finding in `before`, `unchanged` ones of the selected rules, the sources of the first three, and `complete` |
+| `policy.changes` | The entries adoption would set in the policy file |
+| `policy.activates` | Each rule that nobody selected and that a newly declared package turns on, with its setting and where that comes from |
+| `digest` | A SHA-256 over the draft, the selection, each policy file and package manifest read, the facts, both reports, the policy text to write, and the rest of this report |
+| `status` | `ready`, `blocked` when an example of a needed package is wrong, or `incomplete` when either side is. `incomplete` wins. |
+| `adoption` | Present when adoption was asked for: `adopted`, `unchanged`, or `refused` with the reasons |
+
+Two findings are the same when the same rule reports the same units at the same file. A finding on both sides is `changed` when its severity or limit differs, and `unchanged` otherwise. `comparison.complete` is `false` when either report is `incomplete`, and adoption is then refused.
+
+An expansion path is an include chain from the unit to a file that is behind the finding. `compareFindings` in `packages/core/src/lint-draft-matches.ts` works out which ones are:
+
+- For a heading, the chains to each included file that has the heading. A heading that the skill writes itself has none.
+- For the size of a body, every chain, because each include adds to the size.
+- For a finding that points at a shared file, each reader's chain to it.
+- For a description, a file count, or a finding about authored text, none.
+
+`possiblePaths` lists the unit's includes when the facts can't say which one is behind the finding. That is so for a heading that no file has as written, for one that the files have more often than the rendered body does, for a condition that holds because a heading is missing, and for the output rules. The text output words these as `this skill includes`, and not as `through`.
+
+`parseLintPackage` and `loadLintPackage` take a reporter for example outcomes. With one, a wrong example is reported and the package still loads, which is how the preview can show what the rule would do. Without one, a wrong example is an error, as before.
+
+`editLintPolicy` splices entries into the text by position and reads the result back. It refuses when the result would not be exactly the old settings plus the new ones. The write goes through `prepareRepositoryMutationPath` and `publishAtomicFile`, so it stays inside the workspace, refuses links, and replaces the file in one step. Just before that step, adoption reads the draft and every policy file and package manifest in the digest again, loads the policy again, and refuses on any difference.
+
+`skillset trial` exits `0` for a preview that can be adopted, an adoption, or an adoption with nothing to write. It exits `1` when an example is wrong or adoption is refused, and `2` when the preview is incomplete.
 
 ## Capability Rules
 

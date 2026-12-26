@@ -23,7 +23,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | Flag | Family | Value | Meaning |
 | --- | --- | --- | --- |
 | `--activation` | `output` | `boolean` | Inspect bounded provider activation evidence for status or explain. |
-| `--adopt <value>...` | `mode` | `repeatable-value` | Select detected adoption candidates by stable id, or all. |
+| `--adopt <value>...` | `mode` | `repeatable-value` | Select what to adopt by stable id: detected adoption candidates, or all, for init; rules of a lint draft for trial. |
 | `--agent-runtime` | `mode` | `boolean` | Render provider agent-runtime hook guidance. |
 | `--all` | `selection` | `boolean` | Select every configured generated output rather than updated output. |
 | `--append` | `mutation` | `boolean` | Append to an existing pending change reason. |
@@ -71,6 +71,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--reason-file <value>` | `input` | `value` | Read change or release reason text from a file. |
 | `--ref <value>` | `selection` | `value` | Select a change or release record by reference. |
 | `--report <value>` | `output` | `value` | Write an additional command-owned report artifact without changing source truth. |
+| `--reviewed <value>` | `mutation` | `value` | Give the digest that a preview printed, so a write happens only if nothing reviewed has changed. |
 | `--root <value>` | `context` | `value` | Select the repository root; defaults to cwd or Git root according to the route. |
 | `--runner <value>` | `selection` | `value` | Select the hook runner syntax to print. |
 | `--schema` | `selection` | `boolean` | Show lookup schema facts. |

@@ -395,6 +395,98 @@ rules:
   eval/skill-coverage: warning
 ```
 
+## Try a Draft
+
+To see who a rule would affect before you turn it on, write the change as a draft and run `skillset trial`. A draft is a policy file anywhere in the workspace that has only `version`, `rules`, and the `packages` those rules come from:
+
+```yaml
+# drafts/tighten.yaml
+version: 1
+packages:
+  markers: ../lint/markers
+rules:
+  skill/description-budget: { max: 300 }
+  markers/alpha: warning
+```
+
+```bash
+skillset trial drafts/tighten.yaml
+```
+
+The preview renders the workspace once. Your policy as it is judges the result, and so does your policy with the draft's rules written into it. The preview then shows:
+
+- each rule the draft sets, with its setting before and with the draft
+- each example of the package rules it sets, with what the example expected and what it got
+- for each rule, how many findings there are now and with the draft, and each finding the draft adds or removes
+- each finding on both sides whose severity or limit is different, under `changed`, and the source of each one that stays the same, under `unchanged`
+- the includes behind a finding, such as `through .skillset/shared/wrap.md > .skillset/shared/alpha.md`
+- the sources whose findings differ, with `+` for a rule that starts to report the source, `-` for one that stops, and `~` for one whose severity or limit is different
+- whether lint passes, is blocked, or is incomplete, now and with the draft
+- the lines that adoption would write to the policy file, and every other rule that they turn on
+
+```text
+skill/description-budget: 1 finding now, 3 with the draft
+  added (2)
+    .skillset/skills/a1/SKILL.md
+      description is 350 characters; the limit is 300
+    .skillset/skills/b1/SKILL.md
+      description is 420 characters; the limit is 300
+  changed (1)
+    .skillset/skills/plain/SKILL.md
+      description is 520 characters; the limit is 300
+      warning over 500, then warning over 300
+
+lint status passed now, passed with the draft
+
+policy skillset.lint.yaml
+  would write rules.skill/description-budget: max 300
+
+reviewed: sha256:59e7…4b32
+skillset: preview only; to adopt these rules, run
+  skillset trial drafts/tighten.yaml --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
+```
+
+A preview writes nothing, runs nothing from the draft, and makes no network calls. `--adopt <rule>` tries only the rules you name, and can be repeated. `--json` gives the same report as data, with the schema `skillset.lint.draft@1`.
+
+For a heading, `through` lists only the includes whose file has it, and none when the skill writes the heading itself. For the size of a body it lists every include, because each one adds to the size. When the preview can't tell which include is behind a finding, as when a variable makes the heading, it says `this skill includes` for each of them instead.
+
+Some rules can't judge anything in a preview. `workspace/grant-widened` compares access with an earlier commit, which a preview doesn't have, and other rules may find nothing of the kind they judge. The preview says `not judged here` and why. That doesn't mean the rule would report nothing.
+
+Declaring a package turns on every rule it defines, each at its own default severity and limit. When you adopt one rule of a package that your policy doesn't declare yet, the others come on too, except those that are off by default. The preview lists each of them, whether or not it has findings:
+
+```text
+policy skillset.lint.yaml
+  would write packages.markers: ./lint/markers
+  would write rules.markers/alpha: warning
+  also turns on markers/beta: error (package default)
+```
+
+Adoption doesn't write a setting for those rules. Their findings appear under `other rules`. To keep one off, set it to `off` in the draft and select it too.
+
+### Adopt Rules From a Draft
+
+The preview ends with a digest and the command that adopts what you reviewed. The digest covers the draft, the selected rules, every policy file and package manifest that was read, the measured workspace, both reports, and everything else the preview shows. Adoption runs the preview again and writes only when the digest is the same:
+
+```bash
+skillset trial drafts/tighten.yaml --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
+```
+
+Adoption writes one file, the policy at the workspace root, and creates `skillset.lint.yaml` when there is none. It writes only the rules you name with `--adopt` and the `packages` entry each of them needs, which also turns on the package's other rules. Comments, order, spacing, and every other setting keep their bytes. A rule that already has options keeps the ones the draft doesn't set. The examples stay in the package manifest, which adoption doesn't change.
+
+Adoption refuses, writes nothing, and exits `1` when:
+
+- the digest is missing, or anything it covers has changed since the preview
+- an example of a package that a selected rule comes from is wrong
+- the draft, a policy file, or a package changed just before the policy file was written
+
+It exits `2` when a rule could not judge everything. The preview then says that the difference is not complete, shows the error when the workspace could not be rendered, and prints no digest. Fix what is incomplete first.
+
+Skillset can't edit every way of writing a policy without rewriting it. It says why and asks you to add the rules by hand when `rules` or `packages` has entries between braces or is an alias in YAML, when the setting it would replace has a comment or an anchor inside it, or when a JSON file has several entries on one line. It fills an empty `{}`. It refuses a policy file that isn't valid UTF-8.
+
+Running the same adoption again writes nothing and exits `0`, because the policy already says what the draft asks.
+
+A draft can't have `extends` or `overrides`. Put those in the policy itself.
+
 ## See What Applies
 
 `skillset explain <path>` lists each rule's setting for that path and where each option comes from:
