@@ -871,7 +871,7 @@ test("SET-289: shutdown cancels operations queued behind an active run", async (
   ]);
 });
 
-test("SET-289: dev --jsonl terminates a real controlled stream without human output", async () => {
+test.each(["SIGTERM", "SIGHUP"] as const)("SET-289: dev --jsonl terminates a real controlled stream on %s without human output", async (signal) => {
   const root = await createTestFixtureRoot("skillset-dev-jsonl-");
   await expect(runSkillsetCli("init", "--root", root, "--yes")).resolves.toMatchObject({ exitCode: 0 });
   const proc = Bun.spawn({
@@ -890,7 +890,7 @@ test("SET-289: dev --jsonl terminates a real controlled stream without human out
       "dev watch initial operation JSONL event",
       () => jsonlHasEvent(stdout.text, "operation")
     );
-    proc.kill("SIGTERM");
+    proc.kill(signal);
     const [stderr, exitCode] = await Promise.all([
       new Response(proc.stderr).text(),
       proc.exited,

@@ -26,7 +26,49 @@ import {
 } from "./change-ledger-write";
 import { renameDirectoryNoReplace } from "./directory-rename-no-replace";
 import { supportsGeneratedFileModes } from "./generated-file-mode";
-import { compareStrings, isAncestorPath, isPathInside, logicalDiagnosticPath } from "./path";
+import { claimJournalRecovery } from "./workspace-transaction-claim";
+import {
+  clearCopyRecord,
+  recordCopyIntent,
+  recordCopyTarget,
+} from "./workspace-transaction-copy-record";
+import { trackInterruptibleWork } from "./workspace-transaction-interrupt";
+import {
+  assessInterruptedJournal,
+  listCaseStagingDirectories,
+} from "./workspace-transaction-recovery";
+import {
+  describeUnresolvedJournal,
+  escapeTerminalText,
+  entriesHaveSameContent,
+  isBlockingJournal,
+  removeAbandonedJournal,
+  removeJournalDirectory,
+} from "./workspace-transaction-leftover";
+import {
+  createJournalOwner,
+  inspectWorkspaceTransactionJournals,
+  isAbandonedUnverifiedJournal,
+  JOURNAL_APPENDS_DIRECTORY,
+  JOURNAL_MANIFEST_FILE,
+  JOURNAL_SETTLED_FILE,
+  JOURNAL_STAGED_FILE,
+  journalEntryName,
+  journalMarkerExists,
+  lstatOptional,
+  publishJournalAppend,
+  publishJournalManifest,
+  publishJournalMarker,
+  recordReturnedPreimage,
+  releaseJournalOwner,
+  sha256Hex,
+  WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX,
+  WORKSPACE_TRANSACTION_JOURNAL_PREFIX,
+  type WorkspaceTransactionJournalFinding,
+  type WorkspaceTransactionJournalManifest,
+  type WorkspaceTransactionJournalOwner,
+} from "./workspace-transaction-journal";
+import { compareStrings, isAncestorPath, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import {
   prepareRepositoryMutationPath,
   RepositoryMutationError,
@@ -165,6 +207,10 @@ export interface WorkspaceTransactionTestHooks {
   /** Fires immediately before an atomic directory install is attempted. */
   readonly beforeDirectoryInstall?: (path: string) => Promise<void> | void;
   readonly beforeWriteInstall?: (path: string) => Promise<void> | void;
+  /** Fires before each existing entry moves into the journal. */
+  readonly beforePreimageStage?: (path: string, index: number) => Promise<void> | void;
+  /** Fires after the commit point, before the journal is removed. */
+  readonly beforeJournalRemoval?: () => Promise<void> | void;
   /**
    * Simulates a `link` failure for one file install. A returned error is
    * treated exactly as if the real `link` call had thrown it.
@@ -185,6 +231,11 @@ export interface WorkspaceTransactionTestHooks {
 }
 
 export interface WorkspaceTransactionOptions {
+  /**
+   * Stops the transaction before its next operation and rolls it back. Once
+   * every operation has applied the signal is no longer consulted.
+   */
+  readonly signal?: AbortSignal;
   /**
    * Test-only deterministic fault injection.
    *
@@ -215,6 +266,92 @@ export class WorkspaceTransactionRollbackError extends Error {
     this.originalError = originalError;
     this.rollbackFailures = rollbackFailures;
   }
+}
+
+/** Another process is writing this workspace right now. */
+export class WorkspaceTransactionBusyError extends Error {
+  public readonly journal: string;
+
+  public constructor(journal: string, owner: WorkspaceTransactionJournalOwner | undefined) {
+    super(
+      `skillset: another skillset operation is writing this workspace${
+        owner === undefined ? "" : ` (process ${owner.pid}, started ${owner.startedAt})`
+      }; wait for it to finish, then run the command again (journal ${journal})${
+        owner === undefined
+          ? ""
+          : `\n  if process ${owner.pid} is not a skillset command, that operation ended early and its process id was given to another program: run the command again once process ${owner.pid} has ended, or move the files under ${journal}/preimages back to the paths recorded in ${journal}/journal.json and delete ${journal}`
+      }`
+    );
+    this.name = "WorkspaceTransactionBusyError";
+    this.journal = journal;
+  }
+}
+
+/**
+ * A directory left by an unfinished operation holds workspace files and
+ * cannot be rolled back automatically. Nothing is written until the user has
+ * dealt with it; the message names each directory, what it holds and what to
+ * do.
+ */
+export class WorkspaceTransactionBlockedError extends Error {
+  public readonly journals: readonly string[];
+
+  public constructor(findings: readonly WorkspaceTransactionJournalFinding[]) {
+    super(findings.map((finding) => describeUnresolvedJournal(finding).trimEnd()).join("\n"));
+    this.name = "WorkspaceTransactionBlockedError";
+    this.journals = findings.map((finding) => finding.journal);
+  }
+}
+
+/**
+ * An interrupted operation was rolled back at the start of this transaction.
+ * The workspace is back in its earlier state, which is not the state the
+ * caller planned from, so the caller's operation did not run.
+ */
+export class WorkspaceTransactionRecoveredError extends Error {
+  public readonly journals: readonly string[];
+
+  public constructor(journals: readonly string[]) {
+    super(
+      `skillset: rolled back an interrupted skillset operation (${journals.join(", ")}); the workspace is back in its earlier state, run the command again`
+    );
+    this.name = "WorkspaceTransactionRecoveredError";
+    this.journals = journals;
+  }
+}
+
+/** An interrupted operation could not be rolled back in full; its journal is kept. */
+export class WorkspaceTransactionRecoveryError extends Error {
+  public readonly failures: readonly string[];
+  public readonly journal: string;
+
+  public constructor(journal: string, failures: readonly string[]) {
+    super(
+      `skillset: could not finish rolling back an interrupted skillset operation; ${escapeTerminalText(journal)} still holds what was not restored:\n${failures
+        .map((failure) => `  ${escapeTerminalText(failure)}`)
+        .join("\n")}\nmove the entry that occupies each listed path aside, then run the command again`
+    );
+    this.name = "WorkspaceTransactionRecoveryError";
+    this.failures = failures;
+    this.journal = journal;
+  }
+}
+
+/** What `recoverWorkspaceTransactions` found and did. */
+export interface WorkspaceTransactionRecoveryReport {
+  /** Journals of interrupted operations that were rolled back. */
+  readonly rolledBack: readonly string[];
+  /**
+   * Journals that only needed removing: those of finished operations, and
+   * those without a usable record that held no workspace entries.
+   */
+  readonly settled: readonly string[];
+  /**
+   * Journals left untouched because they cannot be verified on this host.
+   * One that still holds entries stops the next transaction.
+   */
+  readonly unresolved: readonly WorkspaceTransactionJournalFinding[];
+  readonly workspaceRoot: string;
 }
 
 interface NormalizedPath {
@@ -301,6 +438,8 @@ interface AppliedMove {
 }
 
 interface AppliedCopy {
+  /** The installed copy no longer matches its source, so rollback leaves it. */
+  readonly changed?: boolean;
   currentPath: string;
   readonly copy: NormalizedCopy;
   readonly stagingPath: string;
@@ -324,6 +463,8 @@ interface CreatedDirectory {
 }
 
 interface TransactionState {
+  /** Throws when the transaction was asked to stop; a no-op during recovery. */
+  readonly checkInterrupt: () => void;
   readonly appliedAppends: AppliedAppend[];
   readonly appliedCopies: AppliedCopy[];
   readonly appliedMoves: AppliedMove[];
@@ -348,12 +489,24 @@ const transactionError = (message: string): Error =>
  * after a late write, move, delete, or injected failure without following
  * symlinks or touching paths outside the workspace.
  */
-export async function applyWorkspaceTransaction(
+export function applyWorkspaceTransaction(
   workspaceRoot: string,
   plan: WorkspaceTransactionPlan,
   options: WorkspaceTransactionOptions = {}
 ): Promise<WorkspaceTransactionReport> {
+  return trackInterruptibleWork(options.signal, (checkInterrupt) =>
+    runWorkspaceTransaction(workspaceRoot, plan, options, checkInterrupt)
+  );
+}
+
+async function runWorkspaceTransaction(
+  workspaceRoot: string,
+  plan: WorkspaceTransactionPlan,
+  options: WorkspaceTransactionOptions,
+  checkInterrupt: () => void
+): Promise<WorkspaceTransactionReport> {
   const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
+  await settleEarlierTransactions(resolvedWorkspaceRoot);
   const prepared = preparePlan(resolvedWorkspaceRoot, plan);
   await options.testHooks?.beforeInitialInspection?.();
   const initialEntries = await inspectInitialEntries(
@@ -381,30 +534,46 @@ export async function applyWorkspaceTransaction(
   assertCopyTargetCollisions(prepared, initialEntries);
   await assertMoveTargetCollisions(prepared, initialEntries);
 
+  checkInterrupt();
+  const owner = createJournalOwner();
   const state: TransactionState = {
     appliedAppends: [],
     appliedCopies: [],
     appliedMoves: [],
     appliedWrites: [],
     caseStagingDirectories: [],
+    checkInterrupt,
     createdDirectories: [],
     journalPath: await mkdtemp(
-      nodePath.join(resolvedWorkspaceRoot, ".skillset-workspace-transaction-")
-    ),
+      nodePath.join(resolvedWorkspaceRoot, WORKSPACE_TRANSACTION_JOURNAL_PREFIX)
+    ).catch((error: unknown) => {
+      releaseJournalOwner(owner);
+      throw error;
+    }),
     latePreimages: [],
     preimages: new Map(),
     supersededPreimagePaths: new Set(),
     workspaceRoot: resolvedWorkspaceRoot,
   };
+  let committed = false;
 
   try {
+    const preimagePaths = planPreimagePaths(prepared, initialEntries);
+    // The path mapping is on disk before the first entry leaves its place.
+    await publishJournalManifest(
+      resolvedWorkspaceRoot,
+      state.journalPath,
+      await describeJournal(resolvedWorkspaceRoot, prepared, preimagePaths, owner)
+    );
     await mkdir(nodePath.join(state.journalPath, "late-preimages"));
     await mkdir(nodePath.join(state.journalPath, "preimages"));
     await mkdir(nodePath.join(state.journalPath, "copies"));
     await mkdir(nodePath.join(state.journalPath, "writes"));
+    await mkdir(nodePath.join(state.journalPath, JOURNAL_APPENDS_DIRECTORY));
     await stageCopies(state, prepared.copies);
-    await stagePreimages(state, prepared, initialEntries);
+    await stagePreimages(state, preimagePaths, options.testHooks);
     await assertExpectedSourceTrees(state, prepared);
+    await publishJournalMarker(state.journalPath, JOURNAL_STAGED_FILE);
     await applyCopies(
       state,
       prepared.copies,
@@ -429,7 +598,19 @@ export async function applyWorkspaceTransaction(
     }
     await assertReadOnlyInputs(resolvedWorkspaceRoot, readOnlyInputs);
     await assertDirectoryFileAbsence(resolvedWorkspaceRoot, plan.absentDirectoryFiles ?? []);
-    await cleanupCommittedTransaction(state);
+    checkInterrupt();
+    // The commit point: from here a later run finishes the cleanup and never
+    // rolls back.
+    await publishJournalMarker(state.journalPath, JOURNAL_SETTLED_FILE);
+    committed = true;
+    await options.testHooks?.beforeJournalRemoval?.();
+    try {
+      await cleanupCommittedTransaction(state);
+    } catch {
+      // The write is complete and the entries it replaced may already be
+      // gone, so there is nothing to roll back to. The journal is marked as
+      // finished and the next write removes what is left of it.
+    }
     return {
       appendedPaths: [...new Set(state.appliedAppends.map((append) => append.path.relative))].toSorted(compareStrings),
       operations: prepared.operations,
@@ -437,6 +618,10 @@ export async function applyWorkspaceTransaction(
       workspaceRoot: resolvedWorkspaceRoot,
     };
   } catch (error) {
+    if (committed) throw error;
+    // Publishing the commit point can fail after the marker appeared. Take it
+    // back first, so an interruption during this rollback is rolled back too.
+    await rm(nodePath.join(state.journalPath, JOURNAL_SETTLED_FILE), { force: true });
     const rollbackFailures = await rollbackTransaction(
       state,
       options.testHooks
@@ -445,6 +630,294 @@ export async function applyWorkspaceTransaction(
       throw new WorkspaceTransactionRollbackError(error, rollbackFailures);
     }
     throw error;
+  } finally {
+    releaseJournalOwner(owner);
+  }
+}
+
+/**
+ * Lists the transaction journals left at a workspace root without changing
+ * anything. Read-only commands report these; they never recover.
+ */
+export async function inspectWorkspaceTransactions(
+  workspaceRoot: string
+): Promise<readonly WorkspaceTransactionJournalFinding[]> {
+  return inspectWorkspaceTransactionJournals(await resolveWorkspaceRoot(workspaceRoot));
+}
+
+/**
+ * Puts a workspace back after an operation that never finished.
+ *
+ * A journal whose owning process is gone, on this host, is rolled back with
+ * the transaction's own rollback: entries the operation installed leave, and
+ * every entry it had set aside returns to its path. A journal of a finished
+ * operation is removed. A running owner refuses with
+ * `WorkspaceTransactionBusyError`. A journal without a manifest this user
+ * sealed, or from another host, is never acted on: it is returned in
+ * `unresolved` and left alone, except that one which holds no workspace
+ * entries and whose owner is not running here is removed.
+ */
+export function recoverWorkspaceTransactions(
+  workspaceRoot: string
+): Promise<WorkspaceTransactionRecoveryReport> {
+  return trackInterruptibleWork(undefined, async () =>
+    recoverResolvedWorkspace(await resolveWorkspaceRoot(workspaceRoot))
+  );
+}
+
+async function recoverResolvedWorkspace(
+  workspaceRoot: string
+): Promise<WorkspaceTransactionRecoveryReport> {
+  const findings = await inspectWorkspaceTransactionJournals(workspaceRoot);
+  const rolledBack: string[] = [];
+  const settled: string[] = [];
+  const unresolved: WorkspaceTransactionJournalFinding[] = [];
+  if (findings.length === 0) return { rolledBack, settled, unresolved, workspaceRoot };
+  const active = findings.find((finding) => finding.state === "active");
+  if (active !== undefined) {
+    throw new WorkspaceTransactionBusyError(active.journal, active.owner);
+  }
+  for (const finding of findings) {
+    const journalPath = nodePath.join(workspaceRoot, finding.journal);
+    if (finding.manifest === undefined || (finding.state !== "settled" && finding.state !== "interrupted")) {
+      if (isAbandonedUnverifiedJournal(finding)) {
+        if (!(await removeAbandonedJournal(journalPath))) {
+          // Entries arrived while it was being removed: a write is starting.
+          throw new WorkspaceTransactionBusyError(finding.journal, undefined);
+        }
+        settled.push(finding.journal);
+      } else {
+        unresolved.push(finding);
+      }
+      continue;
+    }
+    const claim = await claimJournalRecovery(journalPath);
+    if (claim.kind === "held") throw new WorkspaceTransactionBusyError(finding.journal, undefined);
+    // Another run finished this recovery since the journal was inspected.
+    // It may have put entries back after this run read the workspace, so the
+    // caller starts over just as if this run had done it.
+    if (claim.kind === "gone") {
+      if (finding.state === "interrupted") rolledBack.push(finding.journal);
+      continue;
+    }
+    try {
+      const interrupted = finding.state === "interrupted";
+      if ((await lstatOptional(nodePath.join(journalPath, JOURNAL_MANIFEST_FILE))) === undefined) {
+        if (interrupted) rolledBack.push(finding.journal);
+        continue;
+      }
+      if (finding.state === "settled" || (await journalMarkerExists(journalPath, JOURNAL_SETTLED_FILE))) {
+        await removeSettledJournal(workspaceRoot, journalPath, finding.manifest);
+        (interrupted ? rolledBack : settled).push(finding.journal);
+        continue;
+      }
+      const state = await rebuildInterruptedState(workspaceRoot, journalPath, finding.manifest);
+      const failures = await rollbackTransaction(state, undefined);
+      if (failures.length > 0) {
+        throw new WorkspaceTransactionRecoveryError(finding.journal, failures);
+      }
+      rolledBack.push(finding.journal);
+    } finally {
+      await claim.release();
+    }
+  }
+  return { rolledBack, settled, unresolved, workspaceRoot };
+}
+
+async function removeSettledJournal(
+  workspaceRoot: string,
+  journalPath: string,
+  manifest: WorkspaceTransactionJournalManifest
+): Promise<void> {
+  for (const move of manifest.moves) {
+    if (!move.caseOnly) continue;
+    const parent = nodePath.dirname(normalizePath(workspaceRoot, move.to).absolute);
+    for (const directory of await listCaseStagingDirectories(parent)) {
+      // Only an empty staging directory is removed; anything in it stays.
+      await rmdir(directory).catch(() => undefined);
+    }
+  }
+  await removeJournalDirectory(journalPath);
+}
+
+/** Rebuilds the in-memory state the rollback needs from the manifest and the disk. */
+async function rebuildInterruptedState(
+  workspaceRoot: string,
+  journalPath: string,
+  manifest: WorkspaceTransactionJournalManifest
+): Promise<TransactionState> {
+  const assessment = await assessInterruptedJournal(workspaceRoot, journalPath, manifest);
+  const preimages = new Map<string, Preimage>();
+  for (const index of assessment.heldPreimages) {
+    const record = manifest.preimages[index];
+    if (record === undefined) continue;
+    const path = normalizePath(workspaceRoot, record.path);
+    preimages.set(path.relative, {
+      journalPath: nodePath.join(journalPath, "preimages", record.name),
+      path,
+    });
+  }
+  const appliedWrites: AppliedWrite[] = [];
+  for (const index of assessment.appliedWrites) {
+    const record = manifest.writes[index];
+    if (record === undefined) continue;
+    const path = normalizePath(workspaceRoot, record.path);
+    appliedWrites.push({
+      currentPath: path.absolute,
+      stagingPath: nodePath.join(journalPath, "writes", record.name),
+      // The assessment matched the installed bytes to the manifest, so the
+      // rollback takes the file back without a second ownership probe.
+      write: { content: "", operation: { kind: "write", path: path.relative }, path },
+    });
+  }
+  const latePreimages: Preimage[] = [];
+  for (const index of assessment.latePreimages) {
+    const record = manifest.writes[index];
+    if (record === undefined) continue;
+    latePreimages.push({
+      journalPath: nodePath.join(journalPath, "late-preimages", record.name),
+      path: normalizePath(workspaceRoot, record.path),
+    });
+  }
+  const appliedMoves: AppliedMove[] = [];
+  for (const applied of assessment.appliedMoves) {
+    const record = manifest.moves[applied.index];
+    if (record === undefined) continue;
+    const from = normalizePath(workspaceRoot, record.from);
+    const to = normalizePath(workspaceRoot, record.to);
+    const preimage = preimages.get(from.relative);
+    if (preimage === undefined) continue;
+    appliedMoves.push({
+      currentPath: applied.currentPath,
+      move: { from, operation: { from: from.relative, kind: "move", to: to.relative }, to },
+      preimage,
+    });
+  }
+  const appliedCopies: AppliedCopy[] = [];
+  for (const index of [...assessment.appliedCopies, ...assessment.changedCopies]) {
+    const record = manifest.copies[index];
+    if (record === undefined) continue;
+    const from = normalizePath(workspaceRoot, record.from);
+    const to = normalizePath(workspaceRoot, record.to);
+    appliedCopies.push({
+      ...(assessment.changedCopies.includes(index) ? { changed: true } : {}),
+      copy: { from, operation: { from: from.relative, kind: "copy", to: to.relative }, to },
+      currentPath: to.absolute,
+      stagingPath: nodePath.join(journalPath, "copies", record.name),
+    });
+  }
+  return {
+    appliedAppends: assessment.appliedAppends.map((append) => ({
+      lines: append.lines,
+      path: normalizePath(workspaceRoot, append.path),
+    })),
+    appliedCopies,
+    appliedMoves,
+    appliedWrites,
+    caseStagingDirectories: [...assessment.caseStagingDirectories],
+    checkInterrupt: () => undefined,
+    createdDirectories: assessment.createdDirectories.map((directory) => ({ ...directory })),
+    journalPath,
+    latePreimages,
+    preimages,
+    supersededPreimagePaths: new Set(),
+    workspaceRoot,
+  };
+}
+
+/** Everything a later run needs to map the journal back onto the workspace. */
+async function describeJournal(
+  workspaceRoot: string,
+  prepared: PreparedPlan,
+  preimagePaths: readonly NormalizedPath[],
+  owner: WorkspaceTransactionJournalOwner
+): Promise<Omit<WorkspaceTransactionJournalManifest, "schemaVersion">> {
+  const installed = [
+    ...prepared.moves.map((move) => move.to.absolute),
+    ...prepared.copies.map((copy) => copy.to.absolute),
+  ];
+  const candidates = new Set<string>();
+  const collect = async (start: string): Promise<void> => {
+    for (
+      let current = start;
+      current !== workspaceRoot && isPathInside(workspaceRoot, current);
+      current = nodePath.dirname(current)
+    ) {
+      if (candidates.has(current)) break;
+      if (installed.some((path) => isPathInside(path, current, { allowEqual: true }))) continue;
+      // A file here is replaced by a directory when the plan writes below it.
+      if ((await lstatOptional(current))?.isDirectory() === true) break;
+      candidates.add(current);
+    }
+  };
+  for (const target of [
+    ...installed,
+    ...prepared.writes.map((write) => write.path.absolute),
+    ...prepared.appends.map((append) =>
+      append.newFile === undefined ? append.path.absolute : nodePath.join(append.path.absolute, "file")
+    ),
+  ]) {
+    await collect(nodePath.dirname(target));
+  }
+  const writes = [];
+  for (const [index, write] of prepared.writes.entries()) {
+    const move = prepared.moves.find(
+      (candidate) =>
+        candidate.to.relative === write.path.relative ||
+        isAncestorPath(candidate.to.relative, write.path.relative)
+    );
+    const movedSource = move === undefined
+      ? undefined
+      : nodePath.join(move.from.absolute, nodePath.relative(move.to.absolute, write.path.absolute));
+    writes.push({
+      expectedAbsent: write.expectedAbsent === true,
+      name: journalEntryName(index, write.path.absolute),
+      path: toLogicalDiagnosticPath(write.path.relative),
+      replacesInstalledEntry:
+        movedSource !== undefined && (await lstatOptional(movedSource)) !== undefined,
+      sha256: sha256Hex(write.content),
+    });
+  }
+  return {
+    copies: prepared.copies.map((copy, index) => ({
+      from: toLogicalDiagnosticPath(copy.from.relative),
+      name: journalEntryName(index, copy.to.absolute),
+      to: toLogicalDiagnosticPath(copy.to.relative),
+    })),
+    createdDirectoryCandidates: [...candidates]
+      .map((path) => toLogicalDiagnosticPath(nodePath.relative(workspaceRoot, path)))
+      .toSorted((left, right) => left.length - right.length || compareStrings(left, right)),
+    moves: prepared.moves.map((move) => ({
+      caseOnly: isCaseOnlyMove(move),
+      from: toLogicalDiagnosticPath(move.from.relative),
+      to: toLogicalDiagnosticPath(move.to.relative),
+    })),
+    owner,
+    preimages: preimagePaths.map((path, index) => ({
+      name: journalEntryName(index, path.absolute),
+      path: toLogicalDiagnosticPath(path.relative),
+    })),
+    writes,
+  };
+}
+
+/**
+ * Deals with journals an earlier transaction left at this root before a new
+ * one starts. A running owner refuses the new transaction. A finished journal
+ * is removed. An interrupted one is rolled back, and the new transaction then
+ * stops: its plan was made from the interrupted state, so the caller runs
+ * again. A journal that cannot be verified and still holds workspace entries
+ * refuses the new transaction: writing on would leave those entries stranded
+ * while the workspace moves on without them.
+ */
+async function settleEarlierTransactions(workspaceRoot: string): Promise<void> {
+  const report = await recoverResolvedWorkspace(workspaceRoot);
+  const blocking = report.unresolved.filter(isBlockingJournal);
+  if (blocking.length > 0) {
+    throw new WorkspaceTransactionBlockedError(blocking);
+  }
+  if (report.rolledBack.length > 0) {
+    throw new WorkspaceTransactionRecoveredError(report.rolledBack);
   }
 }
 
@@ -976,10 +1449,11 @@ async function stageCopies(
   copies: readonly NormalizedCopy[]
 ): Promise<void> {
   for (const [index, copy] of copies.entries()) {
+    state.checkInterrupt();
     const stagingPath = nodePath.join(
       state.journalPath,
       "copies",
-      `${String(index).padStart(6, "0")}-${nodePath.basename(copy.to.absolute)}`
+      journalEntryName(index, copy.to.absolute)
     );
     await cp(copy.from.absolute, stagingPath, {
       errorOnExist: true,
@@ -1002,6 +1476,7 @@ async function applyCopies(
   operations: readonly WorkspaceTransactionOperation[]
 ): Promise<void> {
   for (const copy of copies) {
+    state.checkInterrupt();
     await invokeApplyHook(hooks, operations, copy.operation);
     await ensureSafeParent(state, copy.to, hooks);
     const applied = state.appliedCopies.find(
@@ -1011,6 +1486,7 @@ async function applyCopies(
       throw transactionError(`missing staged copy: ${copy.from.relative}`);
     }
     const outcome = await installWithoutReplacing(
+      state.journalPath,
       hooks,
       applied.currentPath,
       copy.to
@@ -1025,11 +1501,15 @@ async function applyCopies(
   }
 }
 
-async function stagePreimages(
-  state: TransactionState,
+/**
+ * The entries a transaction moves into its journal, in staging order. The
+ * journal manifest records the same order, so it must stay a pure function of
+ * the plan and the initial inspection.
+ */
+function planPreimagePaths(
   prepared: PreparedPlan,
   entries: ReadonlyMap<string, Awaited<ReturnType<typeof inspectPath>>>
-): Promise<void> {
+): readonly NormalizedPath[] {
   const paths = new Map<string, NormalizedPath>();
   for (const move of prepared.moves) {
     paths.set(move.from.relative, move.from);
@@ -1060,14 +1540,23 @@ async function stagePreimages(
     }
   }
 
-  const orderedPaths = [...paths.values()].toSorted((left, right) =>
+  return [...paths.values()].toSorted((left, right) =>
     compareStrings(left.relative, right.relative)
   );
+}
+
+async function stagePreimages(
+  state: TransactionState,
+  orderedPaths: readonly NormalizedPath[],
+  hooks: WorkspaceTransactionTestHooks | undefined
+): Promise<void> {
   for (const [index, path] of orderedPaths.entries()) {
+    state.checkInterrupt();
+    await hooks?.beforePreimageStage?.(path.relative, index);
     const journalPath = nodePath.join(
       state.journalPath,
       "preimages",
-      `${String(index).padStart(6, "0")}-${nodePath.basename(path.absolute)}`
+      journalEntryName(index, path.absolute)
     );
     await rename(path.absolute, journalPath);
     state.preimages.set(path.relative, { journalPath, path });
@@ -1104,6 +1593,7 @@ async function applyMoves(
   operations: readonly WorkspaceTransactionOperation[]
 ): Promise<void> {
   for (const move of moves) {
+    state.checkInterrupt();
     await invokeApplyHook(hooks, operations, move.operation);
     await assertMoveSourceStayedVacant(state, move);
     await ensureSafeParent(state, move.to, hooks);
@@ -1122,7 +1612,7 @@ async function applyMoves(
       const caseStagingDirectory = await mkdtemp(
         nodePath.join(
           nodePath.dirname(move.to.absolute),
-          ".skillset-workspace-case-"
+          WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX
         )
       );
       const stagingPath = nodePath.join(
@@ -1135,6 +1625,7 @@ async function applyMoves(
       Object.assign(applied, { caseStagingDirectory });
     }
     const outcome = await installWithoutReplacing(
+      state.journalPath,
       hooks,
       applied.currentPath,
       move.to
@@ -1179,6 +1670,7 @@ async function applyAppends(
   hooks: WorkspaceTransactionTestHooks | undefined
 ): Promise<void> {
   for (const append of prepared.appends) {
+    state.checkInterrupt();
     await invokeApplyHook(hooks, prepared.operations, append.operation);
     // Ledger events may only describe fresh files this transaction still owns.
     for (const write of state.appliedWrites) {
@@ -1208,6 +1700,7 @@ async function applyAppends(
       // Lease loss must fail inside the transaction so installed source and
       // generated writes are rolled back before the command returns.
       await append.newFile.assertOwned?.();
+      await recordAppendIntent(state, target, records, 0);
       const lines = await appendOwnedJsonlRecords(target.absolute, records);
       state.appliedAppends.push({ lines, path: target });
       continue;
@@ -1226,12 +1719,29 @@ async function applyAppends(
         `append target does not end with a newline: ${append.path.relative}`
       );
     }
-    const lines = await appendOwnedJsonlRecords(
-      append.path.absolute,
-      append.records(current)
-    );
+    const records = append.records(current);
+    await recordAppendIntent(state, append.path, records, Buffer.byteLength(current, "utf8"));
+    const lines = await appendOwnedJsonlRecords(append.path.absolute, records);
     state.appliedAppends.push({ lines, path: append.path });
   }
+}
+
+/**
+ * Publishes what an append is about to add before it adds it, so a later run
+ * can remove exactly those lines after an interruption.
+ */
+async function recordAppendIntent(
+  state: TransactionState,
+  path: NormalizedPath,
+  records: readonly object[],
+  offset: number
+): Promise<void> {
+  if (records.length === 0) return;
+  await publishJournalAppend(state.journalPath, state.appliedAppends.length, {
+    lines: records.map((record) => JSON.stringify(record)),
+    offset,
+    path: toLogicalDiagnosticPath(path.relative),
+  });
 }
 
 async function applyWrites(
@@ -1240,6 +1750,7 @@ async function applyWrites(
   hooks: WorkspaceTransactionTestHooks | undefined
 ): Promise<void> {
   for (const [index, write] of prepared.writes.entries()) {
+    state.checkInterrupt();
     await invokeApplyHook(hooks, prepared.operations, write.operation);
     await ensureSafeParent(state, write.path, hooks);
     const currentEntry = await inspectPath(state.workspaceRoot, write.path);
@@ -1268,7 +1779,7 @@ async function applyWrites(
       const journalPath = nodePath.join(
         state.journalPath,
         "late-preimages",
-        `${String(index).padStart(6, "0")}-${nodePath.basename(write.path.absolute)}`
+        journalEntryName(index, write.path.absolute)
       );
       await rename(write.path.absolute, journalPath);
       state.latePreimages.push({ journalPath, path: write.path });
@@ -1276,7 +1787,7 @@ async function applyWrites(
     const stagingPath = nodePath.join(
       state.journalPath,
       "writes",
-      `${String(index).padStart(6, "0")}-${nodePath.basename(write.path.absolute)}`
+      journalEntryName(index, write.path.absolute)
     );
     await writeFile(stagingPath, write.content);
     if (write.expectedContent !== undefined && write.mode === undefined && preimage !== undefined) {
@@ -1293,6 +1804,7 @@ async function applyWrites(
     state.appliedWrites.push(applied);
     await hooks?.beforeWriteInstall?.(write.path.relative);
     const outcome = await installWithoutReplacing(
+      state.journalPath,
       hooks,
       applied.currentPath,
       write.path,
@@ -1321,6 +1833,7 @@ async function applyWrites(
  * Bun FFI and fail closed when that guarantee is unavailable.
  */
 async function installWithoutReplacing(
+  journalPath: string,
   hooks: WorkspaceTransactionTestHooks | undefined,
   sourcePath: string,
   target: NormalizedPath,
@@ -1350,6 +1863,7 @@ async function installWithoutReplacing(
       // giving up content atomicity on those volumes only — matching the
       // non-transactional write path's `wx` convention.
       const outcome = await installFileByExclusiveCreate(
+        journalPath,
         hooks,
         sourcePath,
         target,
@@ -1358,6 +1872,9 @@ async function installWithoutReplacing(
       if (outcome === "occupied") {
         return "occupied";
       }
+      await rm(sourcePath);
+      await clearCopyRecord(journalPath, sourcePath);
+      return "installed";
     }
     await rm(sourcePath);
     return "installed";
@@ -1383,6 +1900,7 @@ function isHardLinkUnsupported(error: unknown): boolean {
 }
 
 async function installFileByExclusiveCreate(
+  journalPath: string,
   hooks: WorkspaceTransactionTestHooks | undefined,
   sourcePath: string,
   target: NormalizedPath,
@@ -1390,9 +1908,11 @@ async function installFileByExclusiveCreate(
 ): Promise<"installed" | "occupied"> {
   const content = await readFile(sourcePath);
   let handle: Awaited<ReturnType<typeof open>>;
+  await recordCopyIntent(journalPath, sourcePath);
   try {
     handle = await open(target.absolute, "wx");
   } catch (error) {
+    await clearCopyRecord(journalPath, sourcePath);
     if (isAlreadyExists(error)) {
       return "occupied";
     }
@@ -1402,6 +1922,7 @@ async function installFileByExclusiveCreate(
   // must remove it, or a failed transaction leaves a partial file that blocks
   // preimage restore during rollback.
   try {
+    await recordCopyTarget(journalPath, sourcePath, await handle.stat());
     const injectedWriteFailure = hooks?.failExclusiveCreateWrite?.(
       target.relative
     );
@@ -1419,6 +1940,7 @@ async function installFileByExclusiveCreate(
   } catch (error) {
     await handle.close().catch(() => undefined);
     await rm(target.absolute, { force: true });
+    await clearCopyRecord(journalPath, sourcePath);
     throw error;
   }
   return "installed";
@@ -1560,7 +2082,7 @@ async function cleanupCommittedTransaction(
   for (const path of [...state.caseStagingDirectories].toReversed()) {
     await removeEmptyDirectory(path);
   }
-  await rm(state.journalPath, { force: true, recursive: true });
+  await removeJournalDirectory(state.journalPath);
 }
 
 async function removeEmptyOperationAncestors(
@@ -1651,17 +2173,28 @@ async function rollbackTransaction(
       }
     );
   }
+  // A move whose tree still lacks one of its own files stays in place: undoing
+  // it would take away the path that file has to go back to.
+  const keptMoves = new Set<AppliedMove>();
   for (const preimage of [...state.latePreimages].toReversed()) {
+    const move = state.appliedMoves.find((candidate) =>
+      isPathInside(candidate.move.to.absolute, preimage.path.absolute, { allowEqual: true })
+    );
+    let restored = false;
     await run(
       { kind: "restore-preimage", path: preimage.path.relative },
       async () => {
         await ensureSafeParent(state, preimage.path);
         await restorePreimageWithoutOverwrite(state, hooks, preimage);
+        restored = true;
       }
     );
+    if (move === undefined || restored) continue;
+    keptMoves.add(move);
+    preserveCreatedDirectoryAncestors(state, move.move.to.absolute);
   }
   for (const move of [...state.appliedMoves].toReversed()) {
-    if (move.currentPath === move.preimage.journalPath) {
+    if (move.currentPath === move.preimage.journalPath || keptMoves.has(move)) {
       continue;
     }
     await run(
@@ -1671,6 +2204,11 @@ async function rollbackTransaction(
         move.currentPath = move.preimage.journalPath;
       }
     );
+    if (move.currentPath === move.preimage.journalPath) continue;
+    // The entry never came back to the journal, so there is nothing to put
+    // back at the old path until a later recovery undoes this move.
+    keptMoves.add(move);
+    preserveCreatedDirectoryAncestors(state, move.currentPath);
   }
   for (const copy of [...state.appliedCopies].toReversed()) {
     if (copy.currentPath === copy.stagingPath) {
@@ -1679,13 +2217,28 @@ async function rollbackTransaction(
     await run(
       { kind: "restore-copy", path: copy.copy.to.relative },
       async () => {
+        if (copy.changed === true) {
+          preserveCreatedDirectoryAncestors(state, copy.currentPath);
+          throw transactionError(
+            `copy no longer matches its source ${copy.copy.from.relative}; it was left in place`
+          );
+        }
         await rename(copy.currentPath, copy.stagingPath);
         copy.currentPath = copy.stagingPath;
       }
     );
   }
   for (const preimage of [...state.preimages.values()].toReversed()) {
-    if (state.supersededPreimagePaths.has(preimage.path.relative)) {
+    if (
+      state.supersededPreimagePaths.has(preimage.path.relative) ||
+      [...keptMoves].some(
+        (move) =>
+          move.preimage === preimage ||
+          // The moved entry still holds this path. Even one with the same
+          // content is not this original, which stays in the journal.
+          isPathInside(move.move.to.absolute, preimage.path.absolute, { allowEqual: true })
+      )
+    ) {
       continue;
     }
     await run(
@@ -1693,6 +2246,9 @@ async function rollbackTransaction(
       async () => {
         await removeCreatedDirectoriesWithin(state, preimage.path.absolute);
         await ensureSafeParent(state, preimage.path);
+        if ((await lstatOptional(preimage.journalPath)) !== undefined) {
+          await recordReturnedPreimage(state.journalPath, nodePath.basename(preimage.journalPath));
+        }
         await restorePreimageWithoutOverwrite(state, hooks, preimage);
       }
     );
@@ -1735,7 +2291,10 @@ async function rollbackTransaction(
       path: nodePath.relative(state.workspaceRoot, state.journalPath),
     },
     async () => {
-      await rm(state.journalPath, { force: true, recursive: true });
+      // Removing a directory tree is not atomic. The marker tells a later run
+      // that nothing is left to restore if this removal stops part-way.
+      await publishJournalMarker(state.journalPath, JOURNAL_SETTLED_FILE);
+      await removeJournalDirectory(state.journalPath);
     }
   );
   return failures;
@@ -1798,11 +2357,18 @@ async function restorePreimageWithoutOverwrite(
   preimage: Preimage
 ): Promise<void> {
   const outcome = await installWithoutReplacing(
+    state.journalPath,
     hooks,
     preimage.journalPath,
     preimage.path
   );
   if (outcome === "occupied") {
+    if (await entriesHaveSameContent(preimage.journalPath, preimage.path.absolute)) {
+      // The path already holds what the journal would put there, for example
+      // because the user restored it by hand. The held copy is spare.
+      await rm(preimage.journalPath, { force: true, recursive: true });
+      return;
+    }
     throw transactionError(
       `rollback target is occupied; preserved preimage at ${nodePath.relative(
         state.workspaceRoot,

@@ -12,6 +12,11 @@ import path from "node:path";
 import { buildSkillset, diffSkillsetResult } from "@skillset/core";
 import { suggestSource } from "@skillset/core/internal/authoring";
 import type { SourceSuggestionWriteReceipt } from "@skillset/core/internal/authoring";
+import {
+  createWorkspaceTransactionInterrupt,
+  runWithWorkspaceTransactionInterrupt,
+  WorkspaceTransactionInterruptedError,
+} from "@skillset/core/internal/workspace-transaction-interrupt";
 
 import { reconcileManagedPath } from "../reconcile";
 import {
@@ -404,6 +409,29 @@ test("SET-679: failed output-wins restores the exact Core preimage", async () =>
     })
   ).rejects.toThrow("injected post-write failure");
   expect(await readFile(sourceAbsolute, "utf-8")).toBe(interveningSource);
+});
+
+test("output-wins asked to stop after its source edit takes the edit back", async () => {
+  const { root, generatedAbsolute, generatedEdit, generatedPath, sourceAbsolute, sourceBefore } =
+    await outputWinsFixture("reconcile-interrupted");
+  const interrupt = createWorkspaceTransactionInterrupt();
+  await expect(
+    runWithWorkspaceTransactionInterrupt(interrupt, () =>
+      reconcileManagedPath(root, generatedPath, {
+        choice: "output",
+        testHooks: {
+          afterSourceWrite: () => {
+            expect(interrupt.activeCount).toBe(1);
+            interrupt.interrupt("SIGINT");
+          },
+        },
+        write: true,
+      })
+    )
+  ).rejects.toBeInstanceOf(WorkspaceTransactionInterruptedError);
+  expect(interrupt.activeCount).toBe(0);
+  expect(await readFile(sourceAbsolute, "utf-8")).toBe(sourceBefore);
+  expect(await readFile(generatedAbsolute, "utf-8")).toBe(generatedEdit);
 });
 
 test("SET-679: failed output-wins rollback preserves an edit after the Core write", async () => {

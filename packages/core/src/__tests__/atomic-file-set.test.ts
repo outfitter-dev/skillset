@@ -1,10 +1,16 @@
-import { mkdir, readFile, readdir, rename, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test } from "bun:test";
 
 import { writeAtomicFileSet } from "../atomic-file-set";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { expectProcessGone } from "../../../../scripts/test-helpers/process";
+import {
+  createWorkspaceTransactionInterrupt,
+  runWithWorkspaceTransactionInterrupt,
+  WorkspaceTransactionInterruptedError,
+} from "../workspace-transaction-interrupt";
 
 test("marketplace file transactions roll back every installed file after a late failure", async () => {
   const root = await createTestFixtureRoot("skillset-atomic-file-set-");
@@ -113,4 +119,71 @@ test("rollback refuses a replaced parent and preserves recovery files", async ()
   const recovery = (await readdir(join(root, "saved"))).find((name) => name.startsWith(".skillset-marketplace-"));
   expect(recovery).toBeDefined();
   expect(await readFile(join(root, "saved", recovery!, "file.json.previous"), "utf8")).toBe("before");
+});
+
+const SET_PATHS = ["catalog/marketplace.json", "other/marketplace.json", "skillset.lock"] as const;
+
+async function seedFileSet(): Promise<string> {
+  const root = await createTestFixtureRoot("atomic-file-set-crash-");
+  for (const path of SET_PATHS) {
+    await mkdir(join(root, path, ".."), { recursive: true });
+    await writeFile(join(root, path), `${path} before\n`);
+  }
+  return root;
+}
+
+test("a process killed at any point of a file set leaves every file whole, old or new", async () => {
+  const points = (["beforeInstall", "beforeReplace"] as const).flatMap((hook) =>
+    SET_PATHS.map((_path, index) => ({ hook, index }))
+  );
+  await Promise.all(points.map(async ({ hook, index }) => {
+    const root = await seedFileSet();
+    try {
+      const child = Bun.spawn(
+        [process.execPath, join(import.meta.dir, "atomic-file-set-crash-child.ts"), root, hook, String(index)],
+        { stderr: "pipe", stdout: "ignore" }
+      );
+      await child.exited;
+      expect({ hook, index, signal: child.signalCode, stderr: await new Response(child.stderr).text() })
+        .toEqual({ hook, index, signal: "SIGKILL", stderr: "" });
+      await expectProcessGone(child.pid);
+      for (const [position, path] of SET_PATHS.entries()) {
+        // Files before the kill point were replaced; the rest are untouched.
+        expect({ hook, index, path, content: await readFile(join(root, path), "utf8") }).toEqual({
+          content: `${path} ${position < index ? "after" : "before"}\n`,
+          hook,
+          index,
+          path,
+        });
+      }
+      // A second run finishes the set from whatever the first one left.
+      await writeAtomicFileSet(root, SET_PATHS.map((path) => ({ content: `${path} after\n`, path: join(root, path) })));
+      for (const path of SET_PATHS) {
+        expect(await readFile(join(root, path), "utf8")).toBe(`${path} after\n`);
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  }));
+}, 60_000);
+
+test("an interrupt between files restores the files already replaced", async () => {
+  const root = await seedFileSet();
+  try {
+    const interrupt = createWorkspaceTransactionInterrupt();
+    await expect(runWithWorkspaceTransactionInterrupt(interrupt, () =>
+      writeAtomicFileSet(
+        root,
+        SET_PATHS.map((path) => ({ content: `${path} after\n`, path: join(root, path) })),
+        { beforeReplace: (_path, index) => { if (index === 1) interrupt.interrupt("SIGINT"); } }
+      )
+    )).rejects.toBeInstanceOf(WorkspaceTransactionInterruptedError);
+    for (const path of SET_PATHS) {
+      expect(await readFile(join(root, path), "utf8")).toBe(`${path} before\n`);
+    }
+    expect((await readdir(join(root, "catalog"))).toSorted()).toEqual(["marketplace.json"]);
+    expect((await readdir(root)).toSorted()).toEqual(["catalog", "other", "skillset.lock"]);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
 });

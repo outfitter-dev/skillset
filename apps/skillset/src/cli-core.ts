@@ -1,5 +1,6 @@
 import { renderCliHelp } from "./cli-help";
 import { cliExitCode } from "./cli-output";
+import type { CliRequest } from "./cli-request";
 import { cliVersion } from "./cli-version";
 
 export async function runCli(
@@ -17,6 +18,19 @@ export async function runCli(
 
   const { parseCliRequest } = await import("./cli-args");
   const route = parseCliRequest(rawArgs);
+  const { withWorkspaceWriteSignals } = await import("./process-signals");
+  await withWorkspaceWriteSignals(async () => {
+    const { settleInterruptedWorkspaceWrites } = await import("./workspace-recovery");
+    const { pending } = await settleInterruptedWorkspaceWrites(route, rawArgs);
+    await dispatchCliRequest(route);
+    // A workspace with an unfinished write in it is not a passing check.
+    if (pending && route.command === "check" && (process.exitCode ?? 0) === 0) {
+      process.exitCode = 1;
+    }
+  });
+}
+
+async function dispatchCliRequest(route: CliRequest): Promise<void> {
   switch (route.command) {
     case "build":
       return (await import("./build-cli")).runBuildCommand(route.request);

@@ -9,13 +9,19 @@ import {
   type ChangeLedgerLockOptions,
   type ChangeLedgerMutation,
 } from "./change-ledger-mutation";
+import {
+  clearUnfinishedReleaseBuild,
+  markUnfinishedReleaseBuild,
+  releaseBuildIsUnfinished,
+} from "./release-build-marker";
 import { resolveChangeReason, type ChangeReasonInput } from "./change-workflow";
 import { detectWorkspaceOptions, SOURCE_HASH_SCHEMA } from "./change-status";
 import { CliUsageError } from "./cli-output";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
 import { publishAtomicFile } from "@skillset/core/internal/atomic-file-publication";
-import { readChangeLedger, type ChangeLedgerEvent } from "@skillset/core/internal/change-ledger";
+import { trackInterruptibleWork } from "@skillset/core/internal/workspace-transaction-interrupt";
+import { readChangeLedger, type ChangeLedgerEvent, type ReleaseAppliedLedgerEvent } from "@skillset/core/internal/change-ledger";
 import { listPendingLedgerEventFiles } from "@skillset/core/internal/pending-ledger-events";
 import { readReleaseState, writeReleaseState } from "@skillset/core/internal/release-state";
 import { latestSourceMoveCursor, sourceIdentityMappings } from "@skillset/core/internal/source-identity-mapping";
@@ -71,10 +77,17 @@ export interface ReleaseApplyOptions extends SkillsetOptions {
   readonly afterAppend?: () => Promise<void>;
   /** @internal Test seam immediately before generated-output build. */
   readonly beforeBuild?: () => Promise<void>;
+  /** @internal Test seam after each release record reaches the disk. */
+  readonly afterRecord?: (record: ReleaseRecordStep) => Promise<void>;
+  /** @internal Test seam before each file is put back after a failed apply. */
+  readonly beforeRestore?: (path: string) => Promise<void>;
   /** @internal Test seam before each applied pending file is removed. */
   readonly beforePendingRemoval?: (path: string) => Promise<void>;
   readonly lock?: ChangeLedgerLockOptions;
 }
+
+/** The records one release writes, in order. */
+export type ReleaseRecordStep = "ledger" | "history" | "state" | "releases";
 
 export interface ReleaseAmendOptions extends SkillsetOptions {
   readonly lock?: ChangeLedgerLockOptions;
@@ -141,7 +154,14 @@ export async function planRelease(
   if (pending.length === 0) return { baselineScopes: [], entries: [], ignoredEntries: [], scopes: [] };
 
   const check = await changeCheck(rootPath, releaseOptions);
-  const errors = check.issues.filter((issue) => issue.severity === "error");
+  const events = await readChangeLedger(rootPath, releaseOptions);
+  // A pending file whose id a recorded release already names was applied by
+  // a run that ended before it could remove the file. It is not released a
+  // second time, and its evidence is no longer checked against later source;
+  // `applyRelease` only finishes that run's remaining steps.
+  const released = releasedChangeIds(events);
+  const releasedPaths = new Set(check.entries.flatMap((entry) => entry.id !== undefined && released.has(entry.id) ? [entry.path] : []));
+  const errors = check.issues.filter((issue) => issue.severity === "error" && !(issue.path !== undefined && releasedPaths.has(issue.path)));
   if (errors.length > 0) {
     throw new Error(
       `skillset: release plan requires valid pending change entries\n` +
@@ -151,8 +171,7 @@ export async function planRelease(
 
   const sourceUnits = new Map(check.status.sourceUnits.map((unit) => [unit.id, unit]));
   const sourceChanges = new Map(check.status.sourceChanges.map((change) => [change.id, change]));
-  const events = await readChangeLedger(rootPath, releaseOptions);
-  const entries = check.entries.flatMap((entry) => releaseEntryPlan(entry));
+  const entries = check.entries.flatMap((entry) => releaseEntryPlan(entry)).filter((entry) => !released.has(entry.id));
   const activeEntries = entries.filter((entry) => !entry.ignored);
   const ignoredEntries = entries.filter((entry) => entry.ignored);
   const scopes = releaseScopePlans(graph, sourceUnits, sourceChanges, activeEntries, { bumpEntries: true, events });
@@ -174,11 +193,39 @@ export async function applyRelease(
   options: ReleaseApplyOptions = {}
 ): Promise<ReleaseApplyReport> {
   const releaseOptions = await detectWorkspaceOptions(rootPath, options);
-  return withChangeLedgerMutation(rootPath, releaseOptions.sourceDir, options.lock, async (mutation) => {
+  // Interruptible work: a request to stop is honoured between steps, inside
+  // the `try` below, so it takes the same restore path as any other failure.
+  return withChangeLedgerMutation(rootPath, releaseOptions.sourceDir, options.lock, (mutation) => trackInterruptibleWork(undefined, async (checkInterrupt) => {
     const plan = await planRelease(rootPath, releaseOptions);
-    if (plan.entries.length === 0) {
+    // Without a pending change entry there is nothing to release or to
+    // finish, and the change check, which needs a baseline, is not run.
+    // The one exception is a run that ended during its build: the release is
+    // recorded and only the generated output is behind.
+    if ((await readPendingChangeEntries(rootPath, releaseOptions)).length === 0) {
+      if (!(await releaseBuildIsUnfinished(rootPath, releaseOptions))) {
+        return { files: [], plan, renderedFiles: 0 };
+      }
+      checkInterrupt();
+      const build = await buildSkillsetResult(rootPath, releaseOptions);
+      if (!build.ok) throw new SkillsetBuildBlockedError(build);
+      await clearUnfinishedReleaseBuild(rootPath, releaseOptions);
+      const { backupManifestPath, paths } = build.writes;
+      const files = [...paths, ...(backupManifestPath === undefined ? [] : [backupManifestPath])];
+      return { files: files.toSorted(compareStrings), plan, renderedFiles: build.data.length };
+    }
+    const pending = (await changeCheck(rootPath, releaseOptions)).entries;
+    // Pending files the plan leaves out were applied by an earlier run that
+    // ended before removing them. Its ledger event is the release; this run
+    // writes whichever of the other records are missing, removes the files
+    // and rebuilds.
+    const planned = new Set(plan.entries.map((entry) => entry.id));
+    const unapplied = pending.filter((entry) => entry.id !== undefined && planned.has(entry.id));
+    if (pending.length === 0 || (plan.entries.length === 0 && unapplied.length === pending.length)) {
       return { files: [], plan, renderedFiles: 0 };
     }
+    const unfinished = unfinishedReleases(await readChangeLedger(rootPath, releaseOptions), pending);
+    const recordedReleases = new Set((await readReleaseRecords(rootPath, releaseOptions)).map((record) => record.id));
+    const writesState = plan.baselineScopes.length > 0 || unfinished.length > 0;
 
     const pendingEventFiles = await listPendingLedgerEventFiles(rootPath, releaseOptions.sourceDir);
     const now = await nextJsonlTimestampForPaths([
@@ -188,34 +235,59 @@ export async function applyRelease(
       ...pendingEventFiles.map((path) => resolveInside(rootPath, path)),
     ]);
     const files = new Set<string>();
-    const pending = (await changeCheck(rootPath, releaseOptions)).entries;
     const statePath = workspaceChangeFile(releaseOptions.sourceDir, STATE_FILE);
+    // Restored in this order. The pending files come first: once one is back,
+    // a rerun knows that this release still has to be finished.
     const ownedFiles = [
-      ...(plan.baselineScopes.length > 0 ? [await snapshotFile(rootPath, statePath)] : []),
       ...await Promise.all(pending.map((entry) => snapshotFile(rootPath, entry.path))),
       ...await Promise.all(pendingEventFiles.map((path) => snapshotFile(rootPath, path))),
+      ...(writesState ? [await snapshotFile(rootPath, statePath)] : []),
     ];
     let renderedFiles = 0;
     try {
+      checkInterrupt();
       // Fold pending event files into ledger.jsonl first, in fold order, so
       // release.applied follows the events it covers (ADR-0045).
       await foldPendingLedgerEvents(rootPath, releaseOptions.sourceDir, pendingEventFiles, files, mutation);
-      await appendHistory(rootPath, releaseOptions.sourceDir, pending, now, files, mutation);
-
+      // The ledger event comes first because it alone decides that the
+      // release happened: it names the changes, versions and hashes the other
+      // records repeat, so a run that ends after it can be finished from it.
       if (plan.baselineScopes.length > 0) {
-        const state = await readReleaseState(rootPath, releaseOptions);
-        files.add(await writeReleaseState(rootPath, nextReleaseState(state, plan.baselineScopes, now), releaseOptions));
         await appendReleaseAppliedLedgerEvent(rootPath, releaseOptions.sourceDir, plan, now, files, mutation);
       }
-      if (plan.scopes.length > 0) {
-        await appendReleaseRecord(rootPath, releaseOptions.sourceDir, plan, now, files, mutation);
+      await options.afterRecord?.("ledger");
+      for (const release of unfinished) {
+        await appendHistory(rootPath, releaseOptions.sourceDir, release.pending, release.event.createdAt, files, mutation);
       }
+      await appendHistory(rootPath, releaseOptions.sourceDir, unapplied, now, files, mutation);
+      await options.afterRecord?.("history");
+      if (writesState) {
+        const state = await readReleaseState(rootPath, releaseOptions);
+        files.add(await writeReleaseState(rootPath, nextReleaseState(state, plan.baselineScopes, now), releaseOptions));
+      }
+      await options.afterRecord?.("state");
+      for (const release of unfinished) {
+        const { releaseId } = release.event.payload;
+        if (recordedReleases.has(releaseId)) continue;
+        await appendReleaseRecord(rootPath, releaseOptions.sourceDir, releaseRecordFromEvent(release), files, mutation);
+      }
+      if (plan.releaseId === undefined || !recordedReleases.has(plan.releaseId)) {
+        await appendReleaseRecord(rootPath, releaseOptions.sourceDir, {
+          appliedAt: now,
+          entries: plan.entries.filter((entry) => !entry.ignored).map((entry) => entry.id).sort(compareStrings),
+          id: plan.releaseId,
+          scopes: plan.scopes,
+        }, files, mutation);
+      }
+      await options.afterRecord?.("releases");
 
+      await markUnfinishedReleaseBuild(rootPath, releaseOptions);
       // Every fallible source-side step runs before the build: the build
       // publishes generated output and must be the last step that can fail,
       // so a failure anywhere earlier restores state.json, the pending files,
       // and the owned records while generated output is still untouched.
       for (const entry of pending) {
+        checkInterrupt();
         await options.beforePendingRemoval?.(entry.path);
         const absolutePath = resolveInside(rootPath, entry.path);
         await prepareRepositoryMutationPath(rootPath, absolutePath, {
@@ -230,6 +302,7 @@ export async function applyRelease(
       await options.afterAppend?.();
       await mutation.assertOwned();
       await options.beforeBuild?.();
+      checkInterrupt();
       const build = await buildSkillsetResult(rootPath, releaseOptions);
       if (!build.ok) throw new SkillsetBuildBlockedError(build);
       renderedFiles = build.data.length;
@@ -237,16 +310,22 @@ export async function applyRelease(
       if (build.writes.backupManifestPath !== undefined) {
         files.add(build.writes.backupManifestPath);
       }
+      await clearUnfinishedReleaseBuild(rootPath, releaseOptions);
     } catch (error) {
+      // The marker stays until the pending files are back: until then it is
+      // all that tells a rerun about the missing build.
       const restoreFailures: string[] = [];
       for (const snapshot of ownedFiles) {
         try {
+          await options.beforeRestore?.(snapshot.path);
           await restoreFile(rootPath, snapshot);
         } catch (restoreError) {
           restoreFailures.push(`${snapshot.path}: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`);
         }
       }
-      if (restoreFailures.length > 0) {
+      if (restoreFailures.length === 0) {
+        await clearUnfinishedReleaseBuild(rootPath, releaseOptions);
+      } else {
         throw new Error(
           `skillset: release apply failed and restore failed for ${restoreFailures.join("; ")}; original error: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error }
@@ -256,7 +335,7 @@ export async function applyRelease(
     }
 
     return { files: [...files].sort(compareStrings), plan, renderedFiles };
-  });
+  }));
 }
 
 export async function amendReleaseRecord(
@@ -285,6 +364,54 @@ export async function amendReleaseRecord(
       release: releaseView(resolveReleaseRef(records, release.id), releaseRefIndex(records), updatedAmendments),
     };
   });
+}
+
+function releasedChangeIds(events: readonly ChangeLedgerEvent[]): ReadonlySet<string> {
+  return new Set(events.flatMap((event) => event.type === "release.applied" ? event.payload.changeIds : []));
+}
+
+interface UnfinishedRelease {
+  readonly event: ReleaseAppliedLedgerEvent;
+  /** The release's changes whose pending files are still there. */
+  readonly pending: readonly PendingChangeEntry[];
+}
+
+/** Releases the ledger records whose run ended before it removed every pending file. */
+function unfinishedReleases(
+  events: readonly ChangeLedgerEvent[],
+  pending: readonly PendingChangeEntry[]
+): readonly UnfinishedRelease[] {
+  return events.flatMap((event) => {
+    if (event.type !== "release.applied") return [];
+    const changeIds = new Set(event.payload.changeIds);
+    const left = pending.filter((entry) => entry.id !== undefined && changeIds.has(entry.id));
+    return left.length === 0 ? [] : [{ event, pending: left }];
+  });
+}
+
+/**
+ * The record a release would have written, read back from its ledger event.
+ * Pending files are removed only after the record exists, so a release that
+ * lacks one still has all of them and they say which changes were ignored.
+ */
+function releaseRecordFromEvent({ event, pending }: UnfinishedRelease): NewReleaseRecord {
+  const ignored = new Set(pending.flatMap((entry) => entry.ignored && entry.id !== undefined ? [entry.id] : []));
+  const entries = event.payload.changeIds.filter((id) => !ignored.has(id));
+  return {
+    appliedAt: event.createdAt,
+    entries,
+    id: event.payload.releaseId,
+    scopes: event.payload.scopes
+      .filter((scope) => scope.changeIds.some((id) => !ignored.has(id)))
+      .map((scope) => ({
+        bump: scope.bump ?? "none",
+        currentVersion: scope.previousVersion ?? scope.version,
+        entries: scope.changeIds,
+        nextVersion: scope.version,
+        scope: scope.selector,
+        ...(scope.sourceHash === undefined ? {} : { sourceHash: scope.sourceHash }),
+      })),
+  };
 }
 
 function releaseEntryPlan(entry: PendingChangeEntry): readonly ReleaseEntryPlan[] {
@@ -446,10 +573,11 @@ async function appendHistory(
   files: Set<string>,
   mutation: ChangeLedgerMutation
 ): Promise<void> {
-  if (entries.length === 0) return;
   const relativePath = workspaceChangeFile(sourceDir, HISTORY_FILE);
+  // A run that ended early may have written some of these already.
+  const written = await recordIds(resolveInside(rootPath, relativePath));
   const sourceMoveCursor = latestSourceMoveCursor(sourceIdentityMappings(await readChangeLedger(rootPath, sourceDir === undefined ? {} : { sourceDir })));
-  const records = entries.flatMap((entry) => entry.id === undefined || entry.bump === undefined ? [] : [{
+  const records = entries.flatMap((entry) => entry.id === undefined || entry.bump === undefined || written.has(entry.id) ? [] : [{
     appliedAt,
     sourceMoveCursor,
     bump: entry.bump,
@@ -465,22 +593,28 @@ async function appendHistory(
   files.add(relativePath);
 }
 
+interface NewReleaseRecord {
+  readonly appliedAt: string;
+  readonly entries: readonly string[];
+  readonly id: string | undefined;
+  readonly scopes: readonly Omit<ReleaseScopePlan, "removed">[];
+}
+
 async function appendReleaseRecord(
   rootPath: string,
   sourceDir: string | undefined,
-  plan: ReleasePlanReport,
-  appliedAt: string,
+  release: NewReleaseRecord,
   files: Set<string>,
   mutation: ChangeLedgerMutation
 ): Promise<void> {
-  if (plan.scopes.length === 0) return;
+  if (release.scopes.length === 0) return;
   const relativePath = workspaceChangeFile(sourceDir, RELEASES_FILE);
   await mutation.appendJsonl(relativePath, [{
-    appliedAt,
+    appliedAt: release.appliedAt,
     baseline: { hashSchema: SOURCE_HASH_SCHEMA, kind: "source-hashes" },
-    entries: plan.entries.filter((entry) => !entry.ignored).map((entry) => entry.id).sort(compareStrings),
-    id: plan.releaseId,
-    scopes: plan.scopes.map((scope) => ({
+    entries: release.entries,
+    id: release.id,
+    scopes: release.scopes.map((scope) => ({
       bump: scope.bump,
       entries: [...scope.entries],
       nextVersion: scope.nextVersion,
@@ -501,12 +635,15 @@ async function foldPendingLedgerEvents(
 ): Promise<void> {
   if (pendingEventFiles.length === 0) return;
   const ledgerPath = workspaceChangeFile(sourceDir, LEDGER_FILE);
+  // An event file a run folded but ended before removing is not folded again.
+  const folded = await recordIds(resolveInside(rootPath, ledgerPath));
   for (const path of pendingEventFiles) {
     const records = (await readFile(resolveInside(rootPath, path), "utf8"))
       .split("\n")
       .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as object);
-    await mutation.appendJsonl(ledgerPath, records);
+      .map((line) => JSON.parse(line) as object)
+      .filter((record) => !("id" in record && typeof record.id === "string" && folded.has(record.id)));
+    if (records.length > 0) await mutation.appendJsonl(ledgerPath, records);
   }
   files.add(ledgerPath);
   for (const path of pendingEventFiles) {
@@ -518,6 +655,24 @@ async function foldPendingLedgerEvents(
     await rm(absolutePath, { force: true });
     files.add(path);
   }
+}
+
+/** The ids of every record in a JSONL file; none when the file is missing. */
+async function recordIds(filePath: string): Promise<ReadonlySet<string>> {
+  let text: string;
+  try {
+    text = await readFile(filePath, "utf8");
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return new Set();
+    throw error;
+  }
+  const ids = new Set<string>();
+  for (const line of text.split("\n")) {
+    if (line.trim().length === 0) continue;
+    const record: unknown = JSON.parse(line);
+    if (typeof record === "object" && record !== null && "id" in record && typeof record.id === "string") ids.add(record.id);
+  }
+  return ids;
 }
 
 async function appendReleaseAppliedLedgerEvent(
