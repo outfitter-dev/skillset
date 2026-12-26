@@ -55,6 +55,15 @@ function scanned(directory: string, skill: string): boolean {
   return skill.startsWith(prefix) && skill.length > prefix.length && !skill.slice(prefix.length).includes("/");
 }
 
+/** Skill discovery stops at the first `SKILL.md`, so nested ones are companions of their skill. */
+function primarySkillDirectories(files: readonly string[]): readonly string[] {
+  const directories = files
+    .filter((path) => path.endsWith("/SKILL.md"))
+    .map((path) => path.slice(0, -"/SKILL.md".length))
+    .sort(compareStrings);
+  return directories.filter((directory) => !directories.some((other) => directory.startsWith(`${other}/`)));
+}
+
 /** Claude scans `skills/` by default and adds the manifest's entries to it. */
 function claudeLoads(entries: readonly string[], skill: string): boolean {
   return ["skills", ...entries].some((directory) => scanned(directory, skill));
@@ -113,11 +122,7 @@ export async function captureManifestScope(
     if (entry === undefined) return [];
     listedEntries.push(entry);
   }
-  const skillDirectories = files
-    .filter((path) => path === "SKILL.md" || path.endsWith("/SKILL.md"))
-    .map((path) => path.slice(0, Math.max(0, path.length - "/SKILL.md".length)))
-    .filter((directory) => directory !== "")
-    .sort(compareStrings);
+  const skillDirectories = primarySkillDirectories(files);
   const nativeSkills = skillDirectories.filter((directory) => claudeLoads(listedEntries, directory));
   if (nativeSkills.length === skillDirectories.length) return [];
   const origin = source.origin?.(CLAUDE_PLUGIN_MANIFEST);
@@ -143,12 +148,18 @@ export function qualifyManifestScopeSources(
     if (plugin === undefined || !source.path.endsWith(source.pluginPath)) return [];
     const pluginDirectory = resolve(graph.rootPath, source.path.slice(0, source.path.length - source.pluginPath.length));
     const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins.claude, "claude", plugin)}/`;
-    const shippedSkills = new Set(build.data.flatMap((file) => {
-      if (!file.path.startsWith(outputRoot) || !file.path.endsWith("/SKILL.md") || file.sourcePath === undefined) return [];
+    const packageFiles = build.data.filter((file) => file.path.startsWith(outputRoot));
+    // A plugin whose package was not emitted, for example one that disables the target, ships nothing to compare.
+    if (packageFiles.length === 0) return [];
+    const primary = new Set(source.skillDirectories);
+    const shippedSkills = new Set(packageFiles.flatMap((file) => {
+      // Only a primary entry `skills/<name>/SKILL.md` is a shipped skill; nested copies are companions.
+      if (!/^skills\/[^/]+\/SKILL\.md$/u.test(file.path.slice(outputRoot.length)) || file.sourcePath === undefined) return [];
       const sourcePath = resolve(graph.rootPath, file.sourcePath);
       if (!isPathInside(pluginDirectory, sourcePath)) return [];
       const relativePath = relative(pluginDirectory, sourcePath).replaceAll("\\", "/");
-      return relativePath.endsWith("/SKILL.md") ? [relativePath.slice(0, -"/SKILL.md".length)] : [];
+      const skill = relativePath.endsWith("/SKILL.md") ? relativePath.slice(0, -"/SKILL.md".length) : undefined;
+      return skill !== undefined && primary.has(skill) ? [skill] : [];
     }));
     const native = new Set(source.nativeSkills);
     const widened = [...shippedSkills].filter((skill) => !native.has(skill)).sort(compareStrings);

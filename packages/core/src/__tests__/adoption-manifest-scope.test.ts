@@ -129,3 +129,24 @@ test("scope changes are recorded as blocking findings without editing the manife
   expect(await Bun.file(join(root, pluginDir, CLAUDE_PLUGIN_MANIFEST)).text()).toBe(manifest);
   await expect(recordImportedFindings(root, { manifestScopes: qualified })).rejects.toThrow("already has migration records");
 });
+
+test("a package that was not emitted judges nothing, while an emitted package without skills narrows", async () => {
+  const { root, sources } = await plugin(["./skills/x/a"], skillFiles("skills/x/a", "skills/x/b"));
+  const none = { ok: true, data: [{ path: `${ISOLATED_OUT_ROOT}/plugins/other/.claude-plugin/plugin.json` }] } as unknown as Parameters<typeof qualifyManifestScopeSources>[2];
+  expect(qualifyManifestScopeSources(sources, graph(root), none)).toEqual([]);
+  const empty = { ok: true, data: [{ path: `${outputRoot}/.claude-plugin/plugin.json` }] } as unknown as Parameters<typeof qualifyManifestScopeSources>[2];
+  expect(qualifyManifestScopeSources(sources, graph(root), empty).map((source) => source.narrowed)).toEqual([["skills/x/a"]]);
+});
+
+test("a nested SKILL.md is a companion of its skill, not a skill of its own", async () => {
+  const files = { ...skillFiles("skills/x/a", "skills/x/b"), "skills/x/b/references/example/SKILL.md": "---\nname: example\n---\n" };
+  const { root, sources } = await plugin(["./skills/x/a"], files);
+  expect(sources[0]?.skillDirectories).toEqual(["skills/x/a", "skills/x/b"]);
+  const build = shipped("skills/x/a", "skills/x/b");
+  const data = [...(build as unknown as { data: object[] }).data, {
+    path: `${outputRoot}/skills/b/references/example/SKILL.md`,
+    sourcePath: `${pluginDir}/skills/x/b/references/example/SKILL.md`,
+  }];
+  const qualified = qualifyManifestScopeSources(sources, graph(root), { ok: true, data } as unknown as Parameters<typeof qualifyManifestScopeSources>[2]);
+  expect(qualified.map((source) => [source.widened, source.narrowed])).toEqual([[["skills/x/b"], []]]);
+});
