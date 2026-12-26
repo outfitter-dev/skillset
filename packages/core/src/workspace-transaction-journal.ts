@@ -7,7 +7,7 @@ import { hostname } from "node:os";
 import nodePath from "node:path";
 
 import { publishAtomicFile } from "./atomic-file-publication";
-import { compareStrings } from "./path";
+import { compareStrings, toLogicalDiagnosticPath } from "./path";
 import { readProcessStart } from "./process-start";
 import { resolveSkillsetXdgPaths } from "./xdg";
 
@@ -442,7 +442,9 @@ export async function listHeldEntries(
     for (const name of names) {
       const held = `${directory}/${name}`;
       const original = known.get(held);
-      entries.push(original === undefined ? held : `${held} -> ${original}`);
+      entries.push(
+        original === undefined ? held : `${held} -> ${toLogicalDiagnosticPath(original)}`
+      );
     }
   }
   return entries;
