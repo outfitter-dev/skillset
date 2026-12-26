@@ -154,15 +154,19 @@ const judgeBudget = (
     if (largest === undefined) continue;
     const authored = over.find(({ fact }) => fact.phase === "source");
     const included = largest.fact.phase === "source" ? [] : contributorsTo(set, unit, largest.fact);
-    // One finding covers both phases. The rendered value says more only when
-    // included text adds to an authored breach.
-    const worst = authored !== undefined && included.length === 0 ? authored : largest;
+    // One finding covers both phases. A rendered body says more only when
+    // included text adds to an authored breach, and rendered text of any other
+    // kind only when it is longer, as a target's own description can be.
+    const settled = largest.fact.id === "skill/bodyCharacters" || largest.fact.id === "skill/bodyLines"
+      ? included.length === 0
+      : authored?.value === largest.value;
+    const worst = authored !== undefined && settled ? authored : largest;
     const { phase } = worst.fact;
     const contributors = worst === largest ? included : [];
     const reported = over.filter(({ fact }) => fact.phase === phase).map(({ fact }) => fact);
     const targets = targetsOf(reported);
     const artifacts = reported.flatMap(({ artifact }) => artifact?.path ?? []).toSorted();
-    const asAuthored = authored === undefined || authored === worst ? "" : ` (${format(authored.value)} before includes)`;
+    const asAuthored = authored === undefined || authored === worst ? "" : ` (${format(authored.value)} ${included.length === 0 ? "as authored" : "before includes"})`;
     findings.push({
       ...finding,
       severity: severityOf([setting]),

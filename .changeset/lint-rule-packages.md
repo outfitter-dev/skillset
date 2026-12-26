@@ -7,3 +7,5 @@ Add lint packages. A lint policy can declare packages of rules and presets under
 A packaged rule sets a limit on one count of a skill, plugin, or workspace, with its own message, default severity, and default limit. A policy sets it, scopes it, and turns it off like a built-in rule, and extends a package's presets as `<namespace>/<name>`. The built-in `strict` preset sets only built-in rules, so a package that wants one ships its own. `skillset explain`, the lint report, and `--since` show which package, version, and preset each setting came from.
 
 Existing policies are unchanged. In the JSON report, a policy change can now lack `before` or `after`, for a package rule that judges a unit on only one side.
+
+A description limit now reports a target's own description when it is longer than the authored one. It reported the shorter one before.
