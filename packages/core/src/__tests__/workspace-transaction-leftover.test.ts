@@ -92,6 +92,67 @@ test("a leftover whose record cannot be verified stops the next write while it h
   }
 });
 
+test("recovery diagnostics name held files with portable separators", async () => {
+  const { journal, root } = await interruptedRoot({ hook: "apply", index: 0 });
+  try {
+    const manifestPath = join(root, journal, JOURNAL_MANIFEST_FILE);
+    const document = JSON.parse(await readFile(manifestPath, "utf8")) as {
+      body: {
+        copies: { from: string; to: string }[];
+        createdDirectoryCandidates: string[];
+        moves: { from: string; to: string }[];
+        preimages: { path: string }[];
+        writes: { path: string }[];
+      };
+    };
+    const recorded = [
+      ...document.body.preimages.map((entry) => entry.path),
+      ...document.body.writes.map((entry) => entry.path),
+      ...document.body.copies.flatMap((entry) => [entry.from, entry.to]),
+      ...document.body.moves.flatMap((entry) => [entry.from, entry.to]),
+      ...document.body.createdDirectoryCandidates,
+    ];
+    expect(recorded.length).toBeGreaterThan(0);
+    expect(recorded.every((path) => !path.includes("\\"))).toBe(true);
+    expect(recorded).toContain(".claude/settings.json");
+
+    const [finding] = await inspectWorkspaceTransactions(root);
+    if (finding?.manifest === undefined) throw new Error("expected a sealed manifest");
+    const native = (path: string): string =>
+      process.platform === "win32" ? path.replaceAll("/", "\\") : path;
+    const resolvedRoot = await realpath(root);
+    await publishJournalManifest(resolvedRoot, join(resolvedRoot, journal), {
+      ...finding.manifest,
+      copies: finding.manifest.copies.map((copy) => ({
+        ...copy,
+        from: native(copy.from),
+        to: native(copy.to),
+      })),
+      createdDirectoryCandidates: finding.manifest.createdDirectoryCandidates.map(native),
+      moves: finding.manifest.moves.map((move) => ({
+        ...move,
+        from: native(move.from),
+        to: native(move.to),
+      })),
+      owner: { ...finding.manifest.owner, hostname: "another-host.example" },
+      preimages: finding.manifest.preimages.map((preimage) => ({
+        ...preimage,
+        path: native(preimage.path),
+      })),
+      writes: finding.manifest.writes.map((write) => ({
+        ...write,
+        path: native(write.path),
+      })),
+    });
+
+    const message = await expectBlocked(root, journal);
+    expect(message).toContain("preimages/000000-settings.json -> .claude/settings.json");
+    expect(message).not.toContain(".claude\\settings.json");
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
 test("a leftover without a record stops the next write while it holds files", async () => {
   const root = await createTestFixtureRoot("transaction-leftover-");
   try {

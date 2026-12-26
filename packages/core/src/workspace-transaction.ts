@@ -67,7 +67,7 @@ import {
   type WorkspaceTransactionJournalManifest,
   type WorkspaceTransactionJournalOwner,
 } from "./workspace-transaction-journal";
-import { compareStrings, isAncestorPath, isPathInside, logicalDiagnosticPath } from "./path";
+import { compareStrings, isAncestorPath, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import {
   prepareRepositoryMutationPath,
   RepositoryMutationError,
@@ -862,7 +862,7 @@ async function describeJournal(
     writes.push({
       expectedAbsent: write.expectedAbsent === true,
       name: journalEntryName(index, write.path.absolute),
-      path: write.path.relative,
+      path: toLogicalDiagnosticPath(write.path.relative),
       replacesInstalledEntry:
         movedSource !== undefined && (await lstatOptional(movedSource)) !== undefined,
       sha256: sha256Hex(write.content),
@@ -870,22 +870,22 @@ async function describeJournal(
   }
   return {
     copies: prepared.copies.map((copy, index) => ({
-      from: copy.from.relative,
+      from: toLogicalDiagnosticPath(copy.from.relative),
       name: journalEntryName(index, copy.to.absolute),
-      to: copy.to.relative,
+      to: toLogicalDiagnosticPath(copy.to.relative),
     })),
     createdDirectoryCandidates: [...candidates]
-      .map((path) => nodePath.relative(workspaceRoot, path))
+      .map((path) => toLogicalDiagnosticPath(nodePath.relative(workspaceRoot, path)))
       .toSorted((left, right) => left.length - right.length || compareStrings(left, right)),
     moves: prepared.moves.map((move) => ({
       caseOnly: isCaseOnlyMove(move),
-      from: move.from.relative,
-      to: move.to.relative,
+      from: toLogicalDiagnosticPath(move.from.relative),
+      to: toLogicalDiagnosticPath(move.to.relative),
     })),
     owner,
     preimages: preimagePaths.map((path, index) => ({
       name: journalEntryName(index, path.absolute),
-      path: path.relative,
+      path: toLogicalDiagnosticPath(path.relative),
     })),
     writes,
   };
@@ -1730,7 +1730,7 @@ async function recordAppendIntent(
   await publishJournalAppend(state.journalPath, state.appliedAppends.length, {
     lines: records.map((record) => JSON.stringify(record)),
     offset,
-    path: path.relative,
+    path: toLogicalDiagnosticPath(path.relative),
   });
 }
 
