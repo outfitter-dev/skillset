@@ -5,6 +5,7 @@ import type { BuildScope } from "./types";
 import { assertRenderedMarkdownLinks } from "./rendered-markdown-links";
 import { assertResolvedSourceFrontmatter } from "./unresolved-frontmatter";
 import { isOpaquePluginIsland, isTextIslandFile } from "./native-island-preprocess";
+import { directoryExists, MISSING_PATH_ENOENT } from "./fs-existence";
 import { readdir, readFile, readFileSync, stat, statSync } from "./workspace-fs";
 import { createHash } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -35,6 +36,7 @@ import {
 import { resolveLicense, type ResolvedLicense } from "./licenses";
 import { compareStrings, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
+import { DEFAULT_LOCK_PATHS } from "./managed-lock-location";
 import { InputValidationError } from "./input-validation-error";
 import { getSkillsetFeature } from "./feature-registry";
 import {
@@ -218,6 +220,7 @@ export async function renderBuildGraph(
   scopes?: readonly BuildScope[],
   projectCopies: ProjectCopyPlan = createProjectCopyPlan(graph)
 ): Promise<readonly RenderedFile[]> {
+  await assertPortableSourceNames(graph);
   await assertResolvedSourceFrontmatter(graph);
   const rendered: RenderedFile[] = [];
   const lockRoots = new Map<string, LockRoot>();
@@ -348,7 +351,8 @@ export async function renderBuildGraph(
     lockRootsFor(lockRoots, WORKSPACE_LOCK_ROOT, "workspace");
   }
   assertPluginPackagePathCompatibility(graph, rendered);
-  assertPortableFileNames(rendered);
+  assertPortableOutputNames(rendered);
+  assertNoLockLocationTaken(graph, rendered);
   rendered.push(...(await renderLockFiles(graph, lockRoots)));
   const planned = [...planRenderedFiles(rendered), ...cleanup.map((hook) => hook.file)]
     .sort((left, right) => compareStrings(left.path, right.path))
@@ -362,10 +366,11 @@ export async function renderBuildGraph(
 export async function renderStandardProjectionBuildGraph(
   graph: BuildGraph
 ): Promise<readonly RenderedFile[]> {
+  await assertPortableSourceNames(graph);
   await assertResolvedSourceFrontmatter(graph);
   const lockRoots = new Map<string, LockRoot>();
   const rendered = await renderStandardProjectionArtifacts(graph, lockRoots);
-  assertPortableFileNames(rendered);
+  assertPortableOutputNames(rendered);
   const planned = [...planRenderedFiles(rendered)]
     .sort((left, right) => compareStrings(left.path, right.path))
     .map((file) => validateRenderedFile(file));
@@ -3214,16 +3219,49 @@ async function hashMarketplaceSource(
   return `sha256:${hash.digest("hex")}`;
 }
 
+const RECORD_DIRECTORIES = new Set(["cache", "changes", "snapshots"]);
+
 /**
  * Locks write every separator as `/`, so a name that holds a backslash would be
  * recorded as another path, and the file couldn't exist on Windows at all.
  */
-function assertPortableFileNames(rendered: readonly RenderedFile[]): void {
+async function assertPortableSourceNames(graph: BuildGraph): Promise<void> {
+  if (sep === "\\") return;
+  const visit = async (directory: string): Promise<void> => {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries.toSorted((left, right) => compareStrings(left.name, right.name))) {
+      const path = join(directory, entry.name);
+      if (entry.name.includes("\\")) {
+        throw new InputValidationError(
+          `skillset: ${relative(graph.rootPath, path)} has a backslash in its name, which Windows reads as a directory separator; rename it`
+        );
+      }
+      if (entry.isDirectory() && !(directory === graph.sourceRootPath && RECORD_DIRECTORIES.has(entry.name))) await visit(path);
+    }
+  };
+  if (await directoryExists(graph.sourceRootPath, { missing: MISSING_PATH_ENOENT, probe: "stat" })) await visit(graph.sourceRootPath);
+}
+
+/** Source can also come from outside the source root, where only its output name is known here. */
+function assertPortableOutputNames(rendered: readonly RenderedFile[]): void {
   if (sep === "\\") return;
   const file = rendered.find(({ path }) => path.includes("\\"));
   if (file === undefined) return;
   throw new InputValidationError(
-    `skillset: ${file.sourcePath ?? file.path} has a backslash in its name, which Windows reads as a directory separator; rename the source file or directory`
+    `skillset: ${file.path} would have a backslash in its name, which Windows reads as a directory separator; rename the source it comes from`
+  );
+}
+
+/**
+ * A later build reads whatever is at a lock location as a lock, even when
+ * nothing renders to that root now, so source can't put a file there.
+ */
+function assertNoLockLocationTaken(graph: BuildGraph, rendered: readonly RenderedFile[]): void {
+  const locks = new Set([...DEFAULT_LOCK_PATHS, ...graph.outputRoots.map((root) => join(root, "skillset.lock"))]);
+  const file = rendered.find(({ path }) => locks.has(path));
+  if (file === undefined) return;
+  throw new InputValidationError(
+    `skillset: ${file.sourcePath ?? "source"} would write ${file.path}, where Skillset keeps its own lock; rename or move the source file`
   );
 }
 

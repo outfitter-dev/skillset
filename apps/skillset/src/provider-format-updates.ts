@@ -15,6 +15,7 @@ import {
 import { listGeneratedEntries } from "@skillset/core/internal/authoring";
 import { supportsGeneratedFileModes } from "@skillset/core/internal/generated-file-mode";
 import type { GeneratedLockSchemaVersion } from "@skillset/core/internal/generated-lock";
+import { DEFAULT_LOCK_PATHS } from "@skillset/core/internal/managed-lock-location";
 import { resolveInside } from "@skillset/core/internal/path";
 import {
   getProviderDestinationFormatSnapshot,
@@ -23,7 +24,7 @@ import {
   type ProviderFormatMigrationEntry,
 } from "@skillset/provider-evidence";
 
-import { readEnclosingLocks } from "./enclosing-locks";
+import { enclosingLocks } from "./managed-locks";
 
 export type ProviderFormatUpdateCommand = "check" | "update";
 
@@ -69,7 +70,7 @@ export async function runProviderFormatUpdates(
   const driftPathSet = new Set(driftPaths);
   const expectedEntries = await listGeneratedEntries(rootPath, skillsetOptions);
   const lockPaths: ReadonlySet<string> = new Set([
-    WORKSPACE_LOCK_FILE,
+    ...DEFAULT_LOCK_PATHS,
     ...expectedEntries.map(({ outputRoot }) => joinOutputRoot(outputRoot, WORKSPACE_LOCK_FILE)),
   ]);
   const managedState = await inspectManagedOutputState(
@@ -414,7 +415,9 @@ async function findLockItemForOutputPath(
   rootPath: string,
   outputPath: string
 ): Promise<LockItemState | undefined> {
-  for (const { lock: parsed, lockPath } of await readEnclosingLocks(outputPath, (path) => readLock(rootPath, path))) {
+  for (const lockPath of await enclosingLocks(rootPath, outputPath)) {
+    const parsed = await readLock(rootPath, lockPath);
+    if (parsed === undefined) continue;
     for (const item of parsed.items) {
       const outputPaths = item.files.map((file) => joinOutputRoot(parsed.outputRoot, file));
       if (!outputPaths.includes(outputPath)) continue;

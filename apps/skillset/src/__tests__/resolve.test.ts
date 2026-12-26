@@ -10,7 +10,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import nodePath, { join } from "node:path";
+import nodePath, { dirname, join } from "node:path";
 
 import { buildSkillset } from "@skillset/core";
 
@@ -372,6 +372,26 @@ describe("skillset resolve", () => {
     expect(result.exitCode).toBe(0);
     expect(await conflictedPaths(root)).toEqual([]);
     for (const copy of copies) expect(await readFile(join(root, copy), "utf8")).toBe("merged\n");
+  });
+
+  it("leaves a lock-named file outside this workspace's output to a person", async () => {
+    const fixtures = ["pkg/.skillset/skills/s/examples/skillset.lock", "pkg/.claude/skills/skillset.lock", "tests/skillset.lock"];
+    const lock = (outputRoot: string, by: string) =>
+      `${JSON.stringify({ generatedBy: by, items: [], outputRoot, schemaVersion: 1, target: "claude" })}\n`;
+    const root = await conflictFixture({
+      extraFiles: (side) => Object.fromEntries(fixtures.map((path) => [path, lock(".claude/skills", side)])),
+      rebase: true,
+      sameSkill: false,
+    });
+    await mkdir(join(root, "broken"), { recursive: true });
+    await writeFile(join(root, "broken/skillset.lock"), "{", "utf8");
+    await runTestGit(root, "add", "broken");
+
+    const result = await runCli("resolve", "--root", root, "--yes");
+
+    expect(result.exitCode).toBe(1);
+    for (const path of fixtures) expect(result.stderr).toContain(path);
+    expect(await conflictedPaths(root)).toEqual(expect.arrayContaining(fixtures));
   });
 
   it("stages generated paths introduced by the merged source", async () => {
@@ -764,6 +784,8 @@ async function conflictFixture(options: {
   /** Ship a file named like a lock in alpha, edited on each branch. */
   readonly exampleLock?: boolean;
   readonly externalFeature?: boolean;
+  /** Files outside the source root that differ on each side. */
+  readonly extraFiles?: (side: string) => Readonly<Record<string, string>>;
   readonly externalSupport?: boolean;
   /** Append an unbuildable edit to a generated file on this branch. */
   readonly handEditOn?: "feat-a" | "feat-b";
@@ -810,12 +832,16 @@ async function conflictFixture(options: {
     );
   }
   await writeFile(join(root, AUTHORED_ALPHA), skill("Base body."), "utf8");
-  const writeExampleLock = async (schemaVersion: number) => {
+  const writeSideFiles = async (schemaVersion: number) => {
+    for (const [path, content] of Object.entries(options.extraFiles?.(String(schemaVersion)) ?? {})) {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), content, "utf8");
+    }
     if (options.exampleLock !== true) return;
     await mkdir(join(root, ".skillset/skills/alpha/examples"), { recursive: true });
     await writeFile(join(root, EXAMPLE_LOCK), `${JSON.stringify({ schemaVersion })}\n`, "utf8");
   };
-  await writeExampleLock(97);
+  await writeSideFiles(97);
   await writeFile(
     join(root, ".skillset/skills/beta/SKILL.md"),
     otherSkill("Base body."),
@@ -837,7 +863,7 @@ async function conflictFixture(options: {
   if (options.nativeAgents === true) {
     await writeFile(join(root, "AGENTS.md"), "# Guidance\n\nFrom A.\n", "utf8");
   }
-  await writeExampleLock(98);
+  await writeSideFiles(98);
   await build(root);
   if (options.handEditOn === "feat-a") await handEdit(root);
   await commitAll(root, "A");
@@ -857,7 +883,7 @@ async function conflictFixture(options: {
   if (options.nativeAgents === true) {
     await writeFile(join(root, "AGENTS.md"), "# Guidance\n\nFrom B.\n", "utf8");
   }
-  await writeExampleLock(99);
+  await writeSideFiles(99);
   await build(root);
   if (options.handEditOn === "feat-b") await handEdit(root);
   await commitAll(root, "B");

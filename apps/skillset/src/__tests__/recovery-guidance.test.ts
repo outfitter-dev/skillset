@@ -241,6 +241,20 @@ test("names a formatter and offers a rebuild when every drifted file differs onl
   expect(recovery.some((item) => item.action === "reconcile" || item.action === "update")).toBe(false);
 });
 
+test("an edited example lock is a real edit, while the output root's lock follows its files", () => {
+  const skill = ".claude/skills/demo/SKILL.md";
+  const recoveryWith = (lock: string) => classifyRecoveryGuidance(input({
+    drift: { ...EMPTY_DRIFT, changed: [skill, lock] },
+    layoutOnlyDriftPaths: [skill],
+    outputEditedPaths: [skill, lock],
+    sourceSuggestions: [sourceSuggestion("suggestible"), { ...sourceSuggestion("suggestible"), generatedPath: lock }],
+  }));
+
+  expect(recoveryWith(".claude/skills/skillset.lock")[0]?.reason).toContain("only in whitespace or layout");
+  const example = ".claude/skills/demo/examples/skillset.lock";
+  expect(recoveryWith(example)).toContainEqual(expect.objectContaining({ action: "reconcile", path: example }));
+});
+
 test("keeps recovery focused on real edits and other blockers in mixed drift", () => {
   const skill = ".claude/skills/demo/SKILL.md";
   const other = ".claude/skills/other/SKILL.md";

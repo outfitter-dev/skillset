@@ -177,14 +177,6 @@ describe("lint facts", () => {
     expect(observations(whole, "rules/scope", "source", "rule:RULES")[0]?.state).toBe("absent");
   });
 
-  test.skipIf(sep !== "/")("keep a literal POSIX backslash in lint fact paths", async () => {
-    const sourcePath = ".skillset/skills/demo\\child/SKILL.md";
-    const set = await facts({ [sourcePath]: skill("demo-child", "Body.") });
-    expect(set.units.find(({ kind }) => kind === "skill")?.path).toBe(sourcePath);
-    expect(find(set, "skill/bodyLines", "rendered", "skill:demo-child").map(({ sources }) => sources))
-      .toEqual(targetNames().map(() => [sourcePath]));
-  });
-
   test("name the consumer of a rule when a target has its own project root", async () => {
     const set = await facts(
       { ".skillset/rules/src/review.md": "Review carefully.\n" },

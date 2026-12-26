@@ -22,7 +22,7 @@ import type { GeneratedEntry } from "@skillset/core/internal/types";
 import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
 import { withWorkspaceReadBoundary } from "@skillset/core/internal/workspace-read-boundary";
 
-import { readEnclosingLocks } from "./enclosing-locks";
+import { enclosingLocks } from "./managed-locks";
 import {
   formatGeneratedEntryIdentity,
   formatGeneratedEntryOwner,
@@ -337,7 +337,9 @@ async function findLiveLockEntry(
   managedPath: string
 ): Promise<{ readonly entry: GeneratedEntry; readonly generatedPath: string } | undefined> {
   const generatedPath = normalizeManagedPath(rootPath, managedPath);
-  for (const { lock: parsed } of await readEnclosingLocks(generatedPath, (path) => readReconcileLock(rootPath, path))) {
+  for (const lockPath of await enclosingLocks(rootPath, generatedPath)) {
+    const parsed = await readReconcileLock(rootPath, lockPath);
+    if (parsed === undefined) continue;
     const outputRoot = normalizeReconcilePath(parsed.outputRoot);
     for (const item of parsed.items) {
       if (item.outputPath === undefined || item.sourcePath === undefined) continue;

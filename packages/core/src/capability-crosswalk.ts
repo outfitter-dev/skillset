@@ -642,7 +642,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
     contentHash:
       // Reviewed the lint reference recorder. It only observes agent and island references; rendered bytes are unchanged.
       // Reviewed the generated-lock marker. It labels lock files in memory; their bytes are unchanged.
-      "sha256:e9b79ca9b624a6275b58e952f795811387b7a9d4fbbe9d162ae97cf27658da8c",
+      // Reviewed the lock-location and portable-name refusals. They stop a build before writing; rendered bytes are unchanged.
+      "sha256:9a9737c6c2f283be9ee7d13cd9db012d7e7b40ed04857005f75c2adb99faab23",
     path: "packages/core/src/render.ts",
   },
   {

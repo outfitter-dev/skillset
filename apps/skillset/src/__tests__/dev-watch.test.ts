@@ -68,6 +68,7 @@ test("SET-210: dev watch plan covers ordinary source and ignores generated churn
 
   expect(shouldRunDevPreviewForPath(plan, ".skillset/skills/review-notes/SKILL.md")).toBe(true);
   expect(shouldRunDevPreviewForPath(plan, "skillset.yaml")).toBe(true);
+  expect(shouldRunDevPreviewForPath(plan, ".skillset/skills/review-notes/examples/skillset.lock")).toBe(true);
   expect(shouldRunDevPreviewForPath(plan, ".agents/skills/review-notes/SKILL.md")).toBe(false);
   expect(shouldRunDevPreviewForPath(plan, ".skillset/cache/reports/skillset-ci-report.md")).toBe(false);
   expect(shouldRunDevPreviewForPath(plan, ".skillset/snapshots/run/manifest.json")).toBe(false);

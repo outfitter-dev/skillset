@@ -29,6 +29,7 @@ import {
   normalizeGeneratedFileMode,
   supportsGeneratedFileModes,
 } from "@skillset/core/internal/generated-file-mode";
+import { hasLockName, isManagedLock } from "@skillset/core/internal/managed-lock-location";
 import {
   compareStrings,
   isPathInside,
@@ -226,12 +227,6 @@ export async function readUnstagedProjectionPaths(
     .sort(compareStrings);
 }
 
-function isLockPath(path: string): boolean {
-  return (
-    path === WORKSPACE_LOCK_FILE || path.endsWith(`/${WORKSPACE_LOCK_FILE}`)
-  );
-}
-
 function lockOutputRoot(lockPath: string): string {
   return lockPath === WORKSPACE_LOCK_FILE ? "" : dirname(lockPath);
 }
@@ -248,7 +243,7 @@ export async function trackedLockPaths(rootPath: string): Promise<readonly strin
     `*/${WORKSPACE_LOCK_FILE}`,
   ]);
   return splitNul(requireGit(listed, "read tracked generated locks"))
-    .filter(isLockPath)
+    .filter(hasLockName)
     .sort(compareStrings);
 }
 
@@ -729,12 +724,12 @@ function scopeSnapshotsToRoot(
   return scoped;
 }
 
-/** A lock's parsed content at one conflict stage, when that side has it. */
-async function readStageJson(
+/** A file's text at one index stage, when that side has it. */
+async function readStageText(
   rootPath: string,
   stage: number,
   path: string
-): Promise<unknown> {
+): Promise<string | undefined> {
   const entry = (await readIndexEntries(rootPath, [path]))
     .get(path)
     ?.get(stage);
@@ -744,8 +739,19 @@ async function readStageJson(
     entry.oid,
     `${path} at stage ${stage}`
   );
+  return new TextDecoder().decode(bytes);
+}
+
+/** A lock's parsed content at one conflict stage, when that side has it. */
+async function readStageJson(
+  rootPath: string,
+  stage: number,
+  path: string
+): Promise<unknown> {
+  const text = await readStageText(rootPath, stage, path);
+  if (text === undefined) return undefined;
   try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    return JSON.parse(text) as unknown;
   } catch (error) {
     throw new Error(
       `skillset: resolve could not parse ${path} at index stage ${stage}`,
@@ -812,26 +818,19 @@ function collectManagedPaths(
 }
 
 /**
- * Keep the locks that guard output. A lock-named file is authored below the
- * source root, and payload where a lock above it claims it on any side, as a
- * skill's example does. Neither has to parse.
+ * Keep the locks that guard this workspace's output. A lock-named file that is
+ * authored, shipped as an example, or owned by a nested workspace is left out,
+ * and does not have to parse.
  */
 async function managedLockPaths(
   rootPath: string,
   candidates: readonly string[]
 ): Promise<readonly string[]> {
-  const claimed = new Set<string>();
   const managed: string[] = [];
-  const depth = (path: string): number => path.split("/").length;
-  const outermostFirst = [...new Set(candidates)]
-    .filter((path) => !path.startsWith(`${DEFAULT_SOURCE_ROOT}/`))
-    .sort((left, right) => depth(left) - depth(right));
-  for (const lockPath of outermostFirst) {
-    if (claimed.has(lockPath)) continue;
-    managed.push(lockPath);
-    for (const stage of [0, ...CONFLICT_STAGES]) {
-      collectManagedPaths(await readStageJson(rootPath, stage, lockPath), lockPath, claimed);
-    }
+  for (const path of new Set(candidates)) {
+    if (path.startsWith(`${DEFAULT_SOURCE_ROOT}/`)) continue;
+    const sides = await Promise.all([0, ...CONFLICT_STAGES].map((stage) => readStageText(rootPath, stage, path)));
+    if (sides.some((side) => isManagedLock(path, side))) managed.push(path);
   }
   return managed.sort(compareStrings);
 }
@@ -883,7 +882,7 @@ export async function inventoryConflicts(
 ): Promise<ConflictInventory> {
   const lockPaths = await managedLockPaths(rootPath, [
     ...(await trackedLockPaths(rootPath)),
-    ...conflicted.filter(isLockPath),
+    ...conflicted.filter(hasLockName),
   ]);
   const conflictedLocks = conflicted.filter((path) => lockPaths.includes(path));
   const managedPaths = await readManagedPathsAcrossStages(rootPath, lockPaths);

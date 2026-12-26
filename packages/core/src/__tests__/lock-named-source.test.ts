@@ -71,6 +71,15 @@ describe("a lock that source ships as an example", () => {
     expect(await read(root, copy)).toBe(VALID_LOCK);
   });
 
+  test.each([".skillset/_claude/skills/skillset.lock", ".skillset/_claude/rules/skillset.lock"])(
+    "%s would land where a lock belongs, so it is refused before anything is written",
+    async (source) => {
+      const root = await workspace({ [source]: "{bad" });
+      await expect(buildSkillset(root)).rejects.toThrow("where Skillset keeps its own lock");
+      await expect(read(root, "skillset.lock")).rejects.toThrow("ENOENT");
+    }
+  );
+
   test("a damaged lock at a managed root still stops the build", async () => {
     const root = await workspace({
       ".skillset/skills/s/SKILL.md": SKILL,
@@ -86,6 +95,11 @@ describe("a lock that source ships as an example", () => {
 describe.skipIf(process.platform === "win32")("a source name with a backslash", () => {
   test.each([
     ["a rule", ".skillset/rules/a\\b.md", "# Rule\n"],
+    ["a skill's directory", ".skillset/skills/a\\b/SKILL.md", SKILL.replace("name: s", "name: ab")],
+    ["a skill's Markdown file", ".skillset/skills/s/a\\b.md", "text\n"],
+    ["a project agent", ".skillset/subagents/a\\b.md", "---\nname: ab\ndescription: Agent.\n---\n\nBody.\n"],
+    ["a project island file", ".skillset/_claude/a\\b.md", "text\n"],
+    ["a shared plugin file", ".skillset/plugins/p/shared/a\\b.md", "text\n"],
     ["a skill's companion", ".skillset/skills/s/references/a\\b.txt", "text\n"],
     ["a plugin's file", ".skillset/plugins/p/skills/q/scripts/a\\b.sh", "echo\n"],
   ])("%s is refused by name", async (_label, path, content) => {
@@ -95,7 +109,9 @@ describe.skipIf(process.platform === "win32")("a source name with a backslash", 
       ".skillset/skills/s/SKILL.md": SKILL,
       [path]: content,
     });
-    await expect(buildSkillset(root)).rejects.toThrow(/a\\b\.\w+ has a backslash in its name/u);
+    await expect(buildSkillset(root)).rejects.toThrow(
+      `skillset: ${path.replace("/SKILL.md", "")} has a backslash in its name`
+    );
     await expect(read(root, "skillset.lock")).rejects.toThrow("ENOENT");
   });
 });

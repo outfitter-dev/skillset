@@ -145,7 +145,7 @@ test.skipIf(process.platform === "win32")(
     expect(unit.sourcePaths).toContain(source);
     expect(unit.sourcePaths).toContain(literal);
     await expect(buildSkillset(root)).rejects.toThrow(
-      /would overwrite generated skill file/u
+      /guide\\note\.txt has a backslash in its name/u
     );
     expect(await Bun.file(path.join(root, output)).exists()).toBe(false);
   }

@@ -2,6 +2,9 @@
 "skillset": patch
 ---
 
-Skills and plugins can ship a file named `skillset.lock`, for example as a sample. Skillset copies it byte for byte instead of reading it as one of its own locks, in `build`, `check`, `update`, `resolve` and `reconcile`.
+Skills and plugins can ship a file named `skillset.lock`, for example as a sample. Skillset copies it byte for byte instead of reading it as one of its own locks, in `build`, `check`, `update`, `resolve`, `reconcile` and `dev`. `skillset resolve` also leaves a conflicted `skillset.lock` in a nested workspace or a test fixture for you to merge. Before, it kept one side and staged it.
 
-A source file or directory with a backslash in its name now stops the build with an error that names it. Before, a rule such as `a\b.md` was recorded under a path that did not match the file on disk. Rename the file to fix it.
+Two source layouts that never worked properly now stop the build with an error that names the file:
+
+- A name with a backslash, such as `rules/a\b.md`. It was recorded under a path that did not match the file on disk. Rename it.
+- A project island file that lands where Skillset keeps a lock, such as `_claude/skills/skillset.lock`. The next build failed on it. Move or rename it.
