@@ -1,7 +1,7 @@
 import * as adoptionFindings from "../../../packages/core/src/adoption-findings";
 import { expect, spyOn, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../test-helpers/skillset-config";
-import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { createOperationReport } from "@skillset/core/internal/report";
@@ -10,7 +10,7 @@ import {
   readReportBundle,
 } from "@skillset/core/internal/report-store";
 
-import { checkClonePurity, classifyOriginalOnly, compareTrees, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
+import { checkClonePurity, classifyOriginalOnly, compareTrees, findReferencedOmissions, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
 import type { ExternalRepoEntry, ExternalRunReport } from '../external';
 import {
   persistExternalFixtureReport,
@@ -119,10 +119,66 @@ test("compareTrees buckets identical, different, and one-sided files", async () 
   expect(comparison.generatedOnly).toEqual(["generated-only.lock"]);
 });
 
+test("compareTrees flags dropped files that a generated file still names", async () => {
+  const original = await fixture({
+    "CHANGELOG.md": "notes\n",
+    "index.js": "server\n",
+    "lib/helper.js": "helper\n",
+    "scripts/start.sh": "node index.js &\n",
+  });
+  const generated = await fixture({
+    "scripts/start.sh": "node index.js &\n",
+  });
+
+  const comparison = await compareTrees(original, generated);
+
+  expect(comparison.referencedOmissions).toEqual([
+    { path: "index.js", referencedBy: ["scripts/start.sh"] },
+  ]);
+});
+
+test("findReferencedOmissions skips symlinks, including dangling ones", async () => {
+  const generated = await fixture({ "run.sh": "node index.js\n" });
+  await symlink("missing-target.sh", join(generated, "dangling.sh"));
+
+  const found = await findReferencedOmissions(
+    generated,
+    ["dangling.sh", "run.sh"],
+    ["index.js"]
+  );
+
+  expect(found).toEqual([{ path: "index.js", referencedBy: ["run.sh"] }]);
+});
+
+test("findReferencedOmissions matches whole path tokens only", async () => {
+  const generated = await fixture({
+    "a.sh": "cat index.json my-index.js index.jsx\n",
+    "b.json": '{"command":"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh"}\n',
+    "c.md": "See `server.js` and ./lib/util.js.\n",
+    "d.sh": "node ${CLAUDE_PLUGIN_ROOT}/vendor/index.js\ncat run/config.json\n",
+  });
+
+  const found = await findReferencedOmissions(
+    generated,
+    ["a.sh", "b.json", "c.md", "d.sh"],
+    ["index.js", "lib/util.js", "run", "scripts/run.sh", "server.js", "CHANGELOG.md", "unused.js"]
+  );
+
+  // index.js only appears inside longer names or under vendor/; run only as a
+  // directory; CHANGELOG.md is repository-only.
+  expect(found).toEqual([
+    { path: "lib/util.js", referencedBy: ["c.md"] },
+    { path: "scripts/run.sh", referencedBy: ["b.json"] },
+    { path: "server.js", referencedBy: ["c.md"] },
+  ]);
+});
+
 test("classifyOriginalOnly separates repository-maintenance files from unexplained omissions", () => {
   const classification = classifyOriginalOnly([
     ".github/workflows/ci.yml",
     ".gitignore",
+    "AGENTS.md",
+    "CLAUDE.md",
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
@@ -135,6 +191,8 @@ test("classifyOriginalOnly separates repository-maintenance files from unexplain
   expect(classification.repositoryOnly).toEqual([
     ".github/workflows/ci.yml",
     ".gitignore",
+    "AGENTS.md",
+    "CLAUDE.md",
     "CHANGELOG.md",
     "nested/.gitattributes",
   ]);
@@ -355,7 +413,8 @@ test("SET-444: saved evidence Markdown splits original-only counts without listi
           different: [],
           generatedOnly: [],
           identical: [],
-          originalOnly: ["CHANGELOG.md", ".github/workflows/ci.yml", "hooks/check.sh"],
+          originalOnly: ["CHANGELOG.md", ".github/workflows/ci.yml", "hooks/check.sh", "index.js"],
+          referencedOmissions: [{ path: "index.js", referencedBy: ["scripts/start.sh"] }],
         },
         generatedRoot: "generated",
         kind: "plugin" as const,
@@ -376,7 +435,10 @@ test("SET-444: saved evidence Markdown splits original-only counts without listi
   });
 
   const markdown = await readFile(join(reportDir, "report.md"), "utf8");
-  expect(markdown).toContain("- original-only files: 1 unexplained, 2 repository-only");
+  expect(markdown).toContain(
+    "- original-only files: 1 still referenced, 1 unexplained, 2 repository-only"
+  );
+  expect(markdown).not.toContain("index.js");
   expect(markdown).not.toContain("hooks/check.sh");
   expect(markdown).not.toContain("CHANGELOG.md");
   const json = await readFile(join(reportDir, "report.json"), "utf8");
@@ -739,6 +801,7 @@ function sensitiveExternalReport(): ExternalRunReport {
           generatedOnly: [],
           identical: [],
           originalOnly: [],
+          referencedOmissions: [],
         },
         generatedRoot: "/root-path-sentinel/generated",
         kind: "plugin",

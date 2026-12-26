@@ -21,7 +21,7 @@ import {
   externalFixtureManifestEntrySha256,
 } from "../../apps/skillset/src/report-producer";
 import {
-  classifyOriginalOnly,
+  summarizeOriginalOnly,
   type ExternalRepoEntry,
   type ExternalRunReport,
   type ExternalStageResult,
@@ -233,6 +233,7 @@ function countComparisonDifferences(report: ExternalRunReport): number {
 }
 
 interface OriginalOnlyCounts {
+  readonly missingDependencies: number;
   readonly repositoryOnly: number;
   readonly unexplained: number;
 }
@@ -242,16 +243,16 @@ interface OriginalOnlyCounts {
  * counts reach the evidence Markdown; the paths stay out of saved evidence.
  */
 function countOriginalOnly(report: ExternalRunReport): OriginalOnlyCounts {
+  let missingDependencies = 0;
   let repositoryOnly = 0;
   let unexplained = 0;
   for (const roundTrip of report.roundTrips) {
-    const classification = classifyOriginalOnly(
-      roundTrip.comparison.originalOnly
-    );
-    repositoryOnly += classification.repositoryOnly.length;
-    unexplained += classification.unexplained.length;
+    const summary = summarizeOriginalOnly(roundTrip.comparison);
+    missingDependencies += summary.missingDependencies.length;
+    repositoryOnly += summary.repositoryOnly.length;
+    unexplained += summary.unexplained.length;
   }
-  return { repositoryOnly, unexplained };
+  return { missingDependencies, repositoryOnly, unexplained };
 }
 
 function renderExternalEvidenceMarkdown(evidence: {
@@ -285,7 +286,7 @@ function renderExternalEvidenceMarkdown(evidence: {
     `- imported units: ${evidence.summaries.importedUnits}`,
     `- migration flags: ${evidence.summaries.migrationFlags}`,
     `- comparison differences: ${evidence.summaries.comparisonDifferences}`,
-    `- original-only files: ${originalOnly.unexplained} unexplained, ${originalOnly.repositoryOnly} repository-only`,
+    `- original-only files: ${originalOnly.missingDependencies} still referenced, ${originalOnly.unexplained} unexplained, ${originalOnly.repositoryOnly} repository-only`,
     `- render results: ${evidence.summaries.renderResults.rendered} rendered, ${evidence.summaries.renderResults.skipped} skipped, ${evidence.summaries.renderResults.unsupported} unsupported, ${evidence.summaries.renderResults.failed} failed`
   );
   return `${lines.join("\n")}\n`;
