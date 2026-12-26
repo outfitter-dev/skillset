@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { countRules, lintFacts, parseLintPolicy, policyRules } from "@skillset/schema";
-import type { LintFact, LintFactSet, LintObservation, LintPolicy, LintReferenceEdge, LintUnitSource } from "@skillset/schema";
+import { countRules, lintFacts, parseLintPackage, parseLintPolicy, policyRuleOf, policyRules } from "@skillset/schema";
+import type { LintFact, LintFactSet, LintHeading, LintObservation, LintPolicy, LintReferenceEdge, LintUnitSource } from "@skillset/schema";
 
 import { capabilityRules, type CapabilityRuleId } from "../capability-catalog";
 import { runCapabilityRules } from "../capability-rules";
@@ -24,7 +24,7 @@ const unavailable = { reason: "render failed", state: "unavailable" } as const;
 const fact = (
   id: LintFact["id"],
   owner: string,
-  observation: LintObservation<number | string>,
+  observation: LintObservation<number | string | readonly LintHeading[]>,
   extra: Partial<LintFact> = {}
 ) => ({ id, observation, owners: [owner], phase: "source", sources: [], ...extra }) as LintFact;
 
@@ -349,6 +349,217 @@ describe("eval coverage", () => {
     expect(judge("eval/skill-coverage", set(none, none, true), await asked)).toMatchObject({
       coverage: { skipped: [{ reason: "draft" }], state: "not-applicable" },
       findings: [],
+    });
+  });
+});
+
+describe("a package rule with a condition", () => {
+  /** Enough of a reader for the examples here: a line that starts with `## `. */
+  const readHeadings = (markdown: string): LintHeading[] =>
+    markdown.split("\n").flatMap((line, index) => line.startsWith("## ") ? [{ level: 2, line: index + 1, text: line.slice(3) }] : []);
+  const text = { message: "Too much loads" };
+  const manifest = parseLintPackage({
+    namespace: "acme",
+    rules: {
+      "acme/expanded": {
+        ...text,
+        examples: [
+          { expect: "finding", facts: { bodyCharacters: 101 }, name: "over" },
+          { expect: "pass", facts: { bodyCharacters: 100 }, name: "at" },
+        ],
+        max: 100,
+        subject: "skill",
+        when: { fact: "bodyCharacters", gt: "max", phase: "rendered" },
+      },
+      "acme/licensed": {
+        ...text,
+        examples: [
+          { expect: "finding", facts: { descriptionCharacters: 9 }, name: "bare", properties: { license: null } },
+          { expect: "pass", facts: { descriptionCharacters: 9 }, name: "licensed", properties: { license: "MIT" } },
+        ],
+        message: "A described skill needs a license",
+        subject: "skill",
+        when: { all: [{ fact: "descriptionCharacters", gt: 0, phase: "source" }, { not: { present: true, property: "license" } }] },
+      },
+      "acme/notes": {
+        ...text,
+        examples: [
+          { body: "## Notes\n", expect: "finding", name: "has it" },
+          { body: "## Usage\n", expect: "pass", name: "does not" },
+        ],
+        message: "Move notes out of the skill",
+        subject: "skill",
+        when: { heading: "Notes", level: 2, phase: "source" },
+      },
+      "acme/reach-counted": {
+        count: "sharedReaderCount",
+        examples: [{ expect: "finding", facts: { sharedReaderCount: 3 } }, { expect: "pass", facts: { sharedReaderCount: 2 } }],
+        max: 2,
+        message: "One file reaches many units",
+        subject: "workspace",
+      },
+      "acme/reach": {
+        ...text,
+        examples: [
+          { expect: "finding", facts: { sharedReaderCount: 3 }, name: "wide" },
+          { expect: "pass", facts: { sharedReaderCount: 2 }, name: "narrow" },
+        ],
+        max: 2,
+        message: "One file reaches many units",
+        subject: "workspace",
+        when: { fact: "sharedReaderCount", gt: "max" },
+      },
+    },
+    version: 1,
+  }, readHeadings);
+  const registry = { ...policyRules, ...Object.fromEntries(Object.entries(manifest.rules).map(([id, rule]) => [id, policyRuleOf(rule)])) };
+  const withPackage = (policy: object = {}) =>
+    orderPolicyLayers(
+      {
+        packages: [{ identity: { namespace: "acme", path: "lint/acme" }, manifest }],
+        path: "skillset.lint.yaml",
+        policy: parseLintPolicy({ ...policy, version: 1 }, registry),
+      },
+      (reference) => Promise.reject(new Error(`unexpected ${reference}`))
+    );
+  const run = async (ruleId: string, set: LintFactSet, policy?: object) => {
+    const { coverage, findings } = runCapabilityRules(set, await withPackage(policy));
+    return {
+      coverage: coverage.find((entry) => entry.ruleId === ruleId),
+      findings: findings.filter((entry) => entry.ruleId === ruleId),
+    };
+  };
+  const absent = { reason: "the rendered skill declares no license", state: "absent" } as const;
+
+  test("report the unit at its largest include, with the limit the comparison read", async () => {
+    const file = rendered("claude/s/SKILL.md");
+    const set = facts([skillUnit("s"), skillUnit("t")], [
+      fact("skill/bodyCharacters", "s", seen(40)),
+      fact("skill/bodyCharacters", "s", seen(140), file),
+      fact("skill/bodyCharacters", "t", seen(100), rendered("claude/t/SKILL.md")),
+    ], [inline(["s/SKILL.md"], "shared/big.md", { characters: 100, lines: 4 }, 7)]);
+    const { coverage, findings } = await run("acme/expanded", set);
+    expect(coverage).toMatchObject({ evaluated: 2, skipped: [], state: "ran" });
+    expect(findings).toEqual([{
+      actual: 140,
+      artifacts: ["claude/s/SKILL.md"],
+      code: "acme/expanded",
+      contributors: [expect.objectContaining({ path: "shared/big.md" })],
+      message: "Too much loads: body characters (rendered) is 140; the limit is 100",
+      owners: ["s"],
+      phase: "rendered",
+      range: { column: 1, line: 7, path: "s/SKILL.md" },
+      ruleId: "acme/expanded",
+      scope: "skill",
+      severity: "warning",
+      targets: ["claude"],
+      threshold: { max: 100, unit: "characters" },
+    }]);
+  });
+
+  test("a policy sets the limit and severity, for every unit or for some", async () => {
+    const set = facts([skillUnit("s"), skillUnit("t")], [
+      fact("skill/bodyCharacters", "s", seen(140), rendered("claude/s/SKILL.md")),
+      fact("skill/bodyCharacters", "t", seen(140), rendered("claude/t/SKILL.md")),
+    ]);
+    const tuned = await run("acme/expanded", set, {
+      overrides: [{ files: ["t/**"], rules: { "acme/expanded": { max: 120, severity: "error" } } }],
+      rules: { "acme/expanded": { max: 200 } },
+    });
+    expect(tuned.findings).toMatchObject([{ owners: ["t"], severity: "error", threshold: { max: 120, unit: "characters" } }]);
+    const off = await run("acme/expanded", set, { rules: { "acme/expanded": { severity: "off" } } });
+    expect(off).toMatchObject({ coverage: { state: "disabled" }, findings: [] });
+  });
+
+  test("a value that could not be read leaves the rule incomplete, unless another part settles the answer", async () => {
+    const set = facts([skillUnit("s"), skillUnit("blank"), skillUnit("d#draft", { draft: true })], [
+      fact("skill/descriptionCharacters", "s", seen(9)),
+      fact("skill/license", "s", unavailable, { phase: "rendered" }),
+      // No description: `all` is already false, so the unread license cannot change it.
+      fact("skill/descriptionCharacters", "blank", seen(0)),
+      fact("skill/license", "blank", unavailable, { phase: "rendered" }),
+      fact("skill/descriptionCharacters", "d#draft", seen(9)),
+    ]);
+    const { coverage, findings } = await run("acme/licensed", set);
+    expect(findings).toEqual([]);
+    expect(coverage).toEqual({
+      evaluated: 1,
+      ruleId: "acme/licensed",
+      skipped: [
+        { detail: "render failed", reason: "unavailable", unit: "s" },
+        { reason: "draft", unit: "d#draft" },
+      ],
+      state: "incomplete",
+    });
+  });
+
+  test("a value that does not exist answers a test of presence, and is never read as zero", async () => {
+    const set = facts([skillUnit("bare"), skillUnit("open"), skillUnit("blank")], [
+      fact("skill/descriptionCharacters", "bare", seen(9)),
+      fact("skill/license", "bare", absent, { phase: "rendered" }),
+      fact("skill/descriptionCharacters", "open", seen(9)),
+      fact("skill/license", "open", seen("MIT"), { phase: "rendered" }),
+      // No description at all: the comparison has nothing to compare, so the unit is left out.
+      fact("skill/descriptionCharacters", "blank", { reason: "no description", state: "absent" }),
+      fact("skill/license", "blank", absent, { phase: "rendered" }),
+    ]);
+    const { coverage, findings } = await run("acme/licensed", set);
+    expect(findings).toMatchObject([{
+      message: "A described skill needs a license: description characters (source) is 9",
+      owners: ["bare"],
+      phase: "source",
+      range: { path: "bare/SKILL.md" },
+    }]);
+    expect(findings[0]).not.toHaveProperty("threshold");
+    expect(findings[0]).not.toHaveProperty("actual");
+    expect(coverage).toEqual({
+      evaluated: 2,
+      ruleId: "acme/licensed",
+      skipped: [{ detail: "no description", reason: "absent", unit: "blank" }],
+      state: "ran",
+    });
+  });
+
+  test("a heading is reported on its line, and a skill without one passes", async () => {
+    const set = facts([skillUnit("s"), skillUnit("t")], [
+      fact("skill/headings", "s", seen([{ level: 1, line: 6, text: "S" }, { level: 2, line: 12, text: "Notes" }, { level: 3, line: 20, text: "Notes" }])),
+      fact("skill/headings", "t", seen([{ level: 2, line: 8, text: "notes" }, { level: 2, line: 9, text: "Notes and more" }])),
+    ]);
+    const { coverage, findings } = await run("acme/notes", set);
+    expect(coverage).toMatchObject({ evaluated: 2, state: "ran" });
+    expect(findings).toMatchObject([{
+      message: 'Move notes out of the skill: heading "Notes" on line 12',
+      owners: ["s"],
+      phase: "source",
+      range: { line: 12, path: "s/SKILL.md" },
+    }]);
+  });
+
+  test("a fact about each shared file reports the workspace once, at the file that reaches furthest", async () => {
+    const file = (path: string, readers: number) =>
+      fact("workspace/sharedReaderCount", "workspace", seen(readers), { phase: "rendered", sources: [path] });
+    const set = facts([WORKSPACE, skillUnit("s")], [file("shared/a.md", 3), file("shared/b.md", 5), file("shared/c.md", 2)]);
+    const { coverage, findings } = await run("acme/reach", set);
+    expect(coverage).toMatchObject({ evaluated: 1, state: "ran" });
+    expect(findings).toMatchObject([{
+      actual: 5,
+      message: "One file reaches many units: shared reader count is 5; the limit is 2",
+      owners: ["workspace"],
+      range: { path: "shared/b.md" },
+      threshold: { max: 2, unit: "count" },
+    }]);
+    // The short form judges the same count, and names the same file.
+    expect((await run("acme/reach-counted", set)).findings).toMatchObject([{
+      actual: 5,
+      message: "One file reaches many units: shared reader count is 5; the limit is 2",
+      range: { path: "shared/b.md" },
+    }]);
+    const none = facts([WORKSPACE], [fact("workspace/sharedReaderCount", "workspace", { reason: "no unit references a file", state: "absent" }, { phase: "rendered" })]);
+    expect((await run("acme/reach", none)).coverage).toEqual({
+      evaluated: 0,
+      ruleId: "acme/reach",
+      skipped: [{ detail: "no unit references a file", reason: "absent", unit: "workspace" }],
+      state: "not-applicable",
     });
   });
 });

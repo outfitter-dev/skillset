@@ -74,6 +74,62 @@ describe("lint facts", () => {
     ]);
   });
 
+  test("list headings by the line of the file each phase describes, and never text shown as code", async () => {
+    const set = await facts(plugin("demo", {
+      "shared/partials/note.md": "## From the note\n",
+      "skills/review/SKILL.md": skill("review", "# Review\n\n```md\n## In a fence\n```\n\n{{> plugin:note}}\n\n## Usage"),
+    }));
+    const owner = "plugin.demo.skill:review";
+    // The frontmatter is four lines and a blank one follows, so the body's first heading is on line 6.
+    expect(observations(set, "skill/headings", "source", owner)).toEqual([
+      seen([{ level: 1, line: 6, text: "Review" }, { level: 2, line: 14, text: "Usage" }]),
+    ]);
+    const [rendered] = find(set, "skill/headings", "rendered", owner);
+    expect(rendered?.artifact?.path).toBe("plugins/demo/skills/review/SKILL.md");
+    expect(rendered?.observation).toMatchObject(seen([
+      { level: 1, text: "Review" },
+      { level: 2, text: "From the note" },
+      { level: 2, text: "Usage" },
+    ]));
+  });
+
+  test("give the license a rendered skill declares, and say when it declares none", async () => {
+    const set = await facts({
+      ".skillset/skills/open/SKILL.md": skill("open", "Body.", "license: MIT\n"),
+      ".skillset/skills/plain/SKILL.md": skill("plain", "Body."),
+    });
+    const none = { reason: "the rendered skill declares no license", state: "absent" };
+    // A target that does not carry the field renders a copy without it, and that copy says so.
+    const copies = find(set, "skill/license", "rendered", "skill:open");
+    expect<unknown>(Object.fromEntries(copies.map(({ artifact, observation }) => [artifact?.path ?? "", observation]))).toEqual({
+      ".agents/skills/open/SKILL.md": none,
+      ".claude/skills/open/SKILL.md": seen("MIT"),
+      ".cursor/skills/open/SKILL.md": seen("MIT"),
+    });
+    const plain = observations(set, "skill/license", "rendered", "skill:plain");
+    expect(plain.length).toBeGreaterThan(0);
+    for (const observation of plain) expect<unknown>(observation).toEqual(none);
+  });
+
+  test("count the units that read each referenced file, once for each file", async () => {
+    const set = await facts({
+      ".skillset/shared/inner.md": "Inner.\n",
+      ".skillset/shared/outer.md": "{{> shared:inner.md}}\n",
+      ".skillset/skills/a/SKILL.md": skill("a", "{{> shared:outer.md}}"),
+      ".skillset/skills/b/SKILL.md": skill("b", "{{> shared:inner.md}}"),
+      ".skillset/skills/c/SKILL.md": skill("c", "Body."),
+    });
+    const counts = find(set, "workspace/sharedReaderCount", "rendered", "workspace");
+    expect(counts.map(({ observation, sources }) => [sources, observation])).toEqual([
+      [[".skillset/shared/inner.md"], seen(2)],
+      [[".skillset/shared/outer.md"], seen(1)],
+    ]);
+    // The count is the graph's own answer, so the rule and `--why` cannot disagree.
+    expect(transitiveReaders(set.references, ".skillset/shared/inner.md")).toMatchObject(seen({ length: 2 }));
+    const none = await facts({ ".skillset/skills/c/SKILL.md": skill("c", "Body.") });
+    expect(observations(none, "workspace/sharedReaderCount", "rendered", "workspace")).toEqual([{ reason: "no unit references a file", state: "absent" }]);
+  });
+
   test("count one physical file once and keep every consumer", async () => {
     const set = await facts({
       ...plugin("demo", { "skills/review/SKILL.md": skill("review", "Body.") }),

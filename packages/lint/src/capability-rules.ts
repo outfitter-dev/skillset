@@ -1,15 +1,19 @@
-import { countRules, isOverLimit, lintFacts } from "@skillset/schema";
+import { comparisonOf, countRules, evaluateLintWhen, isOverLimit, lintFacts, lintWhenInput, lintWhenLeaves } from "@skillset/schema";
 import type {
   LintContributor,
   LintFact,
   LintFactSet,
   LintFinding,
+  LintHeading,
   LintReferenceEdge,
   LintRuleCoverage,
   LintRuleId,
   LintRuleSetting,
   LintSkip,
   LintUnitSource,
+  LintWhen,
+  LintWhenLeaf,
+  LintWhenMatch,
 } from "@skillset/schema";
 
 import { capabilityRules, type CapabilityRuleId } from "./capability-catalog";
@@ -46,13 +50,21 @@ interface Budget {
 const builtInBudget = (ruleId: BudgetRuleId): Budget =>
   ({ ...countRules[ruleId], finding: findingFor(ruleId), measured: measured[ruleId] });
 
+/** "bodyCharacters" reads as "body characters". */
+const words = (name: string): string => name.replaceAll(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
+
+const packagedFinding = ({ id, remediation, subject }: PackagedLintRule): Budget["finding"] =>
+  ({ code: id, ...(remediation === undefined ? {} : { remediation }), ruleId: id, scope: subject });
+
 /** A package words what is wrong, and the count follows: "…: body characters is 9,000". */
-const packagedBudget = ({ count, id, message, remediation, subject }: PackagedLintRule): Budget => ({
+const packagedBudget = (rule: PackagedLintRule, count: string): Budget => ({
   fact: count,
-  finding: { code: id, ...(remediation === undefined ? {} : { remediation }), ruleId: id, scope: subject },
-  measured: (value) => `${message}: ${count.replaceAll(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`)} is ${format(value)}`,
-  subject,
+  finding: packagedFinding(rule),
+  measured: (value) => `${rule.message}: ${words(count)} is ${format(value)}`,
+  subject: rule.subject,
 });
+
+type ConditionRule = PackagedLintRule & { readonly when: LintWhen };
 
 interface Judgement {
   readonly coverage: LintRuleCoverage;
@@ -71,7 +83,9 @@ export const runCapabilityRules = (
 ): { readonly coverage: readonly LintRuleCoverage[]; readonly findings: readonly LintFinding[] } => {
   const judgements = [
     ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) => judgeBudget(set, builtInBudget(ruleId), policy)),
-    ...[...packageRules(policy).values()].map((rule) => judgeBudget(set, packagedBudget(rule), policy)),
+    ...[...packageRules(policy).values()].map((rule) =>
+      rule.when === undefined ? judgeBudget(set, packagedBudget(rule, rule.count), policy) : judgeCondition(set, rule, policy)
+    ),
     judgeDuplicateDescriptions(set, policy),
     judgeEvalCoverage(set, policy),
     judgeGrants(set, policy, evidence),
@@ -176,12 +190,92 @@ const judgeBudget = (
       message: `${describe(worst.value)}${asAuthored}; the limit is ${format(max)}`,
       owners: [unit.id],
       phase,
-      range: contributors[0]?.reference ?? { path: unit.path },
+      // A fact about one file among many, such as a shared file's readers, names that file.
+      range: contributors[0]?.reference ?? { path: worst.fact.sources[0] ?? unit.path },
       ...(targets.length === 0 ? {} : { targets }),
       threshold: { max, unit: lintFacts[factId].unit },
     });
   }
   return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
+};
+
+/**
+ * Judge a package rule that has a condition. Each unit gets one answer: a
+ * finding, a pass, or a skip when the answer rests on a value that does not
+ * exist or could not be read. Only the last makes the rule incomplete.
+ */
+const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedLintPolicy): Judgement => {
+  const { id: ruleId, subject, when } = rule;
+  const scope = scopeOf(set, ruleId, policy);
+  if (scope === undefined) return disabled(ruleId);
+  const reads = (leaf: LintWhenLeaf, unit: LintUnitSource) => {
+    const { id, phase } = lintWhenInput(subject, leaf);
+    return set.facts.filter((fact) => fact.id === id && fact.phase === phase && fact.owners.includes(unit.id));
+  };
+  const leaves = lintWhenLeaves(when);
+  const findings: LintFinding[] = [];
+  const skipped: LintSkip[] = leaves.some((leaf) => lintWhenInput(subject, leaf).id === "plugin/discoveryCharacters")
+    ? explicitOnlySkips(set).filter(({ unit }) => findUnit(set, unit)?.plugin !== undefined)
+    : [];
+  skipped.push(...scope.skipped);
+  let evaluated = 0;
+  for (const unit of set.units) {
+    if (unit.kind !== subject) continue;
+    if (unit.draft) {
+      skipped.push({ reason: "draft", unit: unit.id });
+      continue;
+    }
+    const setting = scope.settings.get(unit.id);
+    if (setting === undefined) continue;
+    const result = evaluateLintWhen(when, setting.max, (leaf) =>
+      reads(leaf, unit).map((fact) => ({ observation: fact.observation, source: fact }))
+    );
+    if ("reason" in result) {
+      skipped.push({ detail: result.reason, reason: result.state, unit: unit.id });
+      continue;
+    }
+    evaluated += 1;
+    if (result.state === "false") continue;
+    // One value speaks for each test: the largest number, or the first text or heading.
+    const matches = leaves.flatMap((leaf) => result.matches.filter((match) => match.leaf === leaf)
+      .toSorted((left, right) => typeof left.value === "number" && typeof right.value === "number" ? right.value - left.value : 0)
+      .slice(0, 1));
+    const rendered = matches.length === 0
+      ? leaves.every((leaf) => lintWhenInput(subject, leaf).phase === "rendered")
+      : matches.some(({ source }) => source.phase === "rendered");
+    const limit = matches.find(({ leaf }) => "fact" in leaf && comparisonOf(leaf).limit === "max");
+    const heading = matches.flatMap(({ source, value }) => typeof value === "object" && source.phase === "source" ? [value] : [])[0];
+    const contributors = limit === undefined || limit.source.phase === "source" ? [] : contributorsTo(set, unit, limit.source);
+    const facts = [...new Set(result.matches.map(({ source }) => source))];
+    const artifacts = [...new Set(facts.flatMap(({ artifact }) => artifact?.path ?? []))].toSorted();
+    const targets = targetsOf(facts);
+    const said = matches.map(describeMatch);
+    findings.push({
+      ...packagedFinding(rule),
+      severity: severityOf([setting]),
+      ...(limit === undefined || typeof limit.value !== "number" ? {} : { actual: limit.value }),
+      ...(artifacts.length === 0 ? {} : { artifacts }),
+      ...(contributors.length === 0 ? {} : { contributors }),
+      message: `${rule.message}${said.length === 0 ? "" : `: ${said.join(", ")}`}${limit === undefined || setting.max === undefined ? "" : `; the limit is ${format(setting.max)}`}`,
+      owners: [unit.id],
+      phase: rendered ? "rendered" : "source",
+      range: heading === undefined
+        ? contributors[0]?.reference ?? { path: (limit ?? matches[0])?.source.sources[0] ?? unit.path }
+        : { line: heading.line, path: unit.path },
+      ...(targets.length === 0 ? {} : { targets }),
+      ...(limit === undefined || setting.max === undefined ? {} : { threshold: { max: setting.max, unit: lintFacts[limit.source.id].unit } }),
+    });
+  }
+  return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
+};
+
+/** What made a test true, such as `body characters (rendered) is 12,400` or `heading "Notes" on line 12`. */
+const describeMatch = ({ leaf, source, value }: LintWhenMatch<LintFact>): string => {
+  const phase = leaf.phase === undefined ? "" : ` (${leaf.phase})`;
+  if ("fact" in leaf) return `${words(leaf.fact)}${phase} is ${format(Number(value))}`;
+  if ("property" in leaf) return `${leaf.property}${phase} is ${JSON.stringify(value)}`;
+  const { line, text } = value as LintHeading;
+  return `heading ${JSON.stringify(text)}${source.phase === "source" ? ` on line ${line}` : " in the rendered body"}`;
 };
 
 /** Compare what each target loads: trimmed, and with runs of whitespace as one space. */

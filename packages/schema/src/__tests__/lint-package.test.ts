@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseLintPackage } from "../lint-package";
+import { describeLintRule, parseLintPackage, policyRuleOf } from "../lint-package";
 import { parseLintPackageRefs, parseLintPolicy, policyRules } from "../lint-policy";
 
 const RULE = {
@@ -13,6 +13,41 @@ const RULE = {
 const pack = (extra: object = {}) => ({ namespace: "acme", rules: { "acme/short": RULE }, version: 1, ...extra });
 const withRule = (change: object) => pack({ rules: { "acme/short": { ...RULE, ...change } } });
 const withExamples = (...examples: object[]) => withRule({ examples });
+
+// A rule with a condition. Its limit is the `max` that a comparison names.
+const WHEN = {
+  examples: [
+    { expect: "pass", facts: { bodyCharacters: { rendered: 10, source: 10 } } },
+    { expect: "finding", facts: { bodyCharacters: { rendered: 11, source: 4 } } },
+  ],
+  max: 10,
+  message: "Too long once its includes expand",
+  subject: "skill",
+  when: { all: [{ fact: "bodyCharacters", lte: 10, phase: "source" }, { fact: "bodyCharacters", gt: "max", phase: "rendered" }] },
+};
+// One without a limit: a policy can set only its severity.
+const LICENSED = {
+  examples: [{ expect: "pass", properties: { license: "MIT" } }, { expect: "finding", properties: { license: null } }],
+  message: "A shipped skill declares a license",
+  subject: "skill",
+  when: { present: false, property: "license" },
+};
+const TITLED = {
+  examples: [{ body: "# Review\n\n## Usage\n", expect: "pass" }, { body: "# Review\n", expect: "finding" }],
+  message: "A skill says how to use it",
+  subject: "skill",
+  when: { not: { heading: "Usage", level: 2, phase: "source" } },
+};
+const withWhen = (change: object, rule: object = WHEN) => pack({ rules: { "acme/short": { ...rule, ...change } } });
+/** Stands in for the compiler's reader: every line that starts with `#` outside a fence is a heading. */
+const readHeadings = (markdown: string) => {
+  let fenced = false;
+  return markdown.split("\n").flatMap((line, index) => {
+    if (line.startsWith("```")) fenced = !fenced;
+    const marks = /^#+/u.exec(line)?.[0];
+    return fenced || marks === undefined ? [] : [{ level: marks.length, line: index + 1, text: line.slice(marks.length).trim() }];
+  });
+};
 
 describe("lint package manifest", () => {
   test("a rule gets its default severity, and a preset is a parsed policy", () => {
@@ -46,7 +81,11 @@ describe("lint package manifest", () => {
     ["no limit", withRule({ max: undefined }), "rules.acme/short.max must be a nonnegative integer"],
     ["an unknown severity", withRule({ severity: "warn" }), "severity must be off, warning, error"],
     ["no message", withRule({ message: " " }), "rules.acme/short.message must be text"],
-    ["an unknown rule key", withRule({ when: {} }), `rules.acme/short has an unknown key "when"`],
+    ["both forms at once", withRule({ when: { fact: "bodyLines", gt: 1, phase: "source" } }), "rules.acme/short must have exactly one of count, when"],
+    ["neither form", withRule({ count: undefined }), "rules.acme/short must have exactly one of count, when"],
+    ["an unknown rule key", withRule({ script: "exit 1" }), `rules.acme/short has an unknown key "script"`],
+    ["a count example with a missing value", withExamples({ expect: "pass", facts: { bodyCharacters: null } }), "facts.bodyCharacters must be a nonnegative integer"],
+    ["a count example with a body", withExamples({ body: "# Title", expect: "pass", facts: { bodyCharacters: 1 } }), "examples[0] gives body, which a count rule does not read"],
     ["no examples", withRule({ examples: undefined }), "rules.acme/short.examples must be a list"],
     ["only passing examples", withExamples(RULE.examples[0] ?? {}), "must have an example that expects a finding"],
     ["only failing examples", withExamples(RULE.examples[1] ?? {}), "must have an example that expects a pass"],
@@ -64,6 +103,57 @@ describe("lint package manifest", () => {
     ["a preset with packages of its own", pack({ presets: { "acme/base": { packages: {} } } }), `presets.acme/base has an unknown key "packages"`],
   ])("%s is an error", (_name, manifest, message) => {
     expect(() => parseLintPackage(manifest)).toThrow(message);
+  });
+});
+
+describe("a rule with a condition", () => {
+  test("is kept as written, and only one that reads max takes a limit", () => {
+    const { rules } = parseLintPackage(pack({ rules: { "acme/licensed": LICENSED, "acme/short": WHEN, "acme/titled": TITLED } }), readHeadings);
+    expect(rules["acme/short"]).toEqual({ ...WHEN, severity: "warning" } as never);
+    expect(rules["acme/licensed"]).toEqual({ ...LICENSED, severity: "warning" } as never);
+    expect([policyRuleOf(rules["acme/short"]!), policyRuleOf(rules["acme/licensed"]!)]).toEqual([{ fact: "bodyCharacters", subject: "skill" }, { subject: "skill" }] as never);
+    expect([describeLintRule(rules["acme/titled"]!), describeLintRule(RULE)]).toEqual([`not heading "Usage" at level 2 (source)`, "bodyCharacters"]);
+    // A policy can tune the first, and can only turn the second on or off.
+    const registry = { ...policyRules, ...Object.fromEntries(Object.entries(rules).map(([id, rule]) => [id, policyRuleOf(rule)])) };
+    expect(parseLintPolicy({ rules: { "acme/licensed": "error", "acme/short": { max: 20 } }, version: 1 }, registry).rules as unknown)
+      .toEqual({ "acme/licensed": { severity: "error" }, "acme/short": { max: 20 } });
+    expect(() => parseLintPolicy({ rules: { "acme/licensed": { max: 20 } }, version: 1 }, registry)).toThrow(`rules.acme/licensed has an unknown key "max"; expected severity`);
+  });
+
+  test("an example is judged with the limit a policy might set", () => {
+    const raised = { expect: "pass", facts: { bodyCharacters: { rendered: 11, source: 4 } }, options: { max: 11 } };
+    expect(() => parseLintPackage(withWhen({ examples: [...WHEN.examples, raised] }))).not.toThrow();
+  });
+
+  test.each([
+    ["a limit that nothing reads", withWhen({ max: 5 }, LICENSED), "rules.acme/short.max is set, but nothing in when compares a fact with max; compare one, or remove max"],
+    ["no limit for a condition that reads one", withWhen({ max: undefined }), "rules.acme/short.max must be a nonnegative integer, because when compares a fact with max"],
+    ["an invalid condition", withWhen({ when: { fact: "words", gt: 1 } }), `rules.acme/short.when.fact names "words", which a skill does not have`],
+    ["an example without a fact the rule reads", withWhen({ examples: [{ expect: "pass", facts: {} }] }), "examples[0] must give facts.bodyCharacters for source, which the rule reads"],
+    ["an example without one phase the rule reads", withWhen({ examples: [{ expect: "pass", facts: { bodyCharacters: { source: 1 } } }] }), "examples[0] must give facts.bodyCharacters for rendered, which the rule reads"],
+    ["an example without the property the rule reads", withWhen({ examples: [{ expect: "pass" }] }, LICENSED), "examples[0] must give properties.license, which the rule reads"],
+    ["an example without the body the rule reads", withWhen({ examples: [{ expect: "pass" }] }, TITLED), "examples[0] must give body for source, which the rule reads"],
+    ["an example with an unknown fact", withWhen({ examples: [{ expect: "pass", facts: { words: 1 } }] }), `examples[0].facts names "words", which a skill does not have`],
+    ["an example with an unknown property", withWhen({ examples: [{ expect: "pass", properties: { author: "A" } }] }, LICENSED), `examples[0].properties names "author", which a skill does not have; expected description, license`],
+    ["an example with an unknown phase", withWhen({ examples: [{ expect: "pass", facts: { bodyCharacters: { built: 1 } } }] }), `examples[0].facts.bodyCharacters has an unknown key "built"; expected source, rendered`],
+    ["an example with text for a number", withWhen({ examples: [{ expect: "pass", facts: { bodyCharacters: "10" } }] }), "examples[0].facts.bodyCharacters must be a nonnegative integer, null for a value that does not exist, or a mapping by source and rendered"],
+    ["an example with a number for text", withWhen({ examples: [{ expect: "pass", properties: { license: 1 } }] }, LICENSED), "examples[0].properties.license must be text, null"],
+    ["an example with a body that is not text", withWhen({ examples: [{ body: ["# Usage"], expect: "pass" }] }, TITLED), "examples[0].body must be Markdown text, null"],
+    ["an example with a limit the rule lacks", withWhen({ examples: [{ expect: "pass", options: { max: 1 }, properties: { license: "MIT" } }] }, LICENSED), "examples[0].options can't be set, because the rule has no max"],
+    ["an example that should pass and is reported", withWhen({ examples: [{ expect: "pass", facts: { bodyCharacters: { rendered: 11, source: 4 } } }] }), "examples[0] expects a pass, but bodyCharacters (source) <= 10 and bodyCharacters (rendered) > max is true with a max of 10"],
+    ["an example that should be reported and passes", withWhen({ examples: [{ expect: "finding", properties: { license: "MIT" } }] }, LICENSED), "examples[0] expects a finding, but license is not set is false"],
+    ["an example the rule leaves out", withWhen({ examples: [{ expect: "pass", facts: { bodyCharacters: { rendered: null, source: 4 } } }] }), "examples[0] expects a pass, but the rule leaves this unit out, which is neither: the example says it does not exist"],
+    ["only passing examples", withWhen({ examples: [LICENSED.examples[0]] }, LICENSED), "must have an example that expects a finding"],
+  ])("%s is an error", (_name, manifest, message) => {
+    expect(() => parseLintPackage(manifest, readHeadings)).toThrow(message);
+  });
+
+  test("a heading example needs the reader, and reads its body as Markdown", () => {
+    expect(() => parseLintPackage(withWhen({}, TITLED))).toThrow("a rule that selects a heading needs a Markdown reader");
+    const fenced = { body: "# Review\n\n```md\n## Usage\n```\n", expect: "finding", name: "a heading shown as code is not one" };
+    expect(() => parseLintPackage(withWhen({ examples: [...TITLED.examples, fenced] }, TITLED), readHeadings)).not.toThrow();
+    expect(() => parseLintPackage(withWhen({ examples: [...TITLED.examples, { ...fenced, expect: "pass" }] }, TITLED), readHeadings))
+      .toThrow(`examples[2] expects a pass, but not heading "Usage" at level 2 (source) is true`);
   });
 });
 

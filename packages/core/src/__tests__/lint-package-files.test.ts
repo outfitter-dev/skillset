@@ -120,7 +120,7 @@ describe("lint packages", () => {
     const setting = settingFor(before, SHORT);
     expect(comparePolicies(none, before, [SKILL])).toEqual([{ after: setting, ruleId: SHORT, units: ["skill:a"] }]);
     expect(comparePolicies(before, none, [SKILL])).toEqual([{ before: setting, ruleId: SHORT, units: ["skill:a"] }]);
-    expect(comparePolicies(before, lines, [SKILL])).toMatchObject([{ after: { max: 10 }, before: { max: 10 }, counts: { after: "bodyLines", before: "bodyCharacters" }, ruleId: SHORT }]);
+    expect(comparePolicies(before, lines, [SKILL])).toMatchObject([{ after: { max: 10 }, before: { max: 10 }, judges: { after: "bodyLines", before: "bodyCharacters" }, ruleId: SHORT }]);
     expect(comparePolicies(before, pinned, [SKILL])).toEqual([]);
 
     const plugin: LintUnitSource = { draft: false, id: "plugin:p", kind: "plugin", path: "plugins/p/skillset.yaml" };
@@ -129,6 +129,44 @@ describe("lint packages", () => {
       { before: setting, ruleId: SHORT, units: ["skill:a"] },
       { after: setting, ruleId: SHORT, units: ["plugin:p"] },
     ]);
+  });
+
+  test("a rule with a condition is judged by its examples when the package is read, with real Markdown", async () => {
+    const usage = (examples: object[], when: object = { not: { heading: "Usage", level: 2, phase: "source" } }) =>
+      ({ ...local("lint/acme", manifest({ presets: {}, rules: { "acme/usage": { examples, message: "Say how to use it", subject: "skill", when } } })), "skillset.lint.yaml": policy(LOCAL) });
+    const fenced = { body: "# Title\n\n```md\n## Usage\n```\n", expect: "finding", name: "only in a fence" };
+    const real = { body: "# Title\n\n## Usage\n\nRun it.\n", expect: "pass", name: "a real heading" };
+    const loaded = await load(usage([fenced, real]));
+    expect(settingFor(loaded, "acme/usage")).toMatchObject({ severity: "warning" });
+    expect(settingFor(loaded, "acme/usage")).not.toHaveProperty("max");
+
+    // The fenced line is code, so an example that calls it a heading is wrong, and the package is refused.
+    const error = await failure(load(usage([{ ...fenced, expect: "pass" }, real])));
+    expect(error).toBeInstanceOf(InputValidationError);
+    expect(String(error)).toContain('rules.acme/usage.examples[0] expects a pass, but not heading "Usage" at level 2 (source) is true');
+    expect(String(await failure(load(usage([fenced, real], { script: "return true" }))))).toContain("when must have exactly one of all, any, not, fact, property, heading");
+    expect(String(await failure(load(usage([fenced, real], { fact: "tokens", gt: 1 }))))).toContain('names "tokens", which a skill does not have');
+  });
+
+  test("a changed condition is a change to what the rule judges", async () => {
+    const rule = (when: object) => ({
+      examples: [{ expect: "pass", facts: { bodyCharacters: 10, bodyLines: 1 } }, { expect: "finding", facts: { bodyCharacters: 11, bodyLines: 11 } }],
+      max: 10,
+      message: "Too long",
+      subject: "skill",
+      when,
+    });
+    const files = (when: object) => ({ ...local("lint/acme", manifest({ presets: {}, rules: { [SHORT]: rule(when) } })), "skillset.lint.yaml": policy(LOCAL) });
+    const characters = await load(files({ fact: "bodyCharacters", gt: "max", phase: "rendered" }));
+    const lines = await load(files({ fact: "bodyLines", gt: "max", phase: "rendered" }));
+    const counted = await load({ ...local("lint/acme", manifest({ presets: {} })), "skillset.lint.yaml": policy(LOCAL) });
+    expect(comparePolicies(characters, characters, [SKILL])).toEqual([]);
+    expect(comparePolicies(characters, lines, [SKILL])).toMatchObject([{
+      judges: { after: "bodyLines (rendered) > max", before: "bodyCharacters (rendered) > max" },
+      ruleId: SHORT,
+      units: ["skill:a"],
+    }]);
+    expect(comparePolicies(counted, characters, [SKILL])).toMatchObject([{ judges: { after: "bodyCharacters (rendered) > max", before: "bodyCharacters" } }]);
   });
 
   test("a directory is the same package with or without a slash at its end", async () => {

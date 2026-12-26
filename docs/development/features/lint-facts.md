@@ -18,7 +18,7 @@ The [lint operation](lint.md) reads them. `skillset explain <path>` shows the fa
 
 `collectLintFacts` is a private core internal, imported as `@skillset/core/internal/lint-facts`, until a consumer needs a public contract. `observeWorkspace` in the same file also returns the render behind the facts, so a caller that needs both renders once.
 
-The `lintFacts` catalog is the single list. `CountFacts`, which limits what a count rule can name, is derived from its numeric entries.
+The `lintFacts` catalog is the single list. `CountFacts`, which limits what a count rule can name, is derived from its numeric entries. A [condition](../../configuration/lint-policy.md#conditions) in a lint package can name the same numbers, the entries with the `text` unit as properties, and `skill/headings` through its heading test. It can read nothing else, so a fact that packages need is added here first.
 
 ## Phases
 
@@ -28,6 +28,12 @@ The `lintFacts` catalog is the single list. `CountFacts`, which limits what a co
 Rendered facts describe what renders. A build can still refuse that output by policy, such as an unsupported destination, so a rendered fact doesn't prove that a build succeeds.
 
 A rendered fact describes one physical file and lists every consumer of that file. A plugin skill has one shared file for all [targets](../../glossary.md#target), so it's counted once. A standalone skill has one file for each skill root, and those bodies can differ. An `AGENTS.md` composed from several rules is one fact with several owners.
+
+`skill/headings` lists the headings of the body with their level, text, and line. `markdownHeadings` reads them with the Markdown parser the compiler already uses, so a line inside a code block, an HTML block, a quote, or a list item isn't a heading. A source heading has the line of the authored file. A rendered heading has the line of the rendered file, which no finding points at.
+
+`skill/license` is the `license` in the frontmatter of each rendered `SKILL.md`. It's `absent` for a copy without one, which includes a target that doesn't carry the field.
+
+`workspace/sharedReaderCount` has one value for each file that any unit references: the number of units that read it, directly or through another file, as `transitiveReaders` counts them. Each value names its file in `sources`. It's `absent` when no unit references a file, and `unavailable` when the render failed.
 
 `skill/fileCount` counts every file in the rendered skill directory, including a Codex sidecar. `plugin/discoveryCharacters` counts only the plugin's own package, not the copies this workspace renders for its own use. `skill/discoveryCharacters` is one skill's part of that budget for each target. It's `absent` for a target that loads the skill only on explicit request.
 
@@ -81,15 +87,16 @@ Use `directReaders` and `transitiveReaders` to ask who reads a shared file. Each
 
 ## Adding a Fact
 
-1. Add the entry to `lintFacts` with its scope, unit, and phases.
-2. Produce it in `collectLintFacts` for each phase it lists.
-3. Cover the observed, absent, and unavailable cases that apply.
+1. Start from the failing fixture when a package author [asked for the fact](../../configuration/lint-policy.md#when-a-fact-is-missing): a manifest that fails to load because it names the fact. Add its rule and examples to the cases in `packages/schema/src/__tests__/lint-package.test.ts`, where it fails for the same reason.
+2. Add the entry to `lintFacts` with its scope, unit, and phases. A count or a `text` entry of a skill, plugin, or workspace is then a name a package rule can use, with no other change. List it in the tables of the policy guide.
+3. Produce it in `collectLintFacts` for each phase it lists.
+4. Cover the observed, absent, and unavailable cases that apply.
 
 ```bash
-bun run test:focused -- packages/core/src/__tests__/lint-facts.test.ts packages/lint/src/__tests__/facts.test.ts
+bun run test:focused -- packages/core/src/__tests__/lint-facts.test.ts packages/lint/src/__tests__/facts.test.ts packages/schema/src/__tests__/lint-package.test.ts
 ```
 
 ## Evidence
 
-- `packages/core/src/__tests__/lint-facts.test.ts` covers phases, ownership, drafts, consumers, and edges against real renders. One test compares the files named by edges with the `preprocessDependencies` that the lock records for every kind of source, so a new source kind that doesn't report its references fails.
+- `packages/core/src/__tests__/lint-facts.test.ts` covers phases, ownership, drafts, consumers, headings, licenses, shared readers, and edges against real renders. One test compares the files named by edges with the `preprocessDependencies` that the lock records for every kind of source, so a new source kind that doesn't report its references fails.
 - `packages/lint/src/__tests__/facts.test.ts` covers the reader queries.

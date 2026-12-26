@@ -140,13 +140,14 @@ presets:
 
 The namespace is lowercase letters, digits, and hyphens. It can't be `eval`, `plugin`, `rules`, `skill`, or `workspace`, so a package rule never takes a built-in rule's name. Every rule and preset is written with its full name, `<namespace>/<name>`, exactly as a policy names it.
 
-A rule reports a unit whose count is over a limit:
+A rule has one of two forms. `count` is the short one: it reports a unit whose count is over `max`. [`when`](#conditions) is a condition for anything else.
 
 | Key | Meaning |
 | --- | --- |
 | `subject` | `skill`, `plugin`, or `workspace` |
-| `count` | The number to judge, from the table below |
-| `max` | The limit when no policy sets one. Required. |
+| `count` | The number to judge, from the table below. Use this or `when`, never both. |
+| `when` | A [condition](#conditions). The rule reports each unit it is true for. |
+| `max` | The limit when no policy sets one. Required with `count`. With `when`, it is required when the condition compares a number with `max`, and an error otherwise. |
 | `severity` | The severity when no policy sets one. `warning` when left out. `off` makes the rule opt-in. |
 | `message` | What is wrong. The finding adds the measured value and the limit. |
 | `remediation` | What to do about it. Optional. |
@@ -156,9 +157,158 @@ A rule reports a unit whose count is over a limit:
 | --- | --- |
 | `skill` | `bodyCharacters`, `bodyLines`, `descriptionCharacters`, `discoveryCharacters`, `fileCount` |
 | `plugin` | `discoveryCharacters`, `skillCount` |
-| `workspace` | `fileCount`, `pluginCount`, `skillCount` |
+| `workspace` | `fileCount`, `pluginCount`, `sharedReaderCount`, `skillCount` |
 
-Each example gives `facts` for one unit and expects `finding` or `pass`. It is judged with the rule's `max`, or with `options: { max: 300 }` to show what a policy's setting does. A rule needs at least one example of each. Skillset checks every example each time it reads the package, so a package with a wrong example is an error wherever it is used.
+Each example gives `facts` for one unit and expects `finding` or `pass`. It is judged with the rule's `max`, or with `options: { max: 300 }` to show what a policy's setting does. A rule needs at least one example of each. Skillset checks every example each time it reads the package, so a package with a wrong example is an error wherever it is used. A rule can't be adopted until its examples pass.
+
+### Conditions
+
+A condition is data. It names facts that Skillset already measures and compares them. It can't run code, match a pattern, or read a file, and a key it doesn't list is an error.
+
+```yaml
+rules:
+  acme/expanded-body:
+    subject: skill
+    when: { fact: bodyCharacters, phase: rendered, gt: max }
+    max: 12000
+    message: A skill should stay small after its includes expand
+    examples:
+      - { name: at the limit, facts: { bodyCharacters: { source: 900, rendered: 12000 } }, expect: pass }
+      - { name: one over, facts: { bodyCharacters: { source: 900, rendered: 12001 } }, expect: finding }
+  acme/licensed:
+    subject: skill
+    when:
+      all:
+        - { fact: descriptionCharacters, phase: source, gt: 0 }
+        - not: { property: license, present: true }
+    message: A described skill should declare a license
+    examples:
+      - { facts: { descriptionCharacters: 40 }, properties: { license: null }, expect: finding }
+      - { facts: { descriptionCharacters: 40 }, properties: { license: MIT }, expect: pass }
+```
+
+A condition is one test, or `all`, `any`, or `not` around other conditions:
+
+| Form | True when |
+| --- | --- |
+| `{ fact: <count>, <operator>: <number> }` | The count compares as stated. The operators are `gt`, `gte`, `lt`, `lte`, `eq`, and `ne`. Use exactly one. |
+| `{ fact: <count>, gt: max }` | The count is over the rule's `max`, which a policy can set. Only `gt` can read `max`. |
+| `{ property: <name>, equals: <text> }` | The text is exactly that text. Nothing in it is a pattern. |
+| `{ property: <name>, present: true }` | The text exists. `present: false` is true when it doesn't. |
+| `{ heading: <text>, level: 2 }` | The Markdown body has a heading with exactly that text. `level` is 1 to 6, and any level matches when it is left out. |
+| `all: [...]` | Every condition in the list is true |
+| `any: [...]` | At least one is true |
+| `not: <condition>` | The condition is false |
+
+| Subject | Counts | Properties | Headings |
+| --- | --- | --- | --- |
+| `skill` | The counts above | `description`, `license` | Yes |
+| `plugin` | The counts above | None | No |
+| `workspace` | The counts above | None | No |
+
+A skill is measured twice: as authored (`source`) and as rendered (`rendered`). A test of a fact with both must say which, with `phase`. `bodyCharacters`, `bodyLines`, `description`, `descriptionCharacters`, and headings have both. `fileCount`, `discoveryCharacters`, and `license` are rendered only, so `phase` can be left out. A plugin or workspace count has one phase.
+
+A standalone skill renders one file for each target, and those files can differ. A test is true when any of them makes it true. Each test is judged alone, so two tests in one `all` can be true for different files.
+
+A heading test reads the structure of the Markdown, not its lines. It matches an ATX (`## Usage`) or Setext heading at the top level of the document, by its text after inline code and emphasis are reduced to plain text. A line inside a fenced or indented code block, an HTML block, a block quote, or a list item is never a heading. There is one selector, and it selects by text and level only.
+
+A condition can have at most 16 parts and 4 levels, counting the condition itself. A larger one is an error that says to split the rule.
+
+#### Missing Values
+
+A value can be missing in two ways. A rule never reads either as zero, and never passes a unit because of one.
+
+- **It doesn't exist.** A skill with no description has no `descriptionCharacters`. A comparison, `equals`, or heading test of it has no answer, so the rule leaves the unit out and reports that as a skip. The rule is still complete. `not` keeps this: `not` around a test with no answer has no answer either. To ask whether a value exists, use `present`, which always has one.
+- **It couldn't be read.** A failed render leaves every rendered value unread. The rule leaves the unit out and is reported as incomplete, as a built-in rule is.
+
+`all` and `any` decide as soon as they can. `all` is false when one part is false, and `any` is true when one part is true, whatever else is missing. Otherwise, a value that couldn't be read counts before one that doesn't exist.
+
+#### Examples for a Condition
+
+An example must give everything the condition reads, so it can't pass by leaving something out:
+
+- `facts` for each count, and `properties` for each text.
+- `body` for a heading test. It is Markdown text, read by the same reader that reads a real skill.
+- A value is plain, or `{ source: ..., rendered: ... }` when the two phases differ. `null` says the value doesn't exist.
+
+An example that the rule would leave out is an error, because that is neither a finding nor a pass.
+
+#### Expanded Size and Shared Files
+
+Two things a count of the authored file can't show are how large a skill is once its includes expand, and how many units one shared file reaches. Both are conditions:
+
+```yaml
+rules:
+  acme/expanded-body:
+    subject: skill
+    when: { fact: bodyCharacters, phase: rendered, gt: max }
+    max: 12000
+    message: A skill should stay small after its includes expand
+    remediation: Link the largest include instead of including it.
+    examples:
+      - { name: at the limit, facts: { bodyCharacters: { source: 900, rendered: 12000 } }, expect: pass }
+      - { name: one over, facts: { bodyCharacters: { source: 900, rendered: 12001 } }, expect: finding }
+  acme/shared-reach:
+    subject: workspace
+    when: { fact: sharedReaderCount, gt: max }
+    max: 5
+    message: A change to one shared file reaches many units
+    remediation: Split the file, or raise the limit to accept the reach.
+    examples:
+      - { name: five units read the file, facts: { sharedReaderCount: 5 }, expect: pass }
+      - { name: six units read the file, facts: { sharedReaderCount: 6 }, expect: finding }
+```
+
+The same two rules as TypeScript data. `LintPackageRule` checks the keys and operators, and reading the package still checks the fact names and the examples:
+
+```ts
+import type { LintPackageRule } from "@skillset/schema";
+
+export const rules = {
+  "acme/expanded-body": {
+    subject: "skill",
+    when: { fact: "bodyCharacters", phase: "rendered", gt: "max" },
+    max: 12_000,
+    message: "A skill should stay small after its includes expand",
+    remediation: "Link the largest include instead of including it.",
+    examples: [
+      { name: "at the limit", facts: { bodyCharacters: { source: 900, rendered: 12_000 } }, expect: "pass" },
+      { name: "one over", facts: { bodyCharacters: { source: 900, rendered: 12_001 } }, expect: "finding" },
+    ],
+  },
+  "acme/shared-reach": {
+    subject: "workspace",
+    when: { fact: "sharedReaderCount", gt: "max" },
+    max: 5,
+    message: "A change to one shared file reaches many units",
+    remediation: "Split the file, or raise the limit to accept the reach.",
+    examples: [
+      { name: "five units read the file", facts: { sharedReaderCount: 5 }, expect: "pass" },
+      { name: "six units read the file", facts: { sharedReaderCount: 6 }, expect: "finding" },
+    ],
+  },
+} satisfies Record<string, LintPackageRule>;
+```
+
+Skillset reads the YAML or JSON manifest, not the TypeScript, so write the typed form out as JSON to ship it. `@skillset/schema` isn't published yet, so the import works only inside this repository for now.
+
+- `acme/expanded-body` reads the body the compiler writes. Its finding points at the largest include.
+- `sharedReaderCount` is one number for each file that any unit references: the units that read it, directly or through another file. The rule reports the workspace once, at the file that reaches furthest. An override can't exempt one shared file, because overrides select units. Because this rule only compares one count with `max`, `count: sharedReaderCount` says the same thing in the short form.
+
+#### When a Fact Is Missing
+
+A condition can read only the facts in the tables above. A rule can't compute one of its own. If your rule needs a number or a text that isn't there, ask for the fact with a fixture that fails for that reason alone:
+
+1. Write the rule as you want it, with the name you'd give the fact, and one example of each kind.
+2. Put it in a package directory and declare that directory in a workspace that should get a finding.
+3. Run `skillset check --only lint`. It stops with an error such as `when.fact names "codeBlockCount", which a skill does not have`.
+4. Open an issue in the Skillset repository with the manifest, the workspace, and that error. Say what the fact counts, for which subject and phase, and what it is when there is nothing to count.
+
+The fixture is done when the package loads, its examples pass, and the workspace gets the finding. Until then, the rule can't be adopted, which is better than a rule that guesses.
+
+#### Earlier Versions of Skillset
+
+Lint packages aren't in a released Skillset yet, so no released version reads one. A build from before conditions rejects a rule with `when` as an unknown key and stops. It never skips the rule or runs part of it. The manifest stays at `version: 1`.
 
 A preset is a policy without `version` or `packages`. It can set the package's own rules and the built-in ones, and can have `overrides`. It can extend built-in presets and presets of its own package, and not files or other packages. Set your own rules to `error` in a preset such as `acme/strict`, because the built-in `strict` sets only built-in rules. Two presets that extend the same one share it: it applies once.
 
@@ -177,11 +327,11 @@ export type PresetName = keyof typeof manifest.presets;
 
 That is why rules and presets are keyed by their full names. The importing project needs `resolveJsonModule`, which the `bundler` module resolution turns on. A YAML manifest can't be imported this way.
 
-What isn't available yet: Skillset still reads only YAML and JSON policies, and `@skillset/schema` isn't published, so a package can't import `LintPolicy` to type a whole policy. Inside this repository, `LintPackageRules` and `LintPackagePresets` do that, and `scripts/__tests__/lint-package/` shows both.
+What isn't available yet: Skillset still reads only YAML and JSON policies, and `@skillset/schema` isn't published, so a package can't import `LintPolicy` to type a whole policy. Inside this repository, `LintPackageRules` and `LintPackagePresets` do that, and `scripts/__tests__/lint-package/` shows both. A rule with a `max` takes a limit there, and any other rule takes only a severity, as in a policy file.
 
 ### Upgrade a Package
 
-- **A directory.** Edit it, then run `skillset check --only lint --since <ref>`. It selects every unit, and lists each rule that now runs differently, including one that is new, gone, or counts something else.
+- **A directory.** Edit it, then run `skillset check --only lint --since <ref>`. It selects every unit, and lists each rule that now runs differently, including one that is new, gone, or judges something else. A changed count or condition is shown in words, such as `it judged bodyCharacters, and now judges bodyCharacters (rendered) > max`.
 - **A pinned package.** Install the new version with your package manager and change `version` in the policy, in the same commit. Until the two agree, lint stops with an error.
 - `--since` can't compare across a pin that moved, because it reads only the version installed now. It says so, and selects every unit. To see what the upgrade changes, run `skillset check --only lint` before and after.
 - A policy that names a rule or preset the new version dropped is an error that names it.

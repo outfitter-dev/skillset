@@ -30,6 +30,8 @@ Three readers share it, so they can't disagree about a problem:
 | Presets, policy order, the setting for a path, and comparing two policies | `packages/lint/src/policy.ts` |
 | Finding and reading policy files | `loadLintPolicy` in `packages/core/src/lint-policy-files.ts` |
 | The package manifest contract, and judging its examples | `parseLintPackage` in `packages/schema/src/lint-package.ts` |
+| The condition a package rule can have: its parser, limits, and evaluator | `packages/schema/src/lint-when.ts` |
+| Reading the headings of a Markdown body | `markdownHeadings` in `packages/core/src/markdown-headings.ts` |
 | Finding a declared package in the workspace or `node_modules` | `loadLintPackage` in `packages/core/src/lint-package-files.ts` |
 | Loading, rendering, wrapping the existing checks, and the status | `lintWorkspace` in `packages/core/src/lint-operation.ts` |
 | Choosing the units that changed files affect | `packages/core/src/lint-selection.ts` |
@@ -88,7 +90,7 @@ The whole workspace is still linted, and `selection` then decides which findings
 
 When any unit is selected, its plugin and the workspace are too, so totals across units are still judged. Errors and warnings in units that weren't selected are counted in `notSelected`; they aren't reported and don't block. Three things always show: incomplete rules, `unrecognized` codes, and findings with no known owner.
 
-`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A rule from a package has only `before` or `after` where only one side judges the unit, because the other side doesn't define the rule or gives it another subject. `counts` names both counts when the rule now reads a different one. A baseline policy that can't be read makes the comparison `unavailable` and selects everything. That includes one that pins a package at a version that is no longer installed, because a pinned package is always read from `node_modules` as it is now. The report isn't incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
+`policyChanges` compares the policy at the merge base with the current one, over every unit in the workspace as it is now, selected or not. It lists the rules that run differently for a unit, and leaves out a setting that only moved to another file. A rule from a package has only `before` or `after` where only one side judges the unit, because the other side doesn't define the rule or gives it another subject. `judges` says what the rule read before and reads now, as a count's name or a condition in words, when a package changed it. A baseline policy that can't be read makes the comparison `unavailable` and selects everything. That includes one that pins a package at a version that is no longer installed, because a pinned package is always read from `node_modules` as it is now. The report isn't incomplete, because the current policy is still known. A changed built-in default or preset doesn't show, because both policies are resolved by the same version of Skillset.
 
 `missingEvidence` says why a selection can't be trusted. Any entry makes the report `incomplete` and selects everything:
 
@@ -232,9 +234,13 @@ Not supported yet:
 
 A policy can declare [packages](../../configuration/lint-policy.md#packages) of rules and presets. `loadLintPolicy` reads each one before it checks the file's rules, because the rules a file can set are the built-in ones plus those of the packages it declares.
 
-- **One manifest.** `parseLintPackage` checks the manifest and judges every example with `isOverLimit`, the same function `judgeBudget` uses. Each preset is parsed by `parseLintPolicy`, so a preset and a policy file can't drift apart.
+- **One manifest.** `parseLintPackage` checks the manifest and judges every example with the code that judges real units: `isOverLimit` for a count, as in `judgeBudget`, and `evaluateLintWhen` for a condition, as in `judgeCondition`. An example's Markdown body is read by `markdownHeadings`, which core passes in, because the schema package has no Markdown parser. Each preset is parsed by `parseLintPolicy`, so a preset and a policy file can't drift apart.
 - **No code.** A package is found by a path in the workspace, or as `node_modules/<name>` at the workspace root with the pinned name and version in its `package.json`. Nothing resolves modules, reads `exports`, walks up from the root, or runs. The compiled CLI has no runtime beside it, and doesn't need one.
-- **One rule kind.** A packaged rule is a limit on one count of one subject, judged by the code that judges the built-in budgets. Its `count` key leaves room for other kinds of check beside it. A manifest that uses a key this version doesn't know is an error, not a rule that is quietly skipped.
+- **Two rule forms.** `count` is a limit on one count of one subject, judged by the code that judges the built-in budgets. `when` is a [condition](../../configuration/lint-policy.md#conditions): a tree of `all`, `any`, and `not` over tests of entries in the `lintFacts` catalog. A rule has exactly one form. A manifest that uses a key this version doesn't know is an error, not a rule that is quietly skipped.
+- **Data only.** `parseLintWhen` reads a closed set of keys and checks every fact name against the catalog for the rule's subject. Text is compared for equality, so a string that looks like code or a pattern is plain text. There is one Markdown selector, for a heading by text and level. A condition holds at most `LINT_WHEN_LIMITS.nodes` parts at `LINT_WHEN_LIMITS.depth` levels.
+- **Four answers.** `evaluateLintWhen` returns true, false, `absent`, or `unavailable` for one unit. `all` is false when any part is false, and `any` is true when any part is true. Otherwise `unavailable` wins over `absent`, and `not` keeps both. `present` is the one test that turns a value that doesn't exist into an answer. `judgeCondition` reports true as a finding, skips `absent` as settled, and skips `unavailable` as incomplete. A test is true when any of the unit's values makes it true, because a standalone skill has one rendered file for each skill root.
+- **Limits.** `max` exists only when a comparison reads it, and only `gt` can, so "over the limit" is true of every rule with a limit. `policyRuleOf` gives such a rule a limit a policy can set, and gives any other rule a severity alone. `LintPackageRules` says the same in types.
+- **Findings.** A finding for a condition names what made it true. It has `actual` and `threshold` when a comparison with `max` did. Its range is the largest include for a rendered limit, the heading's line for a source heading, the shared file for a fact about one, and the unit's own file otherwise.
 - **Names.** A namespace can't be a `LintScope`, and every rule and preset starts with its namespace, so no package rule can take a built-in rule's ID or another package's.
 - **Order.** A package preset is a layer like a file. `orderPolicyLayers` places it by its full name, so a preset that two others extend is one layer at its first place.
 - **Origins.** A layer from a package preset, and the default of a package rule, have a `package` origin with the namespace, the directory, and the name and version when pinned.
@@ -243,7 +249,10 @@ A policy can declare [packages](../../configuration/lint-policy.md#packages) of 
 Not supported yet:
 
 - A package that depends on another package, or a preset that extends another package's.
-- Rules that judge anything but a count. Text facts, and the `eval` and `rules` scopes, are left out.
+- Rules for the `eval` and `rules` scopes.
+- A comparison of one fact with another, a pattern over text, and a selector for anything in Markdown but a heading. Each needs a declared fact or a new test first. The policy guide says [how to ask for a fact](../../configuration/lint-policy.md#when-a-fact-is-missing).
+- Two tests held to the same rendered file. Each test is judged over all of a unit's files.
+- An example with several rendered files, or with a value that couldn't be read. Those cases are tested in `packages/lint/src/__tests__/capability-rules.test.ts` instead.
 - A pinned package outside the workspace root's `node_modules`, such as one hoisted to a parent directory.
 - Proof that a pinned version's content is unchanged. The version is trusted, and no hash is recorded.
 
@@ -275,16 +284,18 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 
 ## Evidence
 
-- `packages/lint/src/__tests__/capability-rules.test.ts` covers the boundary of every limit, unavailable values, contributors in the unit of the limit, and the single finding for source and rendered breaches.
+- `packages/lint/src/__tests__/capability-rules.test.ts` covers the boundary of every limit, unavailable values, contributors in the unit of the limit, and the single finding for source and rendered breaches. For a package rule with a condition, it covers the range of each kind of finding, policy settings, and values that don't exist or couldn't be read.
 - `packages/lint/src/__tests__/evidence-rules.test.ts` covers the presets, when one grant covers another, and the output and access rules, with exemptions and unknown evidence.
 - `packages/core/src/__tests__/lint-evidence.test.ts` covers the access each target's files give, a user-only skill that opens up, and the losses of a real fixture.
 - `apps/skillset/src/__tests__/lint-access-cli.test.ts` compares access with a Git baseline, with a harmless edit, a new skill, and baselines that can't be used.
 - `packages/lint/src/__tests__/policy.test.ts` covers shared ancestors, collisions, turning a rule off and on, inherited options, cycles, origins, and the comparison.
 - `packages/schema/src/__tests__/lint-policy.test.ts` and `packages/core/src/__tests__/lint-policy-files.test.ts` cover invalid settings, patterns, and files, and that YAML and JSON agree.
 - `scripts/__tests__/lint-policy/policy.test.ts` checks that a typed policy agrees with both, in a native binary that runs none of its code.
-- `packages/schema/src/__tests__/lint-package.test.ts` covers the manifest: versions, names, counts, examples that don't hold, and presets.
+- `packages/schema/src/__tests__/lint-package.test.ts` covers the manifest: versions, names, counts, conditions, examples that don't hold or leave out what the rule reads, and presets.
+- `packages/schema/src/__tests__/lint-when.test.ts` covers every key, operator, name, and type a condition rejects, the size limits, text that looks like code, and each answer under `all`, `any`, and `not`.
+- `packages/core/src/__tests__/markdown-headings.test.ts` covers what is a heading and what is only text that looks like one, such as a line in a code fence.
 - `packages/core/src/__tests__/lint-package-files.test.ts` covers finding a package by path and by pin, links, every way a declaration can fail, shared presets, origins, and comparing two policies with packages.
-- `scripts/__tests__/lint-package/package.test.ts` packs a fixture package, unpacks it into `node_modules`, and checks in a native binary that it resolves and judges exactly as its directory does, with no install and none of its code run. It also compiles a consumer against the package's own types.
+- `scripts/__tests__/lint-package/package.test.ts` packs a fixture package, unpacks it into `node_modules`, and checks in a native binary that it resolves and judges exactly as its directory does, with no install and none of its code run. It also compiles a consumer against the package's own types, and checks that two rules typed as `LintPackageRule` are the rules the manifest holds.
 - `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
 - `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
 - `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.

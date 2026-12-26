@@ -267,7 +267,7 @@ export {
   type PolicyRule,
 } from "./lint-policy";
 
-export { isOverLimit, LINT_PACKAGE_SUBJECTS, parseLintPackage, policyRuleOf } from "./lint-package";
+export { describeLintRule, isOverLimit, limitFactOf, LINT_PACKAGE_SUBJECTS, parseLintPackage, policyRuleOf } from "./lint-package";
 export type {
   LintPackageExample,
   LintPackageManifest,
@@ -275,7 +275,21 @@ export type {
   LintPackageRule,
   LintPackageRules,
   ParsedLintPackage,
+  ParsedLintPackageRule,
+  ReadLintHeadings,
 } from "./lint-package";
+
+export { comparisonOf, evaluateLintWhen, LINT_COMPARISONS, LINT_WHEN_LIMITS, lintWhenInput, lintWhenLeaves } from "./lint-when";
+export type {
+  LintComparison,
+  LintHeadingTest,
+  LintPropertyTest,
+  LintReading,
+  LintWhen,
+  LintWhenLeaf,
+  LintWhenMatch,
+  LintWhenResult,
+} from "./lint-when";
 
 export { lintFacts } from "./lint-facts";
 export type {
@@ -286,6 +300,7 @@ export type {
   LintFactDefinition,
   LintFactId,
   LintFactSet,
+  LintHeading,
   LintObservation,
   LintPhase,
   LintReferenceEdge,

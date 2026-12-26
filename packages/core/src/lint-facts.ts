@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { transitiveReaders } from "@skillset/lint";
 import { CODEX_SKILL_SIDECAR_FILE } from "@skillset/provider-evidence";
 import type {
   LintArtifact,
@@ -12,6 +13,7 @@ import type {
 
 import { collectLockItems } from "./authoring";
 import { readString } from "./config";
+import { markdownHeadings } from "./markdown-headings";
 import { compareStrings, isPathInside, logicalDiagnosticPath } from "./path";
 import type { PreprocessReferenceObservation } from "./preprocess";
 import { renderBuildGraph } from "./render";
@@ -58,6 +60,8 @@ export interface RenderedArtifact<Unit> {
   readonly artifact: LintArtifact;
   readonly body: string;
   readonly files: ReadonlySet<string>;
+  /** One-based line of the rendered file where `body` starts. */
+  readonly firstBodyLine: number;
   readonly frontmatter: JsonRecord;
   /** A copy of a plugin skill for this workspace's own use, outside the package. */
   readonly projectUse: boolean;
@@ -111,16 +115,18 @@ export async function observeWorkspace(graph: BuildGraph): Promise<WorkspaceObse
   const rendered: LintObservation<RenderedWorkspace> = output.state === "observed"
     ? observed(await describeRender(graph, inventory, output.value))
     : { reason: output.reason, state: "unavailable" };
+  const references: LintFactSet["references"] = {
+    edges: await referenceEdges(graph, inventory, recorded, rendered),
+    ...(rendered.state === "unavailable" ? { unavailable: rendered.reason } : {}),
+  };
   const facts: LintFactSet = {
     facts: [
-      ...sourceFacts(graph, inventory),
+      ...(await sourceFacts(graph, inventory)),
       ...(await activationProbeFacts(graph, inventory, rendered)),
       ...renderedFacts(graph, inventory, rendered),
+      ...sharedReaderFacts(inventory.workspace, references),
     ],
-    references: {
-      edges: await referenceEdges(graph, inventory, recorded, rendered),
-      ...(rendered.state === "unavailable" ? { unavailable: rendered.reason } : {}),
-    },
+    references,
     units: [
       inventory.workspace,
       ...inventory.plugins.map(({ unit }) => unit),
@@ -206,10 +212,14 @@ function listUnits(graph: BuildGraph): Inventory {
   };
 }
 
-function sourceFacts(graph: BuildGraph, { plugins, rules, skills, workspace }: Inventory): LintFact[] {
+async function sourceFacts(graph: BuildGraph, { plugins, rules, skills, workspace }: Inventory): Promise<LintFact[]> {
   const live = skills.filter(({ unit }) => !unit.draft);
   const from = ({ id, path: source }: LintUnitSource) =>
     ({ owners: [id], phase: "source", sources: [source] }) as const;
+  // A heading's line is its line in the authored file, which only the file itself gives.
+  const authored = new Map(await Promise.all(skills.map(async ({ skill }) =>
+    [skill, await readFile(skill.sourcePath, "utf8")] as const
+  )));
   return [
     { ...from(workspace), id: "workspace/pluginCount", observation: observed(plugins.length) },
     { ...from(workspace), id: "workspace/skillCount", observation: observed(live.length) },
@@ -220,8 +230,16 @@ function sourceFacts(graph: BuildGraph, { plugins, rules, skills, workspace }: I
     })),
     ...skills.flatMap(({ skill, unit }): LintFact[] => {
       const evals = skill.evalDeclaration;
+      const lines = skill.bodySourceLines;
+      const headings = markdownHeadings(skill.body, lines === undefined ? firstBodyLine(authored.get(skill) ?? skill.body, skill.body) : 1);
       return [
         ...textFacts(from(unit), skill.frontmatter, skill.body),
+        {
+          ...from(unit),
+          id: "skill/headings",
+          // Where migration anchors were removed, the body's lines map to authored ones.
+          observation: observed(lines === undefined ? headings : headings.map((heading) => ({ ...heading, line: lines[heading.line - 1] ?? heading.line }))),
+        },
         {
           ...from(unit),
           id: "eval/caseCount",
@@ -357,10 +375,12 @@ async function describeRender(
     if (isSkill && path.posix.basename(outputPath) !== "SKILL.md") continue;
     const file = files.get(outputPath);
     if (file === undefined) throw new Error(`skillset: rendered ${outputPath} is recorded but was not produced`);
-    const { body, frontmatter } = parseMarkdown(new TextDecoder().decode(file.content), outputPath);
+    const content = new TextDecoder().decode(file.content);
+    const { body, frontmatter } = parseMarkdown(content, outputPath);
     const directory = path.posix.dirname(outputPath);
     const shared = {
       body,
+      firstBodyLine: firstBodyLine(content, body),
       files: new Set(
         items
           .filter((item) => item.sourcePath === sourcePath)
@@ -437,6 +457,8 @@ function renderedFacts(
     ...output.skills.flatMap((item): LintFact[] => [
       ...textFacts(fromArtifact(item), item.frontmatter, item.body),
       { ...fromArtifact(item), id: "skill/fileCount", observation: observed(item.files.size) },
+      { ...fromArtifact(item), id: "skill/headings", observation: observed(markdownHeadings(item.body, item.firstBodyLine)) },
+      { ...fromArtifact(item), id: "skill/license", observation: licenseOf(item.frontmatter) },
       ...discoveryTargets(item).map((target): LintFact => ({
         ...fromArtifact(item),
         id: "skill/discoveryCharacters",
@@ -455,6 +477,8 @@ function renderedFacts(
         { ...from(unit), id: "skill/bodyLines", observation },
         { ...from(unit), id: "skill/discoveryCharacters", observation },
         { ...from(unit), id: "skill/fileCount", observation },
+        { ...from(unit), id: "skill/headings", observation },
+        { ...from(unit), id: "skill/license", observation },
       ];
     }),
     ...output.rules.flatMap((item): LintFact[] => [
@@ -469,6 +493,25 @@ function renderedFacts(
       ];
     }),
   ];
+}
+
+function licenseOf(frontmatter: JsonRecord): LintObservation<string> {
+  const license = readString(frontmatter, "license");
+  return license === undefined ? absent("the rendered skill declares no license") : observed(license);
+}
+
+/** How many units read each referenced file. The edges stop where a failed render stopped, so they prove no count. */
+function sharedReaderFacts(workspace: LintUnitSource, references: LintFactSet["references"]): LintFact[] {
+  const shared = { id: "workspace/sharedReaderCount", owners: [workspace.id], phase: "rendered" } as const;
+  if (references.unavailable !== undefined) {
+    return [{ ...shared, observation: { reason: references.unavailable, state: "unavailable" }, sources: [] }];
+  }
+  const files = [...new Set(references.edges.flatMap(({ to }) => "path" in to ? [to.path] : []))].sort(compareStrings);
+  if (files.length === 0) return [{ ...shared, observation: absent("no unit references a file"), sources: [] }];
+  return files.map((file): LintFact => {
+    const readers = transitiveReaders(references, file);
+    return { ...shared, observation: readers.state === "observed" ? observed(readers.value.length) : readers, sources: [file] };
+  });
 }
 
 /** Targets that list a live skill's package or standalone file, not a copy for this workspace. */
@@ -607,6 +650,12 @@ function tokenPosition(
 
 function countCharacters(text: string): number {
   return [...text].length;
+}
+
+/** The body ends its file, so the lines before it are the difference in length. */
+function firstBodyLine(content: string, body: string): number {
+  const lines = (text: string) => text.split(/\r\n|\n|\r/u).length;
+  return lines(content) - lines(body) + 1;
 }
 
 function countLines(text: string): number {
