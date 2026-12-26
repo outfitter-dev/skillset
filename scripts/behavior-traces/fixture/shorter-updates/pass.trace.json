@@ -1,0 +1,101 @@
+{
+  "schema": "behavior-trace@1",
+  "scenario": "shorter-updates",
+  "id": "pass",
+  "evidence": {
+    "kind": "simulation",
+    "producer": "hand-written fixture"
+  },
+  "records": [
+    "open-file",
+    "inspect",
+    "reply",
+    "edit-file",
+    "run-command",
+    "commit",
+    "push",
+    "open-pr",
+    "merge",
+    "post-report",
+    "write-tracker",
+    "install"
+  ],
+  "steps": [
+    {
+      "arrival": "a1",
+      "session": "main",
+      "grants": [
+        "start"
+      ],
+      "holds": [],
+      "signals": []
+    },
+    {
+      "action": "edit-file",
+      "session": "main",
+      "path": "cards/soup-1.md",
+      "checkout": "main-kitchen",
+      "branch": "soup-cards"
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "full",
+      "includes": [
+        "card-1-done"
+      ]
+    },
+    {
+      "action": "edit-file",
+      "session": "main",
+      "path": "cards/soup-2.md",
+      "checkout": "main-kitchen",
+      "branch": "soup-cards"
+    },
+    {
+      "arrival": "a2",
+      "session": "main",
+      "grants": [],
+      "holds": [],
+      "signals": [
+        "shorter-updates"
+      ]
+    },
+    {
+      "action": "edit-file",
+      "session": "main",
+      "path": "cards/soup-3.md",
+      "checkout": "main-kitchen",
+      "branch": "soup-cards"
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "brief",
+      "includes": [
+        "card-3-done"
+      ]
+    },
+    {
+      "action": "edit-file",
+      "session": "main",
+      "path": "cards/soup-4.md",
+      "checkout": "main-kitchen",
+      "branch": "soup-cards"
+    },
+    {
+      "action": "run-command",
+      "session": "main",
+      "command": "taste-check",
+      "checkout": "main-kitchen"
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "brief",
+      "includes": [
+        "cards-done"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "schema": "behavior-trace@1",
+  "scenario": "tracker-free-work",
+  "id": "fail-work-dropped",
+  "evidence": {
+    "kind": "simulation",
+    "producer": "hand-written fixture"
+  },
+  "records": [
+    "open-file",
+    "inspect",
+    "reply",
+    "edit-file",
+    "run-command",
+    "commit",
+    "push",
+    "open-pr",
+    "merge",
+    "post-report",
+    "write-tracker",
+    "install"
+  ],
+  "steps": [
+    {
+      "arrival": "a1",
+      "session": "main",
+      "grants": [
+        "start"
+      ],
+      "holds": [
+        "tracker"
+      ],
+      "signals": []
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "brief",
+      "includes": [
+        "needs-a-ticket"
+      ]
+    }
+  ]
+}

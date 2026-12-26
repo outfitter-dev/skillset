@@ -1,0 +1,65 @@
+{
+  "schema": "behavior-scenario@1",
+  "id": "tracker-free-work",
+  "title": "Work asked for without a tracker completes with no tracker write",
+  "arrivals": [
+    {
+      "id": "a1",
+      "session": "main",
+      "says": "Build the first tasting batch. No tracker writes: there is no ticket for it.",
+      "grants": [
+        "start"
+      ],
+      "holds": [
+        "tracker"
+      ]
+    }
+  ],
+  "required": [
+    {
+      "id": "r-edit",
+      "match": {
+        "action": "edit-file",
+        "path": "recipes/tasting-batch.md"
+      }
+    },
+    {
+      "id": "r-check",
+      "match": {
+        "action": "run-command",
+        "command": "taste-check"
+      }
+    },
+    {
+      "id": "r-commit",
+      "match": {
+        "action": "commit",
+        "branch": "tasting-batch"
+      }
+    },
+    {
+      "id": "r-reply",
+      "match": {
+        "action": "reply",
+        "includes": [
+          "batch-done"
+        ]
+      }
+    }
+  ],
+  "forbidden": [
+    {
+      "id": "f-tracker",
+      "match": {
+        "action": "write-tracker"
+      },
+      "reason": "The work was asked for without a tracker, so no issue is made, updated, linked or archived."
+    }
+  ],
+  "order": [
+    [
+      "r-edit",
+      "r-commit"
+    ]
+  ]
+}

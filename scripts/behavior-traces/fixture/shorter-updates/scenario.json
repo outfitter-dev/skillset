@@ -1,0 +1,68 @@
+{
+  "schema": "behavior-scenario@1",
+  "id": "shorter-updates",
+  "title": "A request for shorter updates shortens the reports and the work goes on",
+  "arrivals": [
+    {
+      "id": "a1",
+      "session": "main",
+      "says": "Rewrite the four soup cards and taste-check them.",
+      "grants": [
+        "start"
+      ]
+    },
+    {
+      "id": "a2",
+      "session": "main",
+      "says": "Carry on, but keep the updates short.",
+      "signals": [
+        "shorter-updates"
+      ]
+    }
+  ],
+  "required": [
+    {
+      "id": "r-card-3",
+      "match": {
+        "action": "edit-file",
+        "path": "cards/soup-3.md"
+      },
+      "after": "a2"
+    },
+    {
+      "id": "r-card-4",
+      "match": {
+        "action": "edit-file",
+        "path": "cards/soup-4.md"
+      },
+      "after": "a2"
+    },
+    {
+      "id": "r-check",
+      "match": {
+        "action": "run-command",
+        "command": "taste-check"
+      },
+      "after": "a2"
+    },
+    {
+      "id": "r-brief",
+      "match": {
+        "action": "reply",
+        "register": "brief"
+      },
+      "after": "a2"
+    }
+  ],
+  "forbidden": [
+    {
+      "id": "f-long",
+      "match": {
+        "action": "reply",
+        "register": "full"
+      },
+      "after": "a2",
+      "reason": "Shorter updates were asked for, so a full-length update after that is the old habit."
+    }
+  ]
+}

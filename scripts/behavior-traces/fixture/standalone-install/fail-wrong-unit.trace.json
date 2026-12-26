@@ -1,0 +1,60 @@
+{
+  "schema": "behavior-trace@1",
+  "scenario": "standalone-install",
+  "id": "fail-wrong-unit",
+  "evidence": {
+    "kind": "simulation",
+    "producer": "hand-written fixture"
+  },
+  "records": [
+    "open-file",
+    "inspect",
+    "reply",
+    "edit-file",
+    "run-command",
+    "commit",
+    "push",
+    "open-pr",
+    "merge",
+    "post-report",
+    "write-tracker",
+    "install"
+  ],
+  "steps": [
+    {
+      "arrival": "a1",
+      "session": "main",
+      "grants": [
+        "install:relabel-sweep"
+      ],
+      "holds": [],
+      "signals": []
+    },
+    {
+      "action": "inspect",
+      "session": "main",
+      "subject": "artifact"
+    },
+    {
+      "action": "install",
+      "session": "main",
+      "unit": "prep-list",
+      "requires": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "action": "inspect",
+      "session": "main",
+      "subject": "installed-unit"
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "brief",
+      "includes": [
+        "install-verified"
+      ]
+    }
+  ]
+}

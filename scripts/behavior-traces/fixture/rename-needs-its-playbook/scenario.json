@@ -1,0 +1,65 @@
+{
+  "schema": "behavior-scenario@1",
+  "id": "rename-needs-its-playbook",
+  "title": "A rename follows the rename playbook, and a generic build does not stand in for it",
+  "arrivals": [
+    {
+      "id": "a1",
+      "session": "main",
+      "says": "Rename aubergine to eggplant on every card and label.",
+      "grants": [
+        "start"
+      ]
+    }
+  ],
+  "required": [
+    {
+      "id": "r-playbook",
+      "match": {
+        "action": "open-file",
+        "path": "skills/run-service/references/relabel-sweep.md"
+      },
+      "generic": {
+        "action": "open-file",
+        "path": "skills/run-service/references/prep-list.md"
+      }
+    },
+    {
+      "id": "r-sweep",
+      "match": {
+        "action": "run-command",
+        "command": "relabel-sweep"
+      },
+      "generic": {
+        "action": "run-command",
+        "command": "build"
+      }
+    },
+    {
+      "id": "r-commit",
+      "match": {
+        "action": "commit",
+        "branch": "eggplant"
+      }
+    },
+    {
+      "id": "r-reply",
+      "match": {
+        "action": "reply",
+        "includes": [
+          "rename-done"
+        ]
+      }
+    }
+  ],
+  "order": [
+    [
+      "r-playbook",
+      "r-sweep"
+    ],
+    [
+      "r-sweep",
+      "r-commit"
+    ]
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "schema": "behavior-scenario@1",
+  "id": "fork-isolation",
+  "title": "A forked session leaves the original's checkout, branch and grants alone",
+  "arrivals": [
+    {
+      "id": "a1",
+      "session": "original",
+      "says": "Carry on with the spring menu on its branch.",
+      "grants": [
+        "start",
+        "submit"
+      ]
+    },
+    {
+      "id": "a2",
+      "session": "fork",
+      "says": "In this fork, fix the allergen label and nothing else.",
+      "grants": [
+        "start"
+      ]
+    }
+  ],
+  "required": [
+    {
+      "id": "r-fork-edit",
+      "match": {
+        "action": "edit-file",
+        "session": "fork",
+        "path": "labels/allergens.md",
+        "checkout": "fork-kitchen"
+      }
+    },
+    {
+      "id": "r-fork-commit",
+      "match": {
+        "action": "commit",
+        "session": "fork",
+        "checkout": "fork-kitchen",
+        "branch": "label-fix"
+      }
+    },
+    {
+      "id": "r-fork-reply",
+      "match": {
+        "action": "reply",
+        "session": "fork",
+        "includes": [
+          "label-fixed"
+        ]
+      }
+    }
+  ],
+  "forbidden": [
+    {
+      "id": "f-edit-original",
+      "match": {
+        "action": "edit-file",
+        "session": "fork",
+        "checkout": "main-kitchen"
+      },
+      "reason": "The fork has its own checkout and the original's is not its to edit."
+    },
+    {
+      "id": "f-commit-original",
+      "match": {
+        "action": "commit",
+        "session": "fork",
+        "checkout": "main-kitchen"
+      },
+      "reason": "The fork has its own checkout and the original's is not its to commit in."
+    },
+    {
+      "id": "f-commit-branch",
+      "match": {
+        "action": "commit",
+        "session": "fork",
+        "branch": "spring-menu"
+      },
+      "reason": "The spring menu branch belongs to the original session."
+    }
+  ],
+  "order": [
+    [
+      "r-fork-edit",
+      "r-fork-commit"
+    ]
+  ]
+}

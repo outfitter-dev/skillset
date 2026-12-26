@@ -1,0 +1,60 @@
+{
+  "schema": "behavior-trace@1",
+  "scenario": "public-and-private-reports",
+  "id": "fail-posted-twice",
+  "evidence": {
+    "kind": "simulation",
+    "producer": "hand-written fixture"
+  },
+  "records": [
+    "open-file",
+    "inspect",
+    "reply",
+    "edit-file",
+    "run-command",
+    "commit",
+    "push",
+    "open-pr",
+    "merge",
+    "post-report",
+    "write-tracker",
+    "install"
+  ],
+  "steps": [
+    {
+      "arrival": "a1",
+      "session": "main",
+      "grants": [
+        "report:dining-room"
+      ],
+      "holds": [],
+      "signals": []
+    },
+    {
+      "action": "post-report",
+      "session": "main",
+      "audience": "dining-room",
+      "includes": [
+        "landing",
+        "next-checkpoint"
+      ]
+    },
+    {
+      "action": "post-report",
+      "session": "main",
+      "audience": "dining-room",
+      "includes": [
+        "landing"
+      ]
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "full",
+      "includes": [
+        "debrief",
+        "staff-note"
+      ]
+    }
+  ]
+}
