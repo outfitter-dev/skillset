@@ -211,6 +211,20 @@ describe("budget rules", () => {
     }]);
   });
 
+  test("report a target's own description when it is longer than the authored one", () => {
+    const { findings } = judge("skill/description-budget", facts([skillUnit("s")], [
+      fact("skill/descriptionCharacters", "s", seen(520)),
+      fact("skill/descriptionCharacters", "s", seen(520), rendered("a/SKILL.md")),
+      fact("skill/descriptionCharacters", "s", seen(580), rendered("b/SKILL.md", "codex")),
+    ]));
+    expect(findings).toMatchObject([{
+      actual: 580,
+      message: "description is 580 characters (520 as authored); the limit is 500",
+      phase: "rendered",
+    }]);
+    expect(findings[0]?.artifacts).toContain("b/SKILL.md");
+  });
+
   test("rank includes by the unit the rule measures", () => {
     const set = facts([skillUnit("s")], [
       fact("skill/bodyLines", "s", seen(601), rendered("a/SKILL.md")),

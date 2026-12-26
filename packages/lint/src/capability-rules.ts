@@ -1,4 +1,4 @@
-import { countRules, lintFacts } from "@skillset/schema";
+import { countRules, isOverLimit, lintFacts } from "@skillset/schema";
 import type {
   LintContributor,
   LintFact,
@@ -6,6 +6,7 @@ import type {
   LintFinding,
   LintReferenceEdge,
   LintRuleCoverage,
+  LintRuleId,
   LintRuleSetting,
   LintSkip,
   LintUnitSource,
@@ -14,7 +15,7 @@ import type {
 import { capabilityRules, type CapabilityRuleId } from "./capability-catalog";
 import { widenedAccess } from "./access";
 import type { LintEvidence, LintLoss, LintLossRuleId } from "./evidence";
-import { inactiveReason, judges, settingFor, type ResolvedLintPolicy } from "./policy";
+import { inactiveReason, judges, packageRules, settingFor, type PackagedLintRule, type ResolvedLintPolicy } from "./policy";
 
 type BudgetRuleId = keyof typeof countRules;
 
@@ -34,6 +35,25 @@ const measured: Readonly<Record<BudgetRuleId, (value: number) => string>> = {
   "workspace/plugin-count": (value) => `workspace has ${quantity(value, "plugin")}`,
 };
 
+/** One limit on a count: where the count is, and how a finding words a breach. */
+interface Budget {
+  readonly fact: string;
+  readonly finding: Pick<LintFinding, "code" | "remediation" | "ruleId" | "scope">;
+  readonly measured: (value: number) => string;
+  readonly subject: LintFinding["scope"];
+}
+
+const builtInBudget = (ruleId: BudgetRuleId): Budget =>
+  ({ ...countRules[ruleId], finding: findingFor(ruleId), measured: measured[ruleId] });
+
+/** A package words what is wrong, and the count follows: "…: body characters is 9,000". */
+const packagedBudget = ({ count, id, message, remediation, subject }: PackagedLintRule): Budget => ({
+  fact: count,
+  finding: { code: id, ...(remediation === undefined ? {} : { remediation }), ruleId: id, scope: subject },
+  measured: (value) => `${message}: ${count.replaceAll(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`)} is ${format(value)}`,
+  subject,
+});
+
 interface Judgement {
   readonly coverage: LintRuleCoverage;
   readonly findings: readonly LintFinding[];
@@ -50,7 +70,8 @@ export const runCapabilityRules = (
   evidence: LintEvidence = {}
 ): { readonly coverage: readonly LintRuleCoverage[]; readonly findings: readonly LintFinding[] } => {
   const judgements = [
-    ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) => judgeBudget(set, ruleId, policy)),
+    ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) => judgeBudget(set, builtInBudget(ruleId), policy)),
+    ...[...packageRules(policy).values()].map((rule) => judgeBudget(set, packagedBudget(rule), policy)),
     judgeDuplicateDescriptions(set, policy),
     judgeEvalCoverage(set, policy),
     judgeGrants(set, policy, evidence),
@@ -68,13 +89,13 @@ export const runCapabilityRules = (
  */
 const scopeOf = (
   { units }: LintFactSet,
-  ruleId: CapabilityRuleId,
+  ruleId: LintRuleId,
   policy: ResolvedLintPolicy
 ): { readonly settings: ReadonlyMap<string, LintRuleSetting>; readonly skipped: readonly LintSkip[] } | undefined => {
   const settings = new Map<string, LintRuleSetting>();
   const skipped: LintSkip[] = [];
   for (const unit of units) {
-    if (!judges(ruleId, unit)) continue;
+    if (!judges(policy, ruleId, unit)) continue;
     const setting = settingFor(policy, ruleId, unit.path);
     const detail = inactiveReason(ruleId, setting);
     if (detail === undefined) settings.set(unit.id, setting);
@@ -84,7 +105,7 @@ const scopeOf = (
   return settings.size === 0 && off ? undefined : { settings, skipped };
 };
 
-const disabled = (ruleId: CapabilityRuleId): Judgement =>
+const disabled = (ruleId: LintRuleId): Judgement =>
   ({ coverage: { ruleId, skipped: [], state: "disabled" }, findings: [] });
 
 /** A finding about several units is as severe as the strictest of them asks. */
@@ -93,16 +114,16 @@ const severityOf = (settings: readonly (LintRuleSetting | undefined)[]): Severit
 
 const judgeBudget = (
   set: LintFactSet,
-  ruleId: BudgetRuleId,
+  { fact: name, finding, measured: describe, subject }: Budget,
   policy: ResolvedLintPolicy
 ): Judgement => {
-  const { fact: name, subject } = countRules[ruleId];
+  const { ruleId } = finding;
   const scope = scopeOf(set, ruleId, policy);
   if (scope === undefined) return disabled(ruleId);
   const factId = `${subject}/${name}` as LintFact["id"];
   const values = set.facts.filter(({ id }) => id === factId);
   const findings: LintFinding[] = [];
-  const skipped: LintSkip[] = ruleId === "plugin/discovery-budget"
+  const skipped: LintSkip[] = factId === "plugin/discoveryCharacters"
     ? explicitOnlySkips(set).filter(({ unit }) => findUnit(set, unit)?.plugin !== undefined)
     : [];
   skipped.push(...scope.skipped);
@@ -128,26 +149,31 @@ const judgeBudget = (
       continue;
     }
     if (gap === undefined) evaluated += 1;
-    const over = read.filter(({ value }) => value > max).toSorted((left, right) => right.value - left.value);
+    const over = read.filter(({ value }) => isOverLimit(value, max)).toSorted((left, right) => right.value - left.value);
     const [largest] = over;
     if (largest === undefined) continue;
     const authored = over.find(({ fact }) => fact.phase === "source");
     const included = largest.fact.phase === "source" ? [] : contributorsTo(set, unit, largest.fact);
-    // One finding covers both phases. The rendered value says more only when
-    // included text adds to an authored breach.
-    const worst = authored !== undefined && included.length === 0 ? authored : largest;
+    // One finding covers both phases. A rendered body says more only when
+    // included text adds to an authored breach, and rendered text of any other
+    // kind only when it is longer, as a target's own description can be.
+    const settled = largest.fact.id === "skill/bodyCharacters" || largest.fact.id === "skill/bodyLines"
+      ? included.length === 0
+      : authored?.value === largest.value;
+    const worst = authored !== undefined && settled ? authored : largest;
     const { phase } = worst.fact;
     const contributors = worst === largest ? included : [];
     const reported = over.filter(({ fact }) => fact.phase === phase).map(({ fact }) => fact);
     const targets = targetsOf(reported);
     const artifacts = reported.flatMap(({ artifact }) => artifact?.path ?? []).toSorted();
-    const asAuthored = authored === undefined || authored === worst ? "" : ` (${format(authored.value)} before includes)`;
+    const asAuthored = authored === undefined || authored === worst ? "" : ` (${format(authored.value)} ${included.length === 0 ? "as authored" : "before includes"})`;
     findings.push({
-      ...findingFor(ruleId, severityOf([setting])),
+      ...finding,
+      severity: severityOf([setting]),
       actual: worst.value,
       ...(artifacts.length === 0 ? {} : { artifacts }),
       ...(contributors.length === 0 ? {} : { contributors }),
-      message: `${measured[ruleId](worst.value)}${asAuthored}; the limit is ${format(max)}`,
+      message: `${describe(worst.value)}${asAuthored}; the limit is ${format(max)}`,
       owners: [unit.id],
       phase,
       range: contributors[0]?.reference ?? { path: unit.path },
@@ -198,7 +224,8 @@ const judgeDuplicateDescriptions = (set: LintFactSet, policy: ResolvedLintPolicy
     const owners = [...new Set(facts.flatMap((fact) => fact.owners))].toSorted();
     const path = findUnit(set, owners[0] ?? "")?.path;
     return {
-      ...findingFor(ruleId, severityOf(owners.map((owner) => scope.settings.get(owner)))),
+      ...findingFor(ruleId),
+      severity: severityOf(owners.map((owner) => scope.settings.get(owner))),
       artifacts: [...new Set(facts.flatMap(({ artifact }) => artifact?.path ?? []))].toSorted(),
       message: `${owners.join(", ")} have the same description`,
       owners,
@@ -243,7 +270,8 @@ const judgeEvalCoverage = (set: LintFactSet, policy: ResolvedLintPolicy): Judgem
     evaluated += 1;
     if (covered) continue;
     findings.push({
-      ...findingFor(ruleId, severityOf([setting])),
+      ...findingFor(ruleId),
+      severity: severityOf([setting]),
       actual: 0,
       message: `${unit.id} has no eval case or activation probe`,
       owners: [unit.id],
@@ -285,7 +313,8 @@ const judgeLosses = (
     const [{ featureId, path, reason, unit }] = group;
     const targets = [...new Set(group.flatMap(({ target }) => target ?? []))].toSorted();
     return {
-      ...findingFor(ruleId, severityOf([scope.settings.get(unit)])),
+      ...findingFor(ruleId),
+      severity: severityOf([scope.settings.get(unit)]),
       featureId,
       message: `${targets.length === 0 ? "" : `${targets.join(", ")}: `}${reason}`,
       owners: [unit],
@@ -337,7 +366,8 @@ const judgeGrants = (set: LintFactSet, policy: ResolvedLintPolicy, { access }: L
     for (const [message, affected] of byChange) {
       const names = affected.toSorted();
       findings.push({
-        ...findingFor(ruleId, severityOf([setting])),
+        ...findingFor(ruleId),
+      severity: severityOf([setting]),
         message: `${names.join(", ")}: ${message}`,
         owners: [unit],
         phase: "rendered",
@@ -349,16 +379,15 @@ const judgeGrants = (set: LintFactSet, policy: ResolvedLintPolicy, { access }: L
   return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
 };
 
-const findingFor = (ruleId: CapabilityRuleId, severity: Severity) => ({
+const findingFor = (ruleId: CapabilityRuleId) => ({
   code: ruleId,
   remediation: capabilityRules[ruleId].remediation,
   ruleId,
   scope: ruleId.split("/")[0] as LintFinding["scope"],
-  severity,
 });
 
 const coverageOf = (
-  ruleId: CapabilityRuleId,
+  ruleId: LintRuleId,
   evaluated: number,
   skipped: readonly LintSkip[]
 ): LintRuleCoverage => {

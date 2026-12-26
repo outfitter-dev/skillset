@@ -1,5 +1,5 @@
 import { isSchemaRecord } from "./json";
-import type { CountFacts } from "./lint-facts";
+import type { CountFacts, LintScope } from "./lint-facts";
 
 // A rule can only request counts available on its subject.
 export type CountRule = {
@@ -36,6 +36,25 @@ export const policyRules = {
   "workspace/output-unsupported": { subject: "any" },
 } as const satisfies PolicyRules;
 
+/** The presets every policy can extend by name. */
+export const LINT_PRESETS = ["lean", "portable", "strict"] as const;
+
+/** What `extends` can name: a built-in preset, a policy file, or one of `Presets` from a declared package. */
+export type LintPolicyReference<Presets extends string = never> =
+  | (typeof LINT_PRESETS)[number]
+  | Presets
+  | `./${string}`
+  | `../${string}`;
+
+/**
+ * Where a policy gets a package of rules and presets: a directory in the
+ * workspace, as a `./` or `../` path from the file that names it, or a package
+ * in the workspace's `node_modules` at one exact version.
+ */
+export type LintPackageRef =
+  | { readonly name: string; readonly version: string }
+  | string;
+
 export const LINT_POLICY_SEVERITIES = ["off", "warning", "error"] as const;
 export type LintPolicySeverity = (typeof LINT_POLICY_SEVERITIES)[number];
 
@@ -61,10 +80,15 @@ export interface LintPolicyOverride<R extends PolicyRules = typeof policyRules> 
 }
 
 /** A policy as people write it, in YAML, JSON or TypeScript. */
-export interface LintPolicy<R extends PolicyRules = typeof policyRules> {
-  /** Built-in presets by name, and other policies as `./` or `../` paths from this file. */
-  readonly extends?: readonly string[];
+export interface LintPolicy<R extends PolicyRules = typeof policyRules, Extends extends string = string> {
+  /**
+   * Built-in presets by name, presets of a declared package as
+   * `<namespace>/<name>`, and other policies as `./` or `../` paths from this file.
+   */
+  readonly extends?: readonly Extends[];
   readonly overrides?: readonly LintPolicyOverride<R>[];
+  /** Packages by the namespace each one declares. */
+  readonly packages?: Readonly<Record<string, LintPackageRef>>;
   readonly rules?: AuthoredRules<R>;
   readonly version: 1;
 }
@@ -79,6 +103,7 @@ export interface ParsedLintPolicy<R extends PolicyRules = typeof policyRules> {
     readonly files: readonly string[];
     readonly rules: ParsedRules<R>;
   }[];
+  readonly packages: Readonly<Record<string, LintPackageRef>>;
   readonly rules: ParsedRules<R>;
   readonly version: 1;
 }
@@ -89,15 +114,15 @@ export class LintPolicyError extends Error {
 }
 
 // Tagged YAML collections such as !!omap have entries invisible to Object.keys.
-const isPolicyRecord = (value: unknown): value is Record<string, unknown> =>
+export const isPolicyRecord = (value: unknown): value is Record<string, unknown> =>
   isSchemaRecord(value) &&
   (Object.getPrototypeOf(value) === Object.prototype ||
     Object.getPrototypeOf(value) === null);
 
-const isSeverity = (value: unknown): value is LintPolicySeverity =>
+export const isSeverity = (value: unknown): value is LintPolicySeverity =>
   LINT_POLICY_SEVERITIES.some((severity) => severity === value);
 
-const checkKeys = (value: unknown, where: string, allowed: readonly string[]): Record<string, unknown> => {
+export const checkKeys = (value: unknown, where: string, allowed: readonly string[]): Record<string, unknown> => {
   if (!isPolicyRecord(value)) {
     throw new LintPolicyError(`${where} must be a mapping`);
   }
@@ -174,16 +199,61 @@ const parseRules = <R extends PolicyRules>(value: unknown, where: string, regist
   const entries = Object.keys(value).toSorted().map((id) => {
     const rule = Object.hasOwn(registry, id) ? registry[id] : undefined;
     if (rule === undefined) {
-      throw new LintPolicyError(`${where} names ${JSON.stringify(id)}, which a policy cannot set; expected ${Object.keys(registry).toSorted().join(", ")}`);
+      throw new LintPolicyError(`${where} names ${JSON.stringify(id)}, which a policy cannot set; expected ${Object.keys(registry).toSorted().join(", ")}, or a rule of a package listed under packages`);
     }
     return [id, parseOptions(value[id], `${where}.${id}`, rule.fact !== undefined)] as const;
   });
   return Object.fromEntries(entries) as ParsedRules<R>;
 };
 
+const SCOPES = { eval: true, plugin: true, rules: true, skill: true, workspace: true } as const satisfies Record<LintScope, true>;
+
+/** A namespace is never a scope, so a package rule cannot take a built-in rule's name. */
+export const parseNamespace = (namespace: unknown, where: string): string => {
+  if (typeof namespace !== "string" || !/^[a-z][a-z0-9-]*$/u.test(namespace)) {
+    throw new LintPolicyError(`${where} ${JSON.stringify(namespace)} must be lowercase letters, digits and hyphens, and start with a letter`);
+  }
+  if (Object.hasOwn(SCOPES, namespace)) {
+    throw new LintPolicyError(`${where} ${JSON.stringify(namespace)} is taken by the built-in rules; choose another`);
+  }
+  return namespace;
+};
+
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+
+/**
+ * The packages a policy declares. They are read on their own, because the
+ * rules a policy can set are only known once its packages are.
+ */
+export const parseLintPackageRefs = (input: unknown): ParsedLintPolicy["packages"] => {
+  const declared = isPolicyRecord(input) ? input.packages : undefined;
+  if (declared === undefined) return {};
+  if (!isPolicyRecord(declared)) throw new LintPolicyError("packages must be a mapping from a namespace to a package");
+  return Object.fromEntries(Object.keys(declared).toSorted().map((key): [string, LintPackageRef] => {
+    const where = `packages.${key}`;
+    const namespace = parseNamespace(key, "the namespace");
+    const value = declared[key];
+    if (typeof value === "string") {
+      if (!/^\.\.?\//u.test(value) || value.includes("\\")) {
+        throw new LintPolicyError(`${where} must be a directory that starts with ./ or ../ and uses /, or a mapping with name and version`);
+      }
+      return [namespace, value];
+    }
+    const { name, version } = checkKeys(value, where, ["name", "version"]);
+    if (typeof name !== "string" || !PACKAGE_NAME.test(name)) {
+      throw new LintPolicyError(`${where}.name must be a package name, such as team-lint-rules or @team/lint-rules`);
+    }
+    if (typeof version !== "string" || !EXACT_VERSION.test(version)) {
+      throw new LintPolicyError(`${where}.version must be one exact version, such as 1.2.0; a range or tag does not say which rules apply`);
+    }
+    return [namespace, { name, version }];
+  }));
+};
+
 /** Check a policy from any authoring format, and expand it to one form. */
 export const parseLintPolicy = <R extends PolicyRules>(input: unknown, registry: R): ParsedLintPolicy<R> => {
-  const policy = checkKeys(input, "the policy", ["version", "extends", "rules", "overrides"]);
+  const policy = checkKeys(input, "the policy", ["version", "packages", "extends", "rules", "overrides"]);
   if (policy.version !== 1) {
     throw new LintPolicyError("the policy must have version: 1");
   }
@@ -205,6 +275,7 @@ export const parseLintPolicy = <R extends PolicyRules>(input: unknown, registry:
       }
       return { exclude: patterns("exclude"), files, rules: parseRules(override.rules, `${where}.rules`, registry) };
     }),
+    packages: parseLintPackageRefs(policy),
     rules: parseRules(rules, "rules", registry),
     version: 1,
   };

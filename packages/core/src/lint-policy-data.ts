@@ -1,0 +1,64 @@
+import path from "node:path";
+
+import { LintPolicyError } from "@skillset/schema";
+import YAML from "yaml";
+
+import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "./fs-existence";
+import { findLink } from "./lint-source-links";
+import { readFile } from "./workspace-fs";
+
+/** The two ways to write a policy or a package manifest. */
+export const EXTENSIONS = ["yaml", "json"] as const;
+
+/**
+ * The text of a file by its path from the workspace root, or `undefined` when
+ * there is none. It throws `LintPolicyError` for a symbolic link, because Git
+ * would not report a change behind one.
+ */
+export type ReadPolicyFile = (file: string) => Promise<string | undefined>;
+
+/** The data in a policy or package file. YAML and JSON are read alike, and nothing in them runs. */
+export function parseData(file: string, text: string): unknown {
+  if (!EXTENSIONS.some((extension) => file.endsWith(`.${extension}`))) {
+    throw new LintPolicyError(`a policy is a ${EXTENSIONS.map((extension) => `.${extension}`).join(" or ")} file`);
+  }
+  if (file.endsWith(".json")) {
+    try {
+      JSON.parse(text);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new LintPolicyError(`invalid JSON: ${error.message}`, { cause: error });
+    }
+  }
+  // JSON is YAML too, and this parser rejects a repeated key where JSON.parse keeps the last.
+  const document = YAML.parseDocument(text);
+  const issue = document.errors[0] ?? document.warnings[0];
+  if (issue !== undefined) throw new LintPolicyError(issue.message, { cause: issue });
+  try {
+    return document.toJS();
+  } catch (error) {
+    // An alias without an anchor, or one that expands too far.
+    if (!(error instanceof ReferenceError)) throw error;
+    throw new LintPolicyError(error.message, { cause: error });
+  }
+}
+
+/** Read from the working tree, and refuse a link anywhere on the way to the file. */
+export function readFromWorkspace(rootPath: string): ReadPolicyFile {
+  return async (file) => {
+    try {
+      const link = findLink(rootPath, [file], [], () => false);
+      if (link !== undefined) throw new LintPolicyError(`${link} is a symbolic link; a lint policy must be a regular file`);
+      return await readFile(path.join(rootPath, file), "utf8");
+    } catch (error) {
+      if (isMissingPathError(error, MISSING_PATH_ENOENT_OR_ENOTDIR)) return undefined;
+      if (!(error instanceof Error && "code" in error)) throw error;
+      throw new LintPolicyError(
+        error.code === "EISDIR"
+          ? `${file} is a directory; a lint policy must be a regular file`
+          : `${JSON.stringify(file)} can't be read (${String(error.code)})`,
+        { cause: error }
+      );
+    }
+  };
+}

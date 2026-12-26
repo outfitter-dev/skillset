@@ -37,9 +37,12 @@ export {
   comparePolicies,
   inactiveReason,
   orderPolicyLayers,
+  packageRules,
   rulesFor,
   settingFor,
   summarizePolicy,
+  type LintPackageSource,
   type LintPolicySource,
+  type PackagedLintRule,
   type ResolvedLintPolicy,
 } from "./policy";

@@ -251,17 +251,31 @@ export { validateImportCapabilityAssessments } from "./report";
 export {
   countRules,
   LINT_POLICY_SEVERITIES,
+  LINT_PRESETS,
   LintPolicyError,
+  parseLintPackageRefs,
   parseLintPolicy,
   policyRules,
   type CountRule,
+  type LintPackageRef,
   type LintPolicy,
   type LintPolicyOverride,
+  type LintPolicyReference,
   type LintPolicySeverity,
   type LintRuleOptions,
   type ParsedLintPolicy,
   type PolicyRule,
 } from "./lint-policy";
+
+export { isOverLimit, LINT_PACKAGE_SUBJECTS, parseLintPackage, policyRuleOf } from "./lint-package";
+export type {
+  LintPackageExample,
+  LintPackageManifest,
+  LintPackagePresets,
+  LintPackageRule,
+  LintPackageRules,
+  ParsedLintPackage,
+} from "./lint-package";
 
 export { lintFacts } from "./lint-facts";
 export type {
@@ -287,6 +301,7 @@ export type {
   LintFinding,
   LintFindingSeverity,
   LintMissingEvidence,
+  LintPackageIdentity,
   LintPolicyChange,
   LintPolicyOrigin,
   LintPolicySummary,

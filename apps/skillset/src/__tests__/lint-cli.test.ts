@@ -679,6 +679,140 @@ describe("lint policy", () => {
   });
 });
 
+describe("lint packages", () => {
+  const SHORT = "acme/short-body";
+  const manifest = (max = 5) => [
+    "version: 1",
+    "namespace: acme",
+    "rules:",
+    `  ${SHORT}:`,
+    "    subject: skill",
+    "    count: bodyCharacters",
+    `    max: ${max}`,
+    "    message: Keep the body short",
+    "    remediation: Cut it.",
+    "    examples:",
+    `      - { facts: { bodyCharacters: ${max} }, expect: pass }`,
+    `      - { facts: { bodyCharacters: ${max + 1} }, expect: finding }`,
+    "presets:",
+    "  acme/team:",
+    `    rules: { ${SHORT}: error }`,
+  ].join("\n");
+  const policy = (source: string) => [
+    "version: 1",
+    `packages: { acme: ${source} }`,
+    "extends: [acme/team]",
+    "overrides:",
+    "  - files: [.skillset/skills/beta/]",
+    `    rules: { ${SHORT}: off }`,
+  ].join("\n");
+  const LOCAL = { ...WITHOUT_POLICY, "lint/acme/skillset.lint-package.yaml": manifest(), "skillset.lint.yaml": policy("./lint/acme") };
+  const installed = (version: string, max?: number) => ({
+    "node_modules/acme-rules/package.json": JSON.stringify({ name: "acme-rules", version }),
+    "node_modules/acme-rules/skillset.lint-package.yaml": manifest(max),
+  });
+  const pinned = (version: string) => policy(`{ name: acme-rules, version: ${version} }`);
+  const flat = (text: string) => text.replaceAll(/\s+/g, " ");
+
+  test("the report names a package's rules, and where the package and its presets came from", async () => {
+    const root = await contractFixture(LOCAL);
+    const { envelope, exitCode, report } = await lint(root);
+    expect(exitCode).toBe(1);
+    // The body is a blank line, the text and a newline. Beta has the rule off.
+    expect(report.findings).toMatchObject([
+      { message: expect.stringContaining("Keep the body short: body characters is"), owners: ["skill:alpha"], remediation: "Cut it.", ruleId: SHORT, scope: "skill", severity: "error" },
+      { actual: 7, message: "Keep the body short: body characters is 7; the limit is 5", owners: ["skill:gamma"], ruleId: SHORT, threshold: { max: 5, unit: "characters" } },
+    ]);
+    expect(envelope.diagnostics).toMatchObject([{ code: SHORT, help: "Cut it.", severity: "error" }, { code: SHORT }]);
+    expect(report.coverage.find(({ ruleId }) => ruleId === SHORT)).toMatchObject({ evaluated: 2, skipped: [{ reason: "disabled", unit: "skill:beta" }], state: "ran" });
+    const source = { namespace: "acme", path: "lint/acme" };
+    expect(report.policy).toEqual({
+      layers: [{ ...source, kind: "package", preset: "acme/team" }, { kind: "policy", path: "skillset.lint.yaml" }],
+      packages: [{ ...source, rules: [SHORT] }],
+      unusedOverrides: [],
+    });
+    const text = (await human(root)).stdout;
+    expect(text).toContain(`error ${SHORT} (2)`);
+    expect(text).toContain("policy: preset acme/team in lint/acme, skillset.lint.yaml\n  package acme in lint/acme defines 1 rule");
+  });
+
+  test("explain says which package, preset or file set each option", async () => {
+    const root = await contractFixture({ ...LOCAL, ...installed("1.2.0"), "skillset.lint.yaml": `${pinned("1.2.0")}\nrules: { ${SHORT}: { max: 6 } }` });
+    const gamma = flat((await runSkillsetCli("explain", ".skillset/skills/gamma/SKILL.md", "--root", root)).stdout);
+    expect(gamma).toContain(`${SHORT}: error over 6 (severity: preset acme/team of acme-rules 1.2.0; limit: skillset.lint.yaml)`);
+    const beta = flat((await runSkillsetCli("explain", ".skillset/skills/beta/SKILL.md", "--root", root)).stdout);
+    expect(beta).toContain(`${SHORT}: off (skillset.lint.yaml overrides[0]); keeps a limit of 6 (skillset.lint.yaml)`);
+    const { stdout } = await runSkillsetCli("explain", ".skillset/skills/gamma/SKILL.md", "--root", root, "--json");
+    const { lint: { value } } = JSON.parse(stdout).data;
+    const identity = { name: "acme-rules", namespace: "acme", path: "node_modules/acme-rules", version: "1.2.0" };
+    expect(value.policyLayers[0]).toEqual({ ...identity, kind: "package", preset: "acme/team" });
+    expect(value.policy.find(({ ruleId }: { ruleId: string }) => ruleId === SHORT)).toEqual({
+      max: 6,
+      origins: { max: { kind: "policy", path: "skillset.lint.yaml" }, severity: { ...identity, kind: "package", preset: "acme/team" } },
+      ruleId: SHORT,
+      severity: "error",
+      unit: "skill:gamma",
+    });
+    // Without a preset or a setting, the package's own default applies.
+    await Bun.write(join(root, "skillset.lint.yaml"), "version: 1\npackages: { acme: ./lint/acme }\n");
+    expect(flat((await runSkillsetCli("explain", ".skillset/skills/gamma/SKILL.md", "--root", root)).stdout))
+      .toContain(`${SHORT}: warning over 5 (package acme in lint/acme)`);
+  });
+
+  test("--since reads a package in the workspace from Git, and a change to it selects everything", async () => {
+    const root = await contractFixture(LOCAL);
+    await commitFixture(root);
+    const same = await lint(root, "--since", "HEAD");
+    expect(same.report.selection).toMatchObject({ changedPaths: [], policyChanges: { state: "observed", value: [] }, units: [] });
+
+    await Bun.write(join(root, "lint/acme/skillset.lint-package.yaml"), manifest(7));
+    const { exitCode, report } = await lint(root, "--since", "HEAD");
+    expect(exitCode).toBe(1);
+    expect(report.selection).toMatchObject({
+      changedPaths: ["lint/acme/skillset.lint-package.yaml"],
+      everything: "lint/acme/skillset.lint-package.yaml changed",
+      policyChanges: { value: [{ after: { max: 7, severity: "error" }, before: { max: 5, severity: "error" }, ruleId: SHORT, units: ["skill:alpha", "skill:gamma"] }] },
+    });
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(
+      `${SHORT}: error over 5 (severity: preset acme/team in lint/acme; limit: package acme in lint/acme), now error over 7 (severity: preset acme/team in lint/acme; limit: package acme in lint/acme) skill:alpha, skill:gamma`
+    );
+
+    // A package that was not there at the baseline is all new.
+    await runGit(root, "rm", "-q", "--cached", "-r", "lint", "skillset.lint.yaml");
+    await runGit(root, "commit", "-qm", "no policy");
+    const added = await lint(root, "--since", "HEAD");
+    expect(added.report.selection?.policyChanges).toMatchObject({ value: [{ after: { max: 7 }, ruleId: SHORT }] });
+    expect(added.report.selection?.policyChanges).not.toMatchObject({ value: [{ before: {} }] });
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(`${SHORT}: doesn't apply, now error over 7`);
+  });
+
+  test("--since trusts a pin that did not move, and says so when the pinned version is no longer installed", async () => {
+    const root = await contractFixture({ ...WITHOUT_POLICY, ...installed("1.2.0"), ".gitignore": "node_modules/", "skillset.lint.yaml": pinned("1.2.0") });
+    await commitFixture(root);
+    const same = await lint(root, "--since", "HEAD");
+    expect(same.report.selection).toMatchObject({ changedPaths: [], ignoredPaths: 0, policyChanges: { state: "observed", value: [] }, units: [] });
+    expect(same.report.selection?.everything).toBeUndefined();
+
+    // An upgrade: another version is installed, and the pin moves with it.
+    for (const [file, text] of Object.entries({ ...installed("1.3.0", 7), "skillset.lint.yaml": pinned("1.3.0") })) await Bun.write(join(root, file), text);
+    const { report } = await lint(root, "--since", "HEAD");
+    expect(report.status).toBe("blocked");
+    expect(report.selection).toMatchObject({
+      changedPaths: ["skillset.lint.yaml"],
+      everything: "the lint policy at HEAD can't be read, so what it changed is unknown",
+      notSelected: { units: 0 },
+      policyChanges: { reason: expect.stringContaining("packages.acme pins acme-rules 1.2.0, but node_modules/acme-rules holds acme-rules 1.3.0"), state: "unavailable" },
+    });
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain("changes since HEAD unknown: lint policy: skillset.lint.yaml: packages.acme pins acme-rules 1.2.0");
+
+    // The pin is the only record of what is installed, so a version that moved without it stops the run.
+    await Bun.write(join(root, "skillset.lint.yaml"), pinned("1.2.0"));
+    const stale = await runSkillsetCli("check", "--only", "lint", "--root", root);
+    expect(stale.exitCode).toBe(1);
+    expect(stale.stderr).toContain("install 1.2.0, or change the pin and review what the new version sets");
+  });
+});
+
 describe("explain", () => {
   const explain = async (root: string, path: string) => {
     const result = await runSkillsetCli("explain", path, "--json", "--root", root);
