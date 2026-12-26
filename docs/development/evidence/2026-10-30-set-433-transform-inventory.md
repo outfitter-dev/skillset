@@ -59,7 +59,7 @@ D1 cannot follow from string equality, schema validity or a source URL alone. [A
 | External preservation | Historical #805 retains all 88 source-relative qualifications. The subsequent [license recapture](./2026-10-30-set-433-external-comparison.md#license-boundary-recapture) records three selected projections and four blocked fixtures; historical A/B/C repeatability is not transferred to this single capture. |
 | Provider semantics | D2 local serialization and bounded D3 native representation have structural/source evidence. Hook payload/environment/matcher and MCP source-owner proof remain D4. No universal provider-runtime equivalence is accepted. |
 | Focused follow-ups | SET-439 owns missing runtime dependencies and explicit membership shape; SET-438 lifecycle scan/readiness; SET-442 field/provenance review; SET-444 fixture infrastructure and expectations. Linked work is not completed by this inventory. |
-| Exceptions | None accepted. Historical notice loss, missing dependencies and changed declared membership remain documented gaps; preserving D4 unknowns is not an exception. SET-433 remains open for final evidence/acceptance review. |
+| Exceptions | None accepted. Historical notice loss, missing dependencies and changed declared membership remain documented gaps; preserving D4 unknowns is not an exception. SET-433 is closed; see [Closeout](#closeout-2026-12-26). |
 
 Drafts [#805](https://github.com/outfitter-dev/skillset/pull/805) and [#806](https://github.com/outfitter-dev/skillset/pull/806) publish the retained evidence and license correction. Exact verification and release-record limits are stated on the comparison page. Nothing here marks the campaign merged, runtime-qualified or complete.
 
