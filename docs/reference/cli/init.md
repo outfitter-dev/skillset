@@ -19,7 +19,7 @@ skillset init [directory] [--adopt <all|candidate-id>] [--yes] [--targets claude
 
 | Option | Meaning |
 | --- | --- |
-| `--adopt <value>...` | Select detected adoption candidates by stable id, or all. |
+| `--adopt <value>...` | Select what to adopt by stable id: detected adoption candidates, or all, for init; rules of a lint draft for trial. |
 | `--include <value>...` | Include an optional setup scaffold component; `ci` is the only component. |
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |

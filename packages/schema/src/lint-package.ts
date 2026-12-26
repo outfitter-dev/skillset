@@ -46,6 +46,24 @@ export interface LintPackageExample {
   readonly properties?: Readonly<Record<string, ExampleValue<string>>>;
 }
 
+/** What a rule did with one of its examples. `left-out` is neither a finding nor a pass. */
+export interface LintPackageExampleOutcome {
+  readonly actual: "finding" | "left-out" | "pass";
+  readonly expect: LintPackageExample["expect"];
+  /** Zero-based place in the rule's `examples`. */
+  readonly index: number;
+  readonly name?: string;
+  /** Why the two differ, as the error says it. Missing when the example holds. */
+  readonly problem?: string;
+  readonly ruleId: string;
+}
+
+/** Told about every example judged. With one, a wrong example is reported here and is not an error. */
+type OnExample = (outcome: LintPackageExampleOutcome) => void;
+
+/** What judging one example gives: its checked parts, and what the rule did with it. */
+type Judged = Omit<LintPackageExample, "expect" | "name"> & { readonly judged: Pick<LintPackageExampleOutcome, "actual" | "problem"> };
+
 interface RuleText {
   readonly examples: readonly LintPackageExample[];
   /** What is wrong, in words that the measured value and limit can follow. */
@@ -147,7 +165,8 @@ const said = (expect: LintPackageExample["expect"]): string => expect === "findi
 const parseEach = (
   value: unknown,
   where: string,
-  parse: (item: Record<string, unknown>, at: string, shared: Pick<LintPackageExample, "expect" | "name">) => Omit<LintPackageExample, "expect" | "name">
+  parse: (item: Record<string, unknown>, at: string, shared: Pick<LintPackageExample, "expect" | "name">) => Judged,
+  report: ((outcome: Omit<LintPackageExampleOutcome, "ruleId">) => void) | undefined
 ): readonly LintPackageExample[] => {
   if (!Array.isArray(value)) throw new LintPolicyError(`${where} must be a list`);
   const examples = value.map((raw: unknown, index): LintPackageExample => {
@@ -157,7 +176,10 @@ const parseEach = (
     if (expect !== "finding" && expect !== "pass") throw new LintPolicyError(`${at}.expect must be finding or pass`);
     if (name !== undefined && typeof name !== "string") throw new LintPolicyError(`${at}.name must be text`);
     const shared: Pick<LintPackageExample, "expect" | "name"> = { expect, ...(name === undefined ? {} : { name }) };
-    return { ...shared, ...parse(item, at, shared) };
+    const { judged, ...parts } = parse(item, at, shared);
+    if (report === undefined && judged.problem !== undefined) throw new LintPolicyError(judged.problem);
+    report?.({ ...judged, ...shared, index });
+    return { ...shared, ...parts };
   });
   for (const expect of ["finding", "pass"] as const) {
     if (!examples.some((example) => example.expect === expect)) {
@@ -167,6 +189,10 @@ const parseEach = (
   return examples;
 };
 
+/** An example holds when the rule does what it expects. Otherwise `problem` says how they differ. */
+const judgedAs = (expect: LintPackageExample["expect"], actual: LintPackageExampleOutcome["actual"], problem: string): Judged["judged"] =>
+  actual === expect ? { actual } : { actual, problem };
+
 const parseMax = (options: unknown, at: string, max: number | undefined): { readonly max: number | undefined; readonly options?: { readonly max: number } } => {
   if (options === undefined) return { max };
   if (max === undefined) throw new LintPolicyError(`${at}.options can't be set, because the rule has no max`);
@@ -175,7 +201,12 @@ const parseMax = (options: unknown, at: string, max: number | undefined): { read
   return { max: own, options: { max: own } };
 };
 
-const parseCountExamples = (value: unknown, where: string, rule: { readonly count: string; readonly max: number; readonly subject: Subject }) =>
+const parseCountExamples = (
+  value: unknown,
+  where: string,
+  rule: { readonly count: string; readonly max: number; readonly subject: Subject },
+  report: Parameters<typeof parseEach>[3]
+) =>
   parseEach(value, where, ({ body, facts, options, properties }, at, { expect }) => {
     const counts = countsOf(rule.subject);
     if (body !== undefined || properties !== undefined) throw new LintPolicyError(`${at} gives ${body === undefined ? "properties" : "body"}, which a count rule does not read`);
@@ -187,11 +218,10 @@ const parseCountExamples = (value: unknown, where: string, rule: { readonly coun
     const actual = facts[rule.count];
     if (!isCount(actual)) throw new LintPolicyError(`${at}.facts must give ${rule.count}, which the rule reads`);
     const { max = rule.max, options: set } = parseMax(options, at, rule.max);
-    if (isOverLimit(actual, max) !== (expect === "finding")) {
-      throw new LintPolicyError(`${at} expects ${said(expect)}, but ${rule.count} ${actual} is ${expect === "finding" ? "within" : "over"} the limit of ${max}`);
-    }
-    return { facts: facts as Record<string, number>, ...(set === undefined ? {} : { options: set }) };
-  });
+    const judged = judgedAs(expect, isOverLimit(actual, max) ? "finding" : "pass",
+      `${at} expects ${said(expect)}, but ${rule.count} ${actual} is ${expect === "finding" ? "within" : "over"} the limit of ${max}`);
+    return { facts: facts as Record<string, number>, judged, ...(set === undefined ? {} : { options: set }) };
+  }, report);
 
 const GIVEN = { headings: "body", number: "facts", text: "properties" } as const;
 const VALUES = {
@@ -218,7 +248,8 @@ const parseWhenExamples = (
   value: unknown,
   where: string,
   rule: { readonly max?: number; readonly subject: Subject; readonly when: LintWhen },
-  readHeadings: ReadLintHeadings | undefined
+  readHeadings: ReadLintHeadings | undefined,
+  report: Parameters<typeof parseEach>[3]
 ) =>
   parseEach(value, where, ({ body, facts = {}, options, properties = {} }, at, { expect }) => {
     const { subject, when } = rule;
@@ -251,21 +282,25 @@ const parseWhenExamples = (
       if (readHeadings === undefined) throw new TypeError("a rule that selects a heading needs a Markdown reader to check its examples");
       return [{ observation: { state: "observed", value: readHeadings(one) }, source: undefined }];
     });
-    if ("reason" in result) {
-      throw new LintPolicyError(`${at} expects ${said(expect)}, but the rule leaves this unit out, which is neither: ${result.reason}`);
-    }
-    if ((result.state === "true") !== (expect === "finding")) {
-      throw new LintPolicyError(`${at} expects ${said(expect)}, but ${describeLintWhen(when)} is ${result.state}${max === undefined ? "" : ` with a max of ${max}`}`);
-    }
+    const judged = "reason" in result
+      ? judgedAs(expect, "left-out", `${at} expects ${said(expect)}, but the rule leaves this unit out, which is neither: ${result.reason}`)
+      : judgedAs(expect, result.state === "true" ? "finding" : "pass",
+        `${at} expects ${said(expect)}, but ${describeLintWhen(when)} is ${result.state}${max === undefined ? "" : ` with a max of ${max}`}`);
     return {
+      judged,
       ...(body === undefined ? {} : { body: body as ExampleValue<string> }),
       ...(isPolicyRecord(facts) && Object.keys(facts).length > 0 ? { facts: facts as Record<string, ExampleValue<number>> } : {}),
       ...(set === undefined ? {} : { options: set }),
       ...(isPolicyRecord(properties) && Object.keys(properties).length > 0 ? { properties: properties as Record<string, ExampleValue<string>> } : {}),
     };
-  });
+  }, report);
 
-const parseRule = (value: unknown, where: string, readHeadings: ReadLintHeadings | undefined): ParsedLintPackageRule => {
+const parseRule = (
+  value: unknown,
+  where: string,
+  readHeadings: ReadLintHeadings | undefined,
+  report: Parameters<typeof parseEach>[3]
+): ParsedLintPackageRule => {
   const { count, examples, max, message, remediation, severity = "warning", subject, when } =
     checkKeys(value, where, ["subject", "count", "when", "max", "severity", "message", "remediation", "examples"]);
   const known = LINT_PACKAGE_SUBJECTS.find((candidate) => candidate === subject);
@@ -281,23 +316,25 @@ const parseRule = (value: unknown, where: string, readHeadings: ReadLintHeadings
       throw new LintPolicyError(`${where}.count must be a count of a ${known}; expected ${countsOf(known).join(", ")}`);
     }
     if (!isCount(max)) throw new LintPolicyError(`${where}.max must be a nonnegative integer`);
-    return { count, examples: parseCountExamples(examples, `${where}.examples`, { count, max, subject: known }), max, ...text };
+    return { count, examples: parseCountExamples(examples, `${where}.examples`, { count, max, subject: known }, report), max, ...text };
   }
   const condition = parseLintWhen(when, `${where}.when`, known);
   if (!usesMax(condition)) {
     if (max !== undefined) throw new LintPolicyError(`${where}.max is set, but nothing in when compares a fact with max; compare one, or remove max`);
-    return { examples: parseWhenExamples(examples, `${where}.examples`, { subject: known, when: condition }, readHeadings), ...text, when: condition };
+    return { examples: parseWhenExamples(examples, `${where}.examples`, { subject: known, when: condition }, readHeadings, report), ...text, when: condition };
   }
   if (!isCount(max)) throw new LintPolicyError(`${where}.max must be a nonnegative integer, because when compares a fact with max`);
-  return { examples: parseWhenExamples(examples, `${where}.examples`, { max, subject: known, when: condition }, readHeadings), max, ...text, when: condition };
+  return { examples: parseWhenExamples(examples, `${where}.examples`, { max, subject: known, when: condition }, readHeadings, report), max, ...text, when: condition };
 };
 
 /**
  * Check a package manifest from YAML or JSON. Every example is judged here, so
  * a rule that does not do what its package says is an error before it is used.
- * `readHeadings` is needed only for a rule that selects a heading.
+ * `readHeadings` is needed only for a rule that selects a heading. A caller
+ * that previews a package gives `onExample` to see every example's outcome; a
+ * wrong one is then reported there, and the package it returns must not be adopted.
  */
-export const parseLintPackage = (input: unknown, readHeadings?: ReadLintHeadings): ParsedLintPackage => {
+export const parseLintPackage = (input: unknown, readHeadings?: ReadLintHeadings, onExample?: OnExample): ParsedLintPackage => {
   const manifest = checkKeys(input, "the package", ["version", "namespace", "rules", "presets"]);
   if (manifest.version !== 1) {
     throw new LintPolicyError(`the package has version ${JSON.stringify(manifest.version)}, and this Skillset reads version 1; use a package or a Skillset that match`);
@@ -307,7 +344,7 @@ export const parseLintPackage = (input: unknown, readHeadings?: ReadLintHeadings
   if (!isPolicyRecord(rules)) throw new LintPolicyError("rules must be a mapping");
   if (!isPolicyRecord(presets)) throw new LintPolicyError("presets must be a mapping");
   const parsedRules = Object.fromEntries(Object.keys(rules).toSorted().map((id) =>
-    [parseName(id, namespace, `rules.${id}`), parseRule(rules[id], `rules.${id}`, readHeadings)] as const
+    [parseName(id, namespace, `rules.${id}`), parseRule(rules[id], `rules.${id}`, readHeadings, onExample && ((outcome) => onExample({ ...outcome, ruleId: id })))] as const
   ));
   const registry = {
     ...policyRules,

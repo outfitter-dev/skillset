@@ -25,16 +25,16 @@ describe("documentation reference artifacts", () => {
     const second = buildDocsReferenceArtifacts(buildDocsReferenceModel());
 
     expect(second).toEqual(first);
-    expect(model.cliCommands).toHaveLength(28);
+    expect(model.cliCommands).toHaveLength(29);
     expect(
       model.cliCommands.reduce(
         (count, command) => count + command.routes.length,
         0
       )
-    ).toBe(52);
+    ).toBe(53);
     expect(model.support.targets).toHaveLength(3);
     expect(model.support.features).toHaveLength(41);
-    expect(first).toHaveLength(30);
+    expect(first).toHaveLength(31);
     expect(first.map(({ path }) => path)).toEqual(
       [...first.map(({ path }) => path)].toSorted()
     );

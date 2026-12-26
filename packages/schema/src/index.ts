@@ -270,6 +270,7 @@ export {
 export { describeLintRule, isOverLimit, LINT_PACKAGE_SUBJECTS, parseLintPackage, policyRuleOf } from "./lint-package";
 export type {
   LintPackageExample,
+  LintPackageExampleOutcome,
   LintPackageManifest,
   LintPackagePresets,
   LintPackageRule,
@@ -297,6 +298,20 @@ export type {
   LintUnit,
   LintUnitSource,
 } from "./lint-facts";
+
+export { LINT_DRAFT_SCHEMA } from "./lint-draft";
+export type {
+  LintDraftAffectedSource,
+  LintDraftActivation,
+  LintDraftChange,
+  LintDraftChangedMatch,
+  LintDraftFailure,
+  LintDraftMatch,
+  LintDraftRefusal,
+  LintDraftReport,
+  LintDraftRule,
+  LintDraftSide,
+} from "./lint-draft";
 
 export { LINT_REPORT_SCHEMA } from "./lint-report";
 export type {

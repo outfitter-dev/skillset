@@ -46,7 +46,7 @@ export const CLI_FLAGS = {
   },
   "--adopt": {
     family: "mode",
-    meaning: "Select detected adoption candidates by stable id, or all.",
+    meaning: "Select what to adopt by stable id: detected adoption candidates, or all, for init; rules of a lint draft for trial.",
     value: "repeatable-value",
   },
   "--agent-runtime": {
@@ -293,6 +293,11 @@ export const CLI_FLAGS = {
       "Write an additional command-owned report artifact without changing source truth.",
     value: "value",
   },
+  "--reviewed": {
+    family: "mutation",
+    meaning: "Give the digest that a preview printed, so a write happens only if nothing reviewed has changed.",
+    value: "value",
+  },
   "--root": {
     family: "context",
     meaning:
@@ -523,6 +528,7 @@ export const CLI_ROUTE_FLAGS = {
   "test list": ["--json", "--root"],
   "test status": ["--json", "--root"],
   "test tail": ["--json", "--lines", "--root"],
+  trial: ["--adopt", "--json", "--reviewed", "--root", "--yes"],
   update: ["--json", "--root", "--yes"],
 } as const;
 
@@ -560,6 +566,7 @@ export const FINITE_JSON_ROUTES = [
   "test status",
   "test list",
   "test tail",
+  "trial",
   "change add",
   "change amend",
   "change check",

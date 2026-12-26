@@ -400,6 +400,20 @@ const PRESENTATION = {
     summary: "Tail retained runtime test output.",
     synopses: ["test tail [run-id] [--lines <count>] [--json] [--root <path>]"],
   },
+  trial: {
+    examples: [
+      "skillset trial drafts/tighter.yaml",
+      "skillset trial drafts/tighter.yaml --adopt skill/description-budget",
+      "skillset trial drafts/tighter.yaml --adopt skill/description-budget --reviewed sha256:<digest> --yes",
+    ],
+    flagMeanings: {
+      "--adopt": "Select a rule of the draft to try or adopt; repeat for more. Without it, every rule the draft sets is tried.",
+      "--yes": "Write the selected rules to the lint policy file. Needs --adopt and --reviewed.",
+    },
+    group: "Inspect",
+    summary: "Preview what a draft lint policy changes, and adopt rules from it.",
+    synopses: ["trial <draft-path> [--adopt <rule>]... [--reviewed <digest> --yes] [--json] [--root <path>]"],
+  },
   update: {
     group: "Build",
     summary: "Update provider-format snapshots and generated outputs.",

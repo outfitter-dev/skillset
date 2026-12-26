@@ -13,7 +13,8 @@ export const EXTENSIONS = ["yaml", "json"] as const;
 /**
  * The text of a file by its path from the workspace root, or `undefined` when
  * there is none. It throws `LintPolicyError` for a symbolic link, because Git
- * would not report a change behind one.
+ * would not report a change behind one, and for bytes that are not UTF-8,
+ * because text that replaces them is not what the file says.
  */
 export type ReadPolicyFile = (file: string) => Promise<string | undefined>;
 
@@ -49,7 +50,13 @@ export function readFromWorkspace(rootPath: string): ReadPolicyFile {
     try {
       const link = findLink(rootPath, [file], [], () => false);
       if (link !== undefined) throw new LintPolicyError(`${link} is a symbolic link; a lint policy must be a regular file`);
-      return await readFile(path.join(rootPath, file), "utf8");
+      const bytes = await readFile(path.join(rootPath, file));
+      try {
+        // A byte order mark stays, so that the text has every byte of the file.
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      } catch (error) {
+        throw new LintPolicyError(`${file} is not valid UTF-8; save it as UTF-8`, { cause: error });
+      }
     } catch (error) {
       if (isMissingPathError(error, MISSING_PATH_ENOENT_OR_ENOTDIR)) return undefined;
       if (!(error instanceof Error && "code" in error)) throw error;

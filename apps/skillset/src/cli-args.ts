@@ -24,6 +24,7 @@ import { parseReleaseCommandRequest } from "./release-args";
 import { parseReportCommandRequest } from "./report-args";
 import * as source from "./source-args";
 import { parseTestCommandRequest } from "./test-args";
+import { parseTrialCommandRequest } from "./trial-args";
 import { parseUpdateCommandRequest } from "./update-args";
 // oxlint-disable-next-line eslint/complexity -- Explicit exhaustive dispatch is the facade contract.
 export const parseCliRequest = (
@@ -151,6 +152,7 @@ export const parseCliRequest = (
       case "restore": return { command, request: recovery.parseRestoreCommandRequest(args, parseContext) };
       case "status": return { command, request: inspection.parseStatusCommandRequest(args, parseContext) };
       case "test": return { command, request: parseTestCommandRequest(args, parseContext) };
+      case "trial": return { command, request: parseTrialCommandRequest(args, parseContext) };
       case "update": {
         return {
           command,
