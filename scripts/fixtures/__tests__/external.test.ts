@@ -10,7 +10,7 @@ import {
   readReportBundle,
 } from "@skillset/core/internal/report-store";
 
-import { checkClonePurity, classifyOriginalOnly, compareTrees, findReferencedOmissions, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
+import { brokenReferences, checkClonePurity, classifyOriginalOnly, compareTrees, findReferencedOmissions, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
 import type { ExternalRepoEntry, ExternalRunReport } from '../external';
 import {
   persistExternalFixtureReport,
@@ -988,4 +988,36 @@ test("external adoption preserves a failed report when finding recording blocks 
     expect(report.roundTrips).toEqual([]);
     expect(report.stages).toContainEqual(expect.objectContaining({ stage: "purity", ok: true }));
   } finally { record.mockRestore(); }
+});
+
+test("brokenReferences fails only on dropped files that non-documentation files name", () => {
+  const roundTrip = (referencedOmissions: { path: string; referencedBy: string[] }[]) => ({
+    comparison: {
+      different: [],
+      generatedOnly: [],
+      identical: [],
+      originalOnly: referencedOmissions.map((omission) => omission.path),
+      referencedOmissions,
+    },
+    generatedRoot: "generated",
+    kind: "plugin" as const,
+    name: "demo",
+    originalRoot: ".",
+    target: "claude" as const,
+  });
+  expect(
+    brokenReferences([
+      roundTrip([
+        { path: "index.js", referencedBy: ["README.md", "scripts/start.sh"] },
+        { path: "client.js", referencedBy: ["README.md", "docs/guide.MDX"] },
+      ]),
+    ])
+  ).toEqual(["demo (claude): index.js (named in scripts/start.sh)"]);
+  expect(
+    brokenReferences([roundTrip([{ path: "notes.txt", referencedBy: ["CHANGES.txt"] }])])
+  ).toEqual([]);
+  expect(brokenReferences([roundTrip([])])).toEqual([]);
+  expect(
+    brokenReferences([roundTrip([{ path: "run\u001b[2J.sh", referencedBy: ["hooks/\u001b]0;x\u0007go.sh"] }])])
+  ).toEqual(["demo (claude): run\\u{1b}[2J.sh (named in hooks/\\u{1b}]0;x\\u{7}go.sh)"]);
 });

@@ -20,9 +20,11 @@
  * purity stage is the hard invariant: after a run, `git status` in the clone
  * may only show root skillset.yaml and paths under .skillset/ — anything else
  * is a toolchain defect.
- * The round-trip comparison is report-only for now; per-repo expectations can
- * harden into assertions once the numbers settle.
+ * The round-trip comparison fails only when a non-documentation generated
+ * file still names a file the projection dropped; other differences are
+ * report-only until per-repo expectations harden into assertions.
  */
+import { escapeTerminalText } from "@skillset/core/internal/workspace-transaction-leftover";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
@@ -361,6 +363,37 @@ export function summarizeOriginalOnly(comparison: TreeComparison): OriginalOnlyS
   };
 }
 
+/** Generated files whose mentions of a path are documentation, not a runtime use. */
+const DOCUMENTATION_EXTENSIONS = [".md", ".mdx", ".markdown", ".txt"] as const;
+
+function isDocumentationPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return DOCUMENTATION_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+
+/**
+ * Dropped files that a non-documentation generated file still names, per
+ * round trip. A script that runs `node index.js` after `index.js` was dropped
+ * breaks at runtime; a README that mentions it is reported but does not fail.
+ */
+export function brokenReferences(
+  roundTrips: readonly ExternalRoundTrip[]
+): readonly string[] {
+  const broken: string[] = [];
+  for (const roundTrip of roundTrips) {
+    for (const omission of roundTrip.comparison.referencedOmissions) {
+      const runtime = omission.referencedBy.filter((path) => !isDocumentationPath(path));
+      if (runtime.length === 0) continue;
+      broken.push(
+        escapeTerminalText(
+          `${roundTrip.name} (${roundTrip.target}): ${omission.path} (named in ${runtime.join(", ")})`
+        )
+      );
+    }
+  }
+  return broken;
+}
+
 export interface ExternalStageResult {
   readonly detail: string;
   readonly ok: boolean;
@@ -625,11 +658,20 @@ export async function runExternalRepo(
         });
       }
     }
-    stages.push({
-      detail: `${roundTrips.length} target projection comparison(s) completed`,
-      ok: true,
-      stage: "compare",
-    });
+    const broken = brokenReferences(roundTrips);
+    stages.push(
+      broken.length === 0
+        ? {
+            detail: `${roundTrips.length} target projection comparison(s) completed`,
+            ok: true,
+            stage: "compare",
+          }
+        : {
+            detail: `${broken.length} dropped file(s) still named by generated files: ${broken.join("; ")}`,
+            ok: false,
+            stage: "compare",
+          }
+    );
   } catch (error) {
     stages.push({ detail: errorMessage(error), ok: false, stage: "compare" });
   }
