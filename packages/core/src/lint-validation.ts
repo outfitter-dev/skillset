@@ -19,7 +19,7 @@ import YAML from "yaml";
 import { InputValidationError } from "./input-validation-error";
 import { readLintDraft } from "./lint-draft";
 import { loadLintPackage, locateLintPackage, PACKAGE_MANIFESTS, type LintPackageDeclaration } from "./lint-package-files";
-import { parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
+import { LintJsonSyntaxError, parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
 import { followPreset, POLICY_FILES } from "./lint-policy-files";
 import { findLink } from "./lint-source-links";
 import { isRelativePathInside } from "./path";
@@ -33,7 +33,9 @@ const isManifest = (file: string): boolean => PACKAGE_MANIFESTS.some((name) => p
 /**
  * Read a draft policy or a package manifest as data and say what is wrong
  * with it, with the file and the setting. `given` is a draft file, a package
- * directory, or a package manifest, as a path from the workspace root. Nothing
+ * directory, or a package manifest, as a path from the workspace root, which
+ * can itself be a package. A manifest that is named has to be there: the other
+ * kind beside it is not read in its place. Nothing
  * is rendered, written, run, or fetched, so this works on a workspace that
  * can't be built.
  *
@@ -43,7 +45,7 @@ const isManifest = (file: string): boolean => PACKAGE_MANIFESTS.some((name) => p
  */
 export async function validateLintSource(rootPath: string, given: string): Promise<LintValidationReport> {
   const file = path.posix.normalize((path.isAbsolute(given) ? path.relative(rootPath, given) : given).replaceAll(path.sep, "/")).replace(/\/$/u, "");
-  if (file === "." || !isRelativePathInside(file, { path: path.posix })) {
+  if (!isRelativePathInside(file, { path: path.posix })) {
     throw new InputValidationError(`skillset: lint check: ${given} is outside the workspace; give a draft or a package inside it`);
   }
   const read = readFromWorkspace(rootPath);
@@ -103,13 +105,19 @@ export async function validateLintSource(rootPath: string, given: string): Promi
   };
 
   // A link is refused before anything behind it is looked at, so that the answer doesn't say what is there.
-  const isDirectory = !hasLink(rootPath, file) && await stat(path.join(rootPath, file)).then((entry) => entry.isDirectory(), () => false);
+  // The root is the workspace itself, so a link to it is not one inside it.
+  const isDirectory = !isManifest(file) && (file === "." || !hasLink(rootPath, file)) && await stat(path.join(rootPath, file)).then((entry) => entry.isDirectory(), () => false);
   const kind = isDirectory || isManifest(file) ? "package" : "draft";
   let rules: readonly string[] = [];
   if (kind === "package") {
     const directory = isDirectory ? file : path.posix.dirname(file);
-    // Declared from the workspace root, as the workspace's own policy would.
-    rules = await checkPackage({ file: POLICY_FILES[0] ?? "skillset.lint.yaml", reference: `./${directory}` }, directory);
+    try {
+      if (!isDirectory && await remember(file) === undefined) throw new LintPolicyError(`${file} does not exist`);
+      // Declared from the workspace root, as the workspace's own policy would.
+      rules = await checkPackage({ file: POLICY_FILES[0] ?? "skillset.lint.yaml", reference: `./${directory}` }, directory);
+    } catch (error) {
+      fail(error, file);
+    }
   } else {
     let problem: unknown;
     try {
@@ -194,22 +202,51 @@ function locate(error: LintPolicyError, fallback: string, texts: ReadonlyMap<str
     file = prefix;
     message = message.slice(prefix.length + 2);
   }
-  const where = /^(?:rules|packages|presets|overrides|extends|namespace|version)(?:[.[][^\s:,;]*)?/u.exec(message)?.[0].replace(/\.$/u, "");
   const syntax = syntaxPosition(error);
-  return {
-    file,
-    message,
-    ...(where === undefined ? {} : { where }),
-    ...(syntax ?? (where === undefined ? {} : position(texts.get(file), where))),
-  };
+  if (syntax !== undefined) return { file, message, ...syntax };
+  const parts: string[] = [];
+  let rest = message;
+  // A setting inside a preset is named after the preset: `presets.acme/strict: rules.acme/few.severity must...`.
+  for (let part = SETTING.exec(rest)?.[0]; part !== undefined; part = SETTING.exec(rest)?.[0]) {
+    parts.push(part.replace(/\.$/u, ""));
+    rest = rest.slice(part.length);
+    if (!rest.startsWith(": ")) break;
+    rest = rest.slice(2);
+  }
+  if (parts.length === 0) return { file, message };
+  const where = parts.join(".");
+  return { file, message, ...(entryNamed(texts.get(file), where, rest) ?? { where, ...position(texts.get(file), where) }) };
+}
+
+/** A setting at the start of a message, down to the deepest key the message gives as a path. */
+const SETTING = /^(?:rules|packages|presets|overrides|extends|namespace|version)(?:[.[][^\s:,;]*)?/u;
+
+/**
+ * The key or list item of `where` that is the problem, when the message names
+ * it after the setting instead of in its path, as in `rules names "x"`. A name
+ * that is the setting's own value, as a fact is, is not an entry of it.
+ */
+function entryNamed(text: string | undefined, where: string, rest: string): { readonly column: number; readonly line: number; readonly where: string } | undefined {
+  const quoted = /^ (?:has an unknown key|has an invalid pattern|names) ("(?:[^"\\]|\\.)*")/u.exec(rest)?.[1];
+  const name: unknown = quoted === undefined ? /^ (.+); a preset can extend only /u.exec(rest)?.[1] : JSON.parse(quoted);
+  if (text === undefined || name === undefined) return undefined;
+  const { document, lines } = readYaml(text);
+  const holder = document.getIn(keysOf(where), true);
+  const is = (node: unknown): node is YAML.Scalar => YAML.isScalar(node) && String(node.value) === name;
+  const index = YAML.isSeq(holder) ? holder.items.findIndex(is) : -1;
+  const node = YAML.isMap(holder) ? holder.items.map(({ key }) => key).find(is) : YAML.isSeq(holder) ? holder.items[index] : undefined;
+  if (!YAML.isNode(node) || !node.range) return undefined;
+  const { col, line } = lines.linePos(node.range[0]);
+  return { column: col, line, where: index === -1 ? `${where}.${name}` : `${where}[${index}]` };
 }
 
 const prefixOf = (message: string, texts: ReadonlyMap<string, string>): string | undefined =>
   [...texts.keys()].find((file) => message.startsWith(`${file}: `));
 
-/** Where the YAML parser stopped, when the error is one of its own. */
+/** Where the parser stopped, when the error is about YAML or JSON syntax. */
 function syntaxPosition(error: unknown): { readonly column: number; readonly line: number } | undefined {
   for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    if (cause instanceof LintJsonSyntaxError) return { column: cause.column, line: cause.line };
     if (cause instanceof YAML.YAMLError || cause instanceof YAML.YAMLWarning) {
       const [start] = cause.linePos ?? [];
       return start === undefined ? undefined : { column: start.col, line: start.line };
@@ -218,13 +255,21 @@ function syntaxPosition(error: unknown): { readonly column: number; readonly lin
   return undefined;
 }
 
-/** The line of the deepest part of `where` that the file has. YAML reads JSON too. */
+/** A file's nodes and where its lines start. YAML reads JSON too. */
+function readYaml(text: string) {
+  const lines = new YAML.LineCounter();
+  return { document: YAML.parseDocument(text, { lineCounter: lines }), lines };
+}
+
+/** The keys of a path. A rule id has a slash and no dot, so the dots and brackets separate them. */
+const keysOf = (where: string): readonly (number | string)[] =>
+  where.split(/\.|\[(\d+)\]/u).filter((key) => key !== undefined && key !== "").map((key) => /^\d+$/u.test(key) ? Number(key) : key);
+
+/** The line of the deepest part of `where` that the file has. */
 function position(text: string | undefined, where: string): { readonly column?: number; readonly line?: number } {
   if (text === undefined) return {};
-  const lines = new YAML.LineCounter();
-  const document = YAML.parseDocument(text, { lineCounter: lines });
-  // A rule id has a slash and no dot, so the dots and brackets separate keys.
-  const keys = where.split(/\.|\[(\d+)\]/u).filter((key) => key !== undefined && key !== "").map((key) => /^\d+$/u.test(key) ? Number(key) : key);
+  const { document, lines } = readYaml(text);
+  const keys = keysOf(where);
   for (let depth = keys.length; depth > 0; depth -= 1) {
     const node = document.getIn(keys.slice(0, depth), true);
     if (YAML.isNode(node) && node.range) {

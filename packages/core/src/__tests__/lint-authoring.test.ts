@@ -154,11 +154,94 @@ describe("checking a draft or a package", () => {
     }]);
     expect((await validateLintSource(root, "drafts/syntax.yaml")).errors).toMatchObject([{ column: 1, file: "drafts/syntax.yaml", line: 4 }]);
     expect((await validateLintSource(root, "drafts/extends.yaml")).errors).toMatchObject([{ file: "drafts/extends.yaml", message: expect.stringContaining("can't have extends") }]);
-    expect((await validateLintSource(root, "drafts/unknown.json")).errors).toMatchObject([{ file: "drafts/unknown.json", line: 3, message: expect.stringContaining(`rules names "skill/no-such-rule"`), where: "rules" }]);
+    expect((await validateLintSource(root, "drafts/unknown.json")).errors).toMatchObject([{ file: "drafts/unknown.json", line: 4, message: expect.stringContaining(`rules names "skill/no-such-rule"`), where: "rules.skill/no-such-rule" }]);
     expect((await validateLintSource(root, "drafts/none.yaml")).errors).toEqual([{ file: "drafts/none.yaml", message: "drafts/none.yaml does not exist" }]);
     expect((await validateLintSource(root, "lint/none")).errors).toEqual([{ file: "lint/none", message: "lint/none does not exist" }]);
     expect((await validateLintSource(root, "lint")).errors).toEqual([{ file: "lint", message: "lint has no skillset.lint-package.json or skillset.lint-package.yaml" }]);
     await expect(validateLintSource(root, "../elsewhere.yaml")).rejects.toThrow(InputValidationError);
+  });
+
+  test("reads the manifest it is given, and never the other kind in its place", async () => {
+    const json = "lint/markers/skillset.lint-package.json";
+    const root = await workspace();
+    const missing = { errors: [{ file: json, message: `${json} does not exist` }], examples: [], kind: "package", path: json, rules: [], status: "invalid" };
+    expect(await validateLintSource(root, json)).toMatchObject(missing);
+    expect((await validateLintSource(root, "lint/none/skillset.lint-package.yaml")).errors).toEqual([
+      { file: "lint/none/skillset.lint-package.yaml", message: "lint/none/skillset.lint-package.yaml does not exist" },
+    ]);
+
+    // A link or a directory with that name is not a manifest either, whatever is in it.
+    await symlink("skillset.lint-package.yaml", join(root, json));
+    expect((await validateLintSource(root, json)).errors).toEqual([{ file: json, message: `${json} is a symbolic link; a lint policy must be a regular file` }]);
+    const directory = await workspace({ [`${json}/skillset.lint-package.yaml`]: WORKSPACE[PACKAGE_PATH] ?? "" });
+    expect((await validateLintSource(directory, json)).errors).toEqual([{ file: json, message: `${json} is a directory; a lint policy must be a regular file` }]);
+
+    // Two manifests are still an error, whichever way the package is given.
+    const both = await workspace({ ...WORKSPACE, [json]: JSON.stringify(YAML.parse(WORKSPACE[PACKAGE_PATH] ?? "")) });
+    for (const path of ["lint/markers", json, PACKAGE_PATH]) {
+      expect((await validateLintSource(both, path)).errors).toMatchObject([{ message: `found ${json} and ${PACKAGE_PATH}; keep one manifest` }]);
+    }
+  });
+
+  test("checks a package at the workspace root, and nothing outside it", async () => {
+    const root = await workspace({ "skillset.lint-package.yaml": WORKSPACE[PACKAGE_PATH] ?? "", "lint/note.txt": "" });
+    const link = join(await workspace({}), "link");
+    await symlink(root, link);
+    for (const [from, path] of [[root, "."], [root, "./"], [root, "lint/.."], [root, root], [link, "."]] as const) {
+      expect(await validateLintSource(from, path)).toMatchObject({ errors: [], kind: "package", path: ".", rules: ["markers/alpha", "markers/beta"], status: "valid" });
+    }
+    for (const path of ["..", "../", "lint/../..", dirname(root), `../${root.split("/").at(-1)}-other`]) {
+      await expect(validateLintSource(root, path)).rejects.toThrow("is outside the workspace");
+    }
+    expect((await validateLintSource(await workspace(), ".")).errors).toMatchObject([{ file: ".", message: expect.stringContaining("has no skillset.lint-package.json") }]);
+  });
+
+  test("locates invalid JSON, which stays strict", async () => {
+    const cases = {
+      comment: [`{\n  "version": 1, // the first\n  "rules": {}\n}\n`, 2, 17],
+      empty: ["", 1, 1],
+      "missing-comma": [`{\r\n  "version": 1\r\n  "rules": {}\r\n}\r\n`, 3, 3],
+      "trailing-comma": [`{\n  "version": 1,\n  "rules": { "skill/body-lines": "error", }\n}\n`, 3, 43],
+      unclosed: [`{\n  "version": 1`, 2, 15],
+    } as const;
+    const root = await workspace(Object.fromEntries(Object.entries(cases).flatMap(([name, [text]]) => [
+      [`drafts/${name}.json`, text],
+      [`lint/${name}/skillset.lint-package.json`, text],
+    ])));
+    for (const [name, [, line, column]] of Object.entries(cases)) {
+      for (const [path, file] of [[`drafts/${name}.json`, `drafts/${name}.json`], [`lint/${name}`, `lint/${name}/skillset.lint-package.json`]] as const) {
+        const { errors } = await validateLintSource(root, path);
+        expect(errors).toEqual([{ column, file, line, message: expect.stringMatching(/^invalid JSON: /u) }]);
+      }
+    }
+  });
+
+  test("gives the full key of a problem inside a preset, and of a key or an item that a message names", async () => {
+    const markers = WORKSPACE[PACKAGE_PATH] ?? "";
+    const preset = (body: string) => `${markers}presets:\n  markers/base: {}\n  markers/strict:\n    rules:\n      markers/alpha: error\n${body}`;
+    const counted = BLOCKS_PACKAGE.replace(/ {4}when:[^]*? {4}max/u, "    count: fileCount\n    max");
+    // `@@` stands before the place of the problem, and is not in the file.
+    const cases: readonly (readonly [marked: string, where: string])[] = [
+      [preset("    extends:\n      - markers/base\n      - @@markers/gone\n"), "presets.markers/strict.extends[1]"],
+      [preset("      markers/beta: { severity: @@loud }\n"), "presets.markers/strict.rules.markers/beta.severity"],
+      [preset("      @@markers/gone: error\n"), "presets.markers/strict.rules.markers/gone"],
+      [preset("    overrides:\n      - files: [a/**]\n        rules:\n          markers/beta: { severity: @@loud }\n"), "presets.markers/strict.overrides[0].rules.markers/beta.severity"],
+      [preset("    overrides:\n      - files:\n          - a/**\n          - @@/b\n        rules: {}\n"), "presets.markers/strict.overrides[0].files[1]"],
+      [preset("    @@packages: {}\n"), "presets.markers/strict.packages"],
+      [`${markers}presets:\n  markers/base: {}\n  markers/alpha: @@{ rules: {} }\n`, "presets.markers/alpha"],
+      [counted.replace("codeBlockCount: 3", "@@gone: 3"), "rules.blocks/few.examples[0].facts.gone"],
+      [BLOCKS_PACKAGE.replace("    max: 3", "    max: 3\n    @@owner: me"), "rules.blocks/few.owner"],
+    ];
+    for (const [marked, where] of cases) {
+      const manifest = marked.replace("@@", "");
+      const before = marked.slice(0, marked.indexOf("@@")).split("\n");
+      const name = manifest === marked ? "" : /namespace: (\w+)/u.exec(manifest)?.[1] ?? "";
+      const file = `lint/${name}/skillset.lint-package.yaml`;
+      const root = await workspace({ [file]: manifest, "drafts/one.yaml": `version: 1\npackages:\n  ${name}: ../lint/${name}\nrules:\n  skill/body-lines: error\n` });
+      for (const path of [`lint/${name}`, "drafts/one.yaml"]) {
+        expect((await validateLintSource(root, path)).errors).toMatchObject([{ column: (before.at(-1)?.length ?? 0) + 1, file, line: before.length, where }]);
+      }
+    }
   });
 
   test("names a fact that a rule reads and Skillset does not measure", async () => {

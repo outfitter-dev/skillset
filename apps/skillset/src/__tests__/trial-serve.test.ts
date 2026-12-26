@@ -185,12 +185,21 @@ describe("skillset trial serve", () => {
   }, SLOW);
 
   test("returns the same document as the command line, field by field", async () => {
-    const files = { ...WORKSPACE, "drafts/bad.yaml": "version: 1\nrules:\n  skill/body-lines:\n    severity: loud\n" };
+    const files = {
+      ...WORKSPACE,
+      "drafts/bad.yaml": "version: 1\nrules:\n  skill/body-lines:\n    severity: loud\n",
+      "drafts/comma.json": `{\n  "version": 1,\n}\n`,
+      "lint/preset/skillset.lint-package.yaml": "version: 1\nnamespace: preset\npresets:\n  preset/a:\n    rules: {}\n    extends: [gone]\n",
+      "skillset.lint-package.yaml": "version: 1\nnamespace: whole\n",
+    };
     const root = await contractFixture(files);
     const cases: readonly { readonly args: Record<string, unknown>; readonly cli: readonly string[]; readonly exitCode: number; readonly tool: string }[] = [
       { args: {}, cli: ["trial", "facts"], exitCode: 0, tool: "trial_facts" },
       { args: { path: DRAFT_PATH }, cli: ["trial", "check", DRAFT_PATH], exitCode: 0, tool: "trial_check" },
       { args: { path: "drafts/bad.yaml" }, cli: ["trial", "check", "drafts/bad.yaml"], exitCode: 1, tool: "trial_check" },
+      { args: { path: "." }, cli: ["trial", "check", "."], exitCode: 0, tool: "trial_check" },
+      ...["drafts/comma.json", "lint/preset", "lint/markers/skillset.lint-package.json"].map((path) =>
+        ({ args: { path }, cli: ["trial", "check", path], exitCode: 1, tool: "trial_check" })),
       { args: { path: "../outside.yaml" }, cli: ["trial", "check", "../outside.yaml"], exitCode: 1, tool: "trial_check" },
       { args: { draft: DRAFT_PATH }, cli: ["trial", DRAFT_PATH], exitCode: 0, tool: "trial_preview" },
       { args: { draft: DRAFT_PATH, rules: ["markers/alpha"] }, cli: ["trial", DRAFT_PATH, "--adopt", "markers/alpha"], exitCode: 0, tool: "trial_preview" },
