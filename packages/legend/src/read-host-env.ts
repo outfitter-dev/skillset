@@ -102,5 +102,3 @@ export const readHostEnvWith = (
   }
   return { hosts };
 };
-
-// FOR-77 rollback rehearsal, never merged.
