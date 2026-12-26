@@ -67,7 +67,11 @@ export async function recordImportedFindings(
       continue;
     }
     if (input.kind === "mcp-dependencies") {
-      documents.push({ kind: input.kind, path, before: content, content, flags: [...mcpDependencyFindings(input, content), ...runtime] });
+      // The MCP check already judges its own literal script candidates.
+      const mcpCandidates = new Set(input.candidates.flatMap((candidate) => candidate.path === undefined ? [] : [candidate.path]));
+      const reference = runtimeReferences.get(path);
+      const remaining = reference === undefined ? undefined : { ...reference, omittedPaths: reference.omittedPaths.filter((omitted) => !mcpCandidates.has(omitted)) };
+      documents.push({ kind: input.kind, path, before: content, content, flags: [...mcpDependencyFindings(input, content), ...runtimeReferenceFlags(remaining, content)] });
       continue;
     }
     if (input.kind === "native-hooks") {

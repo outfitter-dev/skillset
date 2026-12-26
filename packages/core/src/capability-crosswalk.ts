@@ -625,7 +625,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed the added runtime reference paragraph. Manifest identity guidance is unchanged.
-      "sha256:f77e1b9bb9f17ba1beabb0d1dcef407b17013d9054e5bf8b9fe23d3f0fbd1947",
+      "sha256:ae280dea5257d10ebe8d626bfd9b02758fb11fb91c7e38863292620f030c55d6",
     path: "docs/guides/importing.md",
   },
   {

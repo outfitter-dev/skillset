@@ -47,6 +47,10 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
+const TOKEN_START = String.raw`(?<![A-Za-z0-9._/-])`;
+const TOKEN_END = String.raw`(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])`;
+const ROOT_VARIABLE_PREFIX = String.raw`(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}/|\$[A-Za-z_][A-Za-z0-9_]*/)`;
+
 /**
  * A reference is the path as a complete path token. It may follow a root
  * variable such as `${CLAUDE_PLUGIN_ROOT}/` or `./`, but no other path segment,
@@ -54,10 +58,37 @@ function escapeRegExp(value: string): string {
  * extends the name may follow, so `index.js` does not match `index.json`.
  */
 function referencePattern(path: string): RegExp {
-  return new RegExp(
-    String.raw`(?<![A-Za-z0-9._/-])${REFERENCE_ROOT_PREFIX}${escapeRegExp(path)}(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])`,
-    "u"
-  );
+  return new RegExp(`${TOKEN_START}${REFERENCE_ROOT_PREFIX}${escapeRegExp(path)}${TOKEN_END}`, "u");
+}
+
+/** The same token led only by a root variable, which always names the package root. */
+function rootVariablePattern(path: string): RegExp {
+  return new RegExp(`${TOKEN_START}${ROOT_VARIABLE_PREFIX}${escapeRegExp(path)}${TOKEN_END}`, "u");
+}
+
+/** The token bare or after `./`, as a path relative to the referencing file's directory. */
+function relativePattern(path: string): RegExp {
+  return new RegExp(`${TOKEN_START}(?:\\./)?${escapeRegExp(path)}${TOKEN_END}`, "u");
+}
+
+function packageDirectory(path: string): string {
+  const index = path.lastIndexOf("/");
+  return index < 0 ? "" : path.slice(0, index + 1);
+}
+
+/**
+ * A bare or `./` token in a nested file may be module-relative, as in a script
+ * importing `./helper.js`: when the referencing file's own directory holds an
+ * imported file of that name, the token names that file, not the root one.
+ * A root variable always names the package root, and a token relative to the
+ * referencing file's directory names the file there.
+ */
+function namesPackageFile(content: string, referencing: string, path: string, packagePaths: ReadonlySet<string>): boolean {
+  const directory = packageDirectory(referencing);
+  if (directory !== "" && path.startsWith(directory) && relativePattern(path.slice(directory.length)).test(content)) return true;
+  if (!referencePattern(path).test(content)) return false;
+  if (directory === "" || !packagePaths.has(`${directory}${path}`)) return true;
+  return rootVariablePattern(path).test(content);
 }
 
 export function isDocumentationPath(path: string): boolean {
@@ -103,15 +134,15 @@ export async function captureRuntimeReferences(
   }
 ): Promise<readonly RuntimeReferenceSource[]> {
   const candidates = [...new Set(files)].filter((path) => path !== "skillset.yaml").sort(compareStrings);
-  const patterns = candidates.map((path) => ({ path, pattern: referencePattern(packagePath(path)) }));
+  const packagePaths = new Set(candidates.map(packagePath));
   const sources: RuntimeReferenceSource[] = [];
   for (const pluginPath of candidates) {
     if (isDocumentationPath(pluginPath)) continue;
     const content = await regularFileText(pluginRoot, pluginPath);
     if (content === undefined) continue;
-    const referencedPaths = patterns
-      .filter((candidate) => candidate.path !== pluginPath && candidate.pattern.test(content))
-      .map((candidate) => candidate.path);
+    const referencing = packagePath(pluginPath);
+    const referencedPaths = candidates.filter((path) =>
+      path !== pluginPath && namesPackageFile(content, referencing, packagePath(path), packagePaths));
     if (referencedPaths.length === 0) continue;
     const origin = source.origin?.(pluginPath);
     sources.push({
@@ -139,11 +170,19 @@ export function qualifyRuntimeReferenceSources(
     if (target === undefined) return [];
     const outputRoot = `${ISOLATED_OUT_ROOT}/${pluginBundleRoot(graph.root.outputs.plugins[target], target, plugin)}`;
     const shipped = (pluginPath: string) => emitted.has(`${outputRoot}/${packagePath(pluginPath)}`);
+    // A renderer may ship the referencing file under another path, such as a
+    // Cursor hook file under `.cursor-plugin/`, so its provenance counts too.
     // A file the package does not ship cannot fail at runtime for naming another.
-    if (!shipped(source.pluginPath)) return [];
+    const shippedSource = shipped(source.pluginPath) || build.data.some((file) =>
+      file.path.startsWith(`${outputRoot}/`) && file.sourcePath !== undefined && samePath(graph.rootPath, file.sourcePath, source.path));
+    if (!shippedSource) return [];
     const omittedPaths = source.referencedPaths.filter((path) => !shipped(path));
     return omittedPaths.length === 0 ? [] : [{ ...source, omittedPaths }];
   });
+}
+
+function samePath(rootPath: string, left: string, right: string): boolean {
+  return resolve(rootPath, left) === resolve(rootPath, right);
 }
 
 export function runtimeReferenceFindings(source: RuntimeReferenceFindingSource, content: string): readonly MigrationFlag[] {

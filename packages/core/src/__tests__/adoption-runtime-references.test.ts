@@ -40,8 +40,11 @@ function graph(root: string): BuildGraph {
   return { rootPath: root, plugins, root: { outputs: { plugins: { claude: "plugins", codex: "plugins", cursor: "plugins" } } } } as unknown as BuildGraph;
 }
 
-function emitted(...paths: readonly string[]) {
-  return { ok: true, data: paths.map((path) => ({ path: `${outputRoot}/${path}` })) } as unknown as Parameters<typeof qualifyRuntimeReferenceSources>[2];
+function emitted(...paths: readonly (string | { readonly path: string; readonly sourcePath: string })[]) {
+  const data = paths.map((entry) => typeof entry === "string"
+    ? { path: `${outputRoot}/${entry}` }
+    : { path: `${outputRoot}/${entry.path}`, sourcePath: entry.sourcePath });
+  return { ok: true, data } as unknown as Parameters<typeof qualifyRuntimeReferenceSources>[2];
 }
 
 test("only whole path tokens in non-documentation files count as references", async () => {
@@ -111,4 +114,28 @@ test("an omitted reference records one blocking flag per omitted file and refuse
   expect(recorded.writtenPaths).toEqual([MIGRATION_STATE_PATH]);
   expect(await Bun.file(join(root, pluginDir, "scripts/start.sh")).text()).toBe(content);
   await expect(recordImportedFindings(root, { runtimeReferences: qualified })).rejects.toThrow("already has migration records");
+});
+
+test("a module-relative token names the sibling file, while a root variable still names the root", async () => {
+  const { sources } = await plugin({
+    "helper.js": "",
+    "scripts/helper.js": "",
+    "scripts/start.js": "import './helper.js';",
+    "scripts/root.sh": "node \"${CLAUDE_PLUGIN_ROOT}/helper.js\"",
+    "scripts/bare.sh": "cd \"$CLAUDE_PLUGIN_ROOT\" && node index.js",
+    "index.js": "",
+  });
+  expect(referenced(sources)).toEqual({
+    "scripts/bare.sh": ["index.js"],
+    "scripts/root.sh": ["helper.js"],
+    "scripts/start.js": ["scripts/helper.js"],
+  });
+});
+
+test("a referencing file shipped under another path still qualifies by its render provenance", async () => {
+  const { root, sources } = await plugin({ "hooks/hooks.json": "{\"command\":\"node ./index.js\"}", "index.js": "" });
+  const relocated = emitted({ path: ".cursor-plugin/hooks.json", sourcePath: `${pluginDir}/hooks/hooks.json` });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), relocated).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
+  const elsewhere = emitted({ path: ".cursor-plugin/hooks.json", sourcePath: `${pluginDir}/other.json` });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), elsewhere)).toEqual([]);
 });
