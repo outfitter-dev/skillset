@@ -27,7 +27,7 @@ skillset hooks print --target claude --agent-runtime
 skillset hooks print --target codex --agent-runtime
 ```
 
-Runner snippets call `skillset change check --staged` at pre-commit and `skillset change check --since origin/main && skillset check` at pre-push. Agent-runtime snippets target reviewed project-local Claude or Codex configuration. Cursor has no documented runtime-hook [destination](../../glossary.md#destination) for this surface and is rejected by the print command.
+Runner snippets call `skillset change check --staged` at pre-commit and `skillset change check --since origin/main && skillset check` at pre-push. Agent-runtime snippets target reviewed project-local Claude or Codex configuration. Cursor documents user (`~/.cursor/hooks.json`) and project (`<project>/.cursor/hooks.json`) hook files, and the provider evidence records both as runtime-hook [destinations](../../glossary.md#destination). The print command still rejects Cursor, because Cursor hook files use a flat handler list under a `version` root rather than the matcher groups the snippet writes.
 
 ## Outputs and Runtime Behavior
 
