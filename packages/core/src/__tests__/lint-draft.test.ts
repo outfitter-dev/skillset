@@ -1,0 +1,399 @@
+import { describe, expect, spyOn, test } from "bun:test";
+import { lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+import type { LintDraftMatch, LintDraftReport } from "@skillset/schema";
+
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { previewLintDraft, type LintDraftRequest, type LintDraftTestHooks } from "../lint-draft";
+import { lintWorkspace } from "../lint-operation";
+import { loadLintPolicy } from "../lint-policy-files";
+import { loadBuildGraph } from "../resolver";
+import {
+  ALPHA_READERS,
+  BETA_READERS,
+  describedIn,
+  DRAFT,
+  DRAFT_PATH,
+  PACKAGE_PATH,
+  pathOf,
+  POLICY,
+  POLICY_PATH,
+  UNRENDERABLE,
+  WORKSPACE,
+  WRONG_PACKAGE,
+} from "./lint-draft-fixture";
+
+const DESCRIPTION = "skill/description-budget";
+const ALL = [DESCRIPTION, "markers/alpha", "markers/beta"];
+
+async function workspace(files: Readonly<Record<string, string | undefined>> = WORKSPACE): Promise<string> {
+  const root = await createTestFixtureRoot("lint-draft-");
+  await put(root, files);
+  return root;
+}
+
+async function put(root: string, files: Readonly<Record<string, string | undefined>>): Promise<void> {
+  for (const [path, content] of Object.entries(files)) {
+    if (content === undefined) continue;
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+  }
+}
+
+/** Every entry under the root with its bytes, to show that nothing was written, moved or left behind. */
+async function tree(root: string, at = ""): Promise<Record<string, string>> {
+  const entries: Record<string, string> = {};
+  for (const entry of (await readdir(join(root, at), { withFileTypes: true })).toSorted((a, b) => a.name < b.name ? -1 : 1)) {
+    const path = join(at, entry.name);
+    if (entry.isDirectory()) Object.assign(entries, { [`${path}/`]: "" }, await tree(root, path));
+    else entries[path] = `${(await lstat(join(root, path))).mtimeMs} ${await readFile(join(root, path), "utf8")}`;
+  }
+  return entries;
+}
+
+const trial = async (root: string, request: Partial<LintDraftRequest> = {}, hooks?: LintDraftTestHooks): Promise<LintDraftReport> =>
+  previewLintDraft(await loadBuildGraph(root), { draftPath: DRAFT_PATH, ...request }, hooks);
+
+const adopt = async (root: string, rules: readonly string[], reviewed?: string, hooks?: LintDraftTestHooks) =>
+  trial(root, { adopt: { reviewed: reviewed ?? (await trial(root, { rules })).digest }, rules }, hooks);
+
+const sourcesOf = (matches: readonly LintDraftMatch[], ruleId: string): string[] =>
+  matches.filter(({ finding }) => finding.ruleId === ruleId).flatMap(({ sources }) => sources).toSorted();
+
+const policy = (root: string) => readFile(join(root, POLICY_PATH), "utf8");
+
+describe("preview of a draft", () => {
+  test("a description limit that moves from 500 to 300 shows both sides and what the change adds", async () => {
+    const root = await workspace();
+    const report = await trial(root, { rules: [DESCRIPTION] });
+
+    expect(report.status).toBe("ready");
+    expect(report.comparison.complete).toBe(true);
+    expect(sourcesOf(report.baseline.matches, DESCRIPTION)).toEqual([pathOf("plain")]);
+    expect(sourcesOf(report.current.matches, DESCRIPTION)).toEqual([pathOf("a1"), pathOf("b1"), pathOf("plain")]);
+    expect(sourcesOf(report.comparison.added, DESCRIPTION)).toEqual([pathOf("a1"), pathOf("b1")]);
+    expect(report.comparison.removed).toEqual([]);
+    expect(report.comparison.affectedSources).toEqual([
+      { added: [DESCRIPTION], path: pathOf("a1"), removed: [], unit: "skill:a1" },
+      { added: [DESCRIPTION], path: pathOf("b1"), removed: [], unit: "skill:b1" },
+    ]);
+    expect(report.draft.rules.find(({ ruleId }) => ruleId === DESCRIPTION)).toMatchObject({ selected: true, set: { max: 300 } });
+    expect(report.draft.rules.filter(({ selected }) => selected).map(({ ruleId }) => ruleId)).toEqual([DESCRIPTION]);
+    expect(report.policy).toEqual({
+      changes: [{ after: { max: 300 }, kind: "rule", ruleId: DESCRIPTION }],
+      exists: true,
+      path: POLICY_PATH,
+    });
+  });
+
+  test("a limit that loosens shows the findings it removes", async () => {
+    const root = await workspace({ ...WORKSPACE, [DRAFT_PATH]: "version: 1\nrules:\n  skill/description-budget: { max: 600 }\n" });
+    const report = await trial(root);
+
+    expect(report.comparison.added).toEqual([]);
+    expect(sourcesOf(report.comparison.removed, DESCRIPTION)).toEqual([pathOf("plain")]);
+    expect(report.comparison.affectedSources).toEqual([{ added: [], path: pathOf("plain"), removed: [DESCRIPTION], unit: "skill:plain" }]);
+  });
+
+  test("each marker rule names exactly the skills that read its partial, with the includes behind each", async () => {
+    const root = await workspace();
+    const report = await trial(root);
+
+    expect(sourcesOf(report.comparison.added, "markers/alpha")).toEqual(ALPHA_READERS.map(pathOf));
+    expect(sourcesOf(report.comparison.added, "markers/beta")).toEqual(BETA_READERS.map(pathOf));
+    expect(sourcesOf(report.current.matches, "markers/alpha")).toEqual(ALPHA_READERS.map(pathOf));
+    expect(sourcesOf(report.current.matches, "markers/beta")).toEqual(BETA_READERS.map(pathOf));
+    expect(sourcesOf(report.baseline.matches, "markers/alpha")).toEqual([]);
+
+    const pathsOf = (name: string) => report.comparison.added.find(({ sources }) => sources.includes(pathOf(name)) && sources.length === 1
+      && report.comparison.added.some(({ finding }) => finding.ruleId.startsWith("markers/")))
+      && report.comparison.added.filter(({ finding, sources }) => finding.ruleId.startsWith("markers/") && sources.includes(pathOf(name)))
+        .flatMap(({ expansionPaths }) => expansionPaths);
+    expect(pathsOf("a1")).toEqual([[pathOf("a1"), ".skillset/shared/alpha.md"]]);
+    expect(pathsOf("a5")).toEqual([[pathOf("a5"), ".skillset/shared/wrap.md", ".skillset/shared/alpha.md"]]);
+    expect(pathsOf("b3")).toEqual([[pathOf("b3"), ".skillset/shared/beta.md"]]);
+    // A finding about a description has no include behind it.
+    expect(report.comparison.added.filter(({ finding }) => finding.ruleId === DESCRIPTION).flatMap(({ expansionPaths }) => expansionPaths)).toEqual([]);
+  });
+
+  test("shows what each example expected and what it got", async () => {
+    const root = await workspace();
+    const report = await trial(root);
+
+    expect(report.examples).toHaveLength(4);
+    expect(report.examples.every(({ actual, expect: expected, problem }) => actual === expected && problem === undefined)).toBe(true);
+    expect(report.examples.map(({ ruleId }) => ruleId)).toEqual(["markers/alpha", "markers/alpha", "markers/beta", "markers/beta"]);
+    expect(report.blocked).toEqual([]);
+  });
+
+  test("writes nothing and calls nothing", async () => {
+    const root = await workspace();
+    const before = await tree(root);
+    const fetched = spyOn(globalThis, "fetch");
+    try {
+      await trial(root);
+      await trial(root, { rules: [DESCRIPTION] });
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      fetched.mockRestore();
+    }
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test("a workspace with no policy file previews the one adoption would create", async () => {
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: undefined });
+    const report = await trial(root, { rules: [DESCRIPTION] });
+
+    expect(report.policy).toMatchObject({ exists: false, path: POLICY_PATH });
+    expect(sourcesOf(report.comparison.added, DESCRIPTION)).toEqual([pathOf("a1"), pathOf("b1")]);
+    expect(await readdir(root)).not.toContain(POLICY_PATH);
+  });
+
+  test("the digest is the same for the same inputs, in any checkout", async () => {
+    const [one, two] = [await workspace(), await workspace()];
+    const first = await trial(one);
+
+    expect(first.digest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect((await trial(one)).digest).toBe(first.digest);
+    expect((await trial(two)).digest).toBe(first.digest);
+    expect((await trial(one, { rules: ALL })).digest).toBe(first.digest);
+    expect((await trial(one, { rules: [DESCRIPTION] })).digest).not.toBe(first.digest);
+  });
+});
+
+describe("a draft that can't be adopted as it is", () => {
+  test("a wrong example is shown with what it expected and got, and blocks adoption", async () => {
+    const root = await workspace({ ...WORKSPACE, [PACKAGE_PATH]: WRONG_PACKAGE });
+    const report = await trial(root);
+
+    expect(report.status).toBe("blocked");
+    const wrong = report.examples.filter(({ problem }) => problem !== undefined);
+    expect(wrong).toHaveLength(1);
+    expect(wrong[0]).toMatchObject({ actual: "finding", expect: "pass", name: "wrong on purpose", ruleId: "markers/beta" });
+    expect(report.blocked).toEqual([{ code: "wrong-example", message: wrong[0]?.problem ?? "" }]);
+    // The preview still judges, so the person sees what the rule would do.
+    expect(sourcesOf(report.comparison.added, "markers/beta")).toEqual(BETA_READERS.map(pathOf));
+
+    const before = await tree(root);
+    const adopted = await adopt(root, ["markers/beta"]);
+    expect(adopted.adoption).toMatchObject({ state: "refused", written: [] });
+    expect(adopted.adoption?.refusals.map(({ code }) => code)).toEqual(["wrong-example"]);
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test("a wrong example in a package blocks only the rules of that package", async () => {
+    const root = await workspace({ ...WORKSPACE, [PACKAGE_PATH]: WRONG_PACKAGE });
+    const report = await trial(root, { rules: [DESCRIPTION] });
+
+    expect(report.status).toBe("ready");
+    expect((await adopt(root, [DESCRIPTION])).adoption?.state).toBe("adopted");
+  });
+
+  test("an incomplete baseline is said to be incomplete, and the difference is never called complete", async () => {
+    const root = await workspace(UNRENDERABLE);
+    const report = await trial(root);
+
+    expect(report.status).toBe("incomplete");
+    expect(report.baseline.status).toBe("incomplete");
+    expect(report.baseline.incomplete.length).toBeGreaterThan(0);
+    expect(report.comparison.complete).toBe(false);
+    expect(report.blocked.map(({ code }) => code)).toEqual(["incomplete"]);
+
+    const before = await tree(root);
+    const adopted = await adopt(root, [DESCRIPTION]);
+    expect(adopted.adoption).toMatchObject({ state: "refused", written: [] });
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test.each([
+    ["a rule the draft does not set", { rules: ["skill/body-lines"] }, "does not set skill/body-lines"],
+    ["a draft outside the workspace", { draftPath: "../elsewhere.yaml" }, "outside the workspace"],
+    ["a draft that is missing", { draftPath: "drafts/none.yaml" }, "does not exist"],
+  ])("refuses %s", async (_name, request, message) => {
+    const root = await workspace();
+    await expect(trial(root, request)).rejects.toThrow(message);
+  });
+
+  test.each([
+    ["extends", "version: 1\nextends: [./other.yaml]\nrules:\n  skill/body-lines: off\n"],
+    ["overrides", "version: 1\nrules:\n  skill/body-lines: off\noverrides:\n  - files: [a/]\n    rules: { skill/body-lines: off }\n"],
+    ["no rule", "version: 1\nrules: {}\n"],
+    ["an unknown rule", "version: 1\nrules:\n  markers/gamma: error\n"],
+  ])("refuses a draft with %s", async (_name, draft) => {
+    const root = await workspace({ ...WORKSPACE, [DRAFT_PATH]: draft });
+    await expect(trial(root)).rejects.toThrow(/^skillset: lint draft: drafts\/tighten\.yaml: /u);
+  });
+});
+
+describe("adoption", () => {
+  test("writes only the selected rules and leaves every other byte of the policy alone", async () => {
+    const root = await workspace();
+    const rules = [DESCRIPTION, "markers/alpha"];
+    const preview = await trial(root, { rules });
+    const before = await tree(root);
+    const adopted = await adopt(root, rules, preview.digest);
+
+    expect(adopted.adoption).toEqual({ refusals: [], state: "adopted", written: [POLICY_PATH] });
+    expect(adopted.digest).toBe(preview.digest);
+    expect(await policy(root)).toBe(`# The team's policy.
+version: 1
+rules:
+  # Evals come later.
+  eval/skill-coverage: off   # not yet
+  skill/body-lines: { max: 400 }
+  markers/alpha: warning
+  skill/description-budget: { max: 300 }
+
+overrides:
+  - files: [.skillset/skills/plain/]
+    rules:
+      skill/body-lines: off
+packages:
+  markers: ./lint/markers
+`);
+    expect((await policy(root))).not.toContain("markers/beta");
+    const after = await tree(root);
+    expect(Object.keys(after)).toEqual(Object.keys(before));
+    expect(Object.keys(after).filter((path) => after[path] !== before[path])).toEqual([POLICY_PATH]);
+  });
+
+  test("a lint run after adoption reports what the preview said it would", async () => {
+    const root = await workspace();
+    const preview = await trial(root);
+    await adopt(root, ALL, preview.digest);
+
+    const graph = await loadBuildGraph(root);
+    const resolved = await loadLintPolicy(graph.rootPath);
+    const report = await lintWorkspace(graph, resolved === undefined ? {} : { policy: resolved });
+    const selected = report.findings.filter(({ ruleId }) => ALL.includes(ruleId));
+    expect(selected).toEqual(preview.current.matches.map(({ finding }) => finding));
+    expect(report.summary).toEqual(preview.current.summary);
+    expect(report.status).toBe(preview.current.status);
+  });
+
+  test("a second adoption writes nothing", async () => {
+    const root = await workspace();
+    const preview = await trial(root, { rules: ALL });
+    await adopt(root, ALL, preview.digest);
+    const before = await tree(root);
+
+    for (const reviewed of [preview.digest, undefined, "sha256:other"]) {
+      const again = await trial(root, { adopt: { reviewed }, rules: ALL });
+      expect(again.adoption).toEqual({ refusals: [], state: "unchanged", written: [] });
+      expect(again.policy.changes).toEqual([]);
+      expect(again.comparison).toMatchObject({ added: [], removed: [] });
+    }
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test.each([
+    ["the draft", { [DRAFT_PATH]: DRAFT.replace("max: 300", "max: 250") }],
+    ["a skill that a rule judges", { [pathOf("short")]: `---\nname: short\ndescription: ${describedIn(310)}\n---\n\nBody.\n` }],
+    ["a skill that no finding names", { [pathOf("short")]: "---\nname: short\ndescription: Use short now.\n---\n\nBody.\n" }],
+    ["a shared file", { ".skillset/shared/beta.md": "## Beta Marker\n\nOther text.\n" }],
+    ["the policy", { [POLICY_PATH]: POLICY.replace("max: 400", "max: 380") }],
+    ["the package", { [PACKAGE_PATH]: WORKSPACE[PACKAGE_PATH]?.replace("carries the beta", "has the beta") }],
+  ])("refuses when %s changed after the review", async (_name, change) => {
+    const root = await workspace();
+    const { digest } = await trial(root, { rules: ALL });
+    await put(root, change);
+    const before = await tree(root);
+
+    const adopted = await adopt(root, ALL, digest);
+    expect(adopted.adoption).toMatchObject({ state: "refused", written: [] });
+    expect(adopted.adoption?.refusals.map(({ code }) => code)).toEqual(["stale"]);
+    expect(adopted.digest).not.toBe(digest);
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test("refuses a digest reviewed for a different selection, and a missing digest", async () => {
+    const root = await workspace();
+    const { digest } = await trial(root);
+    const before = await tree(root);
+
+    expect((await adopt(root, [DESCRIPTION], digest)).adoption?.refusals.map(({ code }) => code)).toEqual(["stale"]);
+    const unreviewed = await trial(root, { adopt: { reviewed: undefined }, rules: [DESCRIPTION] });
+    expect(unreviewed.adoption?.refusals.map(({ code }) => code)).toEqual(["not-reviewed"]);
+    await expect(trial(root, { adopt: { reviewed: digest } })).rejects.toThrow("name each one");
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test("merges with the options a rule already has, and replaces a setting in place", async () => {
+    const root = await workspace({
+      ...WORKSPACE,
+      [POLICY_PATH]: "version: 1\nrules:\n  skill/description-budget: { max: 500, severity: error } # strict\n  skill/body-lines: off\n",
+    });
+    await adopt(root, [DESCRIPTION]);
+
+    expect(await policy(root)).toBe("version: 1\nrules:\n  skill/description-budget: { severity: error, max: 300 } # strict\n  skill/body-lines: off\n");
+  });
+
+  test("creates the policy file when the workspace has none", async () => {
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: undefined });
+    const adopted = await adopt(root, ["markers/beta"]);
+
+    expect(adopted.adoption?.written).toEqual([POLICY_PATH]);
+    expect(await policy(root)).toBe("version: 1\npackages:\n  markers: ./lint/markers\nrules:\n  markers/beta: error\n");
+  });
+
+  test("edits a JSON policy in place", async () => {
+    const json = `{\n  "version": 1,\n  "rules": {\n    "skill/body-lines": { "max": 400 }\n  }\n}\n`;
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: undefined, "skillset.lint.json": json });
+    const adopted = await adopt(root, [DESCRIPTION]);
+
+    expect(adopted.adoption?.written).toEqual(["skillset.lint.json"]);
+    const text = await readFile(join(root, "skillset.lint.json"), "utf8");
+    expect(text).toBe(`{\n  "version": 1,\n  "rules": {\n    "skill/body-lines": { "max": 400 },\n    "skill/description-budget": { "max": 300 }\n  }\n}\n`);
+    expect(await readdir(root)).not.toContain(POLICY_PATH);
+  });
+
+  test.each([
+    ["rules written on one line", "version: 1\nrules: { skill/body-lines: off }\n"],
+    ["a comment inside the setting it replaces", "version: 1\nrules:\n  skill/description-budget:\n    # agreed in review\n    max: 500\n"],
+  ])("refuses a policy with %s instead of rewriting it", async (_name, text) => {
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: text });
+    const before = await tree(root);
+
+    await expect(trial(root, { rules: [DESCRIPTION] })).rejects.toThrow("can't be edited without rewriting it");
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test("refuses a namespace that the policy already gives to another package", async () => {
+    const root = await workspace({
+      ...WORKSPACE,
+      "lint/other/skillset.lint-package.yaml": WORKSPACE[PACKAGE_PATH],
+      [POLICY_PATH]: "version: 1\npackages:\n  markers: ./lint/other\n",
+    });
+    const before = await tree(root);
+
+    await expect(trial(root, { rules: ["markers/alpha"] })).rejects.toThrow("markers");
+    expect(await tree(root)).toEqual(before);
+  });
+
+  test("leaves the policy and no temporary file when the policy changes during the write", async () => {
+    const root = await workspace();
+    const changed = POLICY.replace("max: 400", "max: 390");
+    const { digest } = await trial(root, { rules: [DESCRIPTION] });
+
+    await expect(adopt(root, [DESCRIPTION], digest, { beforeWrite: () => writeFile(join(root, POLICY_PATH), changed) }))
+      .rejects.toThrow("changed while it was being adopted");
+    expect(await policy(root)).toBe(changed);
+    expect((await readdir(root)).toSorted()).toEqual([".skillset", "drafts", "lint", POLICY_PATH, "skillset.yaml"].toSorted());
+  });
+
+  test("refuses a policy file or a draft that is a link out of the workspace", async () => {
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: undefined });
+    const outside = await createTestFixtureRoot("lint-draft-outside-");
+    await writeFile(join(outside, "policy.yaml"), POLICY);
+    await writeFile(join(outside, "draft.yaml"), DRAFT);
+    await symlink(join(outside, "policy.yaml"), join(root, POLICY_PATH));
+
+    await expect(trial(root, { rules: [DESCRIPTION] })).rejects.toThrow();
+    expect(await readFile(join(outside, "policy.yaml"), "utf8")).toBe(POLICY);
+
+    await rm(join(root, POLICY_PATH));
+    await symlink(join(outside, "draft.yaml"), join(root, "drafts/linked.yaml"));
+    await expect(trial(root, { draftPath: "drafts/linked.yaml" })).rejects.toThrow();
+  });
+});

@@ -96,6 +96,8 @@ async function dispatchCliRequest(route: CliRequest): Promise<void> {
       return (await import("./inspect-cli")).runStatusCommand(route.request);
     case "test":
       return (await import("./test-cli")).runTestCommand(route.request);
+    case "trial":
+      return (await import("./trial-cli")).runTrialCommand(route.request);
     case "update":
       return (await import("./update-cli")).runUpdateCommand(route.request);
   }

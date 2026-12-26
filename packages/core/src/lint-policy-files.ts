@@ -4,14 +4,14 @@ import { orderPolicyLayers, type LintPackageSource, type LintPolicySource, type 
 import { LintPolicyError, parseLintPackageRefs, parseLintPolicy, policyRuleOf, policyRules } from "@skillset/schema";
 
 import { InputValidationError } from "./input-validation-error";
-import { loadLintPackage, PACKAGE_MANIFESTS } from "./lint-package-files";
+import { loadLintPackage, PACKAGE_MANIFESTS, type OnLintPackageExample } from "./lint-package-files";
 import { EXTENSIONS, parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
 import { isRelativePathInside } from "./path";
 
 export type { ReadPolicyFile } from "./lint-policy-data";
 
 /** The workspace's own policy, which is one of these at the root. */
-const POLICY_FILES = EXTENSIONS.map((extension) => `skillset.lint.${extension}`);
+export const POLICY_FILES = EXTENSIONS.map((extension) => `skillset.lint.${extension}`);
 /** Names people might expect to work. Finding one is an error, so that it is not quietly ignored. */
 const UNSUPPORTED_FILES = ["cjs", "cts", "js", "jsonc", "mjs", "mts", "ts", "yml"]
   .map((extension) => `skillset.lint.${extension}`);
@@ -37,11 +37,13 @@ export function policyFiles(policy: ResolvedLintPolicy): readonly string[] {
  * looked for outside the workspace. The result is `undefined` when the
  * workspace has no policy. `read` gives the policy files and the packages kept
  * in the workspace. A pinned package is always the one in `node_modules` now,
- * and only at the version the policy pins.
+ * and only at the version the policy pins. `onExample` is for a preview: it
+ * is told every package example's outcome, and a wrong one is then not an error.
  */
 export async function loadLintPolicy(
   rootPath: string,
-  read: ReadPolicyFile = readFromWorkspace(rootPath)
+  read: ReadPolicyFile = readFromWorkspace(rootPath),
+  onExample?: OnLintPackageExample
 ): Promise<ResolvedLintPolicy | undefined> {
   try {
     const found: { readonly file: string; readonly text: string }[] = [];
@@ -60,7 +62,7 @@ export async function loadLintPolicy(
         const data = parseData(file, text);
         const packages: LintPackageSource[] = [];
         for (const [namespace, reference] of Object.entries(parseLintPackageRefs(data))) {
-          const source = await loadLintPackage(rootPath, read, { file, namespace, reference });
+          const source = await loadLintPackage(rootPath, read, { file, namespace, reference }, onExample);
           const earlier = declared.get(namespace);
           if (earlier === undefined) {
             // A preset that names a missing one, or itself, is an error before any policy extends it.

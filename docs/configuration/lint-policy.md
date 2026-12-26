@@ -395,6 +395,77 @@ rules:
   eval/skill-coverage: warning
 ```
 
+## Try a Draft
+
+To see who a rule would affect before you turn it on, write the change as a draft and run `skillset trial`. A draft is a policy file anywhere in the workspace that has only `version`, `rules`, and the `packages` those rules come from:
+
+```yaml
+# drafts/tighten.yaml
+version: 1
+packages:
+  markers: ../lint/markers
+rules:
+  skill/description-budget: { max: 300 }
+  markers/alpha: warning
+```
+
+```bash
+skillset trial drafts/tighten.yaml
+```
+
+The preview renders the workspace once. Your policy as it is judges the result, and so does your policy with the draft's rules written into it. The preview then shows:
+
+- each rule the draft sets, with its setting before and with the draft
+- each example of the package rules it sets, with what the example expected and what it got
+- for each rule, how many findings there are now and with the draft, and each finding the draft adds or removes
+- for a finding about text that an include brings in, the files it came through, such as `through .skillset/shared/wrap.md > .skillset/shared/alpha.md`
+- the sources that gain or lose a finding
+- the lines that adoption would write to the policy file
+
+```text
+skill/description-budget: 1 finding now, 3 with the draft
+  added (2)
+    .skillset/skills/a1/SKILL.md
+      description is 350 characters; the limit is 300
+    .skillset/skills/b1/SKILL.md
+      description is 420 characters; the limit is 300
+
+policy skillset.lint.yaml
+  would write rules.skill/description-budget: max 300
+
+reviewed: sha256:59e7…4b32
+skillset: preview only; to adopt these rules, run
+  skillset trial drafts/tighten.yaml --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
+```
+
+A preview writes nothing, runs nothing from the draft, and makes no network calls. `--adopt <rule>` tries only the rules you name, and can be repeated. `--json` gives the same report as data, with the schema `skillset.lint.draft@1`.
+
+A package turns on every rule it defines at the rule's own default once a policy declares it. When you select one rule of a new package, the findings of its other rules appear under `other rules`, so you can see them before you adopt.
+
+### Adopt Rules From a Draft
+
+The preview ends with a digest and the command that adopts what you reviewed. The digest covers the draft, the selected rules, every policy file and package manifest that was read, the measured workspace, and both reports. Adoption runs the preview again and writes only when the digest is the same:
+
+```bash
+skillset trial drafts/tighten.yaml --adopt skill/description-budget --reviewed sha256:59e7…4b32 --yes
+```
+
+Adoption writes one file, the policy at the workspace root, and creates `skillset.lint.yaml` when there is none. It writes only the rules you name with `--adopt` and the `packages` entry each of them needs. Comments, order, spacing, and every other setting keep their bytes. A rule that already has options keeps the ones the draft doesn't set. The examples stay in the package manifest, which adoption doesn't change.
+
+Adoption refuses, writes nothing, and exits `1` when:
+
+- the digest is missing, or anything it covers has changed since the preview
+- an example of a package that a selected rule comes from is wrong
+- the policy file changed while it was being written
+
+It exits `2` when a rule could not judge everything. The preview then says that the difference is not complete, and prints no digest. Fix what is incomplete first.
+
+Skillset can't edit every way of writing a policy without rewriting it. It says so and asks you to add the rules by hand when `rules` or `packages` is written between braces on one line in YAML, when the setting it would replace has a comment inside it, or when a JSON file has several entries on one line.
+
+Running the same adoption again writes nothing and exits `0`, because the policy already says what the draft asks.
+
+A draft can't have `extends` or `overrides`. Put those in the policy itself.
+
 ## See What Applies
 
 `skillset explain <path>` lists each rule's setting for that path and where each option comes from:

@@ -274,6 +274,14 @@ function runtimeRouteSeed(route: string, flag?: CliFlag): readonly string[] {
           : ["test", "--target", "claude", "--prompt", "Run it"];
       }
       return ["test"];
+    case "trial":
+      // A write needs its rule and digest, and a digest needs the write it confirms.
+      return [
+        "trial",
+        "drafts/example.yaml",
+        ...(flag === "--yes" ? ["--adopt", "skill/body-lines", "--reviewed", "sha256:example"] : []),
+        ...(flag === "--reviewed" ? ["--adopt", "skill/body-lines", "--yes"] : []),
+      ];
     case "test worker":
       return ["test", "worker", "run-id"];
     default:

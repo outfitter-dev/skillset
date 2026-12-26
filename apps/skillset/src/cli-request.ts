@@ -30,6 +30,7 @@ import type { RenameCommandRequest } from "./rename-cli";
 import type { ResolveCommandRequest } from "./resolve-cli";
 import type { ImportCommandRequest, NewCommandRequest } from "./source-cli";
 import type { TestCommandRequest } from "./test-cli";
+import type { TrialCommandRequest } from "./trial-cli";
 import type { UpdateCommandRequest } from "./update-cli";
 
 export type CliRequest =
@@ -77,4 +78,5 @@ export type CliRequest =
   | { readonly command: "restore"; readonly request: RestoreCommandRequest }
   | { readonly command: "status"; readonly request: StatusCommandRequest }
   | { readonly command: "test"; readonly request: TestCommandRequest }
+  | { readonly command: "trial"; readonly request: TrialCommandRequest }
   | { readonly command: "update"; readonly request: UpdateCommandRequest };

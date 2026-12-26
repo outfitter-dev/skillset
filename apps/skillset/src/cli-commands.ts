@@ -2,7 +2,7 @@ export const CLI_COMMANDS = [
   "build", "change", "check", "create", "dev", "diff", "distribute", "draft",
   "eval", "explain", "hooks", "import", "init",
   "list", "lookup", "marketplace", "move", "new", "promote", "release",
-  "reconcile", "rename", "report", "resolve", "restore", "status", "test", "update",
+  "reconcile", "rename", "report", "resolve", "restore", "status", "test", "trial", "update",
 ] as const;
 
 export type CliCommand = (typeof CLI_COMMANDS)[number];
