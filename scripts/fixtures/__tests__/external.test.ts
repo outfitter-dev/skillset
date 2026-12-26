@@ -10,7 +10,7 @@ import {
   readReportBundle,
 } from "@skillset/core/internal/report-store";
 
-import { checkClonePurity, compareTrees, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
+import { checkClonePurity, classifyOriginalOnly, compareTrees, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
 import type { ExternalRepoEntry, ExternalRunReport } from '../external';
 import {
   persistExternalFixtureReport,
@@ -117,6 +117,35 @@ test("compareTrees buckets identical, different, and one-sided files", async () 
   expect(comparison.different).toEqual(["changed.md"]);
   expect(comparison.originalOnly).toEqual(["nested/original-only.md"]);
   expect(comparison.generatedOnly).toEqual(["generated-only.lock"]);
+});
+
+test("classifyOriginalOnly separates repository-maintenance files from unexplained omissions", () => {
+  const classification = classifyOriginalOnly([
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "hooks/scripts/check-config.sh",
+    "nested/.gitattributes",
+    "package.json",
+    "scripts/.github-token.js",
+  ]);
+
+  expect(classification.repositoryOnly).toEqual([
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "CHANGELOG.md",
+    "nested/.gitattributes",
+  ]);
+  // Licenses, READMEs and runtime files are never assumed safe to drop.
+  expect(classification.unexplained).toEqual([
+    "LICENSE",
+    "README.md",
+    "hooks/scripts/check-config.sh",
+    "package.json",
+    "scripts/.github-token.js",
+  ]);
 });
 
 test("runExternalRepo adopts a marketplace-shaped repo in place and reports round-trips", async () => {

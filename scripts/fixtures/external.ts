@@ -185,6 +185,50 @@ export function renderExternalManifest(
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * Repository-maintenance files a plugin or skill bundle does not ship. Only
+ * these exact names (and the `.github/` tree) count as an expected omission;
+ * every other original-only path stays unexplained until evidence classifies
+ * it. Licenses and READMEs are deliberately absent: a dropped notice or a
+ * README the bundle links to is not a harmless omission.
+ */
+const REPOSITORY_ONLY_PREFIXES = [".github/"] as const;
+const REPOSITORY_ONLY_BASENAMES = new Set([
+  ".editorconfig",
+  ".gitattributes",
+  ".gitignore",
+  "CHANGELOG.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+]);
+
+export interface OriginalOnlyClassification {
+  /** Repository-maintenance files that are expected to stay out of a bundle. */
+  readonly repositoryOnly: readonly string[];
+  /** Original-only files with no recorded reason for leaving the bundle. */
+  readonly unexplained: readonly string[];
+}
+
+/**
+ * Split original-only paths into expected repository-only omissions and
+ * unexplained ones, so a fixture report stops treating every omission alike.
+ */
+export function classifyOriginalOnly(
+  paths: readonly string[]
+): OriginalOnlyClassification {
+  const repositoryOnly: string[] = [];
+  const unexplained: string[] = [];
+  for (const path of paths) {
+    const basename = path.slice(path.lastIndexOf("/") + 1);
+    const isRepositoryOnly =
+      REPOSITORY_ONLY_BASENAMES.has(basename) ||
+      REPOSITORY_ONLY_PREFIXES.some((prefix) => path.startsWith(prefix));
+    (isRepositoryOnly ? repositoryOnly : unexplained).push(path);
+  }
+  return { repositoryOnly, unexplained };
+}
+
 export interface TreeComparison {
   readonly different: readonly string[];
   readonly generatedOnly: readonly string[];
@@ -543,6 +587,7 @@ export function renderRunReportMarkdown(
   }
   for (const roundTrip of report.roundTrips) {
     const { comparison } = roundTrip;
+    const originalOnly = classifyOriginalOnly(comparison.originalOnly);
     const total =
       comparison.identical.length +
       comparison.different.length +
@@ -554,12 +599,13 @@ export function renderRunReportMarkdown(
       "",
       `- identical: ${comparison.identical.length}/${total} original files`,
       `- different: ${comparison.different.length}`,
-      `- original-only (not represented in generated output): ${comparison.originalOnly.length}`,
+      `- original-only (not represented in generated output): ${comparison.originalOnly.length} (${originalOnly.unexplained.length} unexplained, ${originalOnly.repositoryOnly.length} repository-only)`,
       `- generated-only (added by the compiler): ${comparison.generatedOnly.length}`,
       ""
     );
     appendCappedList(lines, "Different", comparison.different);
-    appendCappedList(lines, "Original-only", comparison.originalOnly);
+    appendCappedList(lines, "Original-only, unexplained", originalOnly.unexplained);
+    appendCappedList(lines, "Original-only, repository-only", originalOnly.repositoryOnly);
     appendCappedList(lines, "Generated-only", comparison.generatedOnly);
   }
   return `${lines.join("\n").trimEnd()}\n`;
