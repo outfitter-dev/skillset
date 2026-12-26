@@ -284,7 +284,14 @@ export const comparePolicies = (
       const now = settingIn(after, unit);
       const then = settingIn(before, unit);
       if (effect(before, then) === effect(after, now)) continue;
-      const change = { ...(now === undefined ? {} : { after: now }), ...(then === undefined ? {} : { before: then }) };
+      const [counted, counts] = [before, after].map((policy) => packageRules(policy).get(ruleId)?.count);
+      const change = {
+        ...(now === undefined ? {} : { after: now }),
+        ...(then === undefined ? {} : { before: then }),
+        ...(now === undefined || then === undefined || counted === undefined || counts === undefined || counted === counts
+          ? {}
+          : { counts: { after: counts, before: counted } }),
+      };
       const key = JSON.stringify(change);
       const group = groups.get(key) ?? { ...change, ruleId, units: [] };
       if (unit !== undefined) group.units.push(unit.id);

@@ -98,7 +98,7 @@ function packageJson(file: string, text: string | undefined): { readonly name: s
   if (text === undefined) throw new LintPolicyError(`${file} does not exist, so the version there is unknown`);
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text.replace(/^\uFEFF/u, ""));
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     throw new LintPolicyError(`${file}: invalid JSON: ${error.message}`, { cause: error });

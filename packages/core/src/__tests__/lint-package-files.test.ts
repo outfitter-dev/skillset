@@ -120,7 +120,7 @@ describe("lint packages", () => {
     const setting = settingFor(before, SHORT);
     expect(comparePolicies(none, before, [SKILL])).toEqual([{ after: setting, ruleId: SHORT, units: ["skill:a"] }]);
     expect(comparePolicies(before, none, [SKILL])).toEqual([{ before: setting, ruleId: SHORT, units: ["skill:a"] }]);
-    expect(comparePolicies(before, lines, [SKILL])).toMatchObject([{ after: { max: 10 }, before: { max: 10 }, ruleId: SHORT }]);
+    expect(comparePolicies(before, lines, [SKILL])).toMatchObject([{ after: { max: 10 }, before: { max: 10 }, counts: { after: "bodyLines", before: "bodyCharacters" }, ruleId: SHORT }]);
     expect(comparePolicies(before, pinned, [SKILL])).toEqual([]);
 
     const plugin: LintUnitSource = { draft: false, id: "plugin:p", kind: "plugin", path: "plugins/p/skillset.yaml" };
@@ -136,8 +136,8 @@ describe("lint packages", () => {
     expect(summarizePolicy(await load(files), []).packages).toMatchObject([{ path: "lint/acme" }]);
   });
 
-  test("a package.json with a repeated key is read as package managers read it", async () => {
-    const files = { ...installed(), "node_modules/acme-rules/package.json": '{"name":"acme-rules","version":"0.0.1","version":"1.2.0"}', "skillset.lint.yaml": policy(PINNED) };
+  test("a package.json with a byte order mark and a repeated key is read as package managers read it", async () => {
+    const files = { ...installed(), "node_modules/acme-rules/package.json": '\uFEFF{"name":"acme-rules","version":"0.0.1","version":"1.2.0"}', "skillset.lint.yaml": policy(PINNED) };
     expect(summarizePolicy(await load(files), []).packages).toMatchObject([{ version: "1.2.0" }]);
   });
 

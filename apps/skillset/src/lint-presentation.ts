@@ -160,8 +160,8 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
       ...(changes === undefined || changes.state === "observed"
         ? []
         : [renderer.wrap(`changes since ${selection?.since} unknown: ${changes.reason}`, 2)]),
-      ...(changes?.state === "observed" ? changes.value : []).flatMap(({ after, before, ruleId, units }) => [
-        renderer.wrap(`${ruleId}: ${describeSetting(ruleId, before)}, now ${describeSetting(ruleId, after)}`, 2),
+      ...(changes?.state === "observed" ? changes.value : []).flatMap(({ after, before, counts, ruleId, units }) => [
+        renderer.wrap(`${ruleId}: ${describeSetting(ruleId, before)}, now ${describeSetting(ruleId, after)}${counts === undefined ? "" : `; it counted ${counts.before}, and now counts ${counts.after}`}`, 2),
         ...(units.length === 0 ? [] : [renderer.wrap(units.join(", "), 4)]),
       ]),
     ].join("\n"),
@@ -170,7 +170,7 @@ function renderPolicy(renderer: TerminalRenderer, { policy, selection }: LintRep
 
 /** Such as "warning over 500 (severity: default; limit: skillset.lint.yaml overrides[0])". */
 function describeSetting(ruleId: LintPolicyChange["ruleId"], setting: LintRuleSetting | undefined): string {
-  if (setting === undefined) return "not defined";
+  if (setting === undefined) return "doesn't apply";
   const { max, origins, severity } = setting;
   const severityFrom = describeOrigin(origins.severity);
   if (severity === "off") {

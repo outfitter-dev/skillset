@@ -119,10 +119,12 @@ export interface LintRuleSetting {
 
 /** One rule that works differently under two policies, for the units where it does. */
 export interface LintPolicyChange {
-  /** Missing when no declared package defines the rule now. */
+  /** Missing when the rule doesn't judge these units now: no declared package defines it, or it judges another kind. */
   readonly after?: LintRuleSetting;
-  /** Missing when no declared package defined the rule then. */
+  /** Missing when the rule didn't judge these units then. */
   readonly before?: LintRuleSetting;
+  /** The count a package's rule read before and reads now, when that is what changed. */
+  readonly counts?: { readonly after: string; readonly before: string };
   readonly ruleId: LintRuleId;
   /** Empty when the workspace has no unit that the rule judges. */
   readonly units: readonly string[];

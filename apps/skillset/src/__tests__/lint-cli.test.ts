@@ -783,7 +783,7 @@ describe("lint packages", () => {
     const added = await lint(root, "--since", "HEAD");
     expect(added.report.selection?.policyChanges).toMatchObject({ value: [{ after: { max: 7 }, ruleId: SHORT }] });
     expect(added.report.selection?.policyChanges).not.toMatchObject({ value: [{ before: {} }] });
-    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(`${SHORT}: not defined, now error over 7`);
+    expect(flat((await human(root, "--since", "HEAD")).stdout)).toContain(`${SHORT}: doesn't apply, now error over 7`);
   });
 
   test("--since trusts a pin that did not move, and says so when the pinned version is no longer installed", async () => {
