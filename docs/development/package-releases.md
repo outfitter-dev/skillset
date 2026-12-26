@@ -241,7 +241,7 @@ bun run release:signing-check
 
 `bun run changeset:check` is the branch-local package-release guard. Locally it diffs against the remote trunk; in PR CI it uses the pull request file list so stacked branches are checked against their own review diff.
 
-`bun run publish:policy` is the release-workflow policy gate. It reads the current commit, the associated Changesets release PR, exact-SHA GitHub checks, source PR stack evidence, package/changelog state, and npm registry state, then emits GitHub Actions outputs for `auto`, `manual`, `none`, or `block`.
+`bun run publish:policy` is the release-workflow policy gate. It reads the current commit, the associated Changesets release PR, exact-SHA GitHub checks, source PR stack evidence, package/changelog state, and npm registry state, then emits GitHub Actions outputs for `auto`, `manual`, `none`, or `block`. It waits up to 30 minutes for the exact-SHA GitHub checks. If they are still pending at the deadline, a `publish:auto` release falls back to `manual`.
 
 `bun run publish:check` is the local source preflight: it runs the full repo check, validates the exact eight-package manifest and Changesets fixed group, rebuilds the npm outputs, and verifies the ordinary package payloads without registry authentication. The release-only `publish:release-check` additionally consumes a verified native output, stages all eight tarballs with the pinned npm CLI, and compares any existing package versions against their immutable registry integrity and provenance.
 
