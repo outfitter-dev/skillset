@@ -299,6 +299,19 @@ export type {
   LintUnitSource,
 } from "./lint-facts";
 
+export { LINT_FACT_BRIEF_SCHEMA, LINT_FACT_LIST_SCHEMA, LINT_VALIDATION_SCHEMA, lintFactMeanings } from "./lint-authoring";
+export type {
+  LintFactBrief,
+  LintFactBriefRequest,
+  LintFactEntry,
+  LintFactKind,
+  LintFactListing,
+  LintFactPresence,
+  LintMissingFact,
+  LintValidationError,
+  LintValidationReport,
+} from "./lint-authoring";
+
 export { LINT_DRAFT_SCHEMA } from "./lint-draft";
 export type {
   LintDraftAffectedSource,
@@ -311,6 +324,8 @@ export type {
   LintDraftReport,
   LintDraftRule,
   LintDraftSide,
+  LintDraftUndo,
+  LintDraftUndoStep,
 } from "./lint-draft";
 
 export { LINT_REPORT_SCHEMA } from "./lint-report";

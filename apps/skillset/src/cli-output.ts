@@ -102,6 +102,18 @@ export function createCliResult(input: {
   return value;
 }
 
+/** The result that `--json` prints for a command that stopped with an error. */
+export function cliFailureResult(command: string, error: unknown): SkillsetCliResult {
+  const message = error instanceof Error ? error.message : String(error);
+  return createCliResult({
+    command,
+    data: {},
+    diagnostics: [{ code: cliErrorDiagnosticCode(error), message, severity: "error" }],
+    exitCode: cliExitCode(error),
+    kind: "diagnostics",
+  });
+}
+
 export function createCliEvent(input: {
   readonly command: string;
   readonly data: SchemaJsonRecord;

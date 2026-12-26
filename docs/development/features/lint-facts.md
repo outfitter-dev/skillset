@@ -87,8 +87,8 @@ Use `directReaders` and `transitiveReaders` to ask who reads a shared file. Each
 
 ## Adding a Fact
 
-1. Start from the failing fixture when a package author [asked for the fact](../../configuration/lint-policy.md#when-a-fact-is-missing): a manifest that fails to load because it names the fact. Add its rule and examples to the cases in `packages/schema/src/__tests__/lint-package.test.ts`, where it fails for the same reason.
-2. Add the entry to `lintFacts` with its scope, unit, and phases. A count or a `text` entry of a skill, plugin, or workspace is then a name a package rule can use, with no other change. List it in the tables of the policy guide.
+1. Start from the failing fixture when a package author [asked for the fact](../../configuration/lint-policy.md#when-a-fact-is-missing): a manifest that fails to load because it names the fact. `skillset trial brief` proposes that manifest. Add its rule and examples to the cases in `packages/schema/src/__tests__/lint-package.test.ts`, where it fails for the same reason.
+2. Add the entry to `lintFacts` with its scope, unit, and phases, and one sentence in `lintFactMeanings` that says what it counts and what it is when there is nothing to count. `skillset trial facts` prints that sentence, and the type doesn't compile without it. A count or a `text` entry of a skill, plugin, or workspace is then a name a package rule can use, with no other change. List it in the tables of the policy guide.
 3. Produce it in `collectLintFacts` for each phase it lists.
 4. Cover the observed, absent, and unavailable cases that apply.
 

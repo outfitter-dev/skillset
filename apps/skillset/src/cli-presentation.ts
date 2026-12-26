@@ -414,6 +414,37 @@ const PRESENTATION = {
     summary: "Preview what a draft lint policy changes, and adopt rules from it.",
     synopses: ["trial <draft-path> [--adopt <rule>]... [--reviewed <digest> --yes] [--json] [--root <path>]"],
   },
+  "trial brief": {
+    examples: ['skillset trial brief skill/codeBlockCount --kind count --reason "A skill should have at most three code blocks"'],
+    flagMeanings: {
+      "--kind": "Say what the fact would be: count for a number to compare, or text for a property to test.",
+      "--reason": "Say what the rule should catch, in your own words. The brief repeats it word for word.",
+    },
+    group: "Inspect",
+    summary: "Say what to ask for when a lint rule needs a fact that does not exist.",
+    synopses: ["trial brief <subject>/<name> --kind <count|text> --reason <text> [--json]"],
+  },
+  "trial check": {
+    examples: ["skillset trial check drafts/tighter.yaml", "skillset trial check lint/acme"],
+    group: "Inspect",
+    summary: "Check a draft lint policy or a lint package, and locate each problem.",
+    synopses: ["trial check <path> [--json] [--root <path>]"],
+  },
+  "trial facts": {
+    group: "Inspect",
+    summary: "List the facts a lint rule can read, with what this workspace has for each.",
+    synopses: ["trial facts [--json] [--root <path>]"],
+  },
+  "trial serve": {
+    examples: ["skillset trial serve --root .", "skillset trial serve --root . --write"],
+    flagMeanings: {
+      "--root": "Select the one workspace the server reads. It is fixed when the server starts.",
+      "--write": "Let a client adopt reviewed rules. Without it the server is read-only and has no tool that writes.",
+    },
+    group: "Inspect",
+    summary: "Serve the rule authoring operations to a local MCP client over stdio.",
+    synopses: ["trial serve [--write] [--root <path>]"],
+  },
   update: {
     group: "Build",
     summary: "Update provider-format snapshots and generated outputs.",

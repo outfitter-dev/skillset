@@ -1,0 +1,142 @@
+import { previewLintDraft } from "@skillset/core/internal/lint-draft";
+import { briefMissingLintFact } from "@skillset/core/internal/lint-fact-brief";
+import { listLintFacts } from "@skillset/core/internal/lint-fact-list";
+import { validateLintSource } from "@skillset/core/internal/lint-validation";
+import { loadBuildGraph } from "@skillset/core/internal/resolver";
+import type {
+  LintDraftReport,
+  LintFactBrief,
+  LintFactBriefRequest,
+  LintFactListing,
+  LintValidationReport,
+  SchemaJsonRecord,
+  SkillsetCliDiagnostic,
+  SkillsetCliResult,
+} from "@skillset/schema";
+
+import { cliFailureResult, CliUsageError, createCliResult } from "./cli-output";
+
+/**
+ * One step of writing a lint rule. The command line and the local MCP server
+ * both turn what they are given into one of these, so they can't differ in
+ * what they do or in what they return.
+ */
+export type RuleAuthoringOperation =
+  | { readonly kind: "brief"; readonly request: LintFactBriefRequest }
+  | { readonly kind: "check"; readonly path: string }
+  | { readonly kind: "facts" }
+  | {
+      /** Write the named rules, when the digest is the one reviewed. A preview when left out. */
+      readonly adopt?: { readonly reviewed: string | undefined };
+      readonly draftPath: string;
+      readonly kind: "trial";
+      /** The rules to try. Every rule the draft sets, when empty. */
+      readonly rules: readonly string[];
+    };
+
+export type RuleAuthoringOutcome =
+  | { readonly data: LintDraftReport; readonly kind: "trial" }
+  | { readonly data: LintFactBrief; readonly kind: "brief" }
+  | { readonly data: LintFactListing; readonly kind: "facts" }
+  | { readonly data: LintValidationReport; readonly kind: "check" };
+
+/** The route that names each operation in a result, which is also the command that runs it. */
+export const RULE_AUTHORING_COMMANDS = {
+  brief: "trial brief",
+  check: "trial check",
+  facts: "trial facts",
+  trial: "trial",
+} as const satisfies Record<RuleAuthoringOperation["kind"], string>;
+
+/** Run one operation against the workspace at `rootPath`. Only an adoption writes, and only the policy file. */
+export async function runRuleAuthoring(rootPath: string, operation: RuleAuthoringOperation): Promise<RuleAuthoringOutcome> {
+  switch (operation.kind) {
+    case "brief": return { data: briefMissingLintFact(operation.request), kind: "brief" };
+    case "check": return { data: await validateLintSource(rootPath, operation.path), kind: "check" };
+    case "facts": return { data: await listLintFacts(await loadBuildGraph(rootPath)), kind: "facts" };
+    case "trial": {
+      const { adopt, draftPath, rules } = operation;
+      return {
+        data: await previewLintDraft(await loadBuildGraph(rootPath), {
+          ...(adopt === undefined ? {} : { adopt }),
+          draftPath,
+          ...(rules.length === 0 ? {} : { rules }),
+        }),
+        kind: "trial",
+      };
+    }
+  }
+}
+
+/** 0 when the rules can be adopted or were, 2 when the preview is incomplete, and 1 for anything else that stops adoption. */
+export function trialExitCode({ adoption, status }: LintDraftReport): number {
+  if (adoption !== undefined && adoption.state !== "refused") return 0;
+  if (status === "incomplete") return 2;
+  return status === "blocked" || adoption !== undefined ? 1 : 0;
+}
+
+/** 2 for a result that could not read everything, which must never look like a complete one. */
+export function ruleAuthoringExitCode(outcome: RuleAuthoringOutcome): number {
+  switch (outcome.kind) {
+    case "brief": return 0;
+    case "check": return outcome.data.status === "valid" ? 0 : 1;
+    case "facts": return outcome.data.status === "complete" ? 0 : 2;
+    case "trial": return trialExitCode(outcome.data);
+  }
+}
+
+const error = (code: string, message: string): SkillsetCliDiagnostic => ({ code, message, severity: "error" });
+
+function diagnosticsOf(outcome: RuleAuthoringOutcome): readonly SkillsetCliDiagnostic[] {
+  switch (outcome.kind) {
+    case "brief": return [];
+    case "check": return outcome.data.errors.map(({ file, line, message }) =>
+      error("lint.check-invalid", `${file}${line === undefined ? "" : `:${line}`}: ${message}`)
+    );
+    case "facts": {
+      const { facts, renderFailure, status } = outcome.data;
+      if (status === "complete") return [];
+      const unread = facts.reduce((total, { workspace }) => total + workspace.reduce((sum, { unavailable }) => sum + unavailable, 0), 0);
+      return [error(
+        "lint.facts-incomplete",
+        `${unread.toLocaleString("en-US")} ${unread === 1 ? "value" : "values"} could not be read${renderFailure === undefined ? "" : `, because the workspace could not be rendered: ${renderFailure.message}`}`
+      )];
+    }
+    case "trial": {
+      const { adoption, blocked } = outcome.data;
+      return (adoption?.state === "refused" ? adoption.refusals : blocked).map(({ code, message }) => error(`lint.draft-${code}`, message));
+    }
+  }
+}
+
+/**
+ * The one result that every caller gets for an operation: the document that
+ * `--json` prints, and the structured content of the MCP tool.
+ */
+export function ruleAuthoringResult(outcome: RuleAuthoringOutcome): SkillsetCliResult {
+  return createCliResult({
+    command: RULE_AUTHORING_COMMANDS[outcome.kind],
+    data: outcome.data as unknown as SchemaJsonRecord,
+    diagnostics: diagnosticsOf(outcome),
+    exitCode: ruleAuthoringExitCode(outcome),
+    kind: outcome.kind !== "trial" ? "data" : outcome.data.adoption?.state === "adopted" ? "mutation" : "plan",
+  });
+}
+
+/** Run an operation and give its result, or the result that `--json` prints when the operation stops with an error. */
+export async function ruleAuthoringResultFor(rootPath: string, operation: RuleAuthoringOperation): Promise<SkillsetCliResult> {
+  try {
+    return ruleAuthoringResult(await runRuleAuthoring(rootPath, operation));
+  } catch (failure) {
+    return cliFailureResult(RULE_AUTHORING_COMMANDS[operation.kind], failure);
+  }
+}
+
+/** `skill/codeBlockCount` as the subject and the name that a brief asks for. */
+export function parseFactId(id: string): Pick<LintFactBriefRequest, "name" | "subject"> {
+  const [subject, name, ...rest] = id.split("/");
+  if (subject === undefined || subject === "" || name === undefined || name === "" || rest.length > 0) {
+    throw new CliUsageError(`skillset: name the fact as <subject>/<name>, such as skill/codeBlockCount; received ${JSON.stringify(id)}`);
+  }
+  return { name, subject };
+}

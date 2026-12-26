@@ -397,7 +397,22 @@ describe("adoption", () => {
     const before = await tree(root);
     const adopted = await adopt(root, rules, preview.digest);
 
-    expect(adopted.adoption).toEqual({ refusals: [], state: "adopted", written: [POLICY_PATH] });
+    const markers = { namespace: "markers", path: "lint/markers" };
+    expect(adopted.adoption).toEqual({
+      refusals: [],
+      state: "adopted",
+      undo: {
+        created: false,
+        file: POLICY_PATH,
+        note: expect.stringContaining("Remove a rules or packages section that is left with no entry"),
+        steps: [
+          { action: "remove", entry: "packages.markers", origin: { draft: DRAFT_PATH, package: markers }, wrote: "./lint/markers" },
+          { action: "remove", entry: "rules.markers/alpha", origin: { draft: DRAFT_PATH, package: markers }, wrote: { severity: "warning" } },
+          { action: "remove", entry: `rules.${DESCRIPTION}`, origin: { draft: DRAFT_PATH }, wrote: { max: 300 } },
+        ],
+      },
+      written: [POLICY_PATH],
+    });
     expect(adopted.digest).toBe(preview.digest);
     expect(await policy(root)).toBe(`# The team's policy.
 version: 1
@@ -492,11 +507,33 @@ packages:
     expect(await policy(root)).toBe("version: 1\nrules:\n  skill/description-budget: { severity: error, max: 300 } # strict\n  skill/body-lines: off\n");
   });
 
+  test("says how to undo each entry, and following it by hand puts the policy back", async () => {
+    const original = "version: 1\nrules:\n  skill/description-budget: { max: 500 } # ours\n  skill/body-lines: off\n";
+    const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: original });
+    const adopted = await adopt(root, [DESCRIPTION, "markers/beta"]);
+    const undo = adopted.adoption?.undo;
+
+    expect(undo?.steps.map(({ action, entry, restore }) => ({ action, entry, restore }))).toEqual([
+      { action: "remove", entry: "packages.markers", restore: undefined },
+      { action: "remove", entry: "rules.markers/beta", restore: undefined },
+      { action: "restore", entry: `rules.${DESCRIPTION}`, restore: { max: 500 } },
+    ]);
+    // Do exactly what the steps say, with a text editor's means: drop a line, or put a value back.
+    let text = await policy(root);
+    expect(text).not.toBe(original);
+    text = text.replace(/^packages:\n {2}markers: .*\n/mu, "").replace(/^ {2}markers\/beta: .*\n/mu, "").replace("{ max: 300 }", "{ max: 500 }");
+    expect(text).toBe(original);
+    // A refusal and a repeat write nothing, so they have nothing to undo.
+    expect((await adopt(root, [DESCRIPTION, "markers/beta"])).adoption).toEqual({ refusals: [], state: "unchanged", written: [] });
+    expect((await adopt(root, [DESCRIPTION], "sha256:stale")).adoption?.undo).toBeUndefined();
+  });
+
   test("creates the policy file when the workspace has none", async () => {
     const root = await workspace({ ...WORKSPACE, [POLICY_PATH]: undefined });
     const adopted = await adopt(root, ["markers/beta"]);
 
     expect(adopted.adoption?.written).toEqual([POLICY_PATH]);
+    expect(adopted.adoption?.undo).toMatchObject({ created: true, file: POLICY_PATH, note: `Adoption created ${POLICY_PATH}, so deleting the file reverses all of it.` });
     expect(await policy(root)).toBe("version: 1\npackages:\n  markers: ./lint/markers\nrules:\n  markers/beta: error\n");
   });
 

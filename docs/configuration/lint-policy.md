@@ -310,14 +310,14 @@ Skillset reads the YAML or JSON manifest, not the TypeScript, so write the typed
 
 #### When a Fact Is Missing
 
-A condition can read only the facts in the tables above. A rule can't compute one of its own. If your rule needs a number or a text that isn't there, ask for the fact with a fixture that fails for that reason alone:
+A condition can read only the facts in the tables above. A rule can't compute one of its own. `skillset trial facts` lists them with what your workspace has for each. If your rule needs a number or a text that isn't there, ask for the fact with a fixture that fails for that reason alone:
 
-1. Write the rule as you want it, with the name you'd give the fact, and one example of each kind.
-2. Put it in a package directory and declare that directory in a workspace that should get a finding.
-3. Run `skillset check --only lint`. It stops with an error such as `when.fact names "codeBlockCount", which a skill does not have`.
-4. Open an issue in the Skillset repository with the manifest, the workspace, and that error. Say what the fact counts, for which subject and phase, and what it is when there is nothing to count.
+1. Run `skillset trial brief <subject>/<name> --kind <count|text> --reason "<what the rule should catch>"`, for example `skillset trial brief skill/codeBlockCount --kind count --reason "A skill should have at most three code blocks"`. It prints a proposed package manifest and draft that use the fact, the error the manifest fails with today, and what an issue must say about the fact. It writes nothing.
+2. Add the two proposed files by hand, and replace the placeholder limit and example values with real ones.
+3. Run `skillset trial check proposals/<name>`. It reports an error such as `when.fact names "codeBlockCount", which a skill does not have`, with the file and line, and prints the brief command again.
+4. Open an issue in the Skillset repository with the files and that error. Say what the fact counts, for which subject and phase, and what it is when there is nothing to count.
 
-The fixture is done when the package loads, its examples pass, and the workspace gets the finding. Until then, the rule can't be adopted, which is better than a rule that guesses.
+The fixture is done when the package loads, its examples pass, and the workspace gets the finding. Until then, the rule can't be adopted, which is better than a rule that guesses. Don't write the rule against another fact as a stand-in.
 
 #### Earlier Versions of Skillset
 
@@ -488,7 +488,62 @@ Adoptions in the same workspace take turns, so the second of two at once sees th
 
 Running the same adoption again writes nothing and exits `0`, because the policy already says what the draft asks.
 
+An adoption ends with how to undo it. Each line names one entry it wrote, what it wrote there, and the draft and package the entry came from:
+
+```text
+to undo
+  remove packages.markers (adoption wrote ./lint/markers, from drafts/tighten.yaml, package lint/markers)
+  remove rules.markers/alpha (adoption wrote warning, from drafts/tighten.yaml, package lint/markers)
+  Edit skillset.lint.yaml by hand. Remove a rules or packages section that is left with no entry, because a policy can't have an empty one. Removing a packages entry also turns off the other rules of that package.
+```
+
+For an entry that replaced an earlier setting, the line says `set <entry> back to` with the earlier setting. When adoption created the policy file, deleting the file undoes it. There is no undo command: you make the edit, and `skillset explain <path>` shows where each setting comes from afterwards. The JSON report has the same steps in `adoption.undo`.
+
 A draft can't have `extends` or `overrides`. Put those in the policy itself.
+
+## Write a Rule With an Agent
+
+An agent can write a rule with the same steps an author uses. Each step is a command, and each command has a tool of the same name on a local server:
+
+| Step | Command | Tool |
+| --- | --- | --- |
+| See which facts a rule can read, and what the workspace has for each | `skillset trial facts` | `trial_facts` |
+| Check a draft or a package, with its examples | `skillset trial check <path>` | `trial_check` |
+| Ask for a fact that doesn't exist | `skillset trial brief <subject>/<name> --kind <count|text> --reason <text>` | `trial_brief` |
+| Preview the findings a draft adds and removes | `skillset trial <draft-path> [--adopt <rule>]` | `trial_preview` |
+| Adopt the rules you reviewed | `skillset trial <draft-path> --adopt <rule> --reviewed <digest> --yes` | `trial_adopt` |
+
+The work goes in this order:
+
+1. State what the rule should catch, in one sentence. That sentence becomes the rule's `message`.
+2. Run `skillset trial facts` and choose the fact the rule reads. If none fits, run `skillset trial brief` and stop there. See [When a Fact Is Missing](#when-a-fact-is-missing).
+3. Write the rule in a [package](#write-a-package) with one example that should get a finding and a nearby one that should pass, and a draft that sets it.
+4. Run `skillset trial check` on the package and on the draft until both are valid. A problem has its file, line, and the key it is at. Reading a file stops at its first problem, so check again after each fix.
+5. Run `skillset trial` on the draft and read who the rule would affect. Change the rule or the draft and preview again until the findings are the ones you mean.
+6. Show the preview to the person who owns the policy. Adopt only when they agree, with the digest of the preview they saw.
+
+`skillset trial facts` exits `2` when it couldn't read every value, as when the workspace doesn't render, and then says that a count is not the whole workspace. `skillset trial check` exits `1` when the file has a problem. Neither writes anything, and `skillset trial brief` doesn't read the workspace at all.
+
+### Serve the Steps to an Agent
+
+`skillset trial serve` offers the same steps to an agent as tools, over the Model Context Protocol on standard input and output:
+
+```json
+{
+  "mcpServers": {
+    "skillset": { "command": "skillset", "args": ["trial", "serve", "--root", "/path/to/workspace"] }
+  }
+}
+```
+
+- The server works on one workspace, the one given at start. No tool takes another root, and a path outside the workspace is refused.
+- It is read-only unless you start it with `--write`. Without that flag `trial_adopt` isn't listed, and a call to it is refused with the reason.
+- With `--write`, `trial_adopt` still needs the `reviewed` digest of a preview, and refuses when anything the digest covers has changed since. It writes the one policy file that `skillset trial --yes` writes.
+- It opens no network connection, runs no code from the workspace, a draft, or a package, and reads no file outside the workspace.
+
+Each tool returns the JSON that its command prints with `--json`, as `structuredContent` and as text. `isError` is true when the command would exit with a code other than `0`, and the code is in `exitCode`. So a refused adoption, an invalid draft, and an incomplete listing each come back as a result to read, not as a protocol error.
+
+The server speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`, and the client starts with `initialize`. It has tools only. A client that speaks only a later version that has no `initialize` can't connect yet.
 
 ## See What Applies
 

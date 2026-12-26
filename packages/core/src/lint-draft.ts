@@ -12,10 +12,13 @@ import {
   policyRuleOf,
   policyRules,
   type LintDraftActivation,
+  type LintDraftChange,
   type LintDraftRefusal,
   type LintDraftReport,
   type LintDraftRule,
   type LintDraftSide,
+  type LintDraftUndo,
+  type LintDraftUndoStep,
   type LintPackageExampleOutcome,
   type LintPackageRef,
   type LintReport,
@@ -58,7 +61,7 @@ export interface LintDraftTestHooks {
   readonly lock?: LintAdoptionLockTestHooks;
 }
 
-interface Draft {
+export interface LintDraftSource {
   readonly packages: readonly LintPackageSource[];
   readonly path: string;
   readonly rules: Readonly<Record<string, LintRuleOptions>>;
@@ -91,7 +94,7 @@ export async function previewLintDraft(
     const read = readFromWorkspace(rootPath);
     const outcomes = new Map<string, LintPackageExampleOutcome>();
     const onExample = (outcome: LintPackageExampleOutcome) => void outcomes.set(`${outcome.ruleId} ${outcome.index}`, outcome);
-    const draft = await readDraft(rootPath, read, request.draftPath, onExample);
+    const draft = await readLintDraft(rootPath, read, request.draftPath, onExample);
     const selected = select(draft, request);
     const needed = draft.packages.filter(({ identity }) => selected.some((ruleId) => ruleId.startsWith(`${identity.namespace}/`)));
 
@@ -194,19 +197,40 @@ export async function previewLintDraft(
       if (!isDeepStrictEqual(again, after)) throw changedDuring("a policy or package that the rules depend on");
       await hooks.afterCheck?.();
     }, hooks.lock);
-    return { ...preview, adoption: { refusals: [], state: "adopted", written: [file] } };
+    return { ...preview, adoption: { refusals: [], state: "adopted", undo: undoOf(draft, file, existing !== undefined, edited.changes), written: [file] } };
   } catch (error) {
     if (!(error instanceof LintPolicyError)) throw error;
     throw new InputValidationError(`skillset: lint draft: ${error.message}`, { cause: error });
   }
 }
 
-async function readDraft(
+/** What puts the policy file back, entry by entry, and where each entry came from. */
+function undoOf(draft: LintDraftSource, file: string, existed: boolean, changes: readonly LintDraftChange[]): LintDraftUndo {
+  const packageOf = (namespace: string) => draft.packages.find(({ identity }) => identity.namespace === namespace)?.identity;
+  return {
+    created: !existed,
+    file,
+    note: existed
+      ? `Edit ${file} by hand. Remove a rules or packages section that is left with no entry, because a policy can't have an empty one. Removing a packages entry also turns off the other rules of that package.`
+      : `Adoption created ${file}, so deleting the file reverses all of it.`,
+    steps: changes.map((change): LintDraftUndoStep => {
+      const source = packageOf(change.kind === "package" ? change.namespace : change.ruleId.slice(0, change.ruleId.indexOf("/")));
+      const origin = { draft: draft.path, ...(source === undefined ? {} : { package: source }) };
+      if (change.kind === "package") return { action: "remove", entry: `packages.${change.namespace}`, origin, wrote: change.package };
+      return change.before === undefined
+        ? { action: "remove", entry: `rules.${change.ruleId}`, origin, wrote: change.after }
+        : { action: "restore", entry: `rules.${change.ruleId}`, origin, restore: change.before, wrote: change.after };
+    }),
+  };
+}
+
+/** Read a draft as data: its rules, and the packages they come from. `onExample` is told what each example did. */
+export async function readLintDraft(
   rootPath: string,
   read: ReadPolicyFile,
   given: string,
   onExample: (outcome: LintPackageExampleOutcome) => void
-): Promise<Draft> {
+): Promise<LintDraftSource> {
   const file = path.posix.normalize((path.isAbsolute(given) ? path.relative(rootPath, given) : given).replaceAll(path.sep, "/"));
   if (file === "." || !isRelativePathInside(file, { path: path.posix })) {
     throw new LintPolicyError(`${given} is outside the workspace; a draft is a file inside it`);
@@ -229,14 +253,14 @@ async function readDraft(
     ));
     const { rules } = parseLintPolicy(data, { ...policyRules, ...registry });
     if (Object.keys(rules).length === 0) throw new LintPolicyError("it sets no rule; list at least one under rules");
-    return { packages, path: file, rules: rules as Draft["rules"], text };
+    return { packages, path: file, rules: rules as LintDraftSource["rules"], text };
   } catch (error) {
     if (!(error instanceof LintPolicyError)) throw error;
     throw new LintPolicyError(`${file}: ${error.message}`, { cause: error });
   }
 }
 
-function select({ path: file, rules }: Draft, { rules: asked }: LintDraftRequest): readonly LintRuleId[] {
+function select({ path: file, rules }: LintDraftSource, { rules: asked }: LintDraftRequest): readonly LintRuleId[] {
   const known = Object.keys(rules).toSorted() as LintRuleId[];
   const unknown = asked?.find((ruleId) => !Object.hasOwn(rules, ruleId));
   if (unknown !== undefined) throw new LintPolicyError(`${file} does not set ${unknown}; it sets ${known.join(", ")}`);
@@ -268,7 +292,7 @@ const activatedBy = (before: ResolvedLintPolicy, after: ResolvedLintPolicy, sele
   });
 
 function rulesOf(
-  draft: Draft,
+  draft: LintDraftSource,
   selected: readonly string[],
   { after, before, current }: Readonly<Record<"after" | "before", ResolvedLintPolicy>> & { readonly current: LintReport }
 ): readonly LintDraftRule[] {

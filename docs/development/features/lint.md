@@ -6,13 +6,14 @@ description: The lint operation runs every check and capability rule over one wo
 
 `lintWorkspace` runs the existing checks and the capability rules over one resolved [workspace](../../glossary.md#workspace) and returns one report. It renders once, writes nothing, and makes no network or model calls.
 
-Four readers share it, so they can't disagree about a problem:
+Five readers share it, so they can't disagree about a problem:
 
 | Reader | What it shows |
 | --- | --- |
 | `skillset check --only lint [--since <ref>] [--json]` | The report. The JSON envelope carries it whole in `data`. |
 | `skillset explain <path> [--json]` | The findings and measured facts for the unit that owns the path, in the `lint` field |
 | `skillset trial <draft-path> [--json]` | The report with and without a draft's rules, in a `skillset.lint.draft@1` report. See [Trying a Draft](#trying-a-draft). |
+| `skillset trial facts`, `check`, `brief`, and `serve` | The facts a rule can read, the problems in a draft or package, and a request for a missing fact. See [Rule Authoring Steps](#rule-authoring-steps). |
 | `workbenchDiagnosticFromLintFinding` in `@skillset/workbench` | A finding as an editor diagnostic, at the same path and line, with the rule ID prefixed by `lint/` |
 
 `skillset check`, `skillset check --only outputs`, `skillset check --ci`, and `skillset build` don't run it and keep their output.
@@ -130,7 +131,7 @@ The operation observes the workspace once with `observeForLint`. `lintObserved` 
 | `policy.activates` | Each rule that nobody selected and that a newly declared package turns on, with its setting and where that comes from |
 | `digest` | A SHA-256 over the draft, the selection, each policy file and package manifest read, the facts, both reports, the policy text to write, and the rest of this report |
 | `status` | `ready`, `blocked` when an example of a needed package is wrong, or `incomplete` when either side is. `incomplete` wins. |
-| `adoption` | Present when adoption was asked for: `adopted`, `unchanged`, or `refused` with the reasons |
+| `adoption` | Present when adoption was asked for: `adopted`, `unchanged`, or `refused` with the reasons. An adoption that wrote has `undo`: the file, whether adoption created it, and one step for each entry with `remove` or `restore`, what was written, the earlier setting, and the draft and package it came from. |
 
 Two findings are the same when the same rule reports the same units at the same file. A finding on both sides is `changed` when its severity or limit differs, and `unchanged` otherwise. `comparison.complete` is `false` when either report is `incomplete`, and adoption is then refused.
 
@@ -150,6 +151,30 @@ An expansion path is an include chain from the unit to a file that is behind the
 `withLintAdoptionLock` in `packages/core/src/lint-adoption-lock.ts` holds a `withOwnedDirectoryLock` around that check and the write, so two adoptions can't both pass the check. The lock is `lint-adoption.lock` in the workspace's directory of the user's Skillset cache, keyed by the workspace's real path, so nothing about it is ever in the checkout. It is released on success and failure. One whose process has ended is taken over after 5 seconds without a heartbeat. One whose process is running never is, and the wait for it ends with an error after 10 seconds. Processes with different cache directories, or on different hosts, don't see each other's lock.
 
 `skillset trial` exits `0` for a preview that can be adopted, an adoption, or an adoption with nothing to write. It exits `1` when an example is wrong or adoption is refused, and `2` when the preview is incomplete.
+
+## Rule Authoring Steps
+
+Three more operations in `@skillset/core` cover the steps before a preview. None of them writes, runs code, or makes a network call.
+
+| Operation | Returns | Notes |
+| --- | --- | --- |
+| `listLintFacts(graph)` | `LintFactListing`, schema `skillset.lint.facts@1` | Every entry of `lintFacts` with its meaning, its kind, the key a condition reads it with, and for each phase how many values were observed, absent, and unavailable, with one sample. `status` is `incomplete` when the render failed or any value is unavailable. |
+| `validateLintSource(rootPath, path)` | `LintValidationReport`, schema `skillset.lint.validation@1` | A directory or a manifest is read as a package, and any other file as a draft. Each error has a file, a `where` key path, and a line and column when the key can be found. A wrong example is an error at its own entry. `missingFacts` lists each name a rule reads that its subject doesn't have. |
+| `briefMissingLintFact(request)` | `LintFactBrief`, schema `skillset.lint.fact-brief@1` | `exists` with the fact's entry, or `missing` with a proposed manifest and draft, the error that manifest fails with today, and what an issue must say. The error is the one `parseLintPackage` gives for the proposed text, not a copy of its wording. |
+
+`validateLintSource` reads through `readLintDraft` and `loadLintPackage`, the readers the preview uses, so it can't accept what a preview rejects. Those readers stop at the first problem in a file, and so does the report. The line and column come from a second parse of the same text that keeps positions, and are left out when the key isn't in the file.
+
+`apps/skillset/src/rule-authoring.ts` maps each step to one `SkillsetCliResult`. The CLI prints that envelope for `--json`, and the server returns the same object, so the two can't differ in a field. `trial-authoring-render.ts` holds the text forms, which only the CLI uses.
+
+`skillset trial serve` is `apps/skillset/src/mcp-stdio.ts`, a server for newline-delimited JSON-RPC that knows `initialize`, `ping`, `tools/list`, and `tools/call`, and `trial-serve.ts`, which declares the tools. It is written by hand and adds no dependency, so the bundled CLI and the native binary stay as they were. The rules it keeps:
+
+- The root is fixed when the server starts. No tool has a root argument, and each operation refuses a path outside it.
+- `trial_adopt` is declared only with `--write`. Without the flag it is absent from `tools/list`, and `tools/call` answers `-32602` with the reason. With the flag it runs `previewLintDraft` with `adopt`, which writes only when the digest is the same.
+- A tool result has `structuredContent` with the envelope, the same JSON as text, and `isError` when `ok` is false. A JSON-RPC error is kept for a request the server can't read, a method it doesn't have, and a tool it doesn't declare.
+- Requests are handled one at a time, in order. There is no cancellation, and a line over 4 MiB is refused.
+- It answers the four protocol versions that start with `initialize`, and `-32601` to any other method, which a client that probes for a later version reads as a reason to fall back.
+
+Adding a step means one case in `RuleAuthoringOperation`, its route in `trial-args.ts` and the CLI contract, and its tool in `trial-serve.ts`. The parity test in `trial-serve.test.ts` then has to list it.
 
 ## Capability Rules
 
@@ -373,6 +398,9 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 - `packages/core/src/__tests__/lint-package-files.test.ts` covers finding a package by path and by pin, links, every way a declaration can fail, shared presets, origins, and comparing two policies with packages.
 - `scripts/__tests__/lint-package/package.test.ts` packs a fixture package, unpacks it into `node_modules`, and checks in a native binary that it resolves and judges exactly as its directory does, with no install and none of its code run. It also compiles a consumer against the package's own types, and checks that two rules typed as `LintPackageRule` are the rules the manifest holds.
 - `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
+- `packages/core/src/__tests__/lint-authoring.test.ts` covers the fact listing against a real render and one that fails, located errors in drafts and packages, wrong examples, missing facts, paths outside the workspace, and the brief for a fact that exists, one that doesn't, and a request it refuses.
+- `apps/skillset/src/__tests__/trial-serve.test.ts` starts the server as a process and runs the steps from intent to adoption through a client. It compares each tool's result with the command's JSON field by field, compares the tree before and after a read-only session, and covers a stale digest, an adoption without the flag, and a workspace that doesn't render. `mcp-stdio.test.ts` covers the protocol: versions, order, malformed lines, and unknown methods.
+- `apps/skillset/src/__tests__/trial-authoring-cli.test.ts` covers the text of each step, the undo lines after an adoption, and the arguments each route refuses.
 - `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
 - `scripts/__tests__/lint-consumer/consumer.test.ts` runs the CLI alone and through the model consumer, and compares selection, findings, and exit codes. It also covers missing packages, a missing binary, output that can't be trusted, how often the CLI starts, and a recorded Ropes run that has only a delegation.
 - `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.

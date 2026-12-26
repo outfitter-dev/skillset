@@ -159,6 +159,9 @@ describe("SET-275 final CLI contract", () => {
       "test status": "skillset test status ",
       "test tail": "skillset test tail ",
       trial: "skillset trial <draft-path> ",
+      "trial brief": "skillset trial brief <subject>/<name> ",
+      "trial check": "skillset trial check <path> ",
+      "trial facts": "skillset trial facts ",
       update: "skillset update ",
     } as const satisfies Record<(typeof FINITE_JSON_ROUTES)[number], string>;
     expect(Object.keys(helpFragmentByRoute).toSorted()).toEqual(

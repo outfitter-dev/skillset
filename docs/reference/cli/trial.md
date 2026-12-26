@@ -9,13 +9,17 @@ description: The Skillset trial command can preview what a draft lint policy cha
 
 Preview what a draft lint policy changes, and adopt rules from it.
 
-## Usage
+## `skillset trial`
+
+Preview what a draft lint policy changes, and adopt rules from it.
+
+### Usage
 
 ```text
 skillset trial <draft-path> [--adopt <rule>]... [--reviewed <digest> --yes] [--json] [--root <path>]
 ```
 
-## Options
+### Options
 
 | Option | Meaning |
 | --- | --- |
@@ -25,10 +29,99 @@ skillset trial <draft-path> [--adopt <rule>]... [--reviewed <digest> --yes] [--j
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
 | `--yes` | Write the selected rules to the lint policy file. Needs --adopt and --reviewed. |
 
-## Examples
+### Examples
 
 ```text
 skillset trial drafts/tighter.yaml
 skillset trial drafts/tighter.yaml --adopt skill/description-budget
 skillset trial drafts/tighter.yaml --adopt skill/description-budget --reviewed sha256:<digest> --yes
+```
+
+## `skillset trial brief`
+
+Say what to ask for when a lint rule needs a fact that does not exist.
+
+### Usage
+
+```text
+skillset trial brief <subject>/<name> --kind <count|text> --reason <text> [--json]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--kind <value>` | Say what the fact would be: count for a number to compare, or text for a property to test. |
+| `--reason <value>` | Say what the rule should catch, in your own words. The brief repeats it word for word. |
+
+### Examples
+
+```text
+skillset trial brief skill/codeBlockCount --kind count --reason "A skill should have at most three code blocks"
+```
+
+## `skillset trial check`
+
+Check a draft lint policy or a lint package, and locate each problem.
+
+### Usage
+
+```text
+skillset trial check <path> [--json] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
+
+### Examples
+
+```text
+skillset trial check drafts/tighter.yaml
+skillset trial check lint/acme
+```
+
+## `skillset trial facts`
+
+List the facts a lint rule can read, with what this workspace has for each.
+
+### Usage
+
+```text
+skillset trial facts [--json] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
+
+## `skillset trial serve`
+
+Serve the rule authoring operations to a local MCP client over stdio.
+
+### Usage
+
+```text
+skillset trial serve [--write] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--root <value>` | Select the one workspace the server reads. It is fixed when the server starts. |
+| `--write` | Let a client adopt reviewed rules. Without it the server is read-only and has no tool that writes. |
+
+### Examples
+
+```text
+skillset trial serve --root .
+skillset trial serve --root . --write
 ```

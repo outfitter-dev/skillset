@@ -731,6 +731,43 @@ describe("SET-299 CLI request characterization", () => {
         request: { draftPath: "drafts/a.yaml", givenRoot: ROOT, jsonOutput: true, reviewed: "abc", rootPath: ROOT, rules: ["acme/a"], yes: true },
       },
     },
+    {
+      route: "trial brief",
+      args: ["trial", "brief", "skill/codeBlockCount", "--kind", "count", "--reason", "Few blocks", "--json"],
+      expected: {
+        command: "trial",
+        request: {
+          jsonOutput: true,
+          request: { intent: "Few blocks", kind: "count", name: "codeBlockCount", subject: "skill" },
+          rootPath: process.cwd(),
+          subcommand: "brief",
+        },
+      },
+    },
+    {
+      route: "trial check",
+      args: ["trial", "check", "lint/acme", "--root", ROOT, "--json"],
+      expected: {
+        command: "trial",
+        request: { jsonOutput: true, path: "lint/acme", rootPath: ROOT, subcommand: "check" },
+      },
+    },
+    {
+      route: "trial facts",
+      args: ["trial", "facts", "--root", ROOT, "--json"],
+      expected: {
+        command: "trial",
+        request: { jsonOutput: true, rootPath: ROOT, subcommand: "facts" },
+      },
+    },
+    {
+      route: "trial serve",
+      args: ["trial", "serve", "--write", "--root", ROOT],
+      expected: {
+        command: "trial",
+        request: { rootPath: ROOT, subcommand: "serve", write: true },
+      },
+    },
   ];
 
   for (const { args, expected, route } of [...cases, ...leafCases]) {
