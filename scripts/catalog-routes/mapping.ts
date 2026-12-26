@@ -7,6 +7,7 @@ import {
   type RouteRequest,
   type SkillMapping,
 } from "./contract";
+import { exposureChanges, type ExposureChanges } from "./exposure";
 
 /** What one menu should do with one request, and how that was worked out. */
 export interface Destination {
@@ -18,15 +19,17 @@ export interface Destination {
   readonly wasExplicitOnly: boolean;
 }
 
-/** A skill only a person could invoke in the baseline, and the offered skills it became. */
-export interface NewlyOffered {
+/** A request sent to a destination of its own that needs no file, though the baseline expects one. */
+export interface DroppedFile {
+  /** The file of the baseline skill that the request expects. */
+  readonly reference: string;
+  readonly request: string;
   readonly skill: string;
-  readonly to: readonly string[];
 }
 
-export interface ResolvedMenu {
+export interface ResolvedMenu extends ExposureChanges {
   readonly destinations: ReadonlyMap<string, Destination>;
-  readonly newlyOffered: readonly NewlyOffered[];
+  readonly droppedFiles: readonly DroppedFile[];
   /** Baseline skills the mapping does not place. No request expects one of them. */
   readonly unmappedSkills: readonly string[];
 }
@@ -56,11 +59,6 @@ function isExplicitOnly(expect: Expectation, menu: Menu): boolean {
   return expect.kind === "skill" && menu.skills.some(({ explicitOnly, id }) => explicitOnly && id === expect.skill);
 }
 
-/** The skill was explicit-only in the baseline and this menu offers it, or the skill it became, to a model. */
-export function isNewlyOffered({ expect, explicitOnly, wasExplicitOnly }: Destination): boolean {
-  return wasExplicitOnly && !explicitOnly && expect.kind === "skill";
-}
-
 /** What the menu should do with a request. A request without a destination is a bug, never a row to skip. */
 export function destinationOf({ destinations }: ResolvedMenu, request: string): Destination {
   const destination = destinations.get(request);
@@ -68,17 +66,12 @@ export function destinationOf({ destinations }: ResolvedMenu, request: string): 
   return destination;
 }
 
-function newlyOffered(mapping: Mapping, baseline: Menu, menu: Menu): readonly NewlyOffered[] {
-  const offered = (id: string) => menu.skills.some((skill) => skill.id === id && !skill.explicitOnly);
-  return baseline.skills.filter(({ explicitOnly }) => explicitOnly).flatMap(({ id }) => {
-    const entry = own(mapping.skills, id);
-    // A skill the mapping leaves out may still be there under its own id.
-    const became = entry === undefined || entry.kind === "kept" ? [id]
-      : entry.kind === "removed" ? []
-      : entry.kind === "split" ? entry.to.flatMap((part) => (part.kind === "skill" ? [part.skill] : []))
-      : [entry.to];
-    const to = [...new Set(became.filter(offered))];
-    return to.length === 0 ? [] : [{ skill: id, to }];
+function droppedFiles(requests: readonly RouteRequest[], destinations: ReadonlyMap<string, Destination>): readonly DroppedFile[] {
+  return requests.flatMap(({ expect, id }) => {
+    const destination = destinations.get(id);
+    if (destination?.via !== "request" || expect.kind !== "skill" || expect.reference === undefined) return [];
+    const kept = destination.expect.kind === "skill" && destination.expect.reference !== undefined;
+    return kept ? [] : [{ reference: expect.reference, request: id, skill: expect.skill }];
   });
 }
 
@@ -106,6 +99,9 @@ function checkMapping(mapping: Mapping, baseline: Menu, menu: Menu, problems: st
         checkExists({ kind: "skill", skill: entry.to, ...(entry.reference === undefined ? {} : { reference: entry.reference }) }, menu, label, problems);
         break;
       case "split":
+        if (has(from) && !entry.to.some((part) => part.kind === "skill" && part.skill === from)) {
+          problems.push(`${label} is split, but the menu still has it and no part names it`);
+        }
         for (const part of entry.to) checkExists(part, menu, label, problems);
         break;
     }
@@ -126,23 +122,19 @@ function mapped(request: RouteRequest, mapping: Mapping, baseline: Menu, menu: M
     problems.push(`${label} expects \`${skill}\`, which the mapping to \`${menu.id}\` does not place. Say whether it was kept, renamed, merged, split or removed`);
     return undefined;
   }
-  if (entry.kind !== "split" && entry.kind !== "merged" && override !== undefined) {
-    problems.push(`${label} has its own destination in the mapping to \`${menu.id}\`, but \`${skill}\` was not split or merged`);
-    return undefined;
-  }
   switch (entry.kind) {
-    case "kept":
-      return finish({ kind: "skill", skill, ...(reference === undefined ? {} : { reference }) }, "kept");
     case "removed":
-      return finish({ kind: "none" }, "removed");
-    case "renamed":
-      return finish({ kind: "skill", skill: entry.to, ...(reference === undefined ? {} : { reference }) }, "renamed");
-    case "merged":
       if (override !== undefined) {
-        if (override.kind === "skill" && override.skill === entry.to) return finish(override, "request");
-        problems.push(`${label} goes to ${describe(override)}, but \`${skill}\` was merged into \`${entry.to}\``);
+        problems.push(`${label} has its own destination in the mapping to \`${menu.id}\`, but \`${skill}\` was removed`);
         return undefined;
       }
+      return finish({ kind: "none" }, "removed");
+    case "kept":
+      return override === undefined ? finish({ ...request.expect }, "kept") : ownFile(override, skill, "kept");
+    case "renamed":
+      return override === undefined ? finish({ ...request.expect, skill: entry.to }, "renamed") : ownFile(override, entry.to, `renamed to \`${entry.to}\``);
+    case "merged":
+      if (override !== undefined) return ownFile(override, entry.to, `merged into \`${entry.to}\``);
       if (reference !== undefined) {
         problems.push(`${label} expects \`${reference}\` of \`${skill}\`, which was merged into \`${entry.to}\` in menu \`${menu.id}\`. Give the request its own destination, so its file is neither dropped nor replaced`);
         return undefined;
@@ -158,6 +150,13 @@ function mapped(request: RouteRequest, mapping: Mapping, baseline: Menu, menu: M
         return undefined;
       }
       return finish(override, "request");
+  }
+
+  /** A skill that went to one place may only be given another file of it, or none. */
+  function ownFile(given: Expectation, to: string, became: string): Destination | undefined {
+    if (given.kind === "skill" && given.skill === to) return finish(given, "request");
+    problems.push(`${label} goes to ${describe(given)}, but \`${skill}\` was ${became}`);
+    return undefined;
   }
 
   function finish(expect: Expectation, via: Destination["via"]): Destination {
@@ -198,7 +197,7 @@ export function resolveDestinations(
       const explicitOnly = isExplicitOnly(request.expect, menu);
       destinations.set(request.id, { expect: request.expect, explicitOnly, via: "baseline", wasExplicitOnly: explicitOnly });
     }
-    return finish([], []);
+    return finish([], { newlyHidden: [], newlyOffered: [] });
   }
   const matching = mappings.filter((mapping) => mapping.from === baseline.id && mapping.to.includes(menu.id));
   const [mapping] = matching;
@@ -217,10 +216,10 @@ export function resolveDestinations(
     destinations.set(request.id, destination);
     checkAuthored(request, menu, destination.expect, problems);
   }
-  return finish(baseline.skills.map(({ id }) => id).filter((id) => own(mapping.skills, id) === undefined), newlyOffered(mapping, baseline, menu));
+  return finish(baseline.skills.map(({ id }) => id).filter((id) => own(mapping.skills, id) === undefined), exposureChanges(mapping, baseline, menu));
 
-  function finish(unmappedSkills: readonly string[], offered: readonly NewlyOffered[]): ResolvedMenu {
+  function finish(unmappedSkills: readonly string[], exposure: ExposureChanges): ResolvedMenu {
     if (problems.length > 0) throw new CatalogRouteError(`catalog-routes: ${problems.length} mapping problem(s)\n- ${problems.join("\n- ")}`);
-    return { destinations, newlyOffered: offered, unmappedSkills };
+    return { ...exposure, destinations, droppedFiles: droppedFiles(requests, destinations), unmappedSkills };
   }
 }

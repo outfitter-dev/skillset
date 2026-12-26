@@ -1,5 +1,6 @@
 import { compareText, menuCharacters, type Menu, type RouteRequest } from "./contract";
-import { destinationOf, isNewlyOffered, type ResolvedMenu } from "./mapping";
+import { isNewlyHidden, isNewlyOffered } from "./exposure";
+import { destinationOf, type ResolvedMenu } from "./mapping";
 import { wanted, type ExpectedContent, type Measures, type ReferenceOutcome, type Row, type SelectionOutcome, type SummedContent } from "./report";
 
 /** One request's route: the body it opens and the file it opens after that. */
@@ -50,6 +51,7 @@ export function measure(menu: Menu, rows: readonly Row[]): Measures {
     explicitOnly: {
       chosen: selected("explicit-only"),
       expected: rows.filter(({ expected }) => expected.explicitOnly).length,
+      newlyHidden: rows.filter(({ expected }) => isNewlyHidden(expected)).length,
       newlyOffered: rows.filter(({ expected }) => isNewlyOffered(expected)).length,
     },
     handoffs: {
@@ -65,7 +67,7 @@ export function measure(menu: Menu, rows: readonly Row[]): Measures {
       reachedByTieBreak: rows.filter((row) => row.reference === "reached" && row.referenceTies.length > 1).length,
       required: rows.length - referred("not-required"),
       skipped: referred("skipped"),
-      ties: rows.filter((row) => row.referenceTies.length > 1).length,
+      ties: rows.filter((row) => row.reference !== "not-required" && row.referenceTies.length > 1).length,
       unknown: referred("unknown"),
       wrong: referred("wrong"),
     },
@@ -75,6 +77,7 @@ export function measure(menu: Menu, rows: readonly Row[]): Measures {
       match: selected("match"),
       matchedByTieBreak: rows.filter((row) => row.selection === "match" && row.ties.length > 1).length,
       missing: selected("missing"),
+      "newly-hidden": selected("newly-hidden"),
       "newly-offered": selected("newly-offered"),
       "not-in-menu": selected("not-in-menu"),
       ties: rows.filter((row) => row.ties.length > 1).length,

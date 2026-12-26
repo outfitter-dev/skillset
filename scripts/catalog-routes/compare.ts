@@ -11,8 +11,9 @@ import {
   type SkillChoice,
 } from "./contract";
 import { lexicalJudge } from "./judges";
+import { isNewlyHidden, isNewlyOffered } from "./exposure";
 import { staticHandoffs, unavailable } from "./handoffs";
-import { destinationOf, isNewlyOffered, type Destination } from "./mapping";
+import { destinationOf, type Destination, type ResolvedMenu } from "./mapping";
 import { expectedContent, measure } from "./measures";
 import { resolveMenus } from "./menus";
 import { recordedJudges } from "./recorded";
@@ -38,7 +39,11 @@ function selectionOutcome(menu: Menu, expected: Destination, choice: SkillChoice
   const expect = wanted(expected);
   if (choice === undefined) return "missing";
   if (choice.kind === "unknown") return "unknown";
-  if (choice.kind === "none") return expect.kind === "none" ? "match" : isNewlyOffered(expected) ? "newly-offered" : "wrong";
+  if (choice.kind === "none") {
+    if (isNewlyHidden(expected)) return "newly-hidden";
+    if (isNewlyOffered(expected)) return "newly-offered";
+    return expect.kind === "none" ? "match" : "wrong";
+  }
   const skill = menu.skills.find(({ id }) => id === choice.skill);
   if (skill === undefined) return "not-in-menu";
   if (skill.explicitOnly) return "explicit-only";
@@ -120,6 +125,9 @@ export function compareMenus(input: CompareInput): Report {
   const recorded = recordedJudges(resolved, input.requests, input.choices ?? []);
   const inGroup = (group: RequestOrigin) => input.requests.filter(({ origin }) => origin === group);
 
+  const requestsThat = (destinations: ResolvedMenu, changed: (destination: Destination) => boolean) =>
+    input.requests.map(({ id }) => id).filter((id) => changed(destinationOf(destinations, id)));
+
   const menus = resolved.map(({ menu, resolved: destinations }): MenuReport => {
     const judges = [lexicalJudge, ...(recorded.get(menu.id) ?? [])].map((by): JudgeReport => {
       const rows = input.requests.map((request) => judge(menu, request, destinationOf(destinations, request.id), by, knownIds));
@@ -130,6 +138,7 @@ export function compareMenus(input: CompareInput): Report {
     if (twice !== undefined) throw new CatalogRouteError(`catalog-routes: two choices files for menu \`${menu.id}\` come from \`${twice.judge}\``);
     return {
       agreement: agreement(judges),
+      droppedFiles: destinations.droppedFiles,
       expectedContent: {
         "near-miss": expectedContent(menu, inGroup("near-miss"), destinations),
         shared: expectedContent(menu, inGroup("shared"), destinations),
@@ -139,10 +148,8 @@ export function compareMenus(input: CompareInput): Report {
       judges,
       kind: menu.kind,
       label: menu.label,
-      newlyOffered: {
-        requests: input.requests.map(({ id }) => id).filter((id) => isNewlyOffered(destinationOf(destinations, id))),
-        skills: destinations.newlyOffered,
-      },
+      newlyHidden: { requests: requestsThat(destinations, isNewlyHidden), skills: destinations.newlyHidden },
+      newlyOffered: { requests: requestsThat(destinations, isNewlyOffered), skills: destinations.newlyOffered },
       size: {
         explicitOnly: menu.skills.filter(({ explicitOnly }) => explicitOnly).map(({ id }) => id).sort(compareText),
         menuCharacters: menuCharacters(menu),

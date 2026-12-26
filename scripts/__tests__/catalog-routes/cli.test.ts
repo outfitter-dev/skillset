@@ -7,8 +7,8 @@ import { runCatalogRoutes } from "../../catalog-routes/cli";
 import { CatalogRouteError } from "../../catalog-routes/contract";
 import { parseMenu, parseRequests } from "../../catalog-routes/parse";
 import { createTestFixtureRoot } from "../../test-helpers/fixture-root";
-import { initializeTestGitRepository } from "../../test-helpers/git-remote";
-import { fixturePath } from "./fixture";
+import { initializeTestGitRepository, runTestGit } from "../../test-helpers/git-remote";
+import { answer, CAREFUL_V2, fixturePath, kitchen, referencePacketFor, skillPacketFor } from "./fixture";
 import { GARDEN, PLUGIN, probes, readJson, skill, workspace } from "./garden";
 
 const inputs = [
@@ -54,6 +54,27 @@ describe("catalog-routes command", () => {
     await expect(runCatalogRoutes(["snapshot", "--id", "x", "--label", "X", "--repo", repo, "--commit", "no-such-rev", "--menu-out", "a", "--probes-out", "b"])).rejects.toThrow(/git rev-parse/u);
   });
 
+  test("a pinned menu has every file of the commit, with the bytes Git stores", async () => {
+    const out = await createTestFixtureRoot("catalog-routes-tree-");
+    const attributes = `${PLUGIN}/skills/plant-out/references export-ignore\n*.md text eol=crlf\n`;
+    const repo = await workspace({ ...GARDEN, ".gitattributes": attributes }, out);
+    await initializeTestGitRepository(repo, { disposableRoot: out });
+    // Neither the index nor an uncommitted attribute has a part in it, and both are left alone.
+    await writeFile(path.join(repo, ".gitattributes"), "* export-ignore\n");
+    await runTestGit(repo, "rm", "-r", "--cached", "--quiet", PLUGIN);
+    const before = await readFile(path.join(repo, ".git/index"));
+    const measure = async (...from: readonly string[]) => {
+      await runCatalogRoutes(["snapshot", "--id", "garden", "--label", "Garden", ...from, "--menu-out", path.join(out, "menu.json"), "--probes-out", path.join(out, "probes.json")]);
+      return parseMenu(await readJson(path.join(out, "menu.json")));
+    };
+    const pinned = await measure("--repo", repo, "--commit", "HEAD");
+    expect(pinned.skills.find(({ id }) => id === "plant-out")?.references.map((file) => file.path)).toEqual(["references/hardening.md"]);
+    const plain = await measure("--root", await workspace(GARDEN));
+    expect(pinned.skills).toEqual(plain.skills);
+    expect(pinned.source?.contentHash).toBe(plain.source?.contentHash ?? "");
+    expect(await readFile(path.join(repo, ".git/index"))).toEqual(before);
+  });
+
   test("writes packets apart from their keys, then compares with the answers", async () => {
     const out = await createTestFixtureRoot("catalog-routes-run-");
     const packets = path.join(out, "packets");
@@ -75,7 +96,7 @@ describe("catalog-routes command", () => {
     const summary = await runCatalogRoutes(["compare", ...inputs, "--choices", choices, "--out", path.join(out, "report.json"), "--summary", path.join(out, "summary.txt")]);
     expect(summary).toContain("Offline simulation. No agent was activated");
     expect(summary).toContain("recorded:unsure (recorded), 10 requests");
-    expect(summary).toContain("0 match, 0 wrong, 0 not in menu, 0 newly offered, 0 explicit-only, 10 unknown, 0 missing");
+    expect(summary).toContain("0 match, 0 wrong, 0 not in menu, 0 newly offered, 0 newly hidden, 0 explicit-only, 10 unknown, 0 missing");
     expect(await readFile(path.join(out, "summary.txt"), "utf8")).toBe(summary);
     const report = JSON.stringify(await readJson(path.join(out, "report.json")));
     expect(report).toContain('"agentActivated":false');
@@ -89,6 +110,28 @@ describe("catalog-routes command", () => {
 
     await expect(runCatalogRoutes(["compare", ...inputs, "--grade", "yes", "--out", "x"])).rejects.toThrow(/unknown flag `--grade`/u);
     await expect(runCatalogRoutes(["run"])).rejects.toThrow(/usage:/u);
+  });
+
+  test("packet takes back answers for either stage and refuses stale ones", async () => {
+    const out = await createTestFixtureRoot("catalog-routes-stale-");
+    const packets = path.join(out, "packets");
+    const flags = ["--out-dir", packets, "--key-dir", path.join(out, "keys")];
+    const input = await kitchen();
+    const save = async (name: string, choices: unknown) => {
+      await writeFile(path.join(out, name), JSON.stringify(choices));
+      return ["--choices", path.join(out, name)];
+    };
+    const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
+    const skills = await save("skills.json", first);
+    const files = await save("files.json", answer(referencePacketFor(input, "kitchen-v2", first), { "shared-02": "none" }));
+    const stale = await save("stale.json", { ...first, packet: "0".repeat(64), reviewer: "reviewer-b" });
+    await expect(runCatalogRoutes(["packet", ...inputs, ...skills, ...stale, ...flags])).rejects.toThrow(/choices from `reviewer-b` answer packet 000000000000, which these menus and requests do not produce/u);
+    await expect(runCatalogRoutes(["packet", ...inputs, ...files, ...flags])).rejects.toThrow(/no skill-stage file from the same reviewer/u);
+    // A refused run writes nothing.
+    await expect(readdir(packets)).rejects.toThrow();
+    for (const given of [skills, [...skills, ...files]]) {
+      expect(await runCatalogRoutes(["packet", ...inputs, ...given, ...flags])).toContain("packet-3d9498e703f3.reference.json: menu kitchen-v2, reference stage, 3 requests");
+    }
   });
 
   test("menus that share a packet share one key that lists them all", async () => {

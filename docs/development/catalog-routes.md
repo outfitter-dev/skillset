@@ -49,7 +49,13 @@ Requests are written against one baseline menu. For every other menu, a mapping 
 
 A request whose expected skill the mapping doesn't place is an error. So is a mapping that disagrees with the menu, such as a kept skill the menu lacks or a merged skill it still has.
 
+A split skill whose id is still in the menu has to be one of its own parts. Otherwise the mapping is refused, because it would hide what happened to the skill that stayed.
+
+When a kept or renamed skill moved the file a request expects, give the request its own destination under `requests`: the same skill, with the file's new path or with no file. A kept, renamed, or merged skill can't send a request to any other skill this way, and a request whose skill was removed can't have its own destination.
+
 A request that expects a file of a merged skill needs its own destination, because the merge would otherwise drop that file or replace it with the skill's `reference`. A request that expects `none` can't have a destination of its own.
+
+A destination of its own may leave out the file that the request expects of the baseline skill. The comparison accepts that and lists the request under `droppedFiles` for the menu, in the report and the summary, because the request then no longer counts under next reference.
 
 When a request also carries an expectation written for a menu, under `authored`, the mapping has to arrive at the same skill, and an expectation written for the baseline has to agree with the request's own. The menu has to be one that was given or that a mapping names.
 
@@ -57,10 +63,10 @@ When a request also carries an expectation written for a menu, under `authored`,
 
 The report gives five measures for each menu, judge, and request group. They are never added into one number, because a menu can improve one and worsen another.
 
-1. **Top-level selection** is whether the judge chose the expected skill from the menu. The outcomes are `match`, `newly-offered`, `wrong`, `not-in-menu`, `explicit-only`, `unknown`, and `missing`.
-2. **Next reference** applies when the expected route needs a file. `reached` is the right file. `skipped` is the right skill opened without it, which is a failure of its own: a rename request that reaches the merged skill but not its rename playbook counts here. `wrong` is another file, and `blocked` means the expected skill was never opened.
+1. **Top-level selection** is whether the judge chose the expected skill from the menu. The outcomes are `match`, `newly-offered`, `newly-hidden`, `wrong`, `not-in-menu`, `explicit-only`, `unknown`, and `missing`.
+2. **Next reference** applies when the expected route needs a file. `reached` is the right file. `skipped` is the right skill opened without it, which is a failure of its own: a rename request that reaches the merged skill but not its rename playbook counts here. `wrong` is another file, and `blocked` means the expected skill was never opened. Ties between files are counted only for the requests that need one.
 3. **Unavailable handoffs** counts requests whose loaded text names, in a code span, a skill that another compared menu has and this one lacks. A name counts when it is the bare id or a qualified form of it: `/skill`, `$skill`, `plugin:skill`, or `/plugin:skill`. Paths, package scopes, and environment variables don't count. Requests whose loaded text is unknown are counted beside the total, because a handoff in that text would go unseen. The menu also lists every such name in its text.
-4. **Explicit-only exclusions** lists skills only a person can invoke. A menu never offers them. A request that expects one has `none` as its right answer, and a choice that names one is counted as `explicit-only`, not as a match. The report also lists every skill that was explicit-only in the baseline and that this menu offers to a model, whether it was kept, renamed, merged, or split, with the requests that expect it. For those requests, choosing the skill or choosing `none` is `newly-offered` and never a `match`, because each answer is right by one menu and wrong by the other. A deliberate merge is listed too, and the reader decides whether it was intended.
+4. **Explicit-only exclusions** lists skills only a person can invoke. A menu never offers them. A request that expects one has `none` as its right answer, and a choice that names one is counted as `explicit-only`, not as a match. The report also lists every skill that was explicit-only in the baseline and that this menu offers to a model, whether it was kept, renamed, merged, or split, with the requests that expect it. For those requests, choosing the skill or choosing `none` is `newly-offered` and never a `match`, because each answer is right by one menu and wrong by the other. A deliberate merge is listed too, and the reader decides whether it was intended. The report lists the opposite change the same way: every skill the baseline offers to a model that only a person can invoke in this menu, with the requests that expect it. For those requests, choosing `none` is `newly-hidden` and never a `match`, because the menu lost a route the baseline had. Naming the hidden skill stays `explicit-only`, because the menu never offered it.
 5. **Content loaded** is counted in characters, as [lint facts](features/lint-facts.md#values) count them. The menu is the descriptions of the offered skills, counted once. The entry body and the opened file are summed over the requests of the group, so a file counts once for each request that loads it. `oncePerGroup` gives the size of the same bodies and files with each counted once for the whole group.
 
 ### What the Numbers Don't Mean
@@ -81,7 +87,7 @@ The **recorded judge** replays a reviewer's choices. `packet` writes a blinded p
 
 A reviewer answers in two stages, as an agent sees a skill's files only after opening the skill. The `skill` packet asks for a skill id, `none`, or `unknown`. Run `packet` again with those answers to write the `reference` packet, which shows each request only the files of the skill that reviewer chose.
 
-Choices name the hash of the packet they answer. `compare` derives the packets again from the current inputs and refuses choices that answer any other packet, so an answer can't outlive the menu or the requests it was given for. Both stages of one judge have to come from the same reviewer. A `note` beside a choice appears in the report file, on the row of its request.
+Choices name the hash of the packet they answer. `compare` and `packet` derive the packets again from the current inputs and refuse choices that answer any other packet, so an answer can't outlive the menu or the requests it was given for. Both stages of one judge have to come from the same reviewer. A `note` beside a choice appears in the report file, on the row of its request.
 
 ## Run It
 
@@ -106,7 +112,7 @@ Give each reviewer one file from `packets/` and nothing else. A reviewer who has
 }
 ```
 
-Pass every answer file with `--choices`, to `packet` for the second stage and to `compare` for the report.
+Pass every answer file with `--choices`, to `packet` for the second stage and to `compare` for the report. Both commands refuse an answer file that no current packet matches, and a reference-stage file without the skill-stage file of the same reviewer. `packet` then writes nothing.
 
 To compare real catalogs, measure each one from its commit and find the requests they share:
 
@@ -115,7 +121,7 @@ bun scripts/catalog-routes.ts snapshot --id before --label "Before" --repo <repo
 bun scripts/catalog-routes.ts shared --baseline before.probes.json --other after.probes.json --out shared.requests.json
 ```
 
-`snapshot` reads the commit, not the checkout, and records the commit, its tree, and a hash of every rendered file a field of the menu was read from. Use `--root <dir>` instead of `--repo` and `--commit` to measure a working tree. Keep the inputs and results of a private catalog outside this repository.
+`snapshot` reads the commit, not the checkout. It writes out every file of the commit with the bytes Git stores, so Git attributes such as `export-ignore` and line-ending settings change nothing. A submodule is left as an empty directory, and a file kept in Git LFS is its pointer. The menu records the commit, its tree, and a hash of every rendered file a field of the menu was read from. Use `--root <dir>` instead of `--repo` and `--commit` to measure a working tree. Keep the inputs and results of a private catalog outside this repository.
 
 ## Add a Menu
 
@@ -130,4 +136,4 @@ bun scripts/catalog-routes.ts shared --baseline before.probes.json --other after
 bun run test:focused -- scripts/__tests__/catalog-routes
 ```
 
-The tests under `scripts/__tests__/catalog-routes/` cover each measure with a negative control: a wrong skill, the right skill without its file, a handoff to a missing skill, an explicit-only skill chosen, a stale packet, unknown and missing choices, an unplaced expectation, an explicit-only skill that a later menu offers, and a request that shares words with the wrong skill.
+The tests under `scripts/__tests__/catalog-routes/` cover each measure with a negative control: a wrong skill, the right skill without its file, a handoff to a missing skill, an explicit-only skill chosen, a stale packet, unknown and missing choices, an unplaced expectation, an explicit-only skill that a later menu offers, an offered skill that a later menu hides, a file dropped by a request's own destination, a commit with `export-ignore` paths, and a request that shares words with the wrong skill.

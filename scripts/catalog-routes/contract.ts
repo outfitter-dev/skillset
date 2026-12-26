@@ -102,7 +102,7 @@ export type SkillMapping =
 
 export interface Mapping {
   readonly from: string;
-  /** Destination for one request, required where its skill was split and allowed where it was merged. */
+  /** Destination for one request, required where its skill was split and allowed where it was kept, renamed or merged. */
   readonly requests: Readonly<Record<string, Expectation>>;
   readonly schema: typeof MAPPING_SCHEMA;
   readonly skills: Readonly<Record<string, SkillMapping>>;

@@ -1,6 +1,6 @@
 import type { RequestOrigin } from "./contract";
-import { isNewlyOffered } from "./mapping";
-import type { ExpectedContent, Measures, MenuReport, Report, Row } from "./report";
+import { isNewlyHidden, isNewlyOffered } from "./exposure";
+import type { ExpectedContent, ExposureReport, Measures, MenuReport, Report, Row } from "./report";
 
 const GROUPS: readonly { readonly origin: RequestOrigin; readonly title: string }[] = [
   { origin: "shared", title: "Shared requests" },
@@ -22,7 +22,7 @@ function measures(judge: string, value: Measures): string[] {
   const { content, explicitOnly, handoffs, reference, selection } = value;
   return [
     `  ${judge}, ${value.requests} requests`,
-    `    1. Top-level selection: ${selection.match} match, ${selection.wrong} wrong, ${selection["not-in-menu"]} not in menu, ${selection["newly-offered"]} newly offered, ` +
+    `    1. Top-level selection: ${selection.match} match, ${selection.wrong} wrong, ${selection["not-in-menu"]} not in menu, ${selection["newly-offered"]} newly offered, ${selection["newly-hidden"]} newly hidden, ` +
       `${selection["explicit-only"]} explicit-only, ${selection.unknown} unknown, ${selection.missing} missing ` +
       `(${selection.ties} ties, ${selection.matchedByTieBreak} matched only by the tie-break)`,
     `    2. Next reference: ${reference.required} needed one: ${reference.reached} reached, ${reference.skipped} right skill without it, ` +
@@ -32,7 +32,7 @@ function measures(judge: string, value: Measures): string[] {
       (handoffs.skills.length === 0 ? "" : ` (${some(handoffs.skills)})`) +
       `, requests whose loaded text is unknown ${handoffs.unknownRequests}`,
     `    4. Explicit-only: chosen though never offered ${explicitOnly.chosen}, requests that expect one ${explicitOnly.expected}, ` +
-      `requests that expect one this menu now offers ${explicitOnly.newlyOffered}`,
+      `requests that expect one this menu now offers ${explicitOnly.newlyOffered}, requests that expect one the baseline offers ${explicitOnly.newlyHidden}`,
     `    5. Content loaded: ${loaded(content)} (${content.unknownRequests} requests unknown and left out)`,
   ];
 }
@@ -40,7 +40,8 @@ function measures(judge: string, value: Measures): string[] {
 function describeRow(row: Row): string {
   const expect = row.expected.expect;
   const route = expect.kind === "none" ? "none" : `${expect.skill}${expect.reference === undefined ? "" : ` + ${expect.reference}`}`;
-  const wanted = row.expected.explicitOnly && expect.kind === "skill" ? `none (${expect.skill} is explicit-only)`
+  const wanted = isNewlyHidden(row.expected) && expect.kind === "skill" ? `none (${expect.skill} is explicit-only here, offered in the baseline)`
+    : row.expected.explicitOnly && expect.kind === "skill" ? `none (${expect.skill} is explicit-only)`
     : isNewlyOffered(row.expected) ? `${route} (explicit-only in the baseline, offered here)`
     : route;
   const chose = row.choice === undefined ? "missing" : row.choice.kind === "skill" ? row.choice.skill : row.choice.kind;
@@ -48,6 +49,12 @@ function describeRow(row: Row): string {
   const tie = (row.ties.length > 1 ? ` [tie: ${row.ties.join(", ")}]` : "") +
     (row.referenceTies.length > 1 ? ` [reference tie: ${row.referenceTies.join(", ")}]` : "");
   return `      ${row.request}: wanted ${wanted}, chose ${chose}${file}: ${row.selection}, reference ${row.reference}${tie}`;
+}
+
+function exposure(title: string, { requests, skills }: ExposureReport): string {
+  const named = (names: readonly string[], separator: string) => (names.length === 0 ? "" : ` (${names.join(separator)})`);
+  return `  ${title}: ${skills.length} skills${named(skills.map(({ skill, to }) => `${skill} as ${to.join(", ")}`), "; ")}, ` +
+    `${requests.length} requests${named(requests, ", ")}.`;
 }
 
 function menu(report: MenuReport, counts: Report["requests"]): string[] {
@@ -61,9 +68,12 @@ function menu(report: MenuReport, counts: Report["requests"]): string[] {
       `Explicit-only and left off the menu: ${report.size.explicitOnly.join(", ") || "none"}.`,
     `  Stale handoffs in the text: ${report.handoffs.length === 0 ? "none" : report.handoffs.map(({ names, reference, skill }) => `${skill}${reference === undefined ? "" : `/${reference}`} names ${some(names)}`).join("; ")}.`,
   ];
-  const { requests, skills } = report.newlyOffered;
-  lines.push(`  Explicit-only in the baseline and offered here: ${skills.length} skills${skills.length === 0 ? "" : ` (${skills.map(({ skill, to }) => `${skill} as ${to.join(", ")}`).join("; ")})`}, ` +
-    `${requests.length} requests${requests.length === 0 ? "" : ` (${requests.join(", ")})`}.`);
+  lines.push(exposure("Explicit-only in the baseline and offered here", report.newlyOffered));
+  lines.push(exposure("Offered in the baseline and explicit-only here", report.newlyHidden));
+  if (report.droppedFiles.length > 0) {
+    const dropped = report.droppedFiles.map(({ reference, request, skill }) => `${request} no longer needs ${skill}/${reference}`);
+    lines.push(`  Files dropped by a request's own destination: ${dropped.join("; ")}.`);
+  }
   if (report.unmappedSkills.length > 0) lines.push(`  Baseline skills the mapping does not place: ${report.unmappedSkills.join(", ")}.`);
   for (const { origin, title } of GROUPS) {
     if (counts[origin] === 0) continue;

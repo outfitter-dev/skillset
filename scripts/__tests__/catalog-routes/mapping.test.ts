@@ -56,7 +56,7 @@ describe("destination mapping", () => {
     const { "shared-06": _dropped, ...requests } = mapping.requests;
     expect(() => resolve(input, { ...mapping, requests })).toThrow(/was split in menu `kitchen-v2`. Give the request its own destination: bookings or complaints/u);
     expect(() => resolve(input, { ...mapping, requests: { ...requests, "shared-06": { kind: "skill", skill: "pantry" } } })).toThrow(/not one of the parts/u);
-    expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "shared-03": { kind: "skill", skill: "pantry" } } })).toThrow(/was not split or merged/u);
+    expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "shared-08": { kind: "skill", skill: "pantry" } } })).toThrow(/`tasting-notes` was removed/u);
     expect(() => resolve(input, { ...mapping, requests: { ...mapping.requests, "shared-99": { kind: "skill", skill: "bookings" } } })).toThrow(/no request is called `shared-99`/u);
   });
 
@@ -67,6 +67,8 @@ describe("destination mapping", () => {
       ["allergen-check", { kind: "renamed", to: "pantry" }, /is renamed, but the menu still has it/u],
       ["allergen-check", { kind: "merged", to: "pantry" }, /is merged, but the menu still has it/u],
       ["stock-count", { kind: "renamed", to: "larder" }, /names `larder`, which menu `kitchen-v2` does not have/u],
+      ["front-desk", { kind: "split", to: [{ kind: "skill", skill: "larder" }, { kind: "skill", skill: "bookings" }, { kind: "skill", skill: "complaints" }] }, /`front-desk` names `larder`, which menu `kitchen-v2` does not have/u],
+      ["front-desk", { kind: "split", to: [{ kind: "skill", reference: "references/missing.md", skill: "bookings" }] }, /`front-desk` names `references\/missing.md`, which `bookings`/u],
       ["prep-list", { kind: "merged", reference: "references/missing.md", to: "run-service" }, /names `references\/missing.md`, which `run-service`/u],
     ];
     for (const [id, entry, message] of cases) {
@@ -125,6 +127,16 @@ describe("destination mapping", () => {
     expect(() => resolve(withFile("shared-01"), { ...mapping, requests: { ...mapping.requests, "shared-01": { kind: "skill", skill: "pantry" } } })).toThrow(/goes to pantry, but `prep-list` was merged into `run-service`/u);
   });
 
+  test("a split may keep the source id only as one of its parts", async () => {
+    const parts = (...ids: readonly string[]): SkillMapping => ({ kind: "split", to: ids.map((skill) => ({ kind: "skill" as const, skill })) });
+    const unnamed = await withSkill("close-down", parts("bookings", "run-service"));
+    const others = { ...unnamed.input, requests: unnamed.input.requests.filter(({ id }) => id !== "shared-09") };
+    // No request expects the skill, so nothing else would show that the menu still has it.
+    expect(() => resolve(others, unnamed.mapping)).toThrow(/`close-down` is split, but the menu still has it and no part names it/u);
+    const named = await withSkill("close-down", parts("close-down", "run-service"));
+    expect(resolve(others, named.mapping).destinations.size).toBe(12);
+  });
+
   test("a request that expects none cannot be given a destination", async () => {
     const input = await kitchen();
     const [mapping] = input.mappings;
@@ -154,7 +166,7 @@ describe("destination mapping", () => {
   });
 
   test("a request without a destination throws", () => {
-    expect(() => destinationOf({ destinations: new Map(), newlyOffered: [], unmappedSkills: [] }, "shared-01")).toThrow(/request `shared-01` has no destination/u);
+    expect(() => destinationOf({ destinations: new Map(), droppedFiles: [], newlyHidden: [], newlyOffered: [], unmappedSkills: [] }, "shared-01")).toThrow(/request `shared-01` has no destination/u);
   });
 
   test("an expectation written for a menu nobody names, or against the baseline, is refused", async () => {

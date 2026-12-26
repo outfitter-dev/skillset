@@ -3,15 +3,16 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { gitReadOnlyEnv } from "@skillset/core/internal/git-env";
 import { isPathInside } from "@skillset/core/internal/path";
 
+import { checkOutCommit } from "./checkout";
 import { compareMenus } from "./compare";
 import { CatalogRouteError, type ChoiceFile } from "./contract";
 import { resolveMenus } from "./menus";
 import { mergeSealed, referencePacket, skillPacket } from "./packet";
 import { parseChoices, parseMapping, parseMenu, parseProbes, parseRequests, requestsJson } from "./parse";
 import { parseJson } from "./parse-fields";
+import { recordedJudges } from "./recorded";
 import { renderReport } from "./render";
 import type { CompareInput, InputFile } from "./report";
 import { sharedRequests } from "./shared";
@@ -74,25 +75,11 @@ async function write(file: string, value: unknown): Promise<void> {
   await writeFile(file, typeof value === "string" ? value : `${JSON.stringify(value, null, 2)}\n`);
 }
 
-async function git(repo: string, ...args: readonly string[]): Promise<string> {
-  const child = Bun.spawn(["git", "-C", repo, ...args], { env: gitReadOnlyEnv(), stderr: "pipe", stdin: "ignore", stdout: "pipe" });
-  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  if (code !== 0) throw new CatalogRouteError(`catalog-routes: git ${args.join(" ")} failed: ${stderr.trim()}`);
-  return stdout.trim();
-}
-
 /** Read the commit itself, never the checkout, so local edits cannot enter a pinned menu. */
 async function snapshotCommit(repo: string, rev: string, options: Omit<SnapshotOptions, "root">): Promise<Snapshot> {
-  const commit = await git(repo, "rev-parse", "--verify", `${rev}^{commit}`);
-  const tree = await git(repo, "rev-parse", "--verify", `${commit}^{tree}`);
   const scratch = await mkdtemp(path.join(tmpdir(), "catalog-routes-"));
   try {
-    const root = path.join(scratch, "tree");
-    await mkdir(root);
-    await git(repo, "archive", "--format=tar", `--output=${path.join(scratch, "tree.tar")}`, commit);
-    const tar = Bun.spawn(["tar", "-xf", path.join(scratch, "tree.tar"), "-C", root], { stdin: "ignore", stderr: "pipe" });
-    if ((await tar.exited) !== 0) throw new CatalogRouteError(`catalog-routes: could not unpack ${commit}: ${await new Response(tar.stderr).text()}`);
-    return await snapshotWorkspace({ ...options, commit, root, tree });
+    return await snapshotWorkspace({ ...options, ...(await checkOutCommit(repo, rev, scratch)) });
   } finally {
     await rm(scratch, { force: true, recursive: true });
   }
@@ -166,7 +153,10 @@ async function separateDirectories(packets: string, keys: string): Promise<void>
 async function packet(flags: Flags): Promise<string> {
   const [packets, keys] = [one(flags, "out-dir"), one(flags, "key-dir")];
   const input = await inputs(flags);
-  const sealed = resolveMenus(input).flatMap(({ menu, resolved }) => {
+  const placed = resolveMenus(input);
+  // The same check `compare` makes: every choices file has to answer a packet these inputs produce.
+  recordedJudges(placed, input.requests, input.choices ?? []);
+  const sealed = placed.flatMap(({ menu, resolved }) => {
     const first = skillPacket(menu, input.requests, resolved);
     const answered = (input.choices ?? []).filter((file) => file.packet === first.packet.hash);
     return [first, ...answered.map((file) => referencePacket(menu, input.requests, resolved, file))];

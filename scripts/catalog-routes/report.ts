@@ -1,14 +1,17 @@
 import type { ChoiceFile, Expectation, Judge, Menu, MenuSource, ReferenceChoice, RequestOrigin, SkillChoice } from "./contract";
 import { REPORT_SCHEMA } from "./contract";
-import type { Destination, NewlyOffered } from "./mapping";
+import type { ExposureChange } from "./exposure";
+import type { Destination, DroppedFile } from "./mapping";
 import type { MenuInput } from "./menus";
 
 /**
  * `newly-offered` stands in for `match` when only a person could invoke the
  * skill in the baseline and this menu offers it. Choosing the skill, or none,
  * is then right by one menu and wrong by the other, so the reader decides.
+ * `newly-hidden` stands in for `match` when the baseline offers the skill and
+ * only a person can invoke it here, so none is the only right answer left.
  */
-export type SelectionOutcome = "explicit-only" | "match" | "missing" | "newly-offered" | "not-in-menu" | "unknown" | "wrong";
+export type SelectionOutcome = "explicit-only" | "match" | "missing" | "newly-hidden" | "newly-offered" | "not-in-menu" | "unknown" | "wrong";
 
 /** `skipped` is the right skill opened without the file the request needs. */
 export type ReferenceOutcome = "blocked" | "missing" | "not-in-skill" | "not-required" | "reached" | "skipped" | "unknown" | "wrong";
@@ -61,6 +64,8 @@ export interface Measures {
   readonly explicitOnly: {
     readonly chosen: number;
     readonly expected: number;
+    /** Requests whose skill the baseline offers and only a person can invoke here, whatever the judge chose. */
+    readonly newlyHidden: number;
     /** Requests whose skill was explicit-only in the baseline and is offered here, whatever the judge chose. */
     readonly newlyOffered: number;
   };
@@ -73,6 +78,7 @@ export interface Measures {
   readonly reference: Readonly<Record<Exclude<ReferenceOutcome, "not-required">, number>> & {
     readonly reachedByTieBreak: number;
     readonly required: number;
+    /** Ties between files on the requests that need one. */
     readonly ties: number;
   };
   readonly requests: number;
@@ -99,8 +105,16 @@ export interface ExpectedContent extends SummedContent {
   readonly menuCharacters: number;
 }
 
+/** Skills whose exposure to a model changed since the baseline, and the requests that expect them. */
+export interface ExposureReport {
+  readonly requests: readonly string[];
+  readonly skills: readonly ExposureChange[];
+}
+
 export interface MenuReport {
   readonly agreement: readonly Agreement[];
+  /** Requests whose own destination in the mapping needs no file, though the baseline expects one. */
+  readonly droppedFiles: readonly DroppedFile[];
   /** What the expected routes would load, whatever any judge chose. */
   readonly expectedContent: Readonly<Record<RequestOrigin, ExpectedContent>>;
   readonly handoffs: readonly { readonly names: readonly string[]; readonly reference?: string; readonly skill: string }[];
@@ -108,8 +122,10 @@ export interface MenuReport {
   readonly judges: readonly JudgeReport[];
   readonly kind: Menu["kind"];
   readonly label: string;
-  /** Skills only a person could invoke in the baseline that this menu offers, and the requests that expect them. */
-  readonly newlyOffered: { readonly requests: readonly string[]; readonly skills: readonly NewlyOffered[] };
+  /** Skills the baseline offers that only a person can invoke in this menu. */
+  readonly newlyHidden: ExposureReport;
+  /** Skills only a person could invoke in the baseline that this menu offers. */
+  readonly newlyOffered: ExposureReport;
   readonly size: {
     readonly explicitOnly: readonly string[];
     readonly menuCharacters: number;

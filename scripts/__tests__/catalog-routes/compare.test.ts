@@ -122,7 +122,7 @@ describe("catalog route comparison", () => {
     const offered = await reviewed({ ...CAREFUL_V2, "shared-09": "close-down" });
     expect(rowOf(offered, "kitchen-v2", RECORDED, "shared-09").selection).toBe("explicit-only");
     const { explicitOnly, selection } = judgeOf(offered, "kitchen-v2", RECORDED).groups.shared;
-    expect(explicitOnly).toEqual({ chosen: 1, expected: 1, newlyOffered: 0 });
+    expect(explicitOnly).toEqual({ chosen: 1, expected: 1, newlyHidden: 0, newlyOffered: 0 });
     expect(selection.match).toBe(9);
   });
 
@@ -181,6 +181,30 @@ describe("catalog route comparison", () => {
     const { reference } = judgeOf(report, "kitchen-v2", "lexical").groups.shared;
     expect(reference).toMatchObject({ reachedByTieBreak: 1, ties: 1 });
     expect(renderReport(report)).toContain("(1 ties, 1 reached only by the tie-break)");
+  });
+
+  test("a tie between files is not counted for a request that needs none", async () => {
+    const input = withSkills(await kitchen(), "kitchen-v2", (skill) =>
+      skill.id === "run-service" ? { ...skill, references: skill.references.map((reference) => ({ ...reference, cue: "Open something." })) } : skill);
+    // This request expects `run-service` alone, and its words fit both files equally.
+    const requests = input.requests.map((request) => (request.id === "shared-10" ? { ...request, prompt: "Run a service: open something." } : request));
+    const report = compareMenus({ ...input, requests });
+    const row = rowOf(report, "kitchen-v2", "lexical", "shared-10");
+    expect(row.referenceTies).toEqual(["references/prep-list.md", "references/relabel-sweep.md"]);
+    expect(row.reference).toBe("not-required");
+    const { reference } = judgeOf(report, "kitchen-v2", "lexical").groups.shared;
+    expect(reference).toMatchObject({ reachedByTieBreak: 0, required: 2, ties: 0 });
+    expect(renderReport(report)).toContain("(0 ties, 0 reached only by the tie-break)");
+  });
+
+  test("two skills with a file of the same name are two files in the group's size", async () => {
+    const guide = (characters: number) => [{ characters, cue: "", namedIds: [], path: "references/guide.md" }];
+    const sizes: Readonly<Record<string, number>> = { "allergen-check": 30, "stock-count": 7 };
+    const input = withSkills(await kitchen(), "kitchen-v1", (skill) => (sizes[skill.id] === undefined ? skill : { ...skill, references: guide(sizes[skill.id] ?? 0) }));
+    const requests = input.requests.map((request) =>
+      request.expect.kind === "skill" && sizes[request.expect.skill] !== undefined ? { ...request, expect: { ...request.expect, reference: "references/guide.md" } } : request);
+    const [baseline] = compareMenus({ ...input, menus: input.menus.filter(({ id }) => id === "kitchen-v1"), requests }).menus;
+    expect(baseline?.expectedContent.shared).toMatchObject({ oncePerGroup: { referenceCharacters: 37 }, referenceCharacters: 37 });
   });
 
   test("a qualified handoff counts when its bare id is a skill some menu knows", async () => {
