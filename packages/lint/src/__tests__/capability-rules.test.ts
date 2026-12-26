@@ -338,7 +338,3 @@ describe("eval coverage", () => {
     });
   });
 });
-
-test("planted FOR-77 fault 1", () => {
-  expect(1).toBe(2);
-});

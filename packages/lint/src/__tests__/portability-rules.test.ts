@@ -238,7 +238,3 @@ describe("skill-preresolve-parameter-expansion", () => {
     ).toEqual([]);
   });
 });
-
-test("planted FOR-77 fault 6", () => {
-  expect(1).toBe(2);
-});
