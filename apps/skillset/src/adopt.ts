@@ -6,6 +6,7 @@ import { preflightAdoptionSkills, type SkillCoalescingDecision } from "./adopt-s
 import type { PreparedImportBatch } from "./import-prepared-batch";
 import { qualifyMcpDependencySources, type McpDependencySource } from "@skillset/core/internal/adoption-mcp-dependencies";
 import { qualifyRuntimeReferenceSources, type RuntimeReferenceSource } from "@skillset/core/internal/adoption-runtime-references";
+import { qualifyManifestScopeSources, type ManifestScopeSource } from "@skillset/core/internal/adoption-manifest-scope";
 import { manifestIdentityComparison, qualifyManifestIdentityRoundTrips, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
 import { buildSkillsetResultWithAuthority } from "@skillset/core/internal/build";
 import { isPathInside } from "@skillset/core/internal/path";
@@ -112,6 +113,7 @@ export interface AdoptImportResult {
   readonly mcpDependencySources?: readonly McpDependencySource[];
   readonly nativeHookSources?: readonly NativeHookFindingSource[];
   readonly runtimeReferenceSources?: readonly RuntimeReferenceSource[];
+  readonly manifestScopeSources?: readonly ManifestScopeSource[];
   readonly baselinePaths: readonly string[];
   readonly candidate: SetupImportCandidate;
   /** Rule destination relative to the root (e.g. `.skillset/rules/agents.md`). */
@@ -502,6 +504,7 @@ async function adoptResolvedRoot(
           const recorded = await recordImportedFindings(init.rootPath, {
             mcpDependencies: qualifyMcpDependencySources(imports.flatMap((entry) => entry.mcpDependencySources ?? []), projectionGraph, build),
             runtimeReferences: qualifyRuntimeReferenceSources(imports.flatMap((entry) => entry.runtimeReferenceSources ?? []), projectionGraph, build),
+            manifestScopes: qualifyManifestScopeSources(imports.flatMap((entry) => entry.manifestScopeSources ?? []), projectionGraph, build),
           });
           migrationFlags = [...migrationFlags, ...recorded.flags];
           migrationWritePaths = [...new Set([...migrationWritePaths, ...recorded.writtenPaths])];
@@ -661,6 +664,7 @@ async function importCandidate(
       frontmatterSources: batch.imports.flatMap((report) => report.frontmatterSources ?? []),
       mcpDependencySources: batch.imports.flatMap((report) => report.mcpDependencySources ?? []),
       runtimeReferenceSources: batch.imports.flatMap((report) => report.runtimeReferenceSources ?? []),
+      manifestScopeSources: batch.imports.flatMap((report) => report.manifestScopeSources ?? []),
       nativeHookSources: batch.imports.flatMap((report) => report.nativeHookSources ?? []),
       ok: true,
       units,
@@ -688,6 +692,7 @@ async function importCandidate(
       frontmatterSources: partialImports.flatMap((report) => report.frontmatterSources ?? []),
       mcpDependencySources: partialImports.flatMap((report) => report.mcpDependencySources ?? []),
       runtimeReferenceSources: partialImports.flatMap((report) => report.runtimeReferenceSources ?? []),
+      manifestScopeSources: partialImports.flatMap((report) => report.manifestScopeSources ?? []),
       nativeHookSources: partialImports.flatMap((report) => report.nativeHookSources ?? []),
       ok: false,
       units: adoptedUnits(rootPath, candidate, partialImports),

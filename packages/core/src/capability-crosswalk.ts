@@ -591,8 +591,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed runtime reference capture after the hook boundary. It reads staged files only; Claude name and description qualification is unchanged.
-      "sha256:0518a57f45ced8140217f3c6ce7b7f3539bedde6e86c8c30e04b547ae895801b",
+      // Reviewed runtime reference and manifest scope capture after the hook boundary. Both read staged files only; Claude name and description qualification is unchanged.
+      "sha256:cd307f9c17f70737a6d0f945448e99b278d7aaeb719995d23e340cb0080fdcc4",
     path: "apps/skillset/src/import.ts",
   },
   {
@@ -602,8 +602,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed runtime reference findings recorded beside MCP findings after the same isolated build. The identity proof is unchanged.
-      "sha256:6ffe3ffef86adc11220c77fc657f562bd505c3ac3a733241d8f15f5bd3f38005",
+      // Reviewed runtime reference and manifest scope findings recorded beside MCP findings after the same isolated build. The identity proof is unchanged.
+      "sha256:6ff9b8bc072f415ef1008020132e5b2f7ab4dd4a2ba95409a4f7cb287f2b760b",
     path: "apps/skillset/src/adopt.ts",
   },
   {
@@ -624,8 +624,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the added runtime reference paragraph. Manifest identity guidance is unchanged.
-      "sha256:ae280dea5257d10ebe8d626bfd9b02758fb11fb91c7e38863292620f030c55d6",
+      // Reviewed the added runtime reference and manifest scope paragraphs. Manifest identity guidance is unchanged.
+      "sha256:e873b291a5e1b61c1a220b93c0b1e1ed74ee6edcbf1b63caeb88d3e2cdd26740",
     path: "docs/guides/importing.md",
   },
   {
