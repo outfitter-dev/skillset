@@ -28,6 +28,7 @@ import {
 
 import { publishAtomicFile } from "./atomic-file-publication";
 import { InputValidationError } from "./input-validation-error";
+import { withLintAdoptionLock, type LintAdoptionLockTestHooks } from "./lint-adoption-lock";
 import { compareFindings } from "./lint-draft-matches";
 import { lintObserved, observeForLint } from "./lint-operation";
 import { loadLintPackage, PACKAGE_MANIFESTS } from "./lint-package-files";
@@ -50,9 +51,11 @@ export interface LintDraftRequest {
   readonly rules?: readonly string[];
 }
 
-/** Stops an adoption between its last read and its write. For tests of that moment. */
+/** Stops an adoption just before its last read, or between that and its write. For tests of those moments. */
 export interface LintDraftTestHooks {
+  readonly afterCheck?: () => Promise<void> | void;
   readonly beforeWrite?: () => Promise<void> | void;
+  readonly lock?: LintAdoptionLockTestHooks;
 }
 
 interface Draft {
@@ -189,7 +192,8 @@ export async function previewLintDraft(
         if ((await read(name) ?? null) !== text) throw changedDuring(name);
       }
       if (!isDeepStrictEqual(again, after)) throw changedDuring("a policy or package that the rules depend on");
-    });
+      await hooks.afterCheck?.();
+    }, hooks.lock);
     return { ...preview, adoption: { refusals: [], state: "adopted", written: [file] } };
   } catch (error) {
     if (!(error instanceof LintPolicyError)) throw error;
@@ -347,10 +351,25 @@ const changedDuring = (what: string): LintPolicyError =>
  * Replace the policy file in one step, so that a reader sees the old file or
  * the new one. The path must stay in the workspace with no link on the way.
  * `checkUnchanged` runs last, and throws when what was reviewed is no longer
- * there.
+ * there. No other adoption can write between the two, so the second of two
+ * at once sees the policy that the first one wrote.
  */
-async function writePolicy(rootPath: string, file: string, text: string, checkUnchanged: () => Promise<void>): Promise<void> {
-  const target = await prepareRepositoryMutationPath(rootPath, file, { createParents: false });
-  const mode = await stat(target.path).then(({ mode: bits }) => bits & 0o777, () => undefined);
-  await publishAtomicFile(target.path, text, { beforeRename: checkUnchanged, ...(mode === undefined ? {} : { mode }) });
+async function writePolicy(
+  rootPath: string,
+  file: string,
+  text: string,
+  checkUnchanged: () => Promise<void>,
+  hooks?: LintAdoptionLockTestHooks
+): Promise<void> {
+  await withLintAdoptionLock(rootPath, async ({ assertOwned }) => {
+    const target = await prepareRepositoryMutationPath(rootPath, file, { createParents: false });
+    const mode = await stat(target.path).then(({ mode: bits }) => bits & 0o777, () => undefined);
+    await publishAtomicFile(target.path, text, {
+      beforeRename: async () => {
+        await checkUnchanged();
+        await assertOwned();
+      },
+      ...(mode === undefined ? {} : { mode }),
+    });
+  }, hooks);
 }

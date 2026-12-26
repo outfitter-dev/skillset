@@ -448,7 +448,7 @@ skillset: preview only; to adopt these rules, run
 
 A preview writes nothing, runs nothing from the draft, and makes no network calls. `--adopt <rule>` tries only the rules you name, and can be repeated. `--json` gives the same report as data, with the schema `skillset.lint.draft@1`.
 
-For a heading, `through` lists only the includes whose file has it, and none when the skill writes the heading itself. For the size of a body it lists every include, because each one adds to the size. When the preview can't tell which include is behind a finding, as when a variable makes the heading, it says `this skill includes` for each of them instead.
+For a heading, `through` lists only the includes whose file has it, and none when the skill writes the heading itself. For the size of a body it lists every include, because each one adds to the size. When the preview can't tell which include is behind a finding, as when a variable makes the heading, it says `this skill includes` for each of them instead. It says both when a file has the heading but the body has it more often than the files account for.
 
 Some rules can't judge anything in a preview. `workspace/grant-widened` compares access with an earlier commit, which a preview doesn't have, and other rules may find nothing of the kind they judge. The preview says `not judged here` and why. That doesn't mean the rule would report nothing.
 
@@ -478,10 +478,13 @@ Adoption refuses, writes nothing, and exits `1` when:
 - the digest is missing, or anything it covers has changed since the preview
 - an example of a package that a selected rule comes from is wrong
 - the draft, a policy file, or a package changed just before the policy file was written
+- another adoption in the same workspace is running and doesn't finish within 10 seconds
 
 It exits `2` when a rule could not judge everything. The preview then says that the difference is not complete, shows the error when the workspace could not be rendered, and prints no digest. Fix what is incomplete first.
 
 Skillset can't edit every way of writing a policy without rewriting it. It says why and asks you to add the rules by hand when `rules` or `packages` has entries between braces or is an alias in YAML, when the setting it would replace has a comment or an anchor inside it, or when a JSON file has several entries on one line. It fills an empty `{}`. It refuses a policy file that isn't valid UTF-8.
+
+Adoptions in the same workspace take turns, so the second of two at once sees the policy that the first one wrote, and refuses. Review the preview again to adopt the rest.
 
 Running the same adoption again writes nothing and exits `0`, because the policy already says what the draft asks.
 

@@ -141,11 +141,13 @@ An expansion path is an include chain from the unit to a file that is behind the
 - For a finding that points at a shared file, each reader's chain to it.
 - For a description, a file count, or a finding about authored text, none.
 
-`possiblePaths` lists the unit's includes when the facts can't say which one is behind the finding. That is so for a heading that no file has as written, for one that the files have more often than the rendered body does, for a condition that holds because a heading is missing, and for the output rules. The text output words these as `this skill includes`, and not as `through`.
+`possiblePaths` lists the unit's includes when the facts can't say which one is behind the finding. That is so for a heading that no file has as written, for one that the skill's own text and the files have more often than the rendered body does, for a condition that holds because a heading is missing, and for the output rules. The text output words these as `this skill includes`, and not as `through`. When the rendered body has a heading more often than the text and the files do, a variable makes the rest: the files that have it are in `expansionPaths`, and the other includes are in `possiblePaths`.
 
 `parseLintPackage` and `loadLintPackage` take a reporter for example outcomes. With one, a wrong example is reported and the package still loads, which is how the preview can show what the rule would do. Without one, a wrong example is an error, as before.
 
 `editLintPolicy` splices entries into the text by position and reads the result back. It refuses when the result would not be exactly the old settings plus the new ones. The write goes through `prepareRepositoryMutationPath` and `publishAtomicFile`, so it stays inside the workspace, refuses links, and replaces the file in one step. Just before that step, adoption reads the draft and every policy file and package manifest in the digest again, loads the policy again, and refuses on any difference.
+
+`withLintAdoptionLock` in `packages/core/src/lint-adoption-lock.ts` holds a `withOwnedDirectoryLock` around that check and the write, so two adoptions can't both pass the check. The lock is `lint-adoption.lock` in the workspace's directory of the user's Skillset cache, keyed by the workspace's real path, so nothing about it is ever in the checkout. It is released on success and failure. One whose process has ended is taken over after 5 seconds without a heartbeat. One whose process is running never is, and the wait for it ends with an error after 10 seconds. Processes with different cache directories, or on different hosts, don't see each other's lock.
 
 `skillset trial` exits `0` for a preview that can be adopted, an adoption, or an adoption with nothing to write. It exits `1` when an example is wrong or adoption is refused, and `2` when the preview is incomplete.
 

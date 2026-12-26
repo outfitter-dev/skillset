@@ -157,7 +157,9 @@ const isCountRule = (ruleId: string): ruleId is keyof typeof countRules => Objec
  * The includes whose file has the heading that matched. They are known only
  * when the body has the heading at least as often as the skill's own text and
  * those files do. Otherwise some copy is not a heading there, as in a quote,
- * or a variable makes it, and which one it is can't be told.
+ * or a variable makes it, and which one it is can't be told. When the body has
+ * it more often than that, a variable makes the rest, and any include may be
+ * behind those too.
  */
 function suppliers(facts: LintFactSet, headings: IncludedHeadings, includes: readonly LintReferenceEdge[], unit: LintUnitSource, leaf: LintWhenLeaf): Behind {
   const countIn = (found: readonly LintHeading[] | undefined): number =>
@@ -168,11 +170,24 @@ function suppliers(facts: LintFactSet, headings: IncludedHeadings, includes: rea
         ? countIn(fact.observation.value)
         : 0
     ));
-  const supplied = includes.map((edge) => ({ count: "path" in edge.to ? countIn(headings.get(edge.to.path)) : 0, edge }));
+  const supplied = includes.map((edge) => ({
+    count: "path" in edge.to ? countIn(headings.get(edge.to.path)) * timesIncluded(includes, edge) : 0,
+    edge,
+  }));
   const total = supplied.reduce((sum, { count }) => sum + count, inBody("source"));
-  return total === 0 || total > inBody("rendered")
+  const rendered = inBody("rendered");
+  return total === 0 || total > rendered
     ? { known: [], possible: includes }
-    : { known: supplied.flatMap(({ count, edge }) => count > 0 ? [edge] : []), possible: [] };
+    : { known: supplied.flatMap(({ count, edge }) => count > 0 ? [edge] : []), possible: total < rendered ? includes : [] };
+}
+
+/** How often the body gets an include's text. A file that is included twice brings its own includes twice, as one edge each. */
+function timesIncluded(includes: readonly LintReferenceEdge[], { chain }: LintReferenceEdge): number {
+  if (chain.length === 1) return 1;
+  const holder = JSON.stringify(chain);
+  return includes
+    .filter((edge) => "path" in edge.to && JSON.stringify([...edge.chain, edge.to.path]) === holder)
+    .reduce((sum, edge) => sum + timesIncluded(includes, edge), 0);
 }
 
 function affected(

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { LintDraftMatch, LintDraftReport } from "@skillset/schema";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { lintAdoptionLockPath } from "../lint-adoption-lock";
 import { previewLintDraft, type LintDraftRequest, type LintDraftTestHooks } from "../lint-draft";
 import { lintWorkspace } from "../lint-operation";
 import { loadLintPolicy } from "../lint-policy-files";
@@ -225,6 +226,20 @@ describe("the includes behind a finding", () => {
     const packaged = WORKSPACE[PACKAGE_PATH]?.replaceAll("Alpha Marker", "short") ?? "";
     expect(await chainsFor(both, "markers/alpha", { ".skillset/shared/alpha.md": "## {{this.name}}\n", [PACKAGE_PATH]: packaged }))
       .toEqual({ expansionPaths: [], possiblePaths: [[pathOf("short"), BETA], [pathOf("short"), WRAP, ALPHA]] });
+  });
+
+  test("are also possible for the copies of a heading that no file has as written", async () => {
+    const packaged = WORKSPACE[PACKAGE_PATH]?.replaceAll("Alpha Marker", "short") ?? "";
+    const files = { ".skillset/shared/alpha.md": "## short\n", ".skillset/shared/beta.md": "## {{this.name}}\n", [PACKAGE_PATH]: packaged };
+    expect(await chainsFor(both, "markers/alpha", files))
+      .toEqual({ expansionPaths: [[pathOf("short"), WRAP, ALPHA]], possiblePaths: [[pathOf("short"), BETA]] });
+    // The skill writes one of the two itself.
+    expect(await chainsFor("## short\n\n{{> shared:beta.md}}", "markers/alpha", files))
+      .toEqual({ expansionPaths: [], possiblePaths: [[pathOf("short"), BETA]] });
+  });
+
+  test("are only those that have the heading, when a file that leads to it is included twice", async () => {
+    expect(await chainsFor(`{{> shared:wrap.md}}\n\n${both}`)).toEqual({ expansionPaths: [[pathOf("short"), WRAP, ALPHA]], possiblePaths: undefined });
   });
 
   test("are all of them for the size of the body, and none for a description", async () => {
@@ -609,5 +624,107 @@ packages:
     await rm(join(root, POLICY_PATH));
     await symlink(join(outside, "draft.yaml"), join(root, "drafts/linked.yaml"));
     await expect(trial(root, { draftPath: "drafts/linked.yaml" })).rejects.toThrow();
+  });
+});
+
+describe("two adoptions at once", () => {
+  /** A lock as a process leaves it, last heard from a minute ago. */
+  const leaveLock = async (root: string, pid: number): Promise<string> => {
+    const lockPath = await lintAdoptionLockPath(root);
+    const token = "a".repeat(32);
+    const claim = join(lockPath, `claim-${token}`);
+    await mkdir(claim, { recursive: true });
+    await writeFile(join(claim, "owner.json"), JSON.stringify({ createdAt: Date.now() - 60_000, pid, ticket: 1, token }));
+    return lockPath;
+  };
+
+  test("the second, in another process, waits for the first and refuses, so no rule is lost", async () => {
+    const root = await workspace();
+    const signals = await createTestFixtureRoot("lint-draft-signals-");
+    const waiting = join(signals, "waiting");
+    const { digest } = await trial(root, { rules: ["markers/alpha"] });
+    const script = `
+      import { previewLintDraft } from "./packages/core/src/lint-draft.ts";
+      import { loadBuildGraph } from "./packages/core/src/resolver.ts";
+      const { DIGEST, DRAFT, ROOT, RULE, WAITING } = process.env;
+      const report = await previewLintDraft(await loadBuildGraph(ROOT), { adopt: { reviewed: DIGEST }, draftPath: DRAFT, rules: [RULE] },
+        { lock: { onContention: async () => { await Bun.write(WAITING, ""); } } });
+      console.log(report.adoption.state);
+    `;
+    const reviewed = (await trial(root, { rules: [DESCRIPTION] })).digest;
+    let second: Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: string }> | undefined;
+    const first = await adopt(root, ["markers/alpha"], digest, { afterCheck: async () => {
+      const child = Bun.spawn(["bun", "-e", script], {
+        cwd: join(import.meta.dir, "../../../.."),
+        env: { ...process.env, DIGEST: reviewed, DRAFT: DRAFT_PATH, ROOT: root, RULE: DESCRIPTION, WAITING: waiting },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      let ended = false;
+      second = Promise.all([child.exited, new Response(child.stderr).text(), new Response(child.stdout).text()])
+        .then(([exitCode, stderr, stdout]) => ({ exitCode, stderr, stdout }))
+        .finally(() => { ended = true; });
+      // The first has checked and not written, until the second is waiting for it or has got past it.
+      while (!ended && !(await Bun.file(waiting).exists())) await Bun.sleep(5);
+    } });
+    const result = await second;
+
+    expect(first.adoption?.state).toBe("adopted");
+    expect(result?.stdout).toBe("");
+    expect(result?.stderr).toContain(`${POLICY_PATH} changed during the adoption; nothing was written`);
+    expect(result?.exitCode).not.toBe(0);
+    expect(await policy(root)).toContain("  markers/alpha: warning\n");
+    expect(await policy(root)).not.toContain(DESCRIPTION);
+    expect(await Bun.file(waiting).exists()).toBe(true);
+    // A new review adopts the other rule beside the first.
+    expect((await adopt(root, [DESCRIPTION])).adoption?.state).toBe("adopted");
+    expect(await policy(root)).toContain("  markers/alpha: warning\n");
+    expect(await policy(root)).toContain(`  ${DESCRIPTION}: { max: 300 }\n`);
+  });
+
+  test("a lock is outside the workspace, the same through a link, and gone after success and failure", async () => {
+    const root = await workspace();
+    const link = join(await createTestFixtureRoot("lint-draft-link-"), "linked");
+    await symlink(root, link);
+    const lockPath = await lintAdoptionLockPath(root);
+    expect(await lintAdoptionLockPath(link)).toBe(lockPath);
+
+    const names = Object.keys(await tree(root));
+    let held = false;
+    const beforeWrite = async () => {
+      held = (await readdir(lockPath)).length === 1;
+      expect(Object.keys(await tree(root)).filter((name) => !name.includes(".tmp-"))).toEqual(names);
+      throw new Error("stopped");
+    };
+    const { digest } = await trial(root, { rules: [DESCRIPTION] });
+    await expect(adopt(root, [DESCRIPTION], digest, { beforeWrite })).rejects.toThrow("stopped");
+    expect(held).toBe(true);
+    expect(await readdir(lockPath).catch(() => "gone")).toBe("gone");
+    expect((await adopt(root, [DESCRIPTION], digest)).adoption?.state).toBe("adopted");
+    expect(await readdir(lockPath).catch(() => "gone")).toBe("gone");
+    expect(Object.keys(await tree(root))).toEqual(names);
+  });
+
+  test("takes over a lock that a process left when it was killed", async () => {
+    const root = await workspace();
+    const child = Bun.spawn(["bun", "-e", "setInterval(() => {}, 1000)"], { stderr: "ignore", stdout: "ignore" });
+    child.kill("SIGKILL");
+    await child.exited;
+    const lockPath = await leaveLock(root, child.pid);
+
+    expect((await adopt(root, [DESCRIPTION])).adoption?.state).toBe("adopted");
+    expect(await readdir(lockPath).catch(() => "gone")).toBe("gone");
+  });
+
+  test("never takes a lock from a running process, and gives up with the reason", async () => {
+    const root = await workspace();
+    const lockPath = await leaveLock(root, process.pid);
+    const before = await tree(root);
+    const { digest } = await trial(root, { rules: [DESCRIPTION] });
+
+    await expect(adopt(root, [DESCRIPTION], digest, { lock: { timeoutMs: 100 } }))
+      .rejects.toThrow(`another adoption in this workspace has not finished after 0.1 seconds; nothing was written, so try again when it has, or remove ${lockPath}`);
+    expect(await readdir(lockPath)).toEqual([`claim-${"a".repeat(32)}`]);
+    expect(await tree(root)).toEqual(before);
   });
 });
