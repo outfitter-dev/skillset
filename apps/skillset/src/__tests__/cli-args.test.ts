@@ -723,6 +723,14 @@ describe("SET-299 CLI request characterization", () => {
         adHocSubcommand: "tail",
       }),
     },
+    {
+      route: "trial",
+      args: ["trial", "drafts/a.yaml", "--adopt", "acme/a", "--reviewed", "abc", "--yes", "--root", ROOT, "--json"],
+      expected: {
+        command: "trial",
+        request: { draftPath: "drafts/a.yaml", givenRoot: ROOT, jsonOutput: true, reviewed: "abc", rootPath: ROOT, rules: ["acme/a"], yes: true },
+      },
+    },
   ];
 
   for (const { args, expected, route } of [...cases, ...leafCases]) {
