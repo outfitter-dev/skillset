@@ -441,6 +441,40 @@ test("a move whose undo failed once is undone by the next recovery", async () =>
   }
 });
 
+test("an original with the same content as the file moved onto its path is not dropped", async () => {
+  const root = await createTestFixtureRoot("transaction-same-content-");
+  try {
+    await mkdir(join(root, "docs"), { recursive: true });
+    await writeFile(join(root, "docs/a.md"), "same\n");
+    await writeFile(join(root, "docs/b.md"), "same\n");
+    const before = await snapshotTree(root);
+    const plan: WorkspaceTransactionPlan = {
+      moves: [
+        { from: "docs/a.md", to: "docs/b.md" },
+        { from: "docs/b.md", to: "docs/c.md" },
+      ],
+      writes: [{ content: "new\n", path: "docs/new.md" }],
+    };
+    const failure = await applyWorkspaceTransaction(root, plan, {
+      testHooks: {
+        beforeRollback: (action) => {
+          if (action.kind === "restore-move" && action.path === "docs/a.md") {
+            throw new Error("injected undo failure");
+          }
+        },
+        beforeWriteInstall: () => {
+          throw new Error("injected write failure");
+        },
+      },
+    }).catch((error: unknown) => error);
+    expect(String(failure)).toContain("injected undo failure");
+    await recoverWorkspaceTransactions(root);
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
 test("recovery leaves a file at the new name alone once the original was returned by hand", async () => {
   const root = await createTestFixtureRoot("transaction-returned-by-hand-");
   try {

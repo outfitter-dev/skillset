@@ -2231,7 +2231,13 @@ async function rollbackTransaction(
   for (const preimage of [...state.preimages.values()].toReversed()) {
     if (
       state.supersededPreimagePaths.has(preimage.path.relative) ||
-      [...keptMoves].some((move) => move.preimage === preimage)
+      [...keptMoves].some(
+        (move) =>
+          move.preimage === preimage ||
+          // The moved entry still holds this path. Even one with the same
+          // content is not this original, which stays in the journal.
+          isPathInside(move.move.to.absolute, preimage.path.absolute, { allowEqual: true })
+      )
     ) {
       continue;
     }
@@ -2240,7 +2246,9 @@ async function rollbackTransaction(
       async () => {
         await removeCreatedDirectoriesWithin(state, preimage.path.absolute);
         await ensureSafeParent(state, preimage.path);
-        await recordReturnedPreimage(state.journalPath, nodePath.basename(preimage.journalPath));
+        if ((await lstatOptional(preimage.journalPath)) !== undefined) {
+          await recordReturnedPreimage(state.journalPath, nodePath.basename(preimage.journalPath));
+        }
         await restorePreimageWithoutOverwrite(state, hooks, preimage);
       }
     );
