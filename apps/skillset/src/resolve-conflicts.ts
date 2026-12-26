@@ -41,6 +41,8 @@ import { gitSafeEnv } from "./git-env";
 /** Conflict stages git records for an unmerged path: 2 is ours, 3 is theirs. */
 const CONFLICT_STAGES = [2, 3] as const;
 
+const DEFAULT_SOURCE_ROOT = ".skillset";
+
 type ConflictStage = (typeof CONFLICT_STAGES)[number];
 
 export interface ConflictInventory {
@@ -183,7 +185,7 @@ export function workspaceSourceRoot(
 export async function readUnstagedProjectionPaths(
   rootPath: string,
   ignoredPaths: ReadonlySet<string>,
-  sourceRoot = ".skillset",
+  sourceRoot = DEFAULT_SOURCE_ROOT,
   externalInputPaths: readonly string[] = []
 ): Promise<readonly string[]> {
   const top = await git(rootPath, ["rev-parse", "--show-toplevel"]);
@@ -224,7 +226,7 @@ export async function readUnstagedProjectionPaths(
     .sort(compareStrings);
 }
 
-export function isLockPath(path: string): boolean {
+function isLockPath(path: string): boolean {
   return (
     path === WORKSPACE_LOCK_FILE || path.endsWith(`/${WORKSPACE_LOCK_FILE}`)
   );
@@ -665,14 +667,14 @@ async function readHandEditedPaths(
   lockPaths: readonly string[]
 ): Promise<readonly string[]> {
   const conflicted = new Set(
-    generatedPaths.filter((path) => !isLockPath(path))
+    generatedPaths.filter((path) => !lockPaths.includes(path))
   );
   if (conflicted.size === 0) return [];
   const payloadPaths = await expandToLockItems(
     rootPath,
     [...conflicted],
     lockPaths,
-    new Set(generatedPaths.filter(isLockPath))
+    new Set(generatedPaths.filter((path) => lockPaths.includes(path)))
   );
   const entries = await readIndexEntries(rootPath, payloadPaths);
   const handEdited = new Set<string>();
@@ -810,6 +812,31 @@ function collectManagedPaths(
 }
 
 /**
+ * Keep the locks that guard output. A lock-named file is authored below the
+ * source root, and payload where a lock above it claims it on any side, as a
+ * skill's example does. Neither has to parse.
+ */
+async function managedLockPaths(
+  rootPath: string,
+  candidates: readonly string[]
+): Promise<readonly string[]> {
+  const claimed = new Set<string>();
+  const managed: string[] = [];
+  const depth = (path: string): number => path.split("/").length;
+  const outermostFirst = [...new Set(candidates)]
+    .filter((path) => !path.startsWith(`${DEFAULT_SOURCE_ROOT}/`))
+    .sort((left, right) => depth(left) - depth(right));
+  for (const lockPath of outermostFirst) {
+    if (claimed.has(lockPath)) continue;
+    managed.push(lockPath);
+    for (const stage of [0, ...CONFLICT_STAGES]) {
+      collectManagedPaths(await readStageJson(rootPath, stage, lockPath), lockPath, claimed);
+    }
+  }
+  return managed.sort(compareStrings);
+}
+
+/**
  * Choose one side per conflicted lock and route every path either side claims
  * to that same side. The repair needs the broader ownership inventory, but its
  * temporary lock and payload baseline must still describe one coherent tree.
@@ -854,14 +881,13 @@ export async function inventoryConflicts(
   rootPath: string,
   conflicted: readonly string[]
 ): Promise<ConflictInventory> {
-  const conflictedLocks = conflicted.filter(isLockPath);
-  const lockPaths = [
-    ...new Set([...(await trackedLockPaths(rootPath)), ...conflictedLocks]),
-  ].sort(compareStrings);
+  const lockPaths = await managedLockPaths(rootPath, [
+    ...(await trackedLockPaths(rootPath)),
+    ...conflicted.filter(isLockPath),
+  ]);
+  const conflictedLocks = conflicted.filter((path) => lockPaths.includes(path));
   const managedPaths = await readManagedPathsAcrossStages(rootPath, lockPaths);
-  const generated = conflicted.filter(
-    (path) => managedPaths.has(path) || isLockPath(path)
-  );
+  const generated = conflicted.filter((path) => managedPaths.has(path));
   const generatedSet = new Set(generated);
   const materializationStages = await preferredMaterializationStages(
     rootPath,

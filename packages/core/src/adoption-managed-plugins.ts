@@ -31,7 +31,7 @@ export async function inspectAdoptionPluginPackages(rootPath: string, candidates
       const lockPaths = new Set<string>();
       const freshLocks = new Map<string, readonly ParsedGeneratedLockItem[]>();
       for (const file of files) {
-        if (file.path !== "skillset.lock" && !file.path.endsWith("/skillset.lock")) continue;
+        if (file.isGeneratedLock !== true) continue;
         const lock = parseCurrentGeneratedLock(JSON.parse(new TextDecoder().decode(file.content)), file.path, { provenance: "require" });
         if (lock.items.some((item) => item.kind === "plugin" || item.kind === "plugin-skill")) {
           freshLocks.set(file.path, lock.items);
@@ -49,7 +49,9 @@ export async function inspectAdoptionPluginPackages(rootPath: string, candidates
         let parent = path;
         for (;;) {
           const lockPath = join(parent, "skillset.lock");
-          if (await exists(lockPath)) lockPaths.add(lockPath);
+          // A lock-named file that source ships is payload, not a claim of ownership.
+          const shipped = rendered.get(lockPath)?.isGeneratedLock !== true && rendered.has(lockPath);
+          if (!shipped && await exists(lockPath)) lockPaths.add(lockPath);
           if (parent === ".") break;
           parent = dirname(parent);
         }

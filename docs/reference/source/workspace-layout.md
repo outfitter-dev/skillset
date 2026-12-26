@@ -69,7 +69,7 @@ Use the [project configuration guide](../../configuration/project-configuration.
 | `.skillset/tests.yaml` and `.skillset/tests/*.yaml` | Workspace-owned behavioral test declarations. |
 | `.skillset/changes/` | Committed change and [release state](../features/releases.md). |
 
-Support files beside a `SKILL.md`, such as `references/`, `scripts/`, `assets/`, and `templates/`, already belong to that skill. Root `shared/` and plugin-local `shared/` are for material reused by multiple skills. Shared material is not copied merely because it exists: a skill declares the resources it needs. The [resources reference](../features/resources.md) owns declaration, copy, link-rewrite, and executable-mode behavior.
+Support files beside a `SKILL.md`, such as `references/`, `scripts/`, `assets/`, and `templates/`, already belong to that skill. A support file may be named `skillset.lock`; Skillset copies it as content and never reads it as one of its own locks. A file or directory name with a backslash is refused, because Windows reads it as a separator. Root `shared/` and plugin-local `shared/` are for material reused by multiple skills. Shared material is not copied merely because it exists: a skill declares the resources it needs. The [resources reference](../features/resources.md) owns declaration, copy, link-rewrite, and executable-mode behavior.
 
 ## Provider-native islands
 

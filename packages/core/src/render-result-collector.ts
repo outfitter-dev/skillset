@@ -100,7 +100,6 @@ import {
 import type { AdaptiveHookScope, BuildGraph, BuildScope, JsonRecord, JsonValue, RenderedFile, SourcePlugin, SourceSkill, TargetName } from "./types";
 import { isJsonRecord } from "./yaml";
 
-const LOCK_FILE = "skillset.lock";
 const TARGETS = targetNames();
 
 type OutputPathMapper = (path: string) => string;
@@ -167,13 +166,10 @@ export function collectRenderResults(
   const assignedOutputPaths = new Set<string>();
   const subjectsByOutputPath = new Map<string, RenderResultSubject[]>();
   const renderedOutputPaths = rendered
-    .filter(
-      (file) =>
-        !file.path.endsWith(`/${LOCK_FILE}`) && file.path !== LOCK_FILE
-    )
+    .filter((file) => file.isGeneratedLock !== true)
     .map((file) => file.path);
 
-  for (const lockFile of rendered.filter((file) => file.path.endsWith(`/${LOCK_FILE}`) || file.path === LOCK_FILE)) {
+  for (const lockFile of rendered.filter((file) => file.isGeneratedLock === true)) {
     const lock = parseRenderedLock(lockFile);
     for (const item of lock.items) {
       const outputPaths = outputPathsForLockItem(lock.outputRoot, item);
@@ -245,7 +241,7 @@ export function collectRenderResults(
   }
 
   for (const file of rendered) {
-    if (assignedOutputPaths.has(file.path) || file.path.endsWith(`/${LOCK_FILE}`) || file.path === LOCK_FILE) {
+    if (assignedOutputPaths.has(file.path) || file.isGeneratedLock === true) {
       continue;
     }
     outcomes.push(...outcomesForCompanionFile(

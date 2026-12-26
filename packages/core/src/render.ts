@@ -35,6 +35,7 @@ import {
 import { resolveLicense, type ResolvedLicense } from "./licenses";
 import { compareStrings, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
+import { InputValidationError } from "./input-validation-error";
 import { getSkillsetFeature } from "./feature-registry";
 import {
   type RenderedSkillCopy,
@@ -347,6 +348,7 @@ export async function renderBuildGraph(
     lockRootsFor(lockRoots, WORKSPACE_LOCK_ROOT, "workspace");
   }
   assertPluginPackagePathCompatibility(graph, rendered);
+  assertPortableFileNames(rendered);
   rendered.push(...(await renderLockFiles(graph, lockRoots)));
   const planned = [...planRenderedFiles(rendered), ...cleanup.map((hook) => hook.file)]
     .sort((left, right) => compareStrings(left.path, right.path))
@@ -363,6 +365,7 @@ export async function renderStandardProjectionBuildGraph(
   await assertResolvedSourceFrontmatter(graph);
   const lockRoots = new Map<string, LockRoot>();
   const rendered = await renderStandardProjectionArtifacts(graph, lockRoots);
+  assertPortableFileNames(rendered);
   const planned = [...planRenderedFiles(rendered)]
     .sort((left, right) => compareStrings(left.path, right.path))
     .map((file) => validateRenderedFile(file));
@@ -3211,11 +3214,24 @@ async function hashMarketplaceSource(
   return `sha256:${hash.digest("hex")}`;
 }
 
+/**
+ * Locks write every separator as `/`, so a name that holds a backslash would be
+ * recorded as another path, and the file couldn't exist on Windows at all.
+ */
+function assertPortableFileNames(rendered: readonly RenderedFile[]): void {
+  if (sep === "\\") return;
+  const file = rendered.find(({ path }) => path.includes("\\"));
+  if (file === undefined) return;
+  throw new InputValidationError(
+    `skillset: ${file.sourcePath ?? file.path} has a backslash in its name, which Windows reads as a directory separator; rename the source file or directory`
+  );
+}
+
 function validateRenderedFile(file: RenderedFile): RenderedFile {
   // The authoring pass already validated this header and preserved its bytes.
   // Re-parsing after expansion can mistake a thematic break for a YAML opener.
   if (file.markdownBodyOffset !== undefined && file.path.endsWith(".md")) return file;
-  if (file.sourcePath !== undefined || file.path.endsWith("skillset.lock")) {
+  if (file.sourcePath !== undefined) {
     validateGeneratedStructuredOutput({
       content: textDecoder.decode(file.content),
       targetPath: file.path,

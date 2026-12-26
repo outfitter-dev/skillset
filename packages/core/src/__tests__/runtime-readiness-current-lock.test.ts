@@ -6,6 +6,7 @@ import type { RenderedFile } from "../types";
 
 const renderedLock = (value: unknown): RenderedFile => ({
   content: new TextEncoder().encode(JSON.stringify(value)),
+  isGeneratedLock: true,
   mode: 0o644,
   path: "skillset.lock",
 });

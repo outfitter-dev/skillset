@@ -349,7 +349,7 @@ async function describeRender(
   const skills: RenderedArtifact<SkillUnit>[] = [];
   const rules: RenderedArtifact<RuleUnit>[] = [];
   // A skill can ship another workspace's lock as an example; only this render's locks describe it.
-  const items = collectLockItems(rendered.filter((file) => file.isGeneratedLock));
+  const items = collectLockItems(rendered);
   for (const { entry, outputPath, sourcePath } of items) {
     const isSkill = entry.kind === "plugin-skill" || entry.kind === "standalone-skill";
     if (!isSkill && entry.kind !== "rule") continue;

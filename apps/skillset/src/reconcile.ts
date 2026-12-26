@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 import {
   buildSkillsetResult,
@@ -22,6 +22,7 @@ import type { GeneratedEntry } from "@skillset/core/internal/types";
 import { applyWorkspaceTransaction } from "@skillset/core/internal/workspace-transaction";
 import { withWorkspaceReadBoundary } from "@skillset/core/internal/workspace-read-boundary";
 
+import { readEnclosingLocks } from "./enclosing-locks";
 import {
   formatGeneratedEntryIdentity,
   formatGeneratedEntryOwner,
@@ -336,9 +337,7 @@ async function findLiveLockEntry(
   managedPath: string
 ): Promise<{ readonly entry: GeneratedEntry; readonly generatedPath: string } | undefined> {
   const generatedPath = normalizeManagedPath(rootPath, managedPath);
-  for (const lockPath of lockCandidates(generatedPath)) {
-    const parsed = await readReconcileLock(rootPath, lockPath);
-    if (parsed === undefined) continue;
+  for (const { lock: parsed } of await readEnclosingLocks(generatedPath, (path) => readReconcileLock(rootPath, path))) {
     const outputRoot = normalizeReconcilePath(parsed.outputRoot);
     for (const item of parsed.items) {
       if (item.outputPath === undefined || item.sourcePath === undefined) continue;
@@ -363,19 +362,6 @@ async function findLiveLockEntry(
     }
   }
   return undefined;
-}
-
-function lockCandidates(outputPath: string): readonly string[] {
-  const candidates: string[] = [];
-  let current = dirname(outputPath);
-  while (current !== "." && current !== "") {
-    candidates.push(`${current}/skillset.lock`);
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  candidates.push("skillset.lock");
-  return candidates;
 }
 
 /** @internal Exported so focused tests can prove the containment refusal. */

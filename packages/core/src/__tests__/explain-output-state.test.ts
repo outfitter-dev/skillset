@@ -66,7 +66,7 @@ describe("SET-732: render policy blockers", () => {
     standardProfile: "agent-plugins-1.0",
     status: "unsupported",
   });
-  const lockOnly = [{ content: new Uint8Array(), mode: 0o644, path: "plugins/skillset.lock" }];
+  const lockOnly = [{ content: new Uint8Array(), isGeneratedLock: true as const, mode: 0o644, path: "plugins/skillset.lock" }];
   const usable = [...lockOnly, { content: new Uint8Array(), mode: 0o644, path: "plugins/toolkit/plugin.json" }];
 
   it("blocks unsupported results under the error policy", () => {

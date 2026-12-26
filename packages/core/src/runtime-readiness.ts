@@ -1073,12 +1073,7 @@ export function collectActivationProofLockItems(
   const items = new Map<string, ActivationProofLockItem>();
   const decoder = new TextDecoder();
   for (const file of rendered) {
-    if (
-      file.path !== "skillset.lock" &&
-      !file.path.endsWith("/skillset.lock")
-    ) {
-      continue;
-    }
+    if (file.isGeneratedLock !== true) continue;
     let value: unknown;
     try {
       value = JSON.parse(decoder.decode(file.content));

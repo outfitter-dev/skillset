@@ -8,7 +8,7 @@ import { assertNoHostLeaks, type HostLeakDetectionOptions } from "./host-leak";
 import type { JsonValue } from "./types";
 import { isJsonRecord, parseYamlRecord, stringifyYaml, stripUndefinedValue } from "./yaml";
 
-const DEFAULT_STRUCTURED_JSON_BASENAMES = new Set(["skillset.lock"]);
+const LOCK_BASENAME = "skillset.lock";
 type NormalizedContentKind = "bytes" | "json" | "yaml";
 
 export interface NormalizedOutputTreeOptions {
@@ -151,10 +151,22 @@ function normalizeOutputTreeEntry(
   bytes: Uint8Array,
   options: NormalizedOutputTreeOptions
 ): Omit<NormalizedOutputTreeEntry, "mode"> {
-  const kind = structuredKindForPath(path, options);
+  const declared = structuredKindForPath(path, options);
+  // A lock-named file can be an example that source ships, which need not parse.
+  const example = basename(path) === LOCK_BASENAME && !(options.structuredJsonPaths ?? []).includes(path) && !isJson(bytes);
+  const kind = example ? "bytes" : declared;
   const normalizedBytes = kind === "bytes" ? bytes : normalizeStructuredBytes(path, bytes, kind);
   assertNoForbiddenSubstrings(path, normalizedBytes, options);
   return { bytes: normalizedBytes, kind, path };
+}
+
+function isJson(bytes: Uint8Array): boolean {
+  try {
+    JSON.parse(new TextDecoder().decode(bytes));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeStructuredBytes(
@@ -175,7 +187,7 @@ function structuredKindForPath(
   options: NormalizedOutputTreeOptions
 ): NormalizedContentKind {
   if ((options.structuredYamlPaths ?? []).includes(path)) return "yaml";
-  if ((options.structuredJsonPaths ?? []).includes(path) || DEFAULT_STRUCTURED_JSON_BASENAMES.has(basename(path))) {
+  if ((options.structuredJsonPaths ?? []).includes(path) || basename(path) === LOCK_BASENAME) {
     return "json";
   }
   return "bytes";

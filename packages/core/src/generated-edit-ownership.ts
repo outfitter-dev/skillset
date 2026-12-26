@@ -1,4 +1,4 @@
-import { basename, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readString } from "./config";
 import { parseCurrentGeneratedLock, type ParsedGeneratedLockItem } from "./generated-lock";
@@ -52,7 +52,7 @@ export async function inspectGeneratedEditOwnership(
       const fresh: ParsedGeneratedLockItem[] = [];
       const stored: ParsedGeneratedLockItem[] = [];
       for (const file of rendered) {
-        if (basename(file.path) !== "skillset.lock" || file.sourcePath !== undefined) continue;
+        if (file.isGeneratedLock !== true) continue;
         const lock = parseCurrentGeneratedLock(
           JSON.parse(new TextDecoder().decode(file.content)), file.path, { provenance: "require" }
         );

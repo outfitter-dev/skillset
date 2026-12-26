@@ -23,7 +23,6 @@ import { printDiagnostics } from "./cli-renderers";
 import {
   inventoryConflicts,
   isGitRepository,
-  isLockPath,
   materializeConflictedPaths,
   readConflictedPaths,
   readUnstagedProjectionPaths,
@@ -274,8 +273,7 @@ function stageableGeneratedPaths(
     .filter(
       (path) =>
         inventory.managedPaths.has(path) ||
-        generatedByRepair.has(path) ||
-        isLockPath(path)
+        generatedByRepair.has(path)
     )
     .sort(compareStrings);
 }

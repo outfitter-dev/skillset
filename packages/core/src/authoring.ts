@@ -921,7 +921,7 @@ function errorMessage(error: unknown): string {
 export function collectLockItems(rendered: Awaited<ReturnType<typeof renderBuildGraph>>): readonly LockItemMatch[] {
   const matches: LockItemMatch[] = [];
   for (const file of rendered) {
-    if (!file.path.endsWith("skillset.lock")) continue;
+    if (file.isGeneratedLock !== true) continue;
     let parsed: unknown;
     try {
       parsed = JSON.parse(textDecoder.decode(file.content)) as unknown;
