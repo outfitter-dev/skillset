@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createTestFixtureRoot } from "../../test-helpers/fixture-root";
 import { createTestGitFixtureRoot, initializeTestGitRepository, runTestGit } from "../../test-helpers/git-remote";
 import { skillsetCliArgv } from "../../test-helpers/skillset-cli";
-import { answer, exitCodeOf, lintVerdict, orchestrate, readLintRun, skillsetAdapter, type FileOutcome } from "./consumer";
+import { answer, exitCodeOf, lintNotRun, orchestrate, readLintRun, skillsetAdapter, type FileOutcome } from "./consumer";
 import delegated from "./rope-delegates.json";
 
 const skill = (name: string, body = "Body.", description = `Use ${name}.`) => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
@@ -181,67 +181,141 @@ describe("output that can't be trusted", () => {
     const root = await workspace({ ...FILES, [at("beta")]: skill("beta", BAD) });
     blocked = (await standalone(root)).envelope;
     await write(root, { [at("gamma")]: skill("gamma", "Changed.") });
-    selected = (await standalone(root, "HEAD")).envelope;
     await rm(join(root, at("beta")));
     passed = (await standalone(root)).envelope;
+    // Nothing is wrong anywhere, so this run has no problems to leave out.
+    const clean = await workspace(FILES);
+    await write(clean, { [at("gamma")]: skill("gamma", "Changed.") });
+    selected = (await standalone(clean, "HEAD")).envelope;
   });
-  const verdict = (exitCode: number, stdout: string, since?: string) =>
-    exitCodeOf(answer(readLintRun({ exitCode, stdout }, since), [at("alpha"), at("beta"), "skillset.yaml"]));
+  const outcomes = (exitCode: number, stdout: string, since?: string) =>
+    answer(readLintRun({ exitCode, stdout }, since), [at("alpha"), at("beta"), "skillset.yaml"]);
+  const verdict = (exitCode: number, stdout: string, since?: string) => exitCodeOf(outcomes(exitCode, stdout, since));
+  /** The exit code with the exact reason, so that a check can't pass because another one failed first. */
+  const refusal = (exitCode: number, stdout: string, since?: string): readonly unknown[] =>
+    [verdict(exitCode, stdout, since), ...new Set(outcomes(exitCode, stdout, since).map(({ reason }) => reason))];
+  const refused = (exitCode: number, reason: string): readonly unknown[] => [2, `skillset exited ${exitCode}: ${reason}`];
 
   test("the unchanged documents are read, and so is one with keys this consumer doesn't know", () => {
     expect(verdict(0, JSON.stringify(passed))).toBe(0);
     expect(verdict(1, JSON.stringify(blocked))).toBe(1);
+    expect(verdict(0, JSON.stringify(selected), "HEAD")).toBe(0);
     expect(verdict(0, JSON.stringify({ ...passed, data: { ...passed.data, later: true }, later: true }))).toBe(0);
+    // A diagnostic below an error does not contradict a pass.
+    expect(verdict(0, JSON.stringify({ ...passed, diagnostics: [{ code: "x", message: "x", severity: "info" }, { code: "x", message: "x", severity: "warning" }] }))).toBe(0);
   });
 
   test("an exit code that Skillset does not use for lint, or that disagrees with the body, is incomplete", () => {
-    for (const exitCode of [1, 2, 3, 4, 127, 130, 137, 139]) expect([exitCode, verdict(exitCode, JSON.stringify(passed))]).toEqual([exitCode, 2]);
-    for (const exitCode of [0, 2, 3]) expect([exitCode, verdict(exitCode, JSON.stringify(blocked))]).toEqual([exitCode, 2]);
-    for (const exitCode of [0, 1, 2, 3, 137]) expect([exitCode, verdict(exitCode, "")]).toEqual([exitCode, 2]);
+    for (const exitCode of [1, 2, 3, 4, 127, 130, 137, 139]) expect(refusal(exitCode, JSON.stringify(passed))).toEqual(refused(exitCode, "its result states another exit code"));
+    for (const exitCode of [0, 2, 3]) expect(refusal(exitCode, JSON.stringify(blocked))).toEqual(refused(exitCode, "its result states another exit code"));
+    for (const exitCode of [0, 1, 2, 3, 137]) expect(refusal(exitCode, "")).toEqual(refused(exitCode, "its output is not one JSON document"));
   });
 
   test("truncated, doubled and foreign output is incomplete", () => {
     const text = JSON.stringify(passed);
-    for (const cut of [1, 100, Math.floor(text.length / 2), text.length - 1]) expect([cut, verdict(0, text.slice(0, cut))]).toEqual([cut, 2]);
-    for (const stdout of [`${text}\n${text}`, `note\n${text}`, "skillset: lint passed", "null", "[]", "{}", "0", "true"]) {
-      expect([stdout.slice(0, 20), verdict(0, stdout)]).toEqual([stdout.slice(0, 20), 2]);
+    const cuts = [1, 100, Math.floor(text.length / 2), text.length - 1].map((cut) => text.slice(0, cut));
+    for (const stdout of [...cuts, `${text}\n${text}`, `note\n${text}`, "skillset: lint passed"]) {
+      expect(refusal(0, stdout)).toEqual(refused(0, "its output is not one JSON document"));
     }
+    for (const stdout of ["null", "[]", "0", "true"]) expect([stdout, ...refusal(0, stdout)]).toEqual([stdout, ...refused(0, "its output is not a result")]);
+    expect(refusal(0, "{}")).toEqual(refused(0, "unknown result schema undefined"));
   });
 
   test("a body that contradicts itself, or that another version wrote, is incomplete", () => {
     const { data } = passed;
     const ran = data.coverage.findIndex(({ state }: { state: string }) => state === "ran");
+    const off = data.coverage.findIndex(({ state }: { state: string }) => state === "disabled");
+    const report = (changes: object) => ({ ...passed, data: { ...data, ...changes } });
+    const counted = (changes: object) => report({ summary: { ...data.summary, ...changes } });
+    // The rule was off, so changing its entry moves no count.
+    const covered = (changes: object) => report({ coverage: data.coverage.with(off, { ...data.coverage[off], ...changes }) });
+    const found = (changes: object) => report({ findings: [{ message: "x", ruleId: "skill/x", severity: "warning", ...changes }], summary: { ...data.summary, warnings: 1 } });
+    const diagnosed = (diagnostics: unknown) => ({ ...passed, diagnostics });
     const unfinished = data.coverage.with(ran, { ...data.coverage[ran], state: "incomplete" });
-    const edits: Readonly<Record<string, object>> = {
-      "another command": { ...passed, command: "build" },
-      "another envelope version": { ...passed, schemaVersion: "skillset.cli.result@2" },
-      "another report version": { ...passed, data: { ...data, schema: "skillset.lint.report@2" } },
-      "an unknown status": { ...passed, data: { ...data, status: "skipped" } },
-      "a pass that lists an error": { ...passed, data: { ...data, findings: blocked.data.findings } },
-      "a pass that lists and counts an error": { ...passed, data: { ...data, findings: blocked.data.findings, summary: { ...data.summary, errors: 1 } } },
-      "a pass with an unmapped error": { ...passed, data: { ...data, unrecognized: [{ code: "x", message: "x", severity: "error" }] } },
-      "a pass with an unknown severity": { ...passed, data: { ...data, findings: [{ message: "x", ruleId: "skill/x", severity: "fatal" }] } },
-      "a pass with a rule that could not finish": { ...passed, data: { ...data, coverage: unfinished } },
-      "the same, counted": { ...passed, data: { ...data, coverage: unfinished, summary: { ...data.summary, rulesIncomplete: 1, rulesRun: data.summary.rulesRun - 1 } } },
-      "a pass in which no rule ran": { ...passed, data: { ...data, coverage: [], summary: { ...data.summary, rulesRun: 0 } } },
-      "a pass without coverage": { ...passed, data: { ...data, coverage: undefined } },
-      "a pass without a report": { ...passed, data: {} },
-      "a result with another exit code": { ...passed, exitCode: 1 },
-      "a result that is not ok": { ...passed, ok: false },
-      "a block that the exit code calls a pass": { ...blocked, exitCode: 0, ok: true },
-      "a selection nobody asked for": selected,
+    const error = { code: "x", message: "x", severity: "error" };
+    const COUNTS = "the report's counts and findings disagree";
+    const RULES = "the report's counts and coverage disagree";
+    const COVERAGE = "the report has coverage that can't be read";
+    const FINDING = "the report has a finding that can't be read";
+    const DIAGNOSTICS = "its status is passed, and its diagnostics say otherwise";
+    const EXIT = "its result states another exit code";
+    const MALFORMED = "the report is malformed";
+    const edits: Readonly<Record<string, readonly [envelope: object, reason: string]>> = {
+      "another command": [{ ...passed, command: "build" }, "its result is for another command"],
+      "another envelope version": [{ ...passed, schemaVersion: "skillset.cli.result@2" }, 'unknown result schema "skillset.cli.result@2"'],
+      "another report version": [report({ schema: "skillset.lint.report@2" }), 'unknown report schema "skillset.lint.report@2"'],
+      "an unknown status": [report({ status: "skipped" }), 'unknown status "skipped"'],
+      "a result with another exit code": [{ ...passed, exitCode: 1 }, EXIT],
+      "a result that is not ok": [{ ...passed, ok: false }, EXIT],
+      "a block that the exit code calls a pass": [{ ...blocked, exitCode: 0, ok: true }, "its status is blocked"],
+      "a pass without a report": [{ ...passed, data: {} }, "there is no lint report"],
+      "a pass without data": [{ ...passed, data: null }, "there is no lint report"],
+      "a pass without findings": [report({ findings: undefined }), MALFORMED],
+      "a pass without unrecognized problems": [report({ unrecognized: undefined }), MALFORMED],
+      "a pass without coverage": [report({ coverage: undefined }), MALFORMED],
+      "a pass without a summary": [report({ summary: undefined }), MALFORMED],
+      "coverage with an entry that is no object": [report({ coverage: [...data.coverage, "ran"] }), MALFORMED],
+      "coverage in an unknown state": [covered({ state: "timed-out" }), COVERAGE],
+      "coverage without a state": [covered({ state: undefined }), COVERAGE],
+      "coverage without a rule": [covered({ ruleId: undefined }), COVERAGE],
+      "coverage with a count below zero": [covered({ evaluated: -1 }), COVERAGE],
+      "coverage without its skipped units": [covered({ skipped: undefined }), COVERAGE],
+      "coverage with a skip that gives no reason": [covered({ skipped: [{ unit: "skill:alpha" }] }), COVERAGE],
+      "coverage with a skip that names no unit": [covered({ skipped: [{ reason: "draft" }] }), COVERAGE],
+      "a finding without a rule": [found({ ruleId: undefined }), FINDING],
+      "a finding without a message": [found({ message: undefined }), FINDING],
+      "a finding with an unknown severity": [found({ severity: "fatal" }), FINDING],
+      "a pass that lists an error": [report({ findings: blocked.data.findings }), COUNTS],
+      "a pass with an unmapped error": [report({ unrecognized: [error] }), COUNTS],
+      "one error counted and none listed": [counted({ errors: 1 }), COUNTS],
+      "one warning counted and none listed": [counted({ warnings: 1 }), COUNTS],
+      "one unfinished rule counted and none listed": [counted({ rulesIncomplete: 1 }), RULES],
+      "one more rule counted than ran": [counted({ rulesRun: data.summary.rulesRun + 1 }), RULES],
+      "a pass with a rule that could not finish": [report({ coverage: unfinished }), RULES],
+      "the same, counted": [report({ coverage: unfinished, summary: { ...data.summary, rulesIncomplete: 1, rulesRun: data.summary.rulesRun - 1 } }), "its status is passed, and its evidence says otherwise"],
+      "a pass that lists and counts an error": [report({ findings: blocked.data.findings, summary: { ...data.summary, errors: 1 } }), "its status is passed, with 1 errors"],
+      "a pass in which no rule ran": [report({ coverage: [], summary: { ...data.summary, rulesRun: 0 } }), "no rule ran"],
+      "a pass with an error diagnostic": [diagnosed([error]), DIAGNOSTICS],
+      "a pass with a diagnostic of unknown severity": [diagnosed([{ ...error, severity: "fatal" }]), DIAGNOSTICS],
+      "a pass without diagnostics": [diagnosed(undefined), DIAGNOSTICS],
+      "a selection nobody asked for": [selected, "it checked only changed files, unasked"],
     };
-    for (const [name, envelope] of Object.entries(edits)) expect([name, verdict(0, JSON.stringify(envelope))]).toEqual([name, 2]);
+    for (const [name, [envelope, reason]] of Object.entries(edits)) expect([name, ...refusal(0, JSON.stringify(envelope))]).toEqual([name, ...refused(0, reason)]);
     // A block without an error is as doubtful as a pass with one.
     const empty = { ...blocked, data: { ...blocked.data, findings: [], summary: { ...blocked.data.summary, errors: 0 } } };
-    expect(verdict(1, JSON.stringify(empty))).toBe(2);
+    expect(refusal(1, JSON.stringify(empty))).toEqual(refused(1, "its status is blocked, with 0 errors"));
   });
 
-  test("--since that was ignored, or measured from another ref, is incomplete", () => {
-    expect(verdict(0, JSON.stringify(passed), "HEAD")).toBe(2);
-    expect(verdict(0, JSON.stringify(selected), "main")).toBe(2);
+  test("--since that was ignored, measured from another ref, or can't be read is incomplete", () => {
+    expect(refusal(0, JSON.stringify(passed), "HEAD")).toEqual(refused(0, "it ignored --since"));
+    expect(refusal(0, JSON.stringify(selected), "main")).toEqual(refused(0, 'it measured changes from "HEAD"'));
     const { data } = selected;
-    expect(verdict(0, JSON.stringify({ ...selected, data: { ...data, selection: { ...data.selection, missingEvidence: [{ code: "baseline-unavailable", message: "x" }] } } }), "HEAD")).toBe(2);
+    const { selection } = data;
+    expect(selection.notSelected).toMatchObject({ errors: 0, warnings: 0 });
+    const left = (counts: object) => ({ ...selection, notSelected: { ...selection.notSelected, ...counts } });
+    const UNREADABLE = "the report's selection can't be read";
+    const LEFT = "its counts of problems left out can't be read";
+    const edits: Readonly<Record<string, readonly [selection: unknown, reason: string]>> = {
+      "a list": [[], "the report's selection is no object"],
+      "null": [null, "the report's selection is no object"],
+      "no list of missing evidence": [{ ...selection, missingEvidence: undefined }, UNREADABLE],
+      "no counts": [{ ...selection, notSelected: undefined }, UNREADABLE],
+      "no changed paths": [{ ...selection, changedPaths: undefined }, UNREADABLE],
+      "a changed path that is no text": [{ ...selection, changedPaths: [1] }, UNREADABLE],
+      "counts that cancel out": [left({ errors: 1, warnings: -1 }), LEFT],
+      "the same, the other way round": [left({ errors: -1, warnings: 1 }), LEFT],
+      "half an error": [left({ errors: 0.5 }), LEFT],
+      "an error count in text": [left({ errors: "0" }), LEFT],
+      "no warning count": [left({ warnings: undefined }), LEFT],
+      "missing evidence": [{ ...selection, missingEvidence: [{ code: "baseline-unavailable", message: "x" }] }, "its status is passed, and its evidence says otherwise"],
+    };
+    for (const [name, [edited, reason]] of Object.entries(edits)) {
+      expect([name, ...refusal(0, JSON.stringify({ ...selected, data: { ...data, selection: edited } }), "HEAD")]).toEqual([name, ...refused(0, reason)]);
+    }
+    // One problem of either kind that was left out is enough to doubt a file that did not change.
+    for (const counts of [{ errors: 1 }, { warnings: 1 }]) {
+      expect(refusal(0, JSON.stringify({ ...selected, data: { ...data, selection: left(counts) } }), "HEAD")).toEqual([2, "--since left out 1 problems, and this file did not change"]);
+    }
   });
 
   test("a real run of another check, and the answer of a version without lint, are incomplete", async () => {
@@ -250,10 +324,10 @@ describe("output that can't be trusted", () => {
     expect(child.exitCode).toBe(0);
     const outputs = Bun.spawnSync([...skillsetCliArgv("check", "--only", "outputs", "--json", "--root", root)]);
     expect(outputs.exitCode).toBe(0);
-    expect(verdict(0, outputs.stdout.toString())).toBe(2);
+    expect(refusal(0, outputs.stdout.toString())).toEqual(refused(0, "there is no lint report"));
     // What the published 0.31.0 prints for `check --only lint --json`.
     const old = { changes: [], command: "check", data: {}, diagnostics: [{ code: "cli.usage", message: "skillset: expected --only outputs", severity: "error" }], exitCode: 2, kind: "diagnostics", meta: {}, ok: false, schemaVersion: "skillset.cli.result@1" };
-    expect(verdict(2, JSON.stringify(old))).toBe(2);
+    expect(refusal(2, JSON.stringify(old))).toEqual(refused(2, "skillset: expected --only outputs"));
   });
 });
 
@@ -302,26 +376,53 @@ describe("starting Skillset", () => {
     }
   });
 
-  test("an adapter that leaves a file out has not passed it", async () => {
+  test("a binary that gives no version, or fails while giving one, is not available", async () => {
+    const directory = await createTestFixtureRoot("skillset-lint-version-");
+    const script = join(directory, "skillset.ts");
+    for (const [body, available] of [[`console.log("1.2.3");`, true], [`console.log("hello");`, false], [`console.log("1.2.3"); process.exit(1);`, false]] as const) {
+      await Bun.write(script, body);
+      expect(await skillsetAdapter([process.execPath, script]).probe()).toMatchObject({ available });
+    }
+  });
+
+  test("an adapter that leaves a file out, or answers twice for it, has not passed it", async () => {
+    const clean = (path: string): FileOutcome => ({ findings: [], path, status: "passed" });
     const run = await orchestrate(
-      { check: async () => [{ findings: [], path: "a", status: "passed" }], probe: async () => ({ available: true }) },
-      { package: ".", paths: ["a", "b"], root: "." }
+      { check: async () => ["a", "c", "c"].map(clean), probe: async () => ({ available: true }) },
+      { package: ".", paths: ["a", "b", "c"], root: "." }
     );
-    expect(run).toMatchObject({ exitCode: 2, steps: [{ status: "passed" }, { status: "incomplete" }] });
+    expect(run).toMatchObject({ exitCode: 2, steps: [{ status: "passed" }, { status: "incomplete" }, { status: "incomplete" }] });
+  });
+
+  test("a tool that is not available has not passed, whatever its check would say", async () => {
+    const run = await orchestrate(
+      { check: async () => [{ findings: [], path: "a", status: "passed" }], probe: async () => ({ available: false }) },
+      { package: ".", paths: ["a"], root: "." }
+    );
+    expect(run).toMatchObject({ exitCode: 2, steps: [{ reason: "skillset is not available", status: "incomplete" }] });
+  });
+
+  test("a check of no files starts nothing", async () => {
+    const { calls, command } = await recorder("");
+    const adapted = skillsetAdapter(command);
+    expect(await adapted.check({ package: ".", paths: [], root: "." })).toEqual([]);
+    await adapted.probe();
+    expect(await calls()).toEqual([["--version"]]);
+  });
+
+  test("an answer that claims findings and lists none still blocks", () => {
+    expect(exitCodeOf([{ findings: [], path: "a", status: "findings" }])).toBe(1);
   });
 });
 
 test("a delegates entry alone gives no verdict, though the Ropes run is clean", () => {
   // Recorded from `rope check --json` at 196cc2591900b04826a002e6ffb38005aa999991, in a
   // workspace where `skillset check --only lint` exits 1. Skillset was never started.
+  // Its ropes.toml turned the Markdown and TOML checks off and had one `[delegates.skillset]`
+  // entry for lint. `rope doctor --fix` ran first, so Ropes' own setup files were in order and
+  // its own checks passed. The JSON is trimmed to the keys that matter here.
   expect(delegated.outcome).toBe("clean");
   expect(delegated.plan.paths.filter((entry) => "delegated" in entry).map(({ path }) => path)).toEqual([at("alpha"), at("beta"), "skillset.yaml"]);
-  expect(lintVerdict(delegated)).toBe("not-run");
-
-  // With a batch in the plan, the verdict is that batch's own.
-  const batch = { adapter: "skillset", paths: ["skillset.yaml"] };
-  const result = { ...delegated, plan: { batches: [...delegated.plan.batches, batch] } };
-  expect(lintVerdict(result)).toBe("incomplete");
-  expect(lintVerdict({ ...result, passed: [{ batch: 0 }, { batch: 1 }] })).toBe("passed");
-  expect(lintVerdict({ ...result, steps: [{ adapter: "skillset", findings: [], path: "skillset.yaml", status: "incomplete" }] })).toBe("incomplete");
+  expect(lintNotRun(delegated)).toBe(true);
+  expect(lintNotRun({ plan: { batches: [...delegated.plan.batches, { adapter: "skillset" }] } })).toBe(false);
 });

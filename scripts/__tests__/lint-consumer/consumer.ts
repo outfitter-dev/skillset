@@ -1,8 +1,9 @@
 /**
  * A test-only model of the adapter that Ropes would need to run Skillset lint.
- * It has the shape of the `Adapter` seam in `outfitter-dev/ropes` at
- * 196cc2591900b04826a002e6ffb38005aa999991 (`packages/core/src/adapters/adapter.ts`),
- * so it can be dropped into that runner, but it imports nothing from there and
+ * It matches the `Adapter` interface in `outfitter-dev/ropes` at
+ * 196cc2591900b04826a002e6ffb38005aa999991 (`packages/core/src/adapters/adapter.ts`).
+ * That is not enough to run it there: Ropes also needs a config key that turns
+ * it on, and has no `skillset.enabled` yet. It imports nothing from Ropes and
  * nothing from Skillset. It knows the CLI only by its exit code and JSON.
  *
  * It never decides what a rule means. Whatever it can't verify is `incomplete`.
@@ -73,7 +74,14 @@ type Json = Readonly<Record<string, unknown>>;
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const listOf = (value: unknown): readonly Json[] | undefined => Array.isArray(value) && value.every(isObject) ? value : undefined;
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const position = (value: unknown): number => typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 1;
+
+const COVERAGE_STATES: ReadonlySet<unknown> = new Set(["disabled", "incomplete", "not-applicable", "ran"]);
+/** A state this consumer doesn't know could mean that a rule did not finish. */
+const isCoverage = ({ evaluated, ruleId, skipped, state }: Json): boolean =>
+  isText(ruleId) && COVERAGE_STATES.has(state) && (evaluated === undefined || isCount(evaluated)) &&
+  listOf(skipped)?.every(({ reason, unit }) => isText(reason) && isText(unit)) === true;
 
 /** One finding, or one entry without a rule ID, which Skillset still counts by its severity. */
 const findingFrom = (item: Json, id: unknown, place: Json): Finding | undefined => {
@@ -123,6 +131,7 @@ export const readLintRun = ({ exitCode, stdout }: Exit, since?: string): Read =>
   const unrecognized = listOf(data.unrecognized);
   const coverage = listOf(data.coverage);
   if (listed === undefined || unrecognized === undefined || coverage === undefined || !isObject(summary)) return no("the report is malformed");
+  if (!coverage.every(isCoverage)) return no("the report has coverage that can't be read");
   const findings: Finding[] = [];
   for (const finding of [
     ...listed.map((item) => findingFrom(item, item.ruleId, isObject(item.range) ? item.range : {})),
@@ -142,14 +151,17 @@ export const readLintRun = ({ exitCode, stdout }: Exit, since?: string): Read =>
   let changed: ReadonlySet<string> | undefined;
   let missing: readonly Json[] = [];
   if (selection !== undefined) {
-    const evidence = isObject(selection) ? listOf(selection.missingEvidence) : undefined;
-    if (!isObject(selection) || selection.since !== since || evidence === undefined || !isObject(selection.notSelected) || !Array.isArray(selection.changedPaths)) {
+    if (!isObject(selection)) return no("the report's selection is no object");
+    const evidence = listOf(selection.missingEvidence);
+    if (evidence === undefined || !isObject(selection.notSelected) || !Array.isArray(selection.changedPaths) || !selection.changedPaths.every(isText)) {
       return no("the report's selection can't be read");
     }
+    if (selection.since !== since) return no(`it measured changes from ${JSON.stringify(selection.since)}`);
     const { errors: hiddenErrors, warnings: hiddenWarnings } = selection.notSelected;
-    if (typeof hiddenErrors !== "number" || typeof hiddenWarnings !== "number") return no("the report's selection can't be read");
+    // A negative count could cancel out a real one, and hide it.
+    if (!isCount(hiddenErrors) || !isCount(hiddenWarnings)) return no("its counts of problems left out can't be read");
     hidden = hiddenErrors + hiddenWarnings;
-    changed = new Set(selection.changedPaths.filter(isText));
+    changed = new Set(selection.changedPaths);
     missing = evidence;
   }
 
@@ -158,6 +170,9 @@ export const readLintRun = ({ exitCode, stdout }: Exit, since?: string): Read =>
     if ((status === "blocked") !== (errors > 0)) return no(`its status is ${status}, with ${errors} errors`);
     // A report that judged nothing is not a pass.
     if (summary.rulesRun === 0) return no("no rule ran");
+  }
+  if (status === "passed" && listOf(envelope.diagnostics)?.every(({ severity }) => severity === "info" || severity === "warning") !== true) {
+    return no("its status is passed, and its diagnostics say otherwise");
   }
   const cause = missing.find((item) => isText(item.message))?.message;
   return {
@@ -279,19 +294,9 @@ export const orchestrate = async (
 };
 
 /**
- * What a Ropes result says about Skillset lint. The run's own `outcome` covers
- * only the steps in its plan, so it is no answer when no step was planned.
+ * Whether a Ropes run left Skillset lint out of its plan. The run's `outcome`
+ * covers only the steps in that plan, so it then says nothing about lint. A
+ * planned batch is not a pass either: only its own answers are.
  */
-export const lintVerdict = (result: {
-  readonly passed?: readonly { readonly batch: number }[];
-  readonly plan: { readonly batches: readonly { readonly adapter: string; readonly paths: readonly string[] }[] };
-  readonly steps: readonly (FileOutcome & { readonly adapter: string })[];
-}): "blocked" | "incomplete" | "not-run" | "passed" => {
-  const batches = result.plan.batches.flatMap(({ adapter, paths }, index) => adapter === ADAPTER ? [{ index, paths }] : []);
-  if (batches.length === 0) return "not-run";
-  const steps = result.steps.filter(({ adapter }) => adapter === ADAPTER);
-  const answered = batches.every(({ index, paths }) =>
-    result.passed?.some(({ batch }) => batch === index) || steps.some(({ path }) => paths.includes(path))
-  );
-  return answered ? (["passed", "blocked", "incomplete"] as const)[exitCodeOf(steps)] : "incomplete";
-};
+export const lintNotRun = ({ plan }: { readonly plan: { readonly batches: readonly { readonly adapter: string }[] } }): boolean =>
+  plan.batches.every(({ adapter }) => adapter !== ADAPTER);

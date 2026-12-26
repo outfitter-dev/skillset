@@ -276,12 +276,12 @@ The report doesn't include checks that need managed output on disk, such as a du
 
 A tool that runs lint for a repository, such as [Ropes](https://github.com/outfitter-dev/ropes), starts `skillset check --only lint --json --root <workspace>` and reads the result. Skillset keeps deciding what each rule means, how severe it is, and what it covers. The other tool decides when lint runs, and shows the answer.
 
-No Ropes adapter exists yet. `scripts/__tests__/lint-consumer/consumer.ts` is a test-only model of one, written against the adapter interface in Ropes at commit [`196cc25`](https://github.com/outfitter-dev/ropes/tree/196cc2591900b04826a002e6ffb38005aa999991). A repository should keep its own lint script until a real adapter agrees with it.
+No Ropes adapter exists yet. `scripts/__tests__/lint-consumer/consumer.ts` is a test-only model of one, written against the adapter interface in Ropes at commit [`196cc25`](https://github.com/outfitter-dev/ropes/tree/196cc2591900b04826a002e6ffb38005aa999991). A real adapter would also need a key in the Ropes config that turns it on. A repository should keep its own lint script until a real adapter agrees with it.
 
 A consumer follows these rules:
 
 - **Start it once.** One run judges the whole workspace. Don't start it for each file, and don't retry it.
-- **Trust an answer only when all of it agrees.** The output is one JSON document with `schemaVersion` `skillset.cli.result@1`, and `data.schema` is `skillset.lint.report@1`. The process exit code, `exitCode`, `ok`, `data.status`, the counts in `summary`, and the states in `coverage` all have to agree, and at least one rule has to have run. Ignore keys you don't know.
+- **Trust an answer only when all of it agrees.** The output is one JSON document with `schemaVersion` `skillset.cli.result@1`, and `data.schema` is `skillset.lint.report@1`. The process exit code, `exitCode`, `ok`, `data.status`, the counts in `summary`, and the states in `coverage` all have to agree, and at least one rule has to have run. The state of every rule in `coverage` is `disabled`, `incomplete`, `not-applicable`, or `ran`, and any other state makes the run incomplete. Every count is a whole number, zero or more. A run that passed has no diagnostic with severity `error`, so reject one that does. Ignore keys you don't know.
 - **Treat everything else as incomplete.** That includes a missing binary, a crash, another exit code, output that is cut short, and an unknown schema version.
 - **Don't read exit `1` alone as a finding.** It also means that the workspace, its policy, or a lint package couldn't be read. Then `data` has no report, and `diagnostics` says why.
 - **Keep the IDs.** Use `ruleId` as the rule's name, not `code`. An entry in `unrecognized` has no rule ID, so use its `code`, and count its severity. Keep the order that Skillset gives.
@@ -304,7 +304,7 @@ Check the whole workspace when any file changes. A list of changed files isn't e
 
 ### A Delegation Is Not a Result
 
-A `[delegates.skillset]` entry in `ropes.toml` records that Skillset owns some paths. Ropes doesn't start Skillset for it. With only that entry, `rope check` prints `Clean` and exits `0` in a workspace where lint exits `1`, and also when `skillset` isn't installed. Its output lists the delegated paths as not run. Keep running `skillset check --only lint` beside it, and never take the exit code of `rope check` as a lint result.
+A `[delegates.skillset]` entry in `ropes.toml` records that Skillset owns some paths. Ropes doesn't start Skillset for it. With only that entry, the result of `rope check` depends on Ropes' own checks alone. When those checks pass, it prints `Clean` and exits `0`, even in a workspace where lint exits `1` or `skillset` isn't installed. Its output lists the delegated paths as not run. Keep running `skillset check --only lint` beside it, and never take the exit code of `rope check` as a lint result.
 
 ## Adding a Rule
 
