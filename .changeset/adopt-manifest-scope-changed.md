@@ -2,4 +2,4 @@
 "skillset": patch
 ---
 
-Repository adoption now records `adopt.manifest-scope-changed`, an error-severity finding, when a native Claude plugin manifest lists only some of its skills and the generated package would ship the others, or leave a listed one out.
+Repository adoption now records `adopt.manifest-scope-changed`, an error-severity finding, when a native Claude plugin holds skills that neither the default `skills/` scan nor its manifest `skills` entries reach and the generated package would ship them, or would leave out a skill Claude loads.

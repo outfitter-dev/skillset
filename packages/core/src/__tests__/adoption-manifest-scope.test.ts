@@ -50,20 +50,26 @@ function shipped(...sourceDirectories: readonly string[]) {
   return { ok: true, data } as unknown as Parameters<typeof qualifyManifestScopeSources>[2];
 }
 
-test("a manifest that lists every skill, or uses the default directory scope, is not captured", async () => {
-  const files = skillFiles("skills/a", "skills/b");
-  expect((await plugin(["./skills/a/", "./skills/b"], files)).sources).toEqual([]);
-  expect((await plugin("./skills/", files)).sources).toEqual([]);
-  expect((await plugin(undefined, files)).sources).toEqual([]);
-  expect((await plugin(["./skills"], files)).sources).toEqual([]);
+test("skills Claude loads through the default skills/ scan or the manifest entries are not captured", async () => {
+  // Manifest entries add to the default skills/ scan, so skills/b loads although only skills/a is listed.
+  expect((await plugin(["./skills/a"], skillFiles("skills/a", "skills/b"))).sources).toEqual([]);
+  expect((await plugin("./skills/", skillFiles("skills/a", "skills/b"))).sources).toEqual([]);
+  expect((await plugin(undefined, skillFiles("skills/a"))).sources).toEqual([]);
+  expect((await plugin(["./extra"], skillFiles("skills/a", "extra/b", "extra/c"))).sources).toEqual([]);
+  expect((await plugin("./extra/b", skillFiles("skills/a", "extra/b"))).sources).toEqual([]);
 });
 
-test("unlisted skills are captured, and non-literal entries leave the manifest unjudged", async () => {
+test("skills neither scan reaches are captured, and non-literal entries leave the manifest unjudged", async () => {
   const files = skillFiles("skills/core/a", "skills/core/b", "skills/extra/c");
   const { sources } = await plugin(["./skills/core/a", "./skills/core/b"], files);
   expect(sources).toHaveLength(1);
   expect(sources[0]?.listedEntries).toEqual(["skills/core/a", "skills/core/b"]);
+  expect(sources[0]?.nativeSkills).toEqual(["skills/core/a", "skills/core/b"]);
   expect(sources[0]?.skillDirectories).toEqual(["skills/core/a", "skills/core/b", "skills/extra/c"]);
+  // A listed directory of skills reaches its direct children only.
+  expect((await plugin(["./skills/core"], files)).sources[0]?.nativeSkills).toEqual(["skills/core/a", "skills/core/b"]);
+  // With no entries, the default scan does not reach nested skills either.
+  expect((await plugin(undefined, files)).sources[0]?.nativeSkills).toEqual([]);
   expect((await plugin(["./skills/*"], files)).sources).toEqual([]);
   expect((await plugin(["../elsewhere"], files)).sources).toEqual([]);
   expect((await plugin([42], files)).sources).toEqual([]);
@@ -72,9 +78,9 @@ test("unlisted skills are captured, and non-literal entries leave the manifest u
 test("a symlinked manifest is never read", async () => {
   const root = await createTestFixtureRoot("manifest-scope-link-");
   await mkdir(join(root, pluginDir, ".claude-plugin"), { recursive: true });
-  await Bun.write(join(root, "outside.json"), JSON.stringify({ skills: ["./skills/a"] }));
+  await Bun.write(join(root, "outside.json"), JSON.stringify({ skills: ["./skills/x/a"] }));
   await symlink(join(root, "outside.json"), join(root, pluginDir, CLAUDE_PLUGIN_MANIFEST));
-  const files = { ...skillFiles("skills/a", "skills/b") };
+  const files = { ...skillFiles("skills/x/a", "skills/x/b") };
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
     await Bun.write(join(root, pluginDir, path), content);
@@ -85,36 +91,36 @@ test("a symlinked manifest is never read", async () => {
   expect(sources).toEqual([]);
 });
 
-test("shipping unlisted skills widens the curated scope", async () => {
+test("shipping skills Claude would not load widens the plugin's scope", async () => {
   const { root, sources } = await plugin(["./skills/core"], skillFiles("skills/core/a", "skills/extra/b", "skills/extra/c"));
   const qualified = qualifyManifestScopeSources(sources, graph(root), shipped("skills/core/a", "skills/extra/b", "skills/extra/c"));
   expect(qualified.map((source) => [source.widened, source.narrowed])).toEqual([[["skills/extra/b", "skills/extra/c"], []]]);
 });
 
-test("a listed skill the package leaves out narrows the curated scope", async () => {
-  const { root, sources } = await plugin(["./skills/a"], skillFiles("skills/a", "skills/b"));
-  const qualified = qualifyManifestScopeSources(sources, graph(root), shipped("skills/b"));
-  expect(qualified.map((source) => [source.widened, source.narrowed])).toEqual([[["skills/b"], ["skills/a"]]]);
+test("a skill Claude loads that the package leaves out narrows the plugin's scope", async () => {
+  const { root, sources } = await plugin(["./skills/x/a"], skillFiles("skills/x/a", "skills/x/b"));
+  const qualified = qualifyManifestScopeSources(sources, graph(root), shipped("skills/x/b"));
+  expect(qualified.map((source) => [source.widened, source.narrowed])).toEqual([[["skills/x/b"], ["skills/x/a"]]]);
 });
 
-test("a package that keeps the curated list records nothing, and a failed build judges nothing", async () => {
-  const { root, sources } = await plugin(["./skills/a"], skillFiles("skills/a", "skills/b"));
-  expect(qualifyManifestScopeSources(sources, graph(root), shipped("skills/a"))).toEqual([]);
+test("a package that keeps Claude's membership records nothing, and a failed build judges nothing", async () => {
+  const { root, sources } = await plugin(["./skills/x/a"], skillFiles("skills/x/a", "skills/x/b"));
+  expect(qualifyManifestScopeSources(sources, graph(root), shipped("skills/x/a"))).toEqual([]);
   const failed = { ok: false, data: [] } as unknown as Parameters<typeof qualifyManifestScopeSources>[2];
   expect(qualifyManifestScopeSources(sources, graph(root), failed)).toEqual([]);
 });
 
 test("scope changes are recorded as blocking findings without editing the manifest", async () => {
-  const { root, sources } = await plugin(["./skills/a"], skillFiles("skills/a", "skills/b"));
-  const qualified = qualifyManifestScopeSources(sources, graph(root), shipped("skills/b"));
+  const { root, sources } = await plugin(["./skills/x/a"], skillFiles("skills/x/a", "skills/x/b"));
+  const qualified = qualifyManifestScopeSources(sources, graph(root), shipped("skills/x/b"));
   const manifest = await Bun.file(join(root, pluginDir, CLAUDE_PLUGIN_MANIFEST)).text();
   const flags = manifestScopeFindings(qualified[0]!, manifest);
   expect(flags.map((flag) => [flag.code, flag.severity])).toEqual([
     [MANIFEST_SCOPE_CHANGED_CODE, "error"],
     [MANIFEST_SCOPE_CHANGED_CODE, "error"],
   ]);
-  expect(flags[0]?.message).toContain("skills/b");
-  expect(flags[1]?.message).toContain("skills/a");
+  expect(flags[0]?.message).toContain("skills/x/b");
+  expect(flags[1]?.message).toContain("skills/x/a");
   expect(() => manifestScopeFindings(qualified[0]!, `${manifest}\n`)).toThrow("changed after manifest scope capture");
 
   const recorded = await recordImportedFindings(root, { manifestScopes: qualified });
