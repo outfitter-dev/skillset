@@ -1,0 +1,93 @@
+{
+  "outcome": "clean",
+  "schemaVersion": 9,
+  "passed": [
+    {
+      "batch": 0
+    }
+  ],
+  "steps": [],
+  "plan": {
+    "batches": [
+      {
+        "adapter": "rumdl-preset",
+        "setup": true,
+        "tool": "ropes",
+        "versionRange": "*",
+        "writes": true,
+        "package": ".",
+        "paths": [
+          ".ropes/generated/presets/rumdl.toml",
+          ".ropes/generated/rumdl.toml",
+          ".rumdl.toml"
+        ]
+      }
+    ],
+    "paths": [
+      {
+        "path": ".ropes/generated/presets/rumdl.toml"
+      },
+      {
+        "path": ".ropes/generated/rumdl.toml"
+      },
+      {
+        "path": ".rumdl.toml"
+      },
+      {
+        "path": ".skillset/skills/alpha/SKILL.md",
+        "delegated": [
+          {
+            "domains": [
+              "lint"
+            ],
+            "source": {
+              "file": "ropes.toml",
+              "key": "delegates.skillset",
+              "kind": "file"
+            },
+            "tool": "skillset"
+          }
+        ]
+      },
+      {
+        "path": ".skillset/skills/beta/SKILL.md",
+        "delegated": [
+          {
+            "domains": [
+              "lint"
+            ],
+            "source": {
+              "file": "ropes.toml",
+              "key": "delegates.skillset",
+              "kind": "file"
+            },
+            "tool": "skillset"
+          }
+        ]
+      },
+      {
+        "path": "ropes.toml"
+      },
+      {
+        "path": "skillset.yaml",
+        "delegated": [
+          {
+            "domains": [
+              "lint"
+            ],
+            "source": {
+              "file": "ropes.toml",
+              "key": "delegates.skillset",
+              "kind": "file"
+            },
+            "tool": "skillset"
+          }
+        ]
+      }
+    ],
+    "schemaVersion": 9,
+    "selection": {
+      "kind": "workspace"
+    }
+  }
+}

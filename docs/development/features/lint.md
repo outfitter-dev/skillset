@@ -272,6 +272,40 @@ A render error without a diagnostic code is listed in `unrecognized` as `render-
 
 The report doesn't include checks that need managed output on disk, such as a duplicate root `CLAUDE.md`. Loss that the unsupported-destination policy reports is there only when a policy turns on the [output rules](#output-loss).
 
+## Running Lint From Another Tool
+
+A tool that runs lint for a repository, such as [Ropes](https://github.com/outfitter-dev/ropes), starts `skillset check --only lint --json --root <workspace>` and reads the result. Skillset keeps deciding what each rule means, how severe it is, and what it covers. The other tool decides when lint runs, and shows the answer.
+
+No Ropes adapter exists yet. `scripts/__tests__/lint-consumer/consumer.ts` is a test-only model of one, written against the adapter interface in Ropes at commit [`196cc25`](https://github.com/outfitter-dev/ropes/tree/196cc2591900b04826a002e6ffb38005aa999991). A repository should keep its own lint script until a real adapter agrees with it.
+
+A consumer follows these rules:
+
+- **Start it once.** One run judges the whole workspace. Don't start it for each file, and don't retry it.
+- **Trust an answer only when all of it agrees.** The output is one JSON document with `schemaVersion` `skillset.cli.result@1`, and `data.schema` is `skillset.lint.report@1`. The process exit code, `exitCode`, `ok`, `data.status`, the counts in `summary`, and the states in `coverage` all have to agree, and at least one rule has to have run. Ignore keys you don't know.
+- **Treat everything else as incomplete.** That includes a missing binary, a crash, another exit code, output that is cut short, and an unknown schema version.
+- **Don't read exit `1` alone as a finding.** It also means that the workspace, its policy, or a lint package couldn't be read. Then `data` has no report, and `diagnostics` says why.
+- **Keep the IDs.** Use `ruleId` as the rule's name, not `code`. An entry in `unrecognized` has no rule ID, so use its `code`, and count its severity. Keep the order that Skillset gives.
+- **Keep warnings from blocking.** Ropes blocks on a finding that has no enforcement level, so a warning has to be marked advisory.
+- **Give every finding a place.** `range.path` is the authored file. A finding without a range belongs to `skillset.yaml`. If a finding is about a file that the other tool didn't select, the run is incomplete. Dropping it would report a pass.
+
+| Skillset | Consumer |
+| --- | --- |
+| Exit `0`, `passed` | Exit `0`. Warnings are shown. |
+| Exit `1`, `blocked` | Exit `1` |
+| Exit `2`, `incomplete` | Exit `2`. The findings are still shown. |
+| Exit `1` without a report | Exit `2`, with the reason from `diagnostics` |
+| Anything else | Exit `2` |
+
+### Changed Files
+
+Check the whole workspace when any file changes. A list of changed files isn't enough: a problem can be in a skill that includes the changed file, and a file outside the source root can change what a rule finds.
+
+`--since <ref>` selects those readers, but its report names the selected units and not their files. It also only counts the problems it leaves out. So a consumer that answers for each file can call a file clean only when it is in `changedPaths`, or when nothing was left out.
+
+### A Delegation Is Not a Result
+
+A `[delegates.skillset]` entry in `ropes.toml` records that Skillset owns some paths. Ropes doesn't start Skillset for it. With only that entry, `rope check` prints `Clean` and exits `0` in a workspace where lint exits `1`, and also when `skillset` isn't installed. Its output lists the delegated paths as not run. Keep running `skillset check --only lint` beside it, and never take the exit code of `rope check` as a lint result.
+
 ## Adding a Rule
 
 1. For a limit on a numeric fact, add the rule to `countRules` in `@skillset/schema` and to `capabilityRules` in `@skillset/lint`. For a capability rule without a limit, add it to `policyRules` instead of `countRules`. A rule that reads something other than facts takes it from `LintEvidence`, which is gathered only when the policy can turn the rule on. List it in [Lint Policy](../../configuration/lint-policy.md#rules).
@@ -298,5 +332,6 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 - `scripts/__tests__/lint-package/package.test.ts` packs a fixture package, unpacks it into `node_modules`, and checks in a native binary that it resolves and judges exactly as its directory does, with no install and none of its code run. It also compiles a consumer against the package's own types, and checks that two rules typed as `LintPackageRule` are the rules the manifest holds.
 - `packages/core/src/__tests__/lint-selection.test.ts` covers the selection table, every kind of source file, missing evidence, and explained paths.
 - `apps/skillset/src/__tests__/lint-cli.test.ts` covers exit codes, usage errors, Git states, and explain through the CLI.
+- `scripts/__tests__/lint-consumer/consumer.test.ts` runs the CLI alone and through the model consumer, and compares selection, findings, and exit codes. It also covers missing packages, a missing binary, output that can't be trusted, how often the CLI starts, and a recorded Ropes run that has only a delegation.
 - `scripts/__tests__/lint-agreement.test.ts` checks that the CLI and Workbench agree on one problem that a partial causes.
 - `packages/core/src/__tests__/lint-operation.test.ts` compares the report with `skillset check` and `skillset build` diagnostics over the repository's fixtures, and covers failed renders, unmapped codes, and explicit-only skills.
