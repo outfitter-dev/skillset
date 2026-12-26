@@ -23,6 +23,9 @@ type SetEntry = (text: string, section: Section, key: string, value: unknown) =>
 
 const isRecord = (value: unknown): value is Data => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** What the file itself sets under a name, and never what every object inherits, such as `constructor`. */
+const ownValue = (section: Data, name: string): unknown => Object.hasOwn(section, name) ? section[name] : undefined;
+
 /** A rule's setting in one form, whichever way the file writes it. */
 const optionsOf = (value: unknown): LintRuleOptions | undefined => {
   if (value === undefined) return undefined;
@@ -80,7 +83,7 @@ export function editLintPolicy(
   };
   for (const namespace of Object.keys(edit.packages).toSorted()) {
     const reference = edit.packages[namespace] as LintPackageRef;
-    const declared = packages[namespace] as LintPackageRef | undefined;
+    const declared = ownValue(packages, namespace) as LintPackageRef | undefined;
     if (declared === undefined) {
       write("packages", namespace, reference);
       changes.push({ kind: "package", namespace, package: reference });
@@ -91,7 +94,7 @@ export function editLintPolicy(
     }
   }
   for (const ruleId of Object.keys(edit.rules).toSorted()) {
-    const before = optionsOf(rules[ruleId]);
+    const before = optionsOf(ownValue(rules, ruleId));
     const after = ordered({ ...before, ...edit.rules[ruleId] });
     if (isDeepStrictEqual(before, after)) continue;
     write("rules", ruleId, authored(after));
@@ -196,21 +199,49 @@ const setYamlEntry = (file: string): SetEntry => (text, section, key, value) => 
     if (!YAML.isScalar(name) || !name.range || !YAML.isNode(held) || !held.range) throw unsafe(file, `${section} has an entry with no value`);
     // A block value ends after its last line break, and a value on one line before any comment.
     const end = held.range[1] - (/\r?\n$/u.exec(text.slice(0, held.range[1]))?.[0].length ?? 0);
-    return { end, held, name: String(name.value), start: name.range[0] };
+    return { end, held, keyEnd: name.range[1], name: String(name.value), start: name.range[0], valueStart: held.range[0] };
   });
   const existing = ends.find(({ name }) => name === key);
   if (existing !== undefined) {
     if (text.slice(existing.start, existing.end).includes("#")) throw unsafe(file, `${key} has a comment inside its setting`);
     if (hasAnchor(existing.held)) throw unsafe(file, `${key} has an anchor that another setting can use`);
-    return `${text.slice(0, existing.start)}${line}${text.slice(existing.end)}`;
+    // The key stays as written, quotes and all. So does the space after it, unless a line break or a tag is in it.
+    const colon = /^[ \t]*:/u.exec(text.slice(existing.keyEnd))?.[0];
+    if (colon === undefined) throw unsafe(file, `${key} is not written as a key and a colon`);
+    const from = existing.keyEnd + colon.length;
+    const gap = text.slice(from, existing.valueStart);
+    return `${text.slice(0, from)}${/^[ \t]+$/u.test(gap) ? gap : " "}${yamlValue(value)}${text.slice(existing.end)}`;
   }
   const [first] = ends;
   const last = ends.at(-1);
   if (first === undefined || last === undefined) throw unsafe(file, `${section} is empty`);
-  const breakAt = text.indexOf("\n", last.end);
-  const eol = breakBefore(text, breakAt === -1 ? last.end : breakAt + 1);
-  const before = breakAt === -1 ? `${text}${eol}` : text.slice(0, breakAt + 1);
-  return `${before}${" ".repeat(columnOf(text, first.start))}${line}${eol}${breakAt === -1 ? "" : text.slice(breakAt + 1)}`;
+  const column = columnOf(text, first.start);
+  const at = endOfEntry(text, last.end, column);
+  const eol = breakBefore(text, at);
+  return `${text.slice(0, at)}${text.slice(0, at).endsWith("\n") ? "" : eol}${" ".repeat(column)}${line}${eol}${text.slice(at)}`;
+};
+
+/**
+ * Where the lines of an entry end, when its value ends at `offset`. A comment
+ * below it that is indented deeper than the section's keys is about the entry,
+ * even after a blank line.
+ */
+const endOfEntry = (text: string, offset: number, column: number): number => {
+  const after = (from: number): number => {
+    const at = text.indexOf("\n", from);
+    return at === -1 ? text.length : at + 1;
+  };
+  let end = after(offset);
+  for (let next = end; next < text.length;) {
+    const start = next;
+    next = after(start);
+    const indent = /^([ \t]*)(?:#|\r?\n|$)/u.exec(text.slice(start, next))?.[1];
+    if (indent === undefined) break;
+    if (text[start + indent.length] !== "#") continue;
+    if (indent.length <= column) break;
+    end = next;
+  }
+  return end;
 };
 
 /** The line break that ends the last whole line before `offset`, so that a file which mixes two kinds keeps both. */

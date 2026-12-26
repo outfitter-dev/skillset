@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { inactiveReason, packageRules, settingFor, type LintPackageSource, type ResolvedLintPolicy } from "@skillset/lint";
 import {
@@ -26,7 +27,6 @@ import {
 } from "@skillset/schema";
 
 import { publishAtomicFile } from "./atomic-file-publication";
-import { isMissingPathError, MISSING_PATH_ENOENT } from "./fs-existence";
 import { InputValidationError } from "./input-validation-error";
 import { compareFindings } from "./lint-draft-matches";
 import { lintObserved, observeForLint } from "./lint-operation";
@@ -178,7 +178,18 @@ export async function previewLintDraft(
     if (edited.changes.length === 0) return { ...preview, adoption: { refusals: [], state: "unchanged", written: [] } };
     const refusals = [...blocked, ...staleness(preview.digest, request.adopt.reviewed)];
     if (refusals.length > 0) return { ...preview, adoption: { refusals, state: "refused", written: [] } };
-    await writePolicy(rootPath, file, existing?.text, edited.text, hooks);
+    await writePolicy(rootPath, file, edited.text, async () => {
+      await hooks.beforeWrite?.();
+      // Loaded again too, because a pinned package can be replaced by a link to another directory.
+      const again = await loadLintPolicy(rootPath, withDraft, () => {}).catch((error: unknown) => {
+        if (error instanceof InputValidationError) return undefined;
+        throw error;
+      });
+      for (const [name, text] of [[draft.path, draft.text] as const, ...files]) {
+        if ((await read(name) ?? null) !== text) throw changedDuring(name);
+      }
+      if (!isDeepStrictEqual(again, after)) throw changedDuring("a policy or package that the rules depend on");
+    });
     return { ...preview, adoption: { refusals: [], state: "adopted", written: [file] } };
   } catch (error) {
     if (!(error instanceof LintPolicyError)) throw error;
@@ -329,29 +340,17 @@ function staleness(digest: string, reviewed: string | undefined): readonly LintD
 const digestOf = (reviewed: unknown): string =>
   `sha256:${createHash("sha256").update(JSON.stringify(reviewed)).digest("hex")}`;
 
+const changedDuring = (what: string): LintPolicyError =>
+  new LintPolicyError(`${what} changed during the adoption; nothing was written, so review the preview again`);
+
 /**
  * Replace the policy file in one step, so that a reader sees the old file or
- * the new one. The path must stay in the workspace with no link on the way,
- * and the file must still hold the text the preview was made from.
+ * the new one. The path must stay in the workspace with no link on the way.
+ * `checkUnchanged` runs last, and throws when what was reviewed is no longer
+ * there.
  */
-async function writePolicy(
-  rootPath: string,
-  file: string,
-  from: string | undefined,
-  text: string,
-  hooks: LintDraftTestHooks
-): Promise<void> {
+async function writePolicy(rootPath: string, file: string, text: string, checkUnchanged: () => Promise<void>): Promise<void> {
   const target = await prepareRepositoryMutationPath(rootPath, file, { createParents: false });
   const mode = await stat(target.path).then(({ mode: bits }) => bits & 0o777, () => undefined);
-  await publishAtomicFile(target.path, text, {
-    beforeRename: async () => {
-      await hooks.beforeWrite?.();
-      const now = await readFile(target.path).catch((error: unknown) => {
-        if (isMissingPathError(error, MISSING_PATH_ENOENT)) return undefined;
-        throw error;
-      });
-      if (from === undefined ? now !== undefined : now === undefined || !now.equals(Buffer.from(from))) throw new LintPolicyError(`${file} changed while it was being adopted; nothing was written, so review the preview again`);
-    },
-    ...(mode === undefined ? {} : { mode }),
-  });
+  await publishAtomicFile(target.path, text, { beforeRename: checkUnchanged, ...(mode === undefined ? {} : { mode }) });
 }

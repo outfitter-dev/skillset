@@ -56,6 +56,40 @@ describe("editing a YAML policy", () => {
       .toBe("version: 1\npackages:\n  acme: ./lint/acme\n");
   });
 
+  test("declares a namespace that every object has as a member", () => {
+    for (const file of ["skillset.lint.yaml", "skillset.lint.json"]) {
+      const text = file.endsWith(".json") ? '{\n  "version": 1,\n  "packages": {\n    "acme": "./lint/acme"\n  }\n}\n' : "version: 1\npackages:\n  acme: ./lint/acme\n";
+      const { changes } = set(file, text, {}, { constructor: "./lint/constructor" });
+      expect(changes).toEqual([{ kind: "package", namespace: "constructor", package: "./lint/constructor" }]);
+    }
+  });
+
+  test("adds a rule after the comments that belong to the last one", () => {
+    const rules = { "skill/description-budget": { max: 300 } };
+    const line = "  skill/description-budget: { max: 300 }\n";
+    const head = "version: 1\nrules:\n  skill/body-lines: { max: 400 }\n";
+    for (const [before, after] of [
+      [`${head}    # why 400\n    # and since when\nextends: []\n`, `${head}    # why 400\n    # and since when\n${line}extends: []\n`],
+      [`${head}\n    # why 400\n\nextends: []\n`, `${head}\n    # why 400\n${line}\nextends: []\n`],
+      [`${head}    # why 400`, `${head}    # why 400\n${line}`],
+      // A comment that is no deeper than the keys is not about the last rule.
+      [`${head}  # next\n    # more\n`, `${head}${line}  # next\n    # more\n`],
+      ["version: 1\nrules:\n  skill/body-lines:\n    max: 400\n    # why 400\n", `version: 1\nrules:\n  skill/body-lines:\n    max: 400\n    # why 400\n${line}`],
+      [`${head}    # why 400\n`.replaceAll("\n", "\r\n"), `${head}    # why 400\n${line}`.replaceAll("\n", "\r\n")],
+    ] as const) expect(set("skillset.lint.yaml", before, rules).text).toBe(after);
+  });
+
+  test("replaces only the value, and keeps the key and the space after it as written", () => {
+    for (const [before, after] of [
+      ['  "skill/body-lines":   off # later\n', '  "skill/body-lines":   { severity: off, max: 300 } # later\n'],
+      ["  'skill/body-lines' : { max: 400 }\n", "  'skill/body-lines' : { max: 300 }\n"],
+      ['  "skill/body-lines":\n    max: 400\n', '  "skill/body-lines": { max: 300 }\n'],
+      ["  skill/body-lines: !!map { max: 400 }\n", "  skill/body-lines: { max: 300 }\n"],
+    ]) expect(set("skillset.lint.yaml", `version: 1\nrules:\n${before}`, { "skill/body-lines": { max: 300 } }).text).toBe(`version: 1\nrules:\n${after}`);
+    expect(() => set("skillset.lint.yaml", "version: 1\nrules:\n  ? skill/body-lines\n  : off\n", { "skill/body-lines": { max: 300 } }))
+      .toThrow("can't be edited without rewriting it");
+  });
+
   test("keeps a byte order mark, and does not take it for indentation", () => {
     expect(set("skillset.lint.yaml", "\uFEFFversion: 1\n", { "skill/body-lines": { severity: "off" } }).text)
       .toBe("\uFEFFversion: 1\nrules:\n  skill/body-lines: off\n");

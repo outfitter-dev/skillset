@@ -525,9 +525,75 @@ packages:
     const { digest } = await trial(root, { rules: [DESCRIPTION] });
 
     await expect(adopt(root, [DESCRIPTION], digest, { beforeWrite: () => writeFile(join(root, POLICY_PATH), changed) }))
-      .rejects.toThrow("changed while it was being adopted");
+      .rejects.toThrow("changed during the adoption");
     expect(await policy(root)).toBe(changed);
     expect((await readdir(root)).toSorted()).toEqual([".skillset", "drafts", "lint", POLICY_PATH, "skillset.yaml"].toSorted());
+  });
+
+  const BASE_PATH = "policies/base.yaml";
+  const extending: Readonly<Record<string, string | undefined>> = { ...WORKSPACE, [BASE_PATH]: "version: 1\nrules:\n  skill/body-lines: { max: 300 }\n", [POLICY_PATH]: `extends: [./${BASE_PATH}]\n${POLICY}` };
+  const PINNED_PATH = "node_modules/acme-rules/skillset.lint-package.yaml";
+  const manifestOf = (version: string) => JSON.stringify({ name: "acme-rules", version });
+  const pinned: Readonly<Record<string, string | undefined>> = {
+    ...WORKSPACE,
+    [DRAFT_PATH]: DRAFT.replace("../lint/markers", "{ name: acme-rules, version: 1.2.0 }"),
+    "node_modules/acme-rules/package.json": manifestOf("1.2.0"),
+    [PINNED_PATH]: WORKSPACE[PACKAGE_PATH],
+  };
+
+  test.each([
+    ["a package", WORKSPACE, PACKAGE_PATH, STRICT_BETA_PACKAGE],
+    ["a base policy", extending, BASE_PATH, "version: 1\nrules:\n  skill/body-lines: { max: 1, severity: error }\n"],
+    ["the draft", WORKSPACE, DRAFT_PATH, DRAFT.replace("markers/alpha: warning", "markers/alpha: error")],
+    ["a pinned package", pinned, PINNED_PATH, STRICT_BETA_PACKAGE],
+    ["the version of a pinned package", pinned, "node_modules/acme-rules/package.json", manifestOf("1.3.0")],
+    ["a second policy file, which was not there,", WORKSPACE, "skillset.lint.json", '{ "version": 1 }\n'],
+  ])("refuses, writes nothing and leaves no temporary file when %s changes just before the write", async (_name, files, path, text) => {
+    const root = await workspace(files);
+    const { digest } = await trial(root, { rules: ["markers/alpha"] });
+    let changed: Record<string, string> = {};
+    const beforeWrite = async () => {
+      await put(root, { [path]: text });
+      changed = Object.fromEntries(Object.entries(await tree(root)).filter(([name]) => !name.includes(".tmp-")));
+    };
+
+    await expect(adopt(root, ["markers/alpha"], digest, { beforeWrite })).rejects.toThrow("changed during the adoption");
+    expect(await policy(root)).toBe(files[POLICY_PATH] ?? "");
+    expect(await tree(root)).toEqual(changed);
+  });
+
+  test("refuses when the link to a pinned package moves to another directory just before the write", async () => {
+    const store = (name: string, text: string | undefined) => ({
+      [`node_modules/.store/${name}/package.json`]: manifestOf("1.2.0"),
+      [`node_modules/.store/${name}/skillset.lint-package.yaml`]: text,
+    });
+    const root = await workspace({
+      ...WORKSPACE, [DRAFT_PATH]: pinned[DRAFT_PATH], ...store("one", WORKSPACE[PACKAGE_PATH]), ...store("two", STRICT_BETA_PACKAGE),
+    });
+    const link = join(root, "node_modules/acme-rules");
+    await symlink(join(root, "node_modules/.store/one"), link);
+    const { digest } = await trial(root, { rules: ["markers/alpha"] });
+
+    await expect(adopt(root, ["markers/alpha"], digest, { beforeWrite: async () => {
+      await rm(link);
+      await symlink(join(root, "node_modules/.store/two"), link);
+    } })).rejects.toThrow("changed during the adoption");
+    expect(await policy(root)).toBe(POLICY);
+    expect((await readdir(root)).filter((name) => name.includes(".tmp-"))).toEqual([]);
+  });
+
+  test("adopts a rule of a pinned package that did not change", async () => {
+    const root = await workspace(pinned);
+    expect((await adopt(root, ["markers/alpha"])).adoption?.state).toBe("adopted");
+    expect(await policy(root)).toContain('  markers: { name: "acme-rules", version: "1.2.0" }\n');
+  });
+
+  test("adopts a rule of a package whose namespace every object has as a member", async () => {
+    const renamed = (text = "") => text.replaceAll("markers/alpha", "constructor/alpha").replaceAll("markers/beta", "constructor/beta")
+      .replace("namespace: markers", "namespace: constructor").replace("  markers:", "  constructor:");
+    const root = await workspace({ ...WORKSPACE, [DRAFT_PATH]: renamed(DRAFT), [PACKAGE_PATH]: renamed(WORKSPACE[PACKAGE_PATH]) });
+    expect((await adopt(root, ["constructor/alpha"])).adoption?.state).toBe("adopted");
+    expect(await policy(root)).toContain("packages:\n  constructor: ./lint/markers\n");
   });
 
   test("refuses a policy file or a draft that is a link out of the workspace", async () => {

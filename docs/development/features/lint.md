@@ -145,7 +145,7 @@ An expansion path is an include chain from the unit to a file that is behind the
 
 `parseLintPackage` and `loadLintPackage` take a reporter for example outcomes. With one, a wrong example is reported and the package still loads, which is how the preview can show what the rule would do. Without one, a wrong example is an error, as before.
 
-`editLintPolicy` splices entries into the text by position and reads the result back. It refuses when the result would not be exactly the old settings plus the new ones. The write goes through `prepareRepositoryMutationPath` and `publishAtomicFile`, so it stays inside the workspace, refuses links, and replaces the file in one step after checking that the file still holds the text the preview read.
+`editLintPolicy` splices entries into the text by position and reads the result back. It refuses when the result would not be exactly the old settings plus the new ones. The write goes through `prepareRepositoryMutationPath` and `publishAtomicFile`, so it stays inside the workspace, refuses links, and replaces the file in one step. Just before that step, adoption reads the draft and every policy file and package manifest in the digest again, loads the policy again, and refuses on any difference.
 
 `skillset trial` exits `0` for a preview that can be adopted, an adoption, or an adoption with nothing to write. It exits `1` when an example is wrong or adoption is refused, and `2` when the preview is incomplete.
 

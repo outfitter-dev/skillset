@@ -477,7 +477,7 @@ Adoption refuses, writes nothing, and exits `1` when:
 
 - the digest is missing, or anything it covers has changed since the preview
 - an example of a package that a selected rule comes from is wrong
-- the policy file changed while it was being written
+- the draft, a policy file, or a package changed just before the policy file was written
 
 It exits `2` when a rule could not judge everything. The preview then says that the difference is not complete, shows the error when the workspace could not be rendered, and prints no digest. Fix what is incomplete first.
 
