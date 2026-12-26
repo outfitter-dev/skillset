@@ -7,4 +7,4 @@ Skills and plugins can ship a file named `skillset.lock`, for example as a sampl
 Two source layouts that never worked properly now stop the build with an error that names the file:
 
 - A name with a backslash, such as `rules/a\b.md`. It was recorded under a path that did not match the file on disk. Rename it, and delete the generated copies with the old name, because the old lock can't find them. Files in `node_modules` don't count.
-- A project island file that lands where Skillset keeps a lock, such as `_claude/skills/skillset.lock`. The next build failed on it. Move or rename it.
+- A project island file that lands where Skillset keeps a lock, such as `_claude/skills/skillset.lock`, or inside a directory with that name. The next build failed on it. Move or rename it.

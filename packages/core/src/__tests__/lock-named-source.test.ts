@@ -71,10 +71,19 @@ describe("a lock that source ships as an example", () => {
     expect(await read(root, copy)).toBe(VALID_LOCK);
   });
 
-  test.each([".skillset/_claude/skills/skillset.lock", ".skillset/_claude/rules/skillset.lock"])(
+  test.each([
+    ".skillset/_claude/skills/skillset.lock",
+    ".skillset/_claude/rules/skillset.lock",
+    ".skillset/_claude/rules/Skillset.lock",
+    ".skillset/_claude/rules/skillset.lock/README.md",
+    ".skillset/_claude/vendor/skillset.lock",
+  ])(
     "%s would land where a lock belongs, so it is refused before anything is written",
     async (source) => {
-      const root = await workspace({ [source]: "{bad" });
+      const root = await workspace({
+        [source]: "text\n",
+        "skillset.yaml": "skillset:\n  name: w\nclaude:\n  plugins:\n    path: .claude/vendor\n",
+      });
       await expect(buildSkillset(root)).rejects.toThrow("where Skillset keeps its own lock");
       await expect(read(root, "skillset.lock")).rejects.toThrow("ENOENT");
     }

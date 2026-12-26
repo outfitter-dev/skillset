@@ -8,7 +8,7 @@ import { isOpaquePluginIsland, isTextIslandFile } from "./native-island-preproce
 import { directoryExists, MISSING_PATH_ENOENT } from "./fs-existence";
 import { readdir, readFile, readFileSync, stat, statSync } from "./workspace-fs";
 import { createHash } from "node:crypto";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import {
@@ -37,6 +37,7 @@ import { resolveLicense, type ResolvedLicense } from "./licenses";
 import { compareStrings, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { DEFAULT_LOCK_PATHS } from "./managed-lock-location";
+import { configuredOutputRoots } from "./resolver";
 import { InputValidationError } from "./input-validation-error";
 import { getSkillsetFeature } from "./feature-registry";
 import {
@@ -3257,11 +3258,18 @@ function assertPortableOutputNames(rendered: readonly RenderedFile[]): void {
 
 /**
  * A later build reads whatever is at a lock location as a lock, even when
- * nothing renders to that root now, so source can't put a file there.
+ * nothing renders to that root now, so source can't put a file or a directory
+ * there. Case doesn't tell two paths apart on every file system.
  */
 function assertNoLockLocationTaken(graph: BuildGraph, rendered: readonly RenderedFile[]): void {
-  const locks = new Set([...DEFAULT_LOCK_PATHS, ...graph.outputRoots.map((root) => join(root, "skillset.lock"))]);
-  const file = rendered.find(({ path }) => locks.has(path));
+  const locks = [
+    ...DEFAULT_LOCK_PATHS,
+    ...configuredOutputRoots(graph.root.outputs, graph.plugins).map(({ path }) => posix.join(toLogicalDiagnosticPath(path), "skillset.lock")),
+  ].map((path) => path.toLowerCase());
+  const file = rendered.find(({ path }) => {
+    const folded = toLogicalDiagnosticPath(path).toLowerCase();
+    return locks.some((lock) => folded === lock || folded.startsWith(`${lock}/`));
+  });
   if (file === undefined) return;
   throw new InputValidationError(
     `skillset: ${file.sourcePath ?? "source"} would write ${file.path}, where Skillset keeps its own lock; rename or move the source file`

@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, readlink, stat } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { join, relative } from "node:path";
 
+import { hasLockName, isManagedLock } from "./managed-lock-location";
 import { compareStrings } from "./path";
 import { formatGeneratedFileMode, normalizeGeneratedFileMode } from "./generated-file-mode";
 import { assertNoHostLeaks, type HostLeakDetectionOptions } from "./host-leak";
 import type { JsonValue } from "./types";
 import { isJsonRecord, parseYamlRecord, stringifyYaml, stripUndefinedValue } from "./yaml";
 
-const LOCK_BASENAME = "skillset.lock";
 type NormalizedContentKind = "bytes" | "json" | "yaml";
 
 export interface NormalizedOutputTreeOptions {
@@ -151,22 +151,10 @@ function normalizeOutputTreeEntry(
   bytes: Uint8Array,
   options: NormalizedOutputTreeOptions
 ): Omit<NormalizedOutputTreeEntry, "mode"> {
-  const declared = structuredKindForPath(path, options);
-  // A lock-named file can be an example that source ships, which need not parse.
-  const example = basename(path) === LOCK_BASENAME && !(options.structuredJsonPaths ?? []).includes(path) && !isJson(bytes);
-  const kind = example ? "bytes" : declared;
+  const kind = structuredKindForPath(path, bytes, options);
   const normalizedBytes = kind === "bytes" ? bytes : normalizeStructuredBytes(path, bytes, kind);
   assertNoForbiddenSubstrings(path, normalizedBytes, options);
   return { bytes: normalizedBytes, kind, path };
-}
-
-function isJson(bytes: Uint8Array): boolean {
-  try {
-    JSON.parse(new TextDecoder().decode(bytes));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function normalizeStructuredBytes(
@@ -184,13 +172,13 @@ function normalizeStructuredBytes(
 
 function structuredKindForPath(
   path: string,
+  bytes: Uint8Array,
   options: NormalizedOutputTreeOptions
 ): NormalizedContentKind {
   if ((options.structuredYamlPaths ?? []).includes(path)) return "yaml";
-  if ((options.structuredJsonPaths ?? []).includes(path) || basename(path) === LOCK_BASENAME) {
-    return "json";
-  }
-  return "bytes";
+  if ((options.structuredJsonPaths ?? []).includes(path)) return "json";
+  // A lock that Skillset wrote. An example that source ships under the same name is compared as it is.
+  return hasLockName(path) && isManagedLock(path, new TextDecoder().decode(bytes)) ? "json" : "bytes";
 }
 
 async function collectRelativeFiles(
