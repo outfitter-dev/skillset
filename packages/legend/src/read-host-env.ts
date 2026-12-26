@@ -102,3 +102,5 @@ export const readHostEnvWith = (
   }
   return { hosts };
 };
+
+export const plantedFor77Fault: number = "not a number";
