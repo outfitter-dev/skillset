@@ -48,7 +48,8 @@ export type ProviderHookMatcherEvaluation =
 
 export interface ProviderHookFieldEvidence {
   readonly name: string;
-  readonly required: boolean;
+  /** `null` when the provider documents the field without saying whether it is always present. */
+  readonly required: boolean | null;
 }
 
 export interface ProviderHookHandlerEvidence {
@@ -289,28 +290,97 @@ const CODEX_SUPPORTED_OUTPUT_FIELDS_BY_EVENT: Readonly<Record<string, readonly s
 const CODEX_HOOK_EVENT_SNAPSHOT = getProviderSchemaSnapshot("codex-hook-event-schemas");
 const CODEX_HOOK_EVENT_ENTRIES = readProviderSchemaSetEntries(CODEX_HOOK_EVENT_SNAPSHOT?.summary);
 
+// Every agent hook carries these; app lifecycle hooks (workspaceOpen) omit several.
+const CURSOR_COMMON_INPUT_FIELDS = [
+  "conversation_id",
+  "cursor_version",
+  "generation_id",
+  "hook_event_name",
+  "model",
+  "transcript_path",
+  "user_email",
+  "workspace_roots",
+] as const;
+const CURSOR_OPTIONAL_COMMON_INPUT_FIELDS = ["model_id", "model_params"] as const;
+/** Shown in the tool hooks' example payloads; the reference's input tables do not list them. */
+const CURSOR_TOOL_INPUT_FIELDS = ["tool_name", "tool_input", "tool_use_id", "cwd"] as const;
+
 const CURSOR_HOOK_EVENT_FACTS = [
   cursorFact("AfterAgentResponse", "ignored", false),
   cursorFact("AfterAgentThought", "ignored", false),
   cursorFact("AfterFileEdit", "file-name", false),
   cursorFact("AfterMCPExecution", "mcp-server", false, { runtimeNotes: ["not-available-in-cloud"] }),
-  cursorFact("AfterShellExecution", "ignored", false),
+  cursorFact("AfterShellExecution", "ignored", false, {
+    inputFields: { required: ["command", "output", "duration", "sandbox"] },
+  }),
   cursorFact("AfterTabFileEdit", "file-name", false, { runtimeNotes: ["ide-only"] }),
   cursorFact("BeforeMCPExecution", "mcp-server", true, { runtimeNotes: ["not-available-in-cloud"] }),
   cursorFact("BeforeReadFile", "file-name", true),
-  cursorFact("BeforeShellExecution", "ignored", true),
-  cursorFact("BeforeSubmitPrompt", "ignored", true),
+  cursorFact("BeforeShellExecution", "ignored", true, {
+    inputFields: { unestablished: ["command", "cwd", "sandbox"] },
+    outputFields: ["permission", "user_message", "agent_message"],
+  }),
+  cursorFact("BeforeSubmitPrompt", "ignored", true, {
+    inputFields: { unestablished: ["prompt", "attachments"] },
+    outputFields: ["continue", "user_message"],
+  }),
   cursorFact("BeforeTabFileRead", "file-name", true, { runtimeNotes: ["ide-only"] }),
   cursorFact("PostCompact", "compact-trigger", false),
-  cursorFact("PostToolUse", "tool", false),
-  cursorFact("PostToolUseFailure", "tool", false),
+  cursorFact("PostToolUse", "tool", false, {
+    inputFields: { required: ["tool_output", "duration"], unestablished: CURSOR_TOOL_INPUT_FIELDS },
+    outputFields: ["updated_mcp_tool_output", "additional_context"],
+  }),
+  cursorFact("PostToolUseFailure", "tool", false, {
+    inputFields: {
+      required: ["error_message", "failure_type", "duration", "is_interrupt"],
+      unestablished: CURSOR_TOOL_INPUT_FIELDS,
+    },
+    outputFields: ["additional_context"],
+  }),
   cursorFact("PreCompact", "compact-trigger", true),
-  cursorFact("PreToolUse", "tool", true),
-  cursorFact("SessionEnd", "session-end-reason", false, { runtimeNotes: ["not-available-in-cloud"] }),
-  cursorFact("SessionStart", "session-source", false, { runtimeNotes: ["not-available-in-cloud"] }),
+  cursorFact("PreToolUse", "tool", true, {
+    inputFields: { unestablished: [...CURSOR_TOOL_INPUT_FIELDS, "agent_message"] },
+    outputFields: ["permission", "user_message", "agent_message", "updated_input"],
+  }),
+  cursorFact("SessionEnd", "session-end-reason", false, {
+    inputFields: {
+      optional: ["error_message"],
+      required: ["session_id", "reason", "duration_ms", "is_background_agent", "final_status"],
+    },
+    runtimeNotes: ["not-available-in-cloud"],
+  }),
+  cursorFact("SessionStart", "session-source", false, {
+    inputFields: { optional: ["composer_mode"], required: ["session_id", "is_background_agent"] },
+    outputFields: ["env", "additional_context"],
+    runtimeNotes: ["not-available-in-cloud"],
+    unsupportedOutputFields: ["continue", "user_message"],
+  }),
   cursorFact("Stop", "ignored", true),
-  cursorFact("SubagentStart", "agent-type", false),
-  cursorFact("SubagentStop", "agent-type", true),
+  cursorFact("SubagentStart", "agent-type", false, {
+    inputFields: {
+      optional: ["git_branch"],
+      required: ["subagent_id", "subagent_type", "task", "parent_conversation_id", "tool_call_id", "subagent_model", "is_parallel_worker"],
+    },
+    outputFields: ["permission", "user_message"],
+  }),
+  cursorFact("SubagentStop", "agent-type", true, {
+    inputFields: {
+      required: [
+        "subagent_type",
+        "status",
+        "task",
+        "description",
+        "summary",
+        "duration_ms",
+        "message_count",
+        "tool_call_count",
+        "loop_count",
+        "modified_files",
+        "agent_transcript_path",
+      ],
+    },
+    outputFields: ["followup_message"],
+  }),
   cursorFact("WorkspaceOpen", "ignored", false, { runtimeNotes: ["ide-only"] }),
 ] as const;
 
@@ -557,22 +627,44 @@ function cursorFact(
   matcherKind: ProviderHookMatcherKind,
   canBlock: boolean,
   options: {
+    /**
+     * Event-specific input fields; the common agent-hook fields are added. Omit when not inventoried.
+     * The Cursor reference lists fields in tables and marks the ones that may be absent "(optional)";
+     * fields shown only in an example payload have no established requiredness.
+     */
+    readonly inputFields?: CursorInputFields;
     readonly matcherValues?: readonly string[];
+    readonly outputFields?: readonly string[];
     readonly runtimeNotes?: readonly string[];
+    readonly unsupportedOutputFields?: readonly string[];
   } = {}
 ): {
   readonly canBlock: boolean;
+  readonly inputFields: readonly ProviderHookFieldEvidence[];
   readonly matcherKind: ProviderHookMatcherKind;
   readonly matcherValues: readonly string[];
   readonly name: string;
+  readonly outputFields: readonly string[];
   readonly runtimeNotes: readonly string[];
+  readonly unsupportedOutputFields: readonly string[];
 } {
+  const inputFields =
+    options.inputFields === undefined
+      ? []
+      : cursorInputFields({
+          optional: [...CURSOR_OPTIONAL_COMMON_INPUT_FIELDS, ...(options.inputFields.optional ?? [])],
+          required: [...CURSOR_COMMON_INPUT_FIELDS, ...(options.inputFields.required ?? [])],
+          unestablished: options.inputFields.unestablished ?? [],
+        });
   return {
     canBlock,
+    inputFields,
     matcherKind,
     matcherValues: options.matcherValues ?? [],
     name,
+    outputFields: uniqueSorted(options.outputFields ?? []),
     runtimeNotes: options.runtimeNotes ?? [],
+    unsupportedOutputFields: uniqueSorted(options.unsupportedOutputFields ?? []),
   };
 }
 
@@ -586,22 +678,36 @@ function cursorEvent(fact: (typeof CURSOR_HOOK_EVENT_FACTS)[number]): ProviderHo
     canBlock: fact.canBlock,
     evidenceKind: "docs-backed-overlay",
     handlerTypes,
-    inputFields: [],
+    inputFields: fact.inputFields,
     matcherEvaluation,
     matcherKind: fact.matcherKind,
     matcherValues: fact.matcherValues,
     name: fact.name,
-    outputFields: [],
+    outputFields: fact.outputFields,
     providerRef: "cursor-hooks-docs",
-    rawOutputFields: [],
+    rawOutputFields: uniqueSorted([...fact.outputFields, ...fact.unsupportedOutputFields]),
     runtimeNotes: [
       ...fact.runtimeNotes,
       "native-event-names-are-lower-camel",
       ...(handlerTypes.includes("prompt") ? ["prompt-handlers-unavailable-in-cloud"] : []),
       ...(matcherEvaluation === "provider-native" ? ["matcher-values-provider-native"] : []),
     ],
-    unsupportedOutputFields: [],
+    unsupportedOutputFields: fact.unsupportedOutputFields,
   };
+}
+
+interface CursorInputFields {
+  readonly optional?: readonly string[];
+  readonly required?: readonly string[];
+  readonly unestablished?: readonly string[];
+}
+
+function cursorInputFields(input: Required<CursorInputFields>): readonly ProviderHookFieldEvidence[] {
+  const byName = new Map<string, boolean | null>();
+  for (const name of input.unestablished) byName.set(name, null);
+  for (const name of input.optional) byName.set(name, false);
+  for (const name of input.required) byName.set(name, true);
+  return [...byName.keys()].sort().map((name) => ({ name, required: byName.get(name) ?? null }));
 }
 
 function fields(names: readonly string[], required: readonly string[]): readonly ProviderHookFieldEvidence[] {

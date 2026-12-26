@@ -53,8 +53,13 @@ test("retains native PreToolUse constraints and makes field-level evidence gaps 
     matcher: { subject: "tool", evaluation: "provider-native" },
     handlerTypes: ["command", "prompt"],
     canBlock: true,
-    input: { coverage: "unknown" },
+    input: { coverage: "field-inventory" },
+    output: { recognizedFields: ["agent_message", "permission", "updated_input", "user_message"] },
   });
+  const cursorInput = legend.providers.cursor.events.preToolUse?.input;
+  expect(cursorInput && "fields" in cursorInput ? cursorInput.fields : []).toEqual(
+    expect.arrayContaining([{ name: "tool_input", required: null }, { name: "conversation_id", required: true }])
+  );
   expect(legend.events.PreToolUse?.providers.cursor.fidelity).toBe("partial");
 });
 

@@ -15,13 +15,27 @@ export type HookFieldFidelity =
 
 export type HookFieldKind = "token" | "path" | "boolean" | "text";
 
+/** A list of names that a scope keeps or leaves out. */
+export type HookScope =
+  | { readonly only: readonly string[] }
+  | { readonly except: readonly string[] };
+
+/**
+ * One native field: a top-level key, or the keys from the top level down to a
+ * nested value, such as `["tool_input", "command"]`.
+ */
+export type HookNativeField = string | readonly string[];
+
 /** The part of one payloads legend mapping the reader uses. */
 export interface HookFieldMapping {
   readonly fidelity: HookFieldFidelity;
-  readonly nativeFields: readonly string[];
-  readonly events?:
-    | { readonly only: readonly string[] }
-    | { readonly except: readonly string[] };
+  readonly nativeFields: readonly HookNativeField[];
+  readonly events?: HookScope;
+  /**
+   * Native tool names the field is read for. An event that names a tool must
+   * name one in scope; an event the legend says carries no tool name passes.
+   */
+  readonly tools?: HookScope;
   readonly reason?: string;
 }
 
@@ -150,40 +164,80 @@ const valueOfKind = (
   }
 };
 
+const scopeIncludes = (scope: HookScope, name: string): boolean =>
+  "only" in scope ? scope.only.includes(name) : !scope.except.includes(name);
+
+/**
+ * The tool the payload names: `none` when the legend says this event carries
+ * no tool name, `missing` when it should but the payload has no valid one.
+ */
+type ToolContext =
+  | { readonly kind: "none" }
+  | { readonly kind: "missing" }
+  | { readonly kind: "named"; readonly name: string };
+
 const inScope = (
   mapping: HookFieldMapping,
-  nativeEvent: string | undefined
+  nativeEvent: string | undefined,
+  tool: ToolContext
 ): boolean => {
-  const { events } = mapping;
-  if (events === undefined) {
+  const { events, tools } = mapping;
+  if (events !== undefined) {
+    // Without an event name the scope cannot be checked, so nothing scoped is read.
+    if (nativeEvent === undefined || !scopeIncludes(events, nativeEvent)) {
+      return false;
+    }
+  }
+  if (tools === undefined || tool.kind === "none") {
     return true;
   }
-  // Without an event name the scope cannot be checked, so nothing scoped is read.
-  if (nativeEvent === undefined) {
-    return false;
-  }
-  return "only" in events
-    ? events.only.includes(nativeEvent)
-    : !events.except.includes(nativeEvent);
+  return tool.kind === "named" && scopeIncludes(tools, tool.name);
 };
+
+const nativePath = (field: HookNativeField): readonly string[] =>
+  typeof field === "string" ? [field] : field;
+
+/** The value at one native field. Only plain objects are walked. */
+const valueAt = (
+  payload: Record<string, unknown>,
+  field: HookNativeField
+): unknown => {
+  let current: unknown = payload;
+  for (const key of nativePath(field)) {
+    if (!isRecord(current) || !Object.hasOwn(current, key)) {
+      return undefined;
+    }
+    current = current[key];
+  }
+  return current;
+};
+
+interface PresentField {
+  /** The native field, with nested keys joined by `.`. */
+  readonly name: string;
+  readonly value: unknown;
+}
 
 /** The first native field with a value. `null` counts as no value. */
 const presentField = (
   mapping: HookFieldMapping,
   payload: Record<string, unknown>
-): string | undefined =>
-  mapping.nativeFields.find(
-    (name) =>
-      Object.hasOwn(payload, name) &&
-      payload[name] !== null &&
-      payload[name] !== undefined
-  );
+): PresentField | undefined => {
+  for (const field of mapping.nativeFields) {
+    const value = valueAt(payload, field);
+    if (value !== null && value !== undefined) {
+      return { name: nativePath(field).join("."), value };
+    }
+  }
+  return undefined;
+};
 
 const readField = (
   kind: HookFieldKind,
   mapping: HookFieldMapping | undefined,
   payload: Record<string, unknown>,
   nativeEvent: string | undefined,
+  tool: ToolContext,
   options: ReadHookPayloadOptions
 ): HookFieldReading => {
   if (mapping === undefined) {
@@ -195,14 +249,15 @@ const readField = (
       ? { status }
       : { reason: mapping.reason, status };
   }
-  const nativeField = presentField(mapping, payload);
-  if (!inScope(mapping, nativeEvent)) {
-    return { present: nativeField !== undefined, status: "outOfScope" };
+  const present = presentField(mapping, payload);
+  if (!inScope(mapping, nativeEvent, tool)) {
+    return { present: present !== undefined, status: "outOfScope" };
   }
-  if (nativeField === undefined) {
+  if (present === undefined) {
     return { fidelity: mapping.fidelity, status: "absent" };
   }
-  const value = valueOfKind(kind, payload[nativeField]);
+  const nativeField = present.name;
+  const value = valueOfKind(kind, present.value);
   if (value === undefined) {
     return { nativeField, status: "invalid" };
   }
@@ -210,6 +265,24 @@ const readField = (
     return { nativeField, status: "withheld" };
   }
   return { fidelity: mapping.fidelity, nativeField, status: "read", value };
+};
+
+const toolContext = (
+  mapping: HookFieldMapping | undefined,
+  payload: Record<string, unknown>,
+  nativeEvent: string | undefined
+): ToolContext => {
+  if (mapping === undefined || mapping.nativeFields.length === 0) {
+    return { kind: "missing" };
+  }
+  if (!inScope(mapping, nativeEvent, { kind: "none" })) {
+    // An event the legend says names no tool, such as a shell execution hook.
+    return nativeEvent === undefined ? { kind: "missing" } : { kind: "none" };
+  }
+  const present = presentField(mapping, payload);
+  const name =
+    present === undefined ? undefined : singleLine(present.value, MAX_TOKEN);
+  return name === undefined ? { kind: "missing" } : { kind: "named", name };
 };
 
 const legendEvents = (
@@ -254,9 +327,12 @@ export const readHookPayloadWith = (
   const eventField =
     eventMapping === undefined ? undefined : presentField(eventMapping, payload);
   const nativeEvent =
-    eventField === undefined
-      ? undefined
-      : singleLine(payload[eventField], MAX_TOKEN);
+    eventField === undefined ? undefined : singleLine(eventField.value, MAX_TOKEN);
+  const tool = toolContext(
+    legends.payloads.fields.toolName?.providers[target],
+    payload,
+    nativeEvent
+  );
   const fields: Record<string, HookFieldReading> = {};
   for (const [id, field] of entries) {
     fields[id] = readField(
@@ -264,6 +340,7 @@ export const readHookPayloadWith = (
       field.providers[target],
       payload,
       nativeEvent,
+      tool,
       options
     );
   }

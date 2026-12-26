@@ -485,6 +485,176 @@
         }
       }
     },
+    "shellCommand": {
+      "description": "Shell command a tool call or shell hook is about to run, or ran.",
+      "kind": "text",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            [
+              "tool_input",
+              "command"
+            ]
+          ],
+          "scope": "tool_input.command on Bash and PowerShell calls in PreToolUse, PermissionRequest, PermissionDenied, PostToolUse and PostToolUseFailure input, and on commands injected while a skill loads (PreSkillShellCommand).",
+          "events": {
+            "only": [
+              "PreToolUse",
+              "PermissionRequest",
+              "PermissionDenied",
+              "PostToolUse",
+              "PostToolUseFailure",
+              "PreSkillShellCommand"
+            ]
+          },
+          "tools": {
+            "only": [
+              "Bash",
+              "PowerShell"
+            ]
+          },
+          "evidenceIds": [
+            "claude:hooks-docs",
+            "claude:pre-skill-shell-command"
+          ]
+        },
+        "codex": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            [
+              "tool_input",
+              "command"
+            ]
+          ],
+          "scope": "tool_input.command on Bash calls in PreToolUse, PermissionRequest and PostToolUse input.",
+          "events": {
+            "only": [
+              "PreToolUse",
+              "PermissionRequest",
+              "PostToolUse"
+            ]
+          },
+          "tools": {
+            "only": [
+              "Bash"
+            ]
+          },
+          "reason": "apply_patch also sends tool_input.command, but its value is a patch and not a shell command, so only Bash is read.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "cursor": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "command",
+            [
+              "tool_input",
+              "command"
+            ]
+          ],
+          "scope": "Top-level command in beforeShellExecution and afterShellExecution input, and tool_input.command on Shell calls in preToolUse, postToolUse and postToolUseFailure input.",
+          "events": {
+            "only": [
+              "beforeShellExecution",
+              "afterShellExecution",
+              "preToolUse",
+              "postToolUse",
+              "postToolUseFailure"
+            ]
+          },
+          "tools": {
+            "only": [
+              "Shell"
+            ]
+          },
+          "reason": "beforeMCPExecution also sends a top-level command, but it is the MCP server's launch command, so that event is not read.",
+          "evidenceIds": [
+            "cursor:hooks-reference"
+          ]
+        }
+      }
+    },
+    "shellWorkingDirectory": {
+      "description": "Directory a shell command starts in.",
+      "kind": "path",
+      "providers": {
+        "claude": {
+          "fidelity": "equivalent",
+          "nativeFields": [
+            "cwd"
+          ],
+          "scope": "cwd on Bash and PowerShell calls in the events before a shell command runs.",
+          "events": {
+            "only": [
+              "PreToolUse",
+              "PermissionRequest",
+              "PermissionDenied",
+              "PreSkillShellCommand"
+            ]
+          },
+          "tools": {
+            "only": [
+              "Bash",
+              "PowerShell"
+            ]
+          },
+          "reason": "Claude's shell tools take no working directory. cwd follows Claude into worktrees and after cd, so before a command runs it is the directory the command starts in. After a command, cwd may already reflect a cd the command made, so after-tool events are left out.",
+          "evidenceIds": [
+            "claude:hooks-docs"
+          ]
+        },
+        "codex": {
+          "fidelity": "partial",
+          "nativeFields": [
+            "cwd"
+          ],
+          "scope": "cwd on Bash calls in PreToolUse and PermissionRequest input.",
+          "events": {
+            "only": [
+              "PreToolUse",
+              "PermissionRequest"
+            ]
+          },
+          "tools": {
+            "only": [
+              "Bash"
+            ]
+          },
+          "reason": "cwd is the session working directory. A command can run in another directory that the hook payload does not carry (openai/codex#40348), so this is where the session is, not always where the command runs.",
+          "evidenceIds": [
+            "codex:hooks-docs"
+          ]
+        },
+        "cursor": {
+          "fidelity": "partial",
+          "nativeFields": [
+            [
+              "tool_input",
+              "working_directory"
+            ],
+            "cwd"
+          ],
+          "scope": "tool_input.working_directory on Shell calls in preToolUse input, then cwd; cwd in beforeShellExecution input.",
+          "events": {
+            "only": [
+              "preToolUse",
+              "beforeShellExecution"
+            ]
+          },
+          "tools": {
+            "only": [
+              "Shell"
+            ]
+          },
+          "reason": "Documented only before the command runs. When a preToolUse Shell call has no working_directory, cwd is read instead. postToolUse and afterShellExecution do not document the command's directory.",
+          "evidenceIds": [
+            "cursor:hooks-reference"
+          ]
+        }
+      }
+    },
     "prompt": {
       "description": "Text of the prompt the user submitted.",
       "kind": "text",
@@ -933,6 +1103,15 @@
       ],
       "retrieved": "2026-12-12"
     },
+    "codex:hooks-docs": {
+      "basis": "provider-docs",
+      "target": "codex",
+      "scope": "Hook input fields per event, including tool_input.command for Bash and the session cwd.",
+      "urls": [
+        "https://learn.chatgpt.com/docs/hooks"
+      ],
+      "retrieved": "2026-12-26"
+    },
     "codex:hooks-schema": {
       "basis": "provider-schema",
       "target": "codex",
@@ -950,6 +1129,15 @@
         "https://cursor.com/docs/hooks"
       ],
       "retrieved": "2026-12-06"
+    },
+    "cursor:hooks-reference": {
+      "basis": "provider-docs",
+      "target": "cursor",
+      "scope": "Shell command and working directory in tool and shell execution hook input. cursor.com/docs/hooks now redirects here.",
+      "urls": [
+        "https://docs.grok.com/build/agents-window/hooks"
+      ],
+      "retrieved": "2026-12-26"
     }
   }
 }

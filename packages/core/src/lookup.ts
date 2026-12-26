@@ -94,7 +94,8 @@ export interface LookupEvent {
 
 export interface LookupEventField {
   readonly name: string;
-  readonly required: boolean;
+  /** `null` when the provider documents the field without saying whether it is always present. */
+  readonly required: boolean | null;
 }
 
 export interface LookupCompatibility {

@@ -178,3 +178,73 @@ test("returns a status for every legend field on every target", () => {
     expect(Object.keys(read(target, {}).fields).sort()).toEqual(ids);
   }
 });
+
+test("reads a shell command from a nested native field, only for shell tools", () => {
+  const bash = read("claude", {
+    cwd: "/repo",
+    hook_event_name: "PreToolUse",
+    session_id: "c1",
+    tool_input: { command: "bun run check" },
+    tool_name: "Bash",
+  }, true);
+  expect(bash.fields.shellCommand).toMatchObject({
+    nativeField: "tool_input.command",
+    status: "read",
+    value: "bun run check",
+  });
+  expect(bash.fields.shellWorkingDirectory).toMatchObject({ nativeField: "cwd", value: "/repo" });
+
+  const readTool = read("claude", {
+    hook_event_name: "PreToolUse",
+    tool_input: { command: "not a shell command" },
+    tool_name: "Read",
+  }, true);
+  expect(readTool.fields.shellCommand?.status).toBe("outOfScope");
+
+  const unnamed = read("claude", { hook_event_name: "PreToolUse", tool_input: { command: "ls" } }, true);
+  expect(unnamed.fields.shellCommand?.status).toBe("outOfScope");
+});
+
+test("reads a Cursor shell event that carries no tool name, but not an MCP launch string", () => {
+  const shell = read("cursor", { command: "git status", cwd: "/repo", hook_event_name: "beforeShellExecution" }, true);
+  expect(shell.fields.shellCommand).toMatchObject({ nativeField: "command", status: "read", value: "git status" });
+  expect(shell.fields.shellWorkingDirectory).toMatchObject({ nativeField: "cwd", value: "/repo" });
+
+  const tool = read("cursor", {
+    hook_event_name: "preToolUse",
+    tool_input: { command: "ls", working_directory: "/repo/sub" },
+    tool_name: "Shell",
+  }, true);
+  expect(tool.fields.shellCommand).toMatchObject({ nativeField: "tool_input.command", value: "ls" });
+  expect(tool.fields.shellWorkingDirectory).toMatchObject({ nativeField: "tool_input.working_directory", value: "/repo/sub" });
+
+  const mcp = read("cursor", { command: "npx server", hook_event_name: "beforeMCPExecution" }, true);
+  expect(mcp.fields.shellCommand?.status).toBe("outOfScope");
+});
+
+test("withholds a shell command unless content is requested", () => {
+  const { fields } = read("codex", {
+    hook_event_name: "PreToolUse",
+    tool_input: { command: "echo secret" },
+    tool_name: "Bash",
+  });
+  expect(fields.shellCommand).toEqual({ nativeField: "tool_input.command", status: "withheld" });
+});
+
+test("does not report the directory after a shell command as where it started", () => {
+  // A successful `cd src` leaves the after-tool payload's cwd at the new directory.
+  for (const [target, hookEventName] of [
+    ["claude", "PostToolUse"],
+    ["claude", "PostToolUseFailure"],
+    ["codex", "PostToolUse"],
+  ] as const) {
+    const after = read(target, {
+      cwd: "/repo/src",
+      hook_event_name: hookEventName,
+      tool_input: { command: "cd src" },
+      tool_name: "Bash",
+    }, true);
+    expect(after.fields.shellWorkingDirectory?.status).toBe("outOfScope");
+    expect(after.fields.shellCommand).toMatchObject({ status: "read", value: "cd src" });
+  }
+});

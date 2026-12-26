@@ -6829,7 +6829,65 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "command",
+                "required": true
+              },
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "duration",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "output",
+                "required": true
+              },
+              {
+                "name": "sandbox",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
@@ -6976,13 +7034,85 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "command",
+                "required": null
+              },
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "cwd",
+                "required": null
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "sandbox",
+                "required": null
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "agent_message",
+                  "required": null
+                },
+                {
+                  "name": "permission",
+                  "required": null
+                },
+                {
+                  "name": "user_message",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "agent_message",
+              "permission",
+              "user_message"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -7014,13 +7144,76 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "attachments",
+                "required": null
+              },
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "prompt",
+                "required": null
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "user_message",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "continue",
+              "user_message"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -7123,13 +7316,92 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "cwd",
+                "required": null
+              },
+              {
+                "name": "duration",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "tool_input",
+                "required": null
+              },
+              {
+                "name": "tool_name",
+                "required": null
+              },
+              {
+                "name": "tool_output",
+                "required": true
+              },
+              {
+                "name": "tool_use_id",
+                "required": null
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "additional_context",
+                  "required": null
+                },
+                {
+                  "name": "updated_mcp_tool_output",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "additional_context",
+              "updated_mcp_tool_output"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -7160,13 +7432,95 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "cwd",
+                "required": null
+              },
+              {
+                "name": "duration",
+                "required": true
+              },
+              {
+                "name": "error_message",
+                "required": true
+              },
+              {
+                "name": "failure_type",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "is_interrupt",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "tool_input",
+                "required": null
+              },
+              {
+                "name": "tool_name",
+                "required": null
+              },
+              {
+                "name": "tool_use_id",
+                "required": null
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "additional_context",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "additional_context"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -7234,13 +7588,98 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "agent_message",
+                "required": null
+              },
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "cwd",
+                "required": null
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "tool_input",
+                "required": null
+              },
+              {
+                "name": "tool_name",
+                "required": null
+              },
+              {
+                "name": "tool_use_id",
+                "required": null
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "agent_message",
+                  "required": null
+                },
+                {
+                  "name": "permission",
+                  "required": null
+                },
+                {
+                  "name": "updated_input",
+                  "required": null
+                },
+                {
+                  "name": "user_message",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "agent_message",
+              "permission",
+              "updated_input",
+              "user_message"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -7271,7 +7710,73 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "duration_ms",
+                "required": true
+              },
+              {
+                "name": "error_message",
+                "required": false
+              },
+              {
+                "name": "final_status",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "is_background_agent",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "reason",
+                "required": true
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
@@ -7309,14 +7814,92 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "composer_mode",
+                "required": false
+              },
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "is_background_agent",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "session_id",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "additional_context",
+                  "required": null
+                },
+                {
+                  "name": "continue",
+                  "required": null
+                },
+                {
+                  "name": "env",
+                  "required": null
+                },
+                {
+                  "name": "user_message",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
-            "fieldsWithoutEstablishedEffect": []
+            "recognizedFields": [
+              "additional_context",
+              "env"
+            ],
+            "fieldsWithoutEstablishedEffect": [
+              "continue",
+              "user_message"
+            ]
           },
           "runtimeNotes": [
             "matcher-values-provider-native",
@@ -7383,13 +7966,100 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "git_branch",
+                "required": false
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "is_parallel_worker",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "parent_conversation_id",
+                "required": true
+              },
+              {
+                "name": "subagent_id",
+                "required": true
+              },
+              {
+                "name": "subagent_model",
+                "required": true
+              },
+              {
+                "name": "subagent_type",
+                "required": true
+              },
+              {
+                "name": "task",
+                "required": true
+              },
+              {
+                "name": "tool_call_id",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "permission",
+                  "required": null
+                },
+                {
+                  "name": "user_message",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "permission",
+              "user_message"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -7420,13 +8090,107 @@
             "prompt"
           ],
           "input": {
-            "coverage": "unknown"
+            "coverage": "field-inventory",
+            "fields": [
+              {
+                "name": "agent_transcript_path",
+                "required": true
+              },
+              {
+                "name": "conversation_id",
+                "required": true
+              },
+              {
+                "name": "cursor_version",
+                "required": true
+              },
+              {
+                "name": "description",
+                "required": true
+              },
+              {
+                "name": "duration_ms",
+                "required": true
+              },
+              {
+                "name": "generation_id",
+                "required": true
+              },
+              {
+                "name": "hook_event_name",
+                "required": true
+              },
+              {
+                "name": "loop_count",
+                "required": true
+              },
+              {
+                "name": "message_count",
+                "required": true
+              },
+              {
+                "name": "model",
+                "required": true
+              },
+              {
+                "name": "model_id",
+                "required": false
+              },
+              {
+                "name": "model_params",
+                "required": false
+              },
+              {
+                "name": "modified_files",
+                "required": true
+              },
+              {
+                "name": "status",
+                "required": true
+              },
+              {
+                "name": "subagent_type",
+                "required": true
+              },
+              {
+                "name": "summary",
+                "required": true
+              },
+              {
+                "name": "task",
+                "required": true
+              },
+              {
+                "name": "tool_call_count",
+                "required": true
+              },
+              {
+                "name": "transcript_path",
+                "required": true
+              },
+              {
+                "name": "user_email",
+                "required": true
+              },
+              {
+                "name": "workspace_roots",
+                "required": true
+              }
+            ]
           },
           "output": {
             "contract": {
-              "coverage": "unknown"
+              "coverage": "field-inventory",
+              "fields": [
+                {
+                  "name": "followup_message",
+                  "required": null
+                }
+              ]
             },
-            "recognizedFields": [],
+            "recognizedFields": [
+              "followup_message"
+            ],
             "fieldsWithoutEstablishedEffect": []
           },
           "runtimeNotes": [
@@ -8214,7 +8978,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:1cc53f5a767b500fb6cb21ed12697c5e62b946fd7da67e3f4a6960112fc89297"
+      "contentHash": "sha256:14028a7c66129674546eb282bb937d969ee289437444d45b51267015ce4daa97"
     },
     "cursor:AfterTabFileEdit": {
       "basis": "provider-docs",
@@ -8258,7 +9022,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:9d0a7a0556546461162efd4f178febf2c3bdd0459d7d96656ec57a51ebaf97d8"
+      "contentHash": "sha256:408898b4d98c02331c74969afe0e2fba0fc5340877d232fc87c620f4459cbf41"
     },
     "cursor:BeforeSubmitPrompt": {
       "basis": "provider-docs",
@@ -8269,7 +9033,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:94503566bbbf8a4a300b124e062a776f02cb6787853c031e5ca9c1c36c3811a9"
+      "contentHash": "sha256:276f1adcd5c1c12f98dfd887e304c5ceb3d20421f424ee402d09a1751bae9896"
     },
     "cursor:BeforeTabFileRead": {
       "basis": "provider-docs",
@@ -8302,7 +9066,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:6213907eb33fb0f967c15658a9ad7cefc23f822bd839296934d19ee64d9d5987"
+      "contentHash": "sha256:87fc72a39493bb3a1b7fad2c019e9466da1067c098058d317296f3c0ab181191"
     },
     "cursor:PostToolUseFailure": {
       "basis": "provider-docs",
@@ -8313,7 +9077,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:0244b62c3b2ff16a1ba58e0279f1c11bab84c7918f06c67e0fb355ba9d5ad107"
+      "contentHash": "sha256:8e9c8f371d4bd3bde63afae56a1c23be3c9dccd7e9a49e528e61d30a4678d0f0"
     },
     "cursor:PreCompact": {
       "basis": "provider-docs",
@@ -8335,7 +9099,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:8919b5a8e9f7e002a313eaa901a890395482942368cad3c19494bebe40115078"
+      "contentHash": "sha256:4d4fc0b22032ddfcb05002456fbad3e7c53cf697ba529e3f568261ea2deeb709"
     },
     "cursor:SessionEnd": {
       "basis": "provider-docs",
@@ -8346,7 +9110,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:6cad7002a06f63ed689f5d6f6d55687c56a1067eaaf09c2d908f29a6cd11da11"
+      "contentHash": "sha256:bd7fcff12b80b0170ad43dd2e74e3705c7d3effbf3848954b24ff1de691f20b3"
     },
     "cursor:SessionStart": {
       "basis": "provider-docs",
@@ -8357,7 +9121,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:910cb6790880821ccc7e186c3480da1dc3ff9addf58b569d5036dd7807ad6aa2"
+      "contentHash": "sha256:7dd92e7d58a501dcc2cf4285b09742b82890a9a7467c5c9f40e72ed73d8d5da2"
     },
     "cursor:Stop": {
       "basis": "provider-docs",
@@ -8379,7 +9143,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:f4a2228a77a5fa3e0a9bb6ecbc2acfc6899cbe908722f4b63a55d9cdaa2ecfc4"
+      "contentHash": "sha256:16c1b8f345199e35d764c44f95e7e0815f6716cf4fd0e5322e469db9ca3b53bd"
     },
     "cursor:SubagentStop": {
       "basis": "provider-docs",
@@ -8390,7 +9154,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:f2d37ae58e34fc6b13fb2f6a6a618bb25c1a92c3cce602ad4e610063329211aa"
+      "contentHash": "sha256:e242019b809289cda2187d47f8e8fa7a3c9d9a074a1bd986034d6cf5c1953766"
     },
     "cursor:WorkspaceOpen": {
       "basis": "provider-docs",
@@ -8412,7 +9176,7 @@
         "https://cursor.com/docs/reference/third-party-hooks",
         "https://github.com/cursor/plugins/blob/e87eaecc7bd3a06160035b5bc1a76d8cd695273a/ralph-loop/hooks/hooks.json"
       ],
-      "contentHash": "sha256:6cd19f3c3187fc778ad9b9b052a473e91fc780ddd578fd4a4ee9694c9dac3a5c"
+      "contentHash": "sha256:7b44c37071a5eda1e99d61815efa106e88c518eecebc6177aa164a986827709b"
     }
   }
 }

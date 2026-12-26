@@ -51,8 +51,11 @@ const checkHookFacts = (
       fields.add(name);
     }
   }
-  const mapped = Object.values(payloads.fields).flatMap(
-    (field) => field.providers[provider].nativeFields
+  // A nested native field is inventoried under its top-level key.
+  const mapped = Object.values(payloads.fields).flatMap((field) =>
+    field.providers[provider].nativeFields.map((native) =>
+      typeof native === "string" ? native : native[0]
+    )
   );
   expect(mapped.filter((field) => !fields.has(field))).toEqual([]);
 };
