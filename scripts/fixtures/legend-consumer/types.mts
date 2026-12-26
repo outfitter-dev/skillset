@@ -48,7 +48,7 @@ void legend.evidence[key].basis;
 export type { HooksLegend as Internal } from "@skillset/legend/dist/hooks.js";
 
 const payloadLegend: PayloadsLegend = payloads;
-const nativeFields: string[] | undefined =
+const nativeFields: readonly (string | readonly string[])[] | undefined =
   payloadLegend.fields[key]?.providers.codex.nativeFields;
 const sessionLegend: SessionsLegend = sessions;
 const placementLegend: PlacementsLegend = placements;

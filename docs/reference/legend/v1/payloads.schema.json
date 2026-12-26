@@ -78,8 +78,20 @@
                   "nativeFields": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "minLength": 1
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "minItems": 2
+                        }
+                      ]
                     },
                     "uniqueItems": true
                   },
@@ -88,6 +100,46 @@
                     "minLength": 1
                   },
                   "events": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "only"
+                        ],
+                        "properties": {
+                          "only": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "except"
+                        ],
+                        "properties": {
+                          "except": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "tools": {
                     "oneOf": [
                       {
                         "type": "object",
@@ -173,8 +225,20 @@
                   "nativeFields": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "minLength": 1
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "minItems": 2
+                        }
+                      ]
                     },
                     "uniqueItems": true
                   },
@@ -183,6 +247,46 @@
                     "minLength": 1
                   },
                   "events": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "only"
+                        ],
+                        "properties": {
+                          "only": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "except"
+                        ],
+                        "properties": {
+                          "except": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "tools": {
                     "oneOf": [
                       {
                         "type": "object",
@@ -268,8 +372,20 @@
                   "nativeFields": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "minLength": 1
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "minItems": 2
+                        }
+                      ]
                     },
                     "uniqueItems": true
                   },
@@ -278,6 +394,46 @@
                     "minLength": 1
                   },
                   "events": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "only"
+                        ],
+                        "properties": {
+                          "only": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "except"
+                        ],
+                        "properties": {
+                          "except": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uniqueItems": true,
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "tools": {
                     "oneOf": [
                       {
                         "type": "object",

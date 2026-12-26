@@ -9,7 +9,7 @@ const readJson = async (name: string) => JSON.parse(await readFile(new URL(name,
 type Evidence = Record<string, { basis: string; target: string; urls: string[] }>;
 type Mapping = {
   fidelity: "equivalent" | "partial" | "provider-only" | "unavailable" | "unknown";
-  nativeFields: string[];
+  nativeFields: (string | string[])[];
   reason?: string;
   evidenceIds: string[];
 };
@@ -17,7 +17,7 @@ type Payloads = { fields: Record<string, { providers: Record<string, Mapping> }>
 type EnvVar = { status: "documented" | "source" | "unverified"; notes?: string; evidenceIds: string[] };
 type Sessions = { providers: Record<string, { envVars: Record<string, EnvVar> }>; evidence: Evidence };
 
-const DOC_HOSTS = new Set(["code.claude.com", "cursor.com", "developers.openai.com"]);
+const DOC_HOSTS = new Set(["code.claude.com", "cursor.com", "developers.openai.com", "docs.grok.com", "learn.chatgpt.com"]);
 const PINNED = /^\/[\w.-]+\/[\w.-]+\/(?:blob|tree)\/[0-9a-f]{40}\//u;
 
 /** Evidence links are provider documentation or a provider repository pinned to a full commit. */
@@ -78,7 +78,9 @@ test("mapped payload fields appear in the hooks legend's field inventory where o
     if (inventoried.length === 0) continue;
     const known = new Set(inventoried.flatMap((event) => (event.input.fields ?? []).map((field) => field.name)));
     for (const { providers } of Object.values(payloads.fields)) {
-      for (const name of providers[target]?.nativeFields ?? []) {
+      for (const native of providers[target]?.nativeFields ?? []) {
+        // A nested native field is inventoried under its top-level key.
+        const name = typeof native === "string" ? native : (native[0] ?? "");
         const id = `${target}:${name}`;
         if (known.has(name)) continue;
         expect(notYetInventoried.has(id)).toBe(true);
