@@ -1,4 +1,5 @@
 import { captureMcpDependencyCandidates, type McpDependencySource } from "@skillset/core/internal/adoption-mcp-dependencies";
+import { captureRuntimeReferences, packagePath, type RuntimeReferenceSource } from "@skillset/core/internal/adoption-runtime-references";
 import { normalizeNativePluginLicense } from "./import-native-license";
 import { incompatibleAgentSkillsMetadataKeys } from "@skillset/core/internal/agent-skills-metadata";
 import { captureManifestIdentityCandidates, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
@@ -188,6 +189,7 @@ export interface ImportReport {
   readonly frontmatterSources?: readonly FrontmatterFindingSource[];
   readonly mcpDependencySources?: readonly McpDependencySource[];
   readonly nativeHookSources?: readonly NativeHookFindingSource[];
+  readonly runtimeReferenceSources?: readonly RuntimeReferenceSource[];
   readonly baselinePath?: string;
   readonly baselines: readonly ReleaseBaselineEntry[];
   readonly copiedFiles: readonly string[];
@@ -360,6 +362,13 @@ export async function prepareImportSource(options: ImportOptions): Promise<Prepa
       ? await scopeImportedNativeHooks({ rootPath: stagingPath, stagingPath, files: copiedFiles, targets: nativeHookTargets, synthesizedConfig: copied.synthesizedConfig })
       : undefined;
     if (nativeHookBoundary !== undefined) copiedFiles = nativeHookBoundary.files;
+    const runtimeReferenceSources = options.kind === "plugin"
+      ? await captureRuntimeReferences(stagingPath, copiedFiles, {
+        workspacePath: (path) => normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, path))),
+        configPath: normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, "skillset.yaml"))),
+        ...(options.sourceOrigin === undefined ? {} : { origin: (path: string) => options.sourceOrigin?.(sourcePath, packagePath(path)) }),
+      })
+      : [];
     const hookSourceProviders = importProviders(options) === undefined
       ? declaredProviders.length === 1 ? declaredProviders : []
       : importFrontmatterProviders(options.provider, options.providers);
@@ -447,6 +456,7 @@ export async function prepareImportSource(options: ImportOptions): Promise<Prepa
             frontmatterSources,
             manifestIdentityCandidates: copied.manifestIdentityCandidates,
             mcpDependencySources,
+            runtimeReferenceSources,
             ...(nativeHookSources === undefined ? {} : { nativeHookSources }),
             nextChecks: importChecksAtRoot(options.rootPath),
             preservedTargetNativeFields: [...new Set(fieldClassifications.flatMap((item) => item.targetNative))].sort(compareStrings),
