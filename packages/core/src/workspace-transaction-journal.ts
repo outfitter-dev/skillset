@@ -27,6 +27,7 @@ import { resolveSkillsetXdgPaths } from "./xdg";
  *                       only the journal's own removal remains
  * - `copying/`          one record per file copy under way, on volumes without
  *                       hard links
+ * - `returned-<name>`   a rollback started to put this preimage back at its path
  * - `recovering-<n>`    the claim of a process that recovers this journal
  * - `preimages/`, `late-preimages/`, `copies/`, `writes/`  staged entries
  *
@@ -232,6 +233,19 @@ export async function journalMarkerExists(
   marker: typeof JOURNAL_SETTLED_FILE | typeof JOURNAL_STAGED_FILE
 ): Promise<boolean> {
   return (await lstatOptional(nodePath.join(journalPath, marker)))?.isFile() === true;
+}
+
+/**
+ * Notes that a preimage is about to go back to its path. Once it has left the
+ * journal, this alone tells a returned entry from one a move installed.
+ */
+export async function recordReturnedPreimage(journalPath: string, name: string): Promise<void> {
+  // On a full disk the entry still goes back; only the note is lost.
+  await writeFile(nodePath.join(journalPath, `returned-${name}`), "").catch(() => undefined);
+}
+
+export async function wasPreimageReturned(journalPath: string, name: string): Promise<boolean> {
+  return (await lstatOptional(nodePath.join(journalPath, `returned-${name}`))) !== undefined;
 }
 
 /**

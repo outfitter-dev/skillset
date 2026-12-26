@@ -102,6 +102,24 @@ export const caseCrashPlan: WorkspaceTransactionPlan = {
   moves: [{ from: "docs/readme.md", to: "docs/README.md" }],
 };
 
+/** Moves two files and rewrites each at its new name, one of them only in case. */
+export const rewriteCrashPlan: WorkspaceTransactionPlan = {
+  moves: [
+    { from: "docs/a.md", to: "docs/b.md" },
+    { from: "docs/readme.md", to: "docs/README.md" },
+  ],
+  writes: [
+    { content: "b after\n", path: "docs/b.md" },
+    { content: "README after\n", path: "docs/README.md" },
+  ],
+};
+
+export async function seedRewriteWorkspace(root: string): Promise<void> {
+  await mkdir(join(root, "docs"), { recursive: true });
+  await writeFile(join(root, "docs/a.md"), "a before\n");
+  await writeFile(join(root, "docs/readme.md"), "readme before\n");
+}
+
 /** Every file under `root` with its bytes, plus every directory, sorted. */
 export async function snapshotTree(root: string): Promise<Record<string, string>> {
   const snapshot: Record<string, string> = {};
@@ -136,7 +154,7 @@ export interface CrashPoint {
   readonly index: number;
   /** For `file-copy`: the copy already wrote its first byte. */
   readonly partial?: boolean;
-  readonly plan?: "case" | "prefix" | "shape";
+  readonly plan?: "case" | "prefix" | "rewrite" | "shape";
 }
 
 const die = (): never => {
@@ -152,7 +170,7 @@ if (import.meta.main) {
   const point = JSON.parse(encoded) as CrashPoint;
   let installs = 0;
   let copies = 0;
-  const plans = { case: caseCrashPlan, crash: crashPlan, prefix: prefixCrashPlan, shape: shapeCrashPlan };
+  const plans = { case: caseCrashPlan, crash: crashPlan, prefix: prefixCrashPlan, rewrite: rewriteCrashPlan, shape: shapeCrashPlan };
   const hooks: WorkspaceTransactionTestHooks = {
     ...(point.hook === "file-copy"
       ? {

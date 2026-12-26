@@ -12,6 +12,7 @@ import {
   lstatOptional,
   readJournalAppends,
   sha256Hex,
+  wasPreimageReturned,
   WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX,
   type JournalAppendRecord,
   type WorkspaceTransactionJournalManifest,
@@ -121,7 +122,8 @@ export async function assessInterruptedJournal(
   const preimageIndexByPath = new Map(
     manifest.preimages.map((preimage, index) => [preimage.path, index] as const)
   );
-  const moveCandidates: { currentPath: string; index: number; preimageIndex: number }[] = [];
+  const appliedMoves: { currentPath: string; index: number }[] = [];
+  const undoneByMove = new Set<number>();
   const caseStagingDirectories: string[] = [];
   for (const [index, move] of manifest.moves.entries()) {
     const preimageIndex = preimageIndexByPath.get(move.from);
@@ -157,24 +159,16 @@ export async function assessInterruptedJournal(
       continue;
     }
     if (!staged) continue;
-    currentPath ??= target === undefined ? undefined : targetPath;
+    // The source left the journal and is back at its own path. Whatever is at
+    // the new path since then is not the moved entry.
+    if (await wasPreimageReturned(journalPath, preimage.name)) continue;
+    // A write that replaces the moved file itself sets that file aside first.
+    // The rollback puts it back at the new path before it undoes the move.
+    const setAside = latePreimages.some((late) => manifest.writes[late]?.path === move.to);
+    currentPath ??= target === undefined && !setAside ? undefined : targetPath;
     if (currentPath === undefined) continue;
-    moveCandidates.push({ currentPath, index, preimageIndex });
-  }
-  // A source that is back at its own path, and that no other move installed
-  // there, was already restored by an earlier rollback.
-  const appliedMoves: { currentPath: string; index: number }[] = [];
-  const restoredByMove = new Set<number>();
-  for (const candidate of moveCandidates) {
-    const from = manifest.moves[candidate.index]?.from;
-    if (from === undefined) continue;
-    const installedByAnotherMove = moveCandidates.some(
-      (other) => other !== candidate && manifest.moves[other.index]?.to === from
-    );
-    const caseOnly = manifest.moves[candidate.index]?.caseOnly === true;
-    if (!caseOnly && !installedByAnotherMove && (await inspect(from)) !== undefined) continue;
-    appliedMoves.push({ currentPath: candidate.currentPath, index: candidate.index });
-    restoredByMove.add(candidate.preimageIndex);
+    appliedMoves.push({ currentPath, index });
+    undoneByMove.add(preimageIndex);
   }
 
   const appliedCopies: number[] = [];
@@ -206,7 +200,7 @@ export async function assessInterruptedJournal(
     const preimagePath = nodePath.join(journalPath, "preimages", preimage.name);
     const held = await lstatOptional(preimagePath);
     if (held === undefined) {
-      if (restoredByMove.has(index)) heldPreimages.push(index);
+      if (undoneByMove.has(index)) heldPreimages.push(index);
       continue;
     }
     const original = await inspect(preimage.path);

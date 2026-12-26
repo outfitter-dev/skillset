@@ -27,6 +27,7 @@ import {
   journalsAt,
   seedCrashWorkspace,
   seedPrefixWorkspace,
+  seedRewriteWorkspace,
   seedShapeWorkspace,
   snapshotTree,
   USER_SETTINGS,
@@ -344,6 +345,66 @@ test("a rename that only changes case is undone when it stopped while taking the
     } finally {
       await rm(root, { force: true, recursive: true });
     }
+  }
+});
+
+test("a file that is moved and rewritten goes back to its old name from every point it can stop at", async () => {
+  const points: CrashPoint[] = [
+    ...[0, 1, 2, 3].map((index): CrashPoint => ({ hook: "apply", index, plan: "rewrite" })),
+    ...[0, 1].map((index): CrashPoint => ({ hook: "write-install", index, plan: "rewrite" })),
+    ...[0, 1, 2, 3, 4, 5, 6].map((index): CrashPoint => ({ fail: 3, hook: "rollback", index, plan: "rewrite" })),
+  ];
+  await inBatches(points, async (point) => {
+    const root = await createTestFixtureRoot("transaction-rewrite-crash-");
+    try {
+      await seedRewriteWorkspace(root);
+      const before = await snapshotTree(root);
+      await crashAt(root, point);
+      const outcome = await recoverWorkspaceTransactions(root).then(() => "recovered", String);
+      expect({ outcome, point, tree: await snapshotTree(root) }).toEqual({ outcome: "recovered", point, tree: before });
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+}, 60_000);
+
+test("a moved and rewritten file that was edited since is kept, and goes back once the edit is moved aside", async () => {
+  const root = await createTestFixtureRoot("transaction-rewrite-edit-");
+  try {
+    await seedRewriteWorkspace(root);
+    const before = await snapshotTree(root);
+    // Both writes are installed and the second staged file is still to come,
+    // so the first one is complete.
+    await crashAt(root, { hook: "write-install", index: 1, plan: "rewrite" });
+    const edited = (await readdir(join(root, "docs"))).find((name) => name === "README.md" || name === "b.md") ?? "";
+    await writeFile(join(root, "docs", edited), "edited after the crash\n");
+    const failure = await recoverWorkspaceTransactions(root).catch((error: unknown) => error);
+    expect(String(failure)).toContain(`docs/${edited}`);
+    expect(await readFile(join(root, "docs", edited), "utf8")).toBe("edited after the crash\n");
+    await rm(join(root, "docs", edited));
+    await recoverWorkspaceTransactions(root);
+    expect(await snapshotTree(root)).toEqual(before);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a second recovery leaves a file created under the new name after a case-only rename was undone", async () => {
+  const root = await createTestFixtureRoot("transaction-case-later-");
+  try {
+    await seedRewriteWorkspace(root);
+    const before = await snapshotTree(root);
+    await crashAt(root, { hook: "write-install", index: 0, plan: "rewrite" });
+    // Something occupies the other original, so the first recovery keeps the journal.
+    await writeFile(join(root, "docs/a.md"), "blocks\n");
+    await expect(recoverWorkspaceTransactions(root)).rejects.toBeInstanceOf(WorkspaceTransactionRecoveryError);
+    if (await Bun.file(join(root, "docs/README.md")).exists()) return; // Names ignore case here.
+    await writeFile(join(root, "docs/README.md"), "a later file\n");
+    await rm(join(root, "docs/a.md"));
+    await recoverWorkspaceTransactions(root);
+    expect(await snapshotTree(root)).toEqual({ ...before, "docs/README.md": "a later file\n" });
+  } finally {
+    await rm(root, { force: true, recursive: true });
   }
 });
 

@@ -59,6 +59,7 @@ import {
   publishJournalAppend,
   publishJournalManifest,
   publishJournalMarker,
+  recordReturnedPreimage,
   releaseJournalOwner,
   sha256Hex,
   WORKSPACE_TRANSACTION_CASE_STAGING_PREFIX,
@@ -700,10 +701,14 @@ async function recoverResolvedWorkspace(
       continue;
     }
     try {
-      if ((await lstatOptional(nodePath.join(journalPath, JOURNAL_MANIFEST_FILE))) === undefined) continue;
+      const interrupted = finding.state === "interrupted";
+      if ((await lstatOptional(nodePath.join(journalPath, JOURNAL_MANIFEST_FILE))) === undefined) {
+        if (interrupted) rolledBack.push(finding.journal);
+        continue;
+      }
       if (finding.state === "settled" || (await journalMarkerExists(journalPath, JOURNAL_SETTLED_FILE))) {
         await removeSettledJournal(workspaceRoot, journalPath, finding.manifest);
-        settled.push(finding.journal);
+        (interrupted ? rolledBack : settled).push(finding.journal);
         continue;
       }
       const state = await rebuildInterruptedState(workspaceRoot, journalPath, finding.manifest);
@@ -2230,6 +2235,7 @@ async function rollbackTransaction(
       async () => {
         await removeCreatedDirectoriesWithin(state, preimage.path.absolute);
         await ensureSafeParent(state, preimage.path);
+        await recordReturnedPreimage(state.journalPath, nodePath.basename(preimage.journalPath));
         await restorePreimageWithoutOverwrite(state, hooks, preimage);
       }
     );
