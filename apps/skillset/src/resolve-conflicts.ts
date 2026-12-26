@@ -29,7 +29,7 @@ import {
   normalizeGeneratedFileMode,
   supportsGeneratedFileModes,
 } from "@skillset/core/internal/generated-file-mode";
-import { hasLockName, isManagedLock } from "@skillset/core/internal/managed-lock-location";
+import { hasLockName, isManagedLock, readKnownManagedLockPaths } from "@skillset/core/internal/managed-lock-location";
 import {
   compareStrings,
   isPathInside,
@@ -826,11 +826,12 @@ async function managedLockPaths(
   rootPath: string,
   candidates: readonly string[]
 ): Promise<readonly string[]> {
+  const knownLockPaths = await readKnownManagedLockPaths(rootPath);
   const managed: string[] = [];
   for (const path of new Set(candidates)) {
     if (path.startsWith(`${DEFAULT_SOURCE_ROOT}/`)) continue;
     const sides = await Promise.all([0, ...CONFLICT_STAGES].map((stage) => readStageText(rootPath, stage, path)));
-    if (sides.some((side) => isManagedLock(path, side))) managed.push(path);
+    if (sides.some((side) => isManagedLock(path, side, knownLockPaths))) managed.push(path);
   }
   return managed.sort(compareStrings);
 }
