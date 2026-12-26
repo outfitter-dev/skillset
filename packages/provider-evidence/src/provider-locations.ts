@@ -311,7 +311,7 @@ const entries = [
       verified("config", "<project>/.cursor/permissions.json"),
       unknown(
         "marketplace",
-        "Cursor documents marketplace management in Customize but not an on-disk marketplace catalog location."
+        "Cursor documents `.cursor-plugin/marketplace.json` as the catalog a multi-plugin repository publishes for a team marketplace imported from GitHub, but not an on-disk catalog location it reads locally."
       ),
       unknown(
         "config",
