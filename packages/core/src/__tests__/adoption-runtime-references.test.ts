@@ -1,0 +1,114 @@
+import { expect, test } from "bun:test";
+import { mkdir, symlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import {
+  captureRuntimeReferences,
+  qualifyRuntimeReferenceSources,
+  RUNTIME_REFERENCE_OMITTED_CODE,
+  runtimeReferenceFindings,
+  type RuntimeReferenceSource,
+} from "../adoption-runtime-references";
+import { recordImportedFindings } from "../adoption-findings";
+import { ISOLATED_OUT_ROOT } from "../build";
+import { MIGRATION_STATE_PATH } from "../migration-state";
+import type { BuildGraph } from "../types";
+
+const pluginDir = ".skillset/plugins/demo";
+const configPath = `${pluginDir}/skillset.yaml`;
+const outputRoot = `${ISOLATED_OUT_ROOT}/plugins/demo`;
+
+async function plugin(files: Readonly<Record<string, string>>) {
+  const root = await createTestFixtureRoot("runtime-references-");
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
+    await Bun.write(join(root, pluginDir, path), content);
+  }
+  const sources = await captureRuntimeReferences(join(root, pluginDir), Object.keys(files), {
+    workspacePath: (path) => `${pluginDir}/${path}`,
+    configPath,
+  });
+  return { root, sources };
+}
+
+function referenced(sources: readonly RuntimeReferenceSource[]): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(sources.map((source) => [source.pluginPath, source.referencedPaths]));
+}
+
+function graph(root: string): BuildGraph {
+  const plugins = [{ id: "demo", configPath, targets: { claude: { enabled: true }, codex: { enabled: false }, cursor: { enabled: false } } }];
+  return { rootPath: root, plugins, root: { outputs: { plugins: { claude: "plugins", codex: "plugins", cursor: "plugins" } } } } as unknown as BuildGraph;
+}
+
+function emitted(...paths: readonly string[]) {
+  return { ok: true, data: paths.map((path) => ({ path: `${outputRoot}/${path}` })) } as unknown as Parameters<typeof qualifyRuntimeReferenceSources>[2];
+}
+
+test("only whole path tokens in non-documentation files count as references", async () => {
+  const { sources } = await plugin({
+    "index.js": "export {};",
+    "index.json": "{}",
+    "scripts/start.sh": "node \"${CLAUDE_PLUGIN_ROOT}/index.js\"\n",
+    "scripts/vendored.sh": "node vendor/index.js && cat index.json && node my-index.js\n",
+    "README.md": "Run index.js to start.",
+    "notes.TXT": "index.js",
+    "_claude/hooks/hooks.json": JSON.stringify({ command: "${CLAUDE_PLUGIN_ROOT}/scripts/start.sh" }),
+    "skillset.yaml": "name: index.js\n",
+  });
+  expect(referenced(sources)).toEqual({
+    "_claude/hooks/hooks.json": ["scripts/start.sh"],
+    "scripts/start.sh": ["index.js"],
+    "scripts/vendored.sh": ["index.json"],
+  });
+});
+
+test("symlinked files are never read as references", async () => {
+  const root = await createTestFixtureRoot("runtime-references-link-");
+  await mkdir(join(root, pluginDir, "scripts"), { recursive: true });
+  await Bun.write(join(root, "outside.sh"), "node index.js");
+  await Bun.write(join(root, pluginDir, "index.js"), "");
+  await symlink(join(root, "outside.sh"), join(root, pluginDir, "scripts/start.sh"));
+  const sources = await captureRuntimeReferences(join(root, pluginDir), ["index.js", "scripts/start.sh"], {
+    workspacePath: (path) => `${pluginDir}/${path}`, configPath,
+  });
+  expect(sources).toEqual([]);
+});
+
+test("only a successful render that ships the referencing file establishes an omission", async () => {
+  const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "node ./index.js" });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), { ok: false, data: [] })).toEqual([]);
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), emitted())).toEqual([]);
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), emitted("scripts/start.sh", "index.js"))).toEqual([]);
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("scripts/start.sh"));
+  expect(qualified.map((source) => source.omittedPaths)).toEqual([["index.js"]]);
+});
+
+test("provider-scoped sources are judged at their package path", async () => {
+  const { root, sources } = await plugin({
+    "_claude/hooks/hooks.json": "{\"command\":\"${CLAUDE_PLUGIN_ROOT}/server.js\"}",
+    "server.js": "",
+  });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), emitted("_claude/hooks/hooks.json"))).toEqual([]);
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("hooks/hooks.json"));
+  expect(qualified.map((source) => [source.pluginPath, source.omittedPaths])).toEqual([["_claude/hooks/hooks.json", ["server.js"]]]);
+});
+
+test("an omitted reference records one blocking flag per omitted file and refuses a repeat", async () => {
+  const content = "node index.js && node lib/util.js";
+  const { root, sources } = await plugin({ "index.js": "", "lib/util.js": "", "scripts/start.sh": content });
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("scripts/start.sh"));
+  const flags = runtimeReferenceFindings(qualified[0]!, content);
+  expect(flags.map((flag) => [flag.code, flag.severity, flag.disposition, flag.source.path])).toEqual([
+    [RUNTIME_REFERENCE_OMITTED_CODE, "error", "lossy-unsupported", `${pluginDir}/scripts/start.sh`],
+    [RUNTIME_REFERENCE_OMITTED_CODE, "error", "lossy-unsupported", `${pluginDir}/scripts/start.sh`],
+  ]);
+  expect(flags[0]?.message).toContain("names index.js");
+  expect(new Set(flags.map((flag) => flag.id)).size).toBe(2);
+  expect(() => runtimeReferenceFindings(qualified[0]!, `${content}\n`)).toThrow("changed after");
+
+  const recorded = await recordImportedFindings(root, { runtimeReferences: qualified });
+  expect(recorded.flags).toHaveLength(2);
+  expect(recorded.writtenPaths).toEqual([MIGRATION_STATE_PATH]);
+  expect(await Bun.file(join(root, pluginDir, "scripts/start.sh")).text()).toBe(content);
+  await expect(recordImportedFindings(root, { runtimeReferences: qualified })).rejects.toThrow("already has migration records");
+});
