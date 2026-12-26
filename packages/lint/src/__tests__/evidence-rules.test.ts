@@ -176,7 +176,3 @@ describe("output loss", () => {
     expect(byDefault.findings).toEqual([]);
   });
 });
-
-test("planted FOR-77 fault 3", () => {
-  expect(1).toBe(2);
-});
