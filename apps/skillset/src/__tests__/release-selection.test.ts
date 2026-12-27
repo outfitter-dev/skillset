@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { buildSkillset, moveSource, planSourceMove } from "@skillset/core";
@@ -206,6 +206,18 @@ test("SET-929: unknown and retired selectors fail the way change add does", asyn
   await expect(add(root, ["skill:nope"])).rejects.toThrow("skillset: unknown change scope skill:nope");
 });
 
+test("SET-929: a scoped release with nothing pending needs no baseline", async () => {
+  const root = await contractFixture({
+    [SKILLS.solo]: skill("solo", "Before."),
+    "skillset.yaml": "skillset:\n  name: fresh\n  version: 0.1.0\ncompile:\n  targets: [claude]\n",
+  });
+  await runGit(root, "init", "--quiet");
+  for (const run of [planRelease, async (path: string, options: { select: string[] }) => (await applyRelease(path, options)).plan]) {
+    expect(await run(root, { select: ["config:root"] })).toMatchObject({ entries: [], scopes: [] });
+    await expect(run(root, { select: ["skill:nope"] })).rejects.toThrow("skillset: unknown change scope skill:nope");
+  }
+});
+
 test("SET-929: problems outside the selection warn and problems inside it block", async () => {
   const root = await editedFixture();
   await add(root, ["plugin.alpha.skill:one", "plugin.alpha.skill:two"]);
@@ -267,6 +279,29 @@ test("SET-929: a deferred move still covers the selector it left", async () => {
   await applyRelease(root, { select: ["plugin:beta"] });
   expect((await readReleaseState(root)).scopes["skill:solo"]).toMatchObject({ removed: true });
   expect((await changeCheck(root)).issues.filter((issue) => issue.severity === "error")).toEqual([]);
+});
+
+test("SET-929: a move into a name an earlier release vacated still records its removal", async () => {
+  const root = await editedFixture();
+  await mkdir(join(root, ".skillset/skills/other"));
+  await writeFile(join(root, ".skillset/skills/other/SKILL.md"), skill("other", "Other."));
+  await buildSkillset(root);
+  await runGit(root, "add", "--all");
+  await runGit(root, "commit", "--quiet", "-m", "add other");
+  const rename = async (from: string, to: string): Promise<void> => {
+    const result = await runSkillsetCli("rename", `.skillset/skills/${from}`, `.skillset/skills/${to}`, "--yes", "--root", root);
+    expect(result.exitCode, result.stderr).toBe(0);
+  };
+  await rename("solo", "next");
+  await rename("other", "solo");
+  await add(root, ["skill:next"]);
+  await add(root, ["skill:solo"]);
+
+  await applyRelease(root, { select: ["skill:next"] });
+  await applyRelease(root, { select: ["skill:solo"] });
+  expect((await readReleaseState(root)).scopes["skill:other"]).toMatchObject({ removed: true });
+  const uncovered = (await changeCheck(root)).issues.filter((issue) => issue.code === "change-uncovered");
+  expect(uncovered.filter((issue) => issue.scope?.startsWith("skill:"))).toEqual([]);
 });
 
 test("SET-929: the same scoped release finishes one that ended after removing its unit", async () => {

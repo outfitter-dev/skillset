@@ -213,8 +213,8 @@ export function uncoveredSourceChanges<Change extends { readonly id: string; rea
  * Only moves no applied release has retired count. A full release retires every
  * earlier move; a scoped one only those whose destination it released. The chain starts at the latest move
  * of the removed selector, so a reused name follows its own move, and must end
- * at a newly added unit, the other half of the same move, or at a selector an
- * earlier move in the window vacated.
+ * at a newly added unit, the other half of the same move, or at a selector a
+ * move since the last full release vacated.
  */
 export function movedAwaySourceChanges<Change extends { readonly id: string; readonly status: string }>(
   changes: readonly Change[],
@@ -248,9 +248,10 @@ export function movedAwaySourceMoves<Change extends { readonly id: string; reado
     const latest = moves.findLast((mapping) => mapping.from === change.id);
     if (latest === undefined) return [];
     const current = currentSourceIdentity(latest.to, sourceMappingsAfterEvent(moves, latest.eventIndex));
-    // The destination is new, or reuses a selector a move in this window
-    // vacated, which then reports as changed rather than added.
-    const arrived = added.has(current) || moves.some((mapping) => mapping.from === current);
+    // The destination is new, or reuses a selector an earlier move vacated,
+    // which then reports as changed rather than added. A scoped release may
+    // have retired that earlier move; its name was vacated all the same.
+    const arrived = added.has(current) || unreleased.some((mapping) => mapping.from === current);
     return arrived && targets.has(current) ? [{ change, to: current }] : [];
   });
 }

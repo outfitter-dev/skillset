@@ -24,7 +24,7 @@ import {
   type ReleaseSelectionReport,
 } from "./release-selection";
 import { changeScopes, knownChangeScopes, resolveChangeReason, type ChangeReasonInput } from "./change-workflow";
-import { changeStatus, detectWorkspaceOptions, SOURCE_HASH_SCHEMA } from "./change-status";
+import { changeStatus, collectSourceInventory, detectWorkspaceOptions, SOURCE_HASH_SCHEMA } from "./change-status";
 import { CliUsageError } from "./cli-output";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
@@ -172,7 +172,7 @@ export async function planRelease(
   if (pending.length === 0) {
     const selection = options.select === undefined
       ? undefined
-      : releaseSelection(knownReleaseScopes(options.select, await changeStatus(rootPath, releaseOptions), graph, pending));
+      : releaseSelection(await knownScopesWithoutEntries(rootPath, options.select, releaseOptions, graph));
     return {
       baselineScopes: [],
       entries: [],
@@ -270,6 +270,26 @@ function knownReleaseScopes(
   const scopes = changeScopes(select);
   knownChangeScopes(scopes.filter((scope) => !recorded.has(scope)), status);
   return scopes;
+}
+
+/**
+ * The selected units when nothing is pending. Units in the source or in release
+ * state are known without a baseline, which a repository with no commit or lock
+ * cannot give. Only a selector neither one has, such as a unit removed without
+ * an entry, needs the baseline, and without one it is unknown.
+ */
+async function knownScopesWithoutEntries(
+  rootPath: string,
+  select: readonly string[],
+  options: ReleasePlanOptions,
+  graph: BuildGraph
+): Promise<readonly string[]> {
+  const { units } = await collectSourceInventory(rootPath, options);
+  const current = new Set([...units.map((unit) => unit.id), ...Object.keys(graph.releaseState.scopes)]);
+  const scopes = changeScopes(select);
+  if (scopes.every((scope) => current.has(scope))) return scopes;
+  const status = await changeStatus(rootPath, options).catch(() => ({ sourceChanges: [], sourceUnits: units }));
+  return knownReleaseScopes(select, status, graph, []);
 }
 
 /**
