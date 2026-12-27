@@ -255,6 +255,16 @@ function runtimeRouteSeed(route: string, flag?: CliFlag): readonly string[] {
       return flag === "--yes"
         ? ["reconcile", "managed/path", "--use", "source"]
         : ["reconcile", "managed/path"];
+    case "refactor":
+      // A write needs the digest it confirms, a digest needs its write, and only an extract takes a description.
+      return [
+        "refactor",
+        flag === "--description" ? "extract" : "fold",
+        "old",
+        "new",
+        ...(flag === "--yes" ? ["--reviewed", "sha256:example"] : []),
+        ...(flag === "--reviewed" ? ["--yes"] : []),
+      ];
     case "rename":
       return ["rename", "old", "new"];
     case "move":

@@ -326,6 +326,20 @@ const PRESENTATION = {
     synopses: ["resolve [--yes] [--json] [--root <path>]"],
     examples: ["skillset resolve", "skillset resolve --yes"],
   },
+  refactor: {
+    examples: [
+      "skillset refactor fold .skillset/skills/true-wheel .skillset/skills/tune-gears/references/true-wheel.md",
+      "skillset refactor fold .skillset/skills/true-wheel .skillset/skills/tune-gears/references/true-wheel.md --reviewed sha256:<digest> --yes",
+      "skillset refactor extract .skillset/skills/tune-gears/references/true-wheel.md .skillset/skills/true-wheel --description \"True a wobbling wheel.\"",
+    ],
+    flagMeanings: {
+      "--reviewed": "Give the digest the preview printed. The plan is written only if the workspace still gives that digest.",
+      "--yes": "Write the reviewed plan. Needs --reviewed.",
+    },
+    group: "Author",
+    summary: "Plan and write a fold of a skill into a playbook, or its extract.",
+    synopses: ["refactor <fold|extract> <from> <to> [--description <text>] [--reviewed <digest> --yes] [--json] [--root <path>]"],
+  },
   rename: {
     group: "Author",
     summary: "Preview and atomically rename an authored source path.",
