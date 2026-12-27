@@ -52,3 +52,15 @@ test("a standalone skill evals.json that is not the portable shape is refused be
     .rejects.toThrow("evals/evals.json is reserved for Skillset's portable eval declaration");
   expect(claimed).toBe(false);
 });
+
+test("the refusal names each distinct eval problem once", async () => {
+  const repeated = JSON.stringify({
+    skill_name: "sessions",
+    evals: [1, 2, 3].map((id) => ({ id, name: `case-${id}`, prompt: "What happened?" })),
+  });
+  const { root, sourcePath } = await nativePlugin(repeated);
+  const error = await importSource({ rootPath: root, sourcePath, kind: "plugin", provider: "claude" }).then(() => undefined, (caught: unknown) => caught);
+  const message = error instanceof Error ? error.message : "";
+  expect(message.split("unsupported key name").length - 1).toBe(1);
+  expect(message.split("eval expected_output is required").length - 1).toBe(1);
+});
