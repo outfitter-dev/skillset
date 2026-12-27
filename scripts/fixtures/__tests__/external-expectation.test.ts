@@ -128,4 +128,5 @@ test("a compare pin that names its finding count drifts when a second blocker ap
       pin
     ).matched
   ).toBe(false);
+  expect(evaluateExternalExpectation(compare(`1${pinned}; adopt.runtime-reference-omitted at hooks/b.sh`), pin).matched).toBe(false);
 });

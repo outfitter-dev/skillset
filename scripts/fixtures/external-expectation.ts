@@ -143,7 +143,7 @@ export function evaluateExternalExpectation(
       matched: false,
     };
   }
-  if (!failed.detail.includes(expectation.detail)) {
+  if (!containsAtTokenBoundary(failed.detail, expectation.detail)) {
     return {
       detail: `${wanted}; failed there for another reason: ${firstLine(failed.detail)}`,
       matched: false,
@@ -153,4 +153,18 @@ export function evaluateExternalExpectation(
     detail: `failed at ${failed.stage} as expected (${JSON.stringify(expectation.detail)})`,
     matched: true,
   };
+}
+
+/**
+ * Whether `detail` contains `fragment` with no word character joined to its
+ * start, so a pin of "1 open adoption finding(s)" does not match "11 open
+ * adoption finding(s)".
+ */
+function containsAtTokenBoundary(detail: string, fragment: string): boolean {
+  for (let index = detail.indexOf(fragment); index !== -1; index = detail.indexOf(fragment, index + 1)) {
+    if (index === 0 || !/[\p{L}\p{N}_]/u.test(detail.charAt(index - 1))) {
+      return true;
+    }
+  }
+  return false;
 }
