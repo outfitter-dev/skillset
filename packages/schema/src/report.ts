@@ -453,6 +453,7 @@ function checkAdoptionPayload(
   checkShape(
     value,
     [
+      "behavior",
       "capabilityAssessments",
       "normalizations",
       "skillCoalescing",
@@ -513,6 +514,7 @@ function checkAdoptionPayload(
       checkBoundedString(entry.reason, `${itemPath}.reason`, "reason", diagnostics, 1024);
     });
   }
+  if (value.behavior !== undefined) checkListCounts(value.behavior, ADOPTION_BEHAVIOR_KEYS, `${path}.behavior`, diagnostics);
   checkBoolean(value.alreadyAdopted, `${path}.alreadyAdopted`, diagnostics);
   checkRelativeIdList(value.candidateIds, `${path}.candidateIds`, diagnostics);
   checkRelativeIdList(value.destinations, `${path}.destinations`, diagnostics);
@@ -696,6 +698,8 @@ function checkAdoptionPhases(
     checkPhaseSummary(value[key], `${path}.${key}`, diagnostics);
   }
 }
+
+const ADOPTION_BEHAVIOR_KEYS = ["lost", "normalized", "preserved", "review", "unsupported"] as const;
 
 function checkPhaseSummary(
   value: unknown,

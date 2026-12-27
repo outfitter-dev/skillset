@@ -1,6 +1,7 @@
 import { renderInlineCode } from "./report-markdown";
 import { renderImportCapabilityAssessments, sanitizeImportCapabilityAssessments, containsUnapprovedCapabilityLocations } from "./import-capability-report";
 import { renderImportNormalizations } from "./import-normalization-report";
+import { adoptionBehaviorLinesFromCounts, renderAdoptionBehavior } from "./adoption-behavior";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -484,6 +485,7 @@ function cloneAdoptionPayload(
   value: SkillsetAdoptionReportPayload
 ): SkillsetAdoptionReportPayload {
   return {
+    ...(value.behavior === undefined ? {} : { behavior: { ...value.behavior } }),
     ...(value.capabilityAssessments === undefined ? {} : { capabilityAssessments: sanitizeImportCapabilityAssessments(value.capabilityAssessments) }),
     ...(value.normalizations === undefined ? {} : { normalizations: structuredClone(value.normalizations) }),
     ...(value.cutover === undefined ? {} : { cutover: { paths: [...value.cutover.paths], total: value.cutover.total } }),
@@ -591,6 +593,7 @@ function renderAdoptionPayload(
   payload: SkillsetAdoptionReportPayload
 ): readonly string[] {
   return [
+    ...(payload.behavior === undefined ? [] : ["", ...renderAdoptionBehavior(adoptionBehaviorLinesFromCounts(payload.behavior), "The local adoption report lists each count by record kind.").slice(0, -1)]),
     ...renderImportNormalizations(payload.normalizations ?? []),
     ...renderImportCapabilityAssessments(payload.capabilityAssessments ?? []),
     "",

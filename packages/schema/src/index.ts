@@ -176,6 +176,7 @@ export type {
   SkillsetSchemaContract,
   SkillsetSchemaContractId,
   SkillsetAdoptionReport,
+  SkillsetAdoptionBehaviorCounts,
   SkillsetAdoptionReportPayload,
   SkillCoalescingDecision,
   PluginCoalescingDecision,

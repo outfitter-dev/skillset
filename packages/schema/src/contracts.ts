@@ -2237,6 +2237,7 @@ function reportSkillCoalescingSchema(): SchemaJsonRecord {
 function reportAdoptionPayloadSchema(): SchemaJsonRecord {
   return requiredObjectSchema(
     {
+      behavior: reportListCountsSchema(["lost", "normalized", "preserved", "review", "unsupported"]),
       capabilityAssessments: arraySchema(importCapabilityAssessmentSchema(TARGET_NAMES)),
       normalizations: arraySchema(importNormalizationSchema(TARGET_NAMES)),
       alreadyAdopted: { type: "boolean" },

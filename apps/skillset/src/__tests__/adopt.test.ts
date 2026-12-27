@@ -373,6 +373,11 @@ test("adopt write mode imports everything and builds the mirror", async () => {
   const markdown = renderAdoptReportMarkdown(report, { rootPath: root });
   expect(markdown).toBe(renderAdoptReportMarkdown(report, { rootPath: root }));
   expect(markdown).toContain("## Summary");
+  // SET-442: one section sets normalization, preservation, loss and unsupported side by side.
+  const behavior = markdown.slice(markdown.indexOf("## Behavior"), markdown.indexOf("## Acquisition"));
+  expect(behavior).toMatch(/^- normalized: [1-9]\d* \(\d+ import normalizations?/mu);
+  for (const heading of ["preserved", "lost", "unsupported", "needs a decision"]) expect(behavior).toMatch(new RegExp(`^- ${heading}: \\d+`, "mu"));
+  expect(markdown.indexOf("## Behavior")).toBeLessThan(markdown.indexOf("## Acquisition"));
   expect(markdown).toContain("## Cutover");
   expect(markdown).toContain("### Render results");
   expect(markdown).toContain("claude intentionally_skipped:");
