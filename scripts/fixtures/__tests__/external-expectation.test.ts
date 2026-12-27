@@ -138,6 +138,9 @@ test("difference pins parse, render in class order, and reject unknown classes o
   const rendered = renderExternalManifest(entries);
   expect(rendered).toContain("      differences:\n        formatting: 1\n        content: 2\n");
   expect(parseExternalManifest(rendered, "re-rendered")).toEqual(entries);
+  const allZero = parseExternalManifest(manifest("    expect:\n      result: pass\n      differences: {}"), "m");
+  expect(allZero[0]?.expect).toEqual({ differences: {}, result: "pass" });
+  expect(parseExternalManifest(renderExternalManifest(allZero), "re-rendered")).toEqual(allZero);
   const parse = (expectBlock: string) => () => parseExternalManifest(manifest(expectBlock), "m");
   expect(parse("    expect:\n      result: pass\n      differences: 3")).toThrow("differences must be a mapping");
   expect(parse("    expect:\n      result: pass\n      differences:\n        cosmetic: 1")).toThrow("unknown class cosmetic");

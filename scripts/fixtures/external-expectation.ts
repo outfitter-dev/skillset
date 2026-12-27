@@ -141,6 +141,11 @@ export function renderExternalExpectation(
         ];
   const { differences } = expectation;
   if (differences === undefined) {return lines;}
+  // An empty pin holds every class at zero; a bare key would read back as null.
+  if (Object.keys(differences).length === 0) {
+    lines.push("      differences: {}");
+    return lines;
+  }
   lines.push("      differences:");
   for (const differenceClass of DIFFERENCE_CLASSES) {
     const count = differences[differenceClass];
