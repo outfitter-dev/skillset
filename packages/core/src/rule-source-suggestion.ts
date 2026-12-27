@@ -79,7 +79,7 @@ export async function proposeRuleBody(input: {
     ]);
   }
   const suffix = sectionSuffix(graph, expected, input.sections);
-  if (suffix === expected.slice(prefix.length).trimStart() || (suffix.length > 0 && !edited.endsWith(suffix))) {
+  if (suffix.length > 0 && (suffix === expected.slice(prefix.length).trimStart() || !edited.endsWith(suffix))) {
     return refuse(
       "The edit is inside a generated rule section, or after one; sectioned files are not reversible yet (SET-578).",
       SECTIONED_NEXT_STEPS
@@ -116,22 +116,32 @@ export async function proposeRuleBody(input: {
 
 /**
  * Carry the edited lines of a generated `SKILL.md` body back to its source.
- * Lines that rendering rewrote, such as a resolved `{{...}}` token, stay
- * authored unless the edit touches them, and then the edit is refused.
+ * Text that rendering rewrote, such as a resolved `{{...}}` token, stays
+ * authored unless the edit touches it, and then the edit is refused. So is an
+ * edit that `render` does not give back from the new source body.
  */
-export function proposeSkillBody(input: {
+export async function proposeSkillBody(input: {
   readonly edited: string;
   readonly expected: string;
+  readonly render: (body: string) => Promise<string | undefined>;
   readonly sourceBody: string;
-}): { readonly body: string } | { readonly refusal: RuleSuggestionRefusal } {
+}): Promise<{ readonly body: string } | { readonly refusal: RuleSuggestionRefusal }> {
   const sourceBody = trimBlankEdges(input.sourceBody);
-  const body = applyEditedLines(sourceBody, trimBlankEdges(input.expected), trimBlankEdges(input.edited));
+  const edited = trimBlankEdges(input.edited);
+  const body = applyEditedLines(sourceBody, trimBlankEdges(input.expected), edited);
   if (body === undefined) {
-    return refuse("The edit changes a line that Skillset rewrites when it renders this skill, such as a `{{...}}` token.", [
+    return refuse("The edit changes text that Skillset rewrites when it renders this skill, such as a `{{...}}` token.", [
       "Make that change in the authored skill, then run `skillset build --yes`.",
     ]);
   }
-  return { body: body === sourceBody ? input.sourceBody : body };
+  if (body === sourceBody) return { body: input.sourceBody };
+  const rerendered = await input.render(body);
+  if (rerendered === undefined || trimBlankEdges(rerendered) !== edited) {
+    return refuse("Rendering the edited skill again would not give back this edit, for example because it adds a `{{...}}` token or changes the text around one.", [
+      "Make that change in the authored skill, then run `skillset build --yes`.",
+    ]);
+  }
+  return { body };
 }
 
 /** The managed frontmatter block or header comment that opens the file. */
@@ -156,30 +166,55 @@ function sectionSuffix(graph: BuildGraph, text: string, sections: readonly Sourc
 
 /**
  * Replay the line changes from `rendered` to `edited` onto `source`. Returns
- * `undefined` when the rendering added or removed lines, or when a changed
- * line was itself rewritten by rendering.
+ * `undefined` when a change touches text that rendering rewrote, added or
+ * removed, so that it has no authored line to land on.
  */
 function applyEditedLines(source: string, rendered: string, edited: string): string | undefined {
   if (source === rendered) return edited;
   const sourceLines = source.split("\n");
   const renderedLines = rendered.split("\n");
   const editedLines = edited.split("\n");
-  if (sourceLines.length !== renderedLines.length) return undefined;
+  const positions = sourcePositions(sourceLines, renderedLines);
 
   const output: string[] = [];
   let cursor = 0;
   for (const change of diffLines(renderedLines, editedLines)) {
-    for (let line = change.beforeStart; line < change.beforeEnd; line += 1) {
-      if (sourceLines[line] !== renderedLines[line]) return undefined;
+    const from = positions[change.beforeStart];
+    const to = positions[change.beforeEnd];
+    if (from === undefined || to === undefined) return undefined;
+    if (to - from !== change.beforeEnd - change.beforeStart) return undefined;
+    for (let offset = 0; offset < to - from; offset += 1) {
+      if (sourceLines[from + offset] !== renderedLines[change.beforeStart + offset]) return undefined;
     }
-    output.push(
-      ...sourceLines.slice(cursor, change.beforeStart),
-      ...editedLines.slice(change.afterStart, change.afterEnd)
-    );
-    cursor = change.beforeEnd;
+    output.push(...sourceLines.slice(cursor, from), ...editedLines.slice(change.afterStart, change.afterEnd));
+    cursor = to;
   }
   output.push(...sourceLines.slice(cursor));
   return output.join("\n");
+}
+
+/**
+ * The source line that each rendered line starts at, with one more entry for
+ * the end. A region that rendering replaced line for line keeps its lines
+ * paired; inside one that changed length there is no answer.
+ */
+function sourcePositions(
+  source: readonly string[],
+  rendered: readonly string[]
+): readonly (number | undefined)[] {
+  const positions: (number | undefined)[] = [];
+  let line = 0;
+  for (const change of diffLines(source, rendered)) {
+    for (; line < change.beforeStart; line += 1) positions.push(line);
+    const removed = change.beforeEnd - change.beforeStart;
+    const added = change.afterEnd - change.afterStart;
+    for (let offset = 0; offset < added; offset += 1) {
+      positions.push(offset === 0 || removed === added ? change.beforeStart + offset : undefined);
+    }
+    line = change.beforeEnd;
+  }
+  for (; line <= source.length; line += 1) positions.push(line);
+  return positions;
 }
 
 async function renderWithBody(

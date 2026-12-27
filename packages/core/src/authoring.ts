@@ -49,7 +49,7 @@ import { claudeMarketplaceSourcePlugins } from "./render-marketplaces";
 import { loadBuildGraph } from "./resolver";
 import { authoredFieldsForEdit, type AuthoredField, type ReverseFieldShape } from "./reverse-field-map";
 import { proposeRuleBody, proposeSkillBody, resolveRuleSource, trimBlankEdges } from "./rule-source-suggestion";
-import { updateMarkdownSourceDocument } from "./source-document";
+import { updateMarkdownSourceDocument, withLineEndings } from "./source-document";
 import { readEffectiveToolsPolicy } from "./skill-policy";
 import { targetNames, targetRecord } from "./targets";
 import {
@@ -582,7 +582,7 @@ export async function suggestSource(
       renderedByPath: new Map(rendered.map((file) => [file.path, file])),
     }
   );
-  if (managed.renderDriftPaths.has(generatedPath)) {
+  if (!managed.renderUnchangedPaths.has(generatedPath)) {
     if (!managed.editedPaths.has(generatedPath)) {
       return refusedSourceSuggestion(
         generatedPath,
@@ -595,7 +595,9 @@ export async function suggestSource(
     return refusedSourceSuggestion(
       generatedPath,
       explanation.entries,
-      "The source has changed since this output was built, so moving the output back would undo the newer source.",
+      managed.renderDriftPaths.has(generatedPath)
+        ? "The source has changed since this output was built, so moving the output back would undo the newer source."
+        : "The lock does not show whether the source has changed since this output was built, so moving the output back could undo newer source.",
       [
         `Make the edit in \`${sourcePath}\` by hand if you want to keep it.`,
         `Then run \`skillset reconcile ${generatedPath} --use source --yes\` to build the output from current source.`,
@@ -640,12 +642,15 @@ export async function suggestSource(
       "Source contains migration anchors; replacing its body from generated output would discard review locators.",
       ["Edit the authored source and its migration records together, then rebuild the generated output."], sourcePath);
   }
-  const sourceParts = parseMarkdown(sourceDocument, sourcePath);
+  // Native root guidance is literal Markdown, even where it looks like frontmatter.
+  const literalSource = graph.nativeRootRuleSource !== undefined && ruleSource?.rule.rootFrontPage === true;
+  const sourceBody = literalSource ? sourceDocument : parseMarkdown(sourceDocument, sourcePath).body;
   const proposal = ruleSource === undefined
-    ? proposeSkillBody({
+    ? await proposeSkillBody({
         edited: parseMarkdown(generatedSource, generatedPath).body,
         expected: expectedParts.body,
-        sourceBody: sourceParts.body,
+        render: (body) => renderSkillWithBody(graph, sourceAbsolute, body, generatedPath, options),
+        sourceBody,
       })
     : await proposeRuleBody({
         edited: generatedSource,
@@ -654,7 +659,7 @@ export async function suggestSource(
         graph,
         rule: ruleSource.rule,
         sections: ruleSource.sections,
-        sourceBody: sourceParts.body,
+        sourceBody,
       });
   if ("refusal" in proposal) {
     return refusedSourceSuggestion(
@@ -665,7 +670,9 @@ export async function suggestSource(
       sourcePath
     );
   }
-  const nextSourceDocument = replaceSourceBody(sourceDocument, sourcePath, proposal.body);
+  const nextSourceDocument = literalSource
+    ? replaceLiteralSource(sourceDocument, proposal.body)
+    : replaceSourceBody(sourceDocument, sourcePath, proposal.body);
   if (nextSourceDocument === undefined) {
     return refusedSourceSuggestion(
       generatedPath,
@@ -675,7 +682,7 @@ export async function suggestSource(
       sourcePath
     );
   }
-  if (sourceParts.body === proposal.body || nextSourceDocument === sourceDocument) {
+  if (sourceBody === proposal.body || nextSourceDocument === sourceDocument) {
     const lockPath = lockPathForEntry(primaryEntry);
     return {
       entries: explanation.entries,
@@ -1155,6 +1162,35 @@ function joinOutputRoot(outputRoot: string, file: string): string {
 function lockPathForEntry(entry: GeneratedEntry | undefined): string | undefined {
   if (entry === undefined) return undefined;
   return joinOutputRoot(entry.outputRoot, "skillset.lock");
+}
+
+/** One generated skill's body, rendered as if its source had `body`. */
+async function renderSkillWithBody(
+  graph: BuildGraph,
+  sourcePath: string,
+  body: string,
+  generatedPath: string,
+  options: SkillsetOptions
+): Promise<string | undefined> {
+  const withBody = <Skill extends SourceSkill>(skill: Skill): Skill =>
+    skill.sourcePath === sourcePath ? { ...skill, body } : skill;
+  const edited: BuildGraph = {
+    ...graph,
+    plugins: graph.plugins.map((plugin) => ({ ...plugin, skills: plugin.skills.map(withBody) })),
+    standaloneSkills: graph.standaloneSkills.map(withBody),
+  };
+  try {
+    const rendered = scopedRenderedFiles(edited, await renderBuildGraph(edited, undefined, options.scopes), options.scopes);
+    const file = rendered.find((candidate) => candidate.path === generatedPath);
+    return file === undefined ? undefined : parseMarkdown(textDecoder.decode(file.content), generatedPath).body;
+  } catch {
+    // The edit made the skill unrenderable; the caller refuses it.
+    return undefined;
+  }
+}
+
+function replaceLiteralSource(source: string, body: string): string {
+  return withLineEndings(`${trimBlankEdges(body)}\n`, source);
 }
 
 /** Replace an authored body, or `undefined` when the file would no longer read back as that body. */

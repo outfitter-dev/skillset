@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "bun:test";
 import { buildSkillset, diffSkillsetResult } from "@skillset/core";
+import { suggestSource } from "@skillset/core/internal/authoring";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { testGitEnv } from "../../../../scripts/test-helpers/git-remote";
@@ -278,8 +279,94 @@ test("SET-566: a skill edit leaves authored tokens alone and refuses to change o
   expect(generated).toContain("Use Demo skill.");
   await writeFile(path, generated.replace("Use Demo skill.", "Try Demo skill."));
   const refused = await reconcileManagedPath(root, ".claude/skills/demo/SKILL.md");
-  expect(refused.outputResolution.message).toContain("a line that Skillset rewrites");
+  expect(refused.outputResolution.message).toContain("text that Skillset rewrites");
   await writeFile(path, generated.replace("First.", "Changed."));
   await reconcileManagedPath(root, ".claude/skills/demo/SKILL.md", { choice: "output", write: true });
   expect(await readFile(sourcePath, "utf8")).toBe(authored.replace("First.", "Changed."));
+});
+
+const smallFixture = async (files: Readonly<Record<string, string>>, targets = "claude") => {
+  const root = await createTestFixtureRoot("skillset-reconcile-small-");
+  await Bun.write(join(root, "skillset.yaml"), `skillset:\n  name: small\ncompile:\n  targets: [${targets}]\n  unsupportedDestination: warn\n`);
+  for (const [path, content] of Object.entries(files)) await Bun.write(join(root, path), content);
+  await buildSkillset(root);
+  return {
+    output: (path: string, write = false) => reconcileManagedPath(root, path, { choice: "output", write }),
+    read: (path: string) => readFile(join(root, path), "utf8"),
+    root,
+    write: (path: string, content: string) => writeFile(join(root, path), content),
+  };
+};
+
+test("SET-566: an edit is refused when the lock cannot show whether the source is newer", async () => {
+  const { read, root, write } = await smallFixture({ ".skillset/RULES.md": "Old.\n" }, "codex");
+  const lock = JSON.parse(await read("skillset.lock"));
+  lock.schemaVersion = 4;
+  delete lock.headerHash;
+  for (const item of lock.items) {
+    delete item.provenanceHash;
+    delete item.outputHash;
+  }
+  await write("skillset.lock", JSON.stringify(lock));
+  await write(".skillset/RULES.md", "New.\n");
+  await write("AGENTS.md", append("Added.")(await read("AGENTS.md")));
+  const report = await suggestSource(root, "AGENTS.md", { write: true });
+  expect(report).toMatchObject({ status: "refused" });
+  expect(report.message).toContain("does not show whether the source has changed");
+  expect(await read(".skillset/RULES.md")).toBe("New.\n");
+});
+
+test("SET-566: literal frontmatter in a native AGENTS.md stays in the source", async () => {
+  const authored = "---\npaths: [src/**]\n---\n\nFirst.\n\nLast.\n";
+  const { output, read, root, write } = await smallFixture({
+    "AGENTS.md": authored,
+    "skillset.yaml": "skillset:\n  name: small\nworkspace:\n  nativeAgents: true\ncompile:\n  targets: [claude]\n",
+  });
+  await write(".claude/CLAUDE.md", (await read(".claude/CLAUDE.md")).replace("Last.", "Changed."));
+  await output(".claude/CLAUDE.md", true);
+  expect(await read("AGENTS.md")).toBe(authored.replace("Last.", "Changed."));
+  expect((await diffSkillsetResult(root)).data.changed).toEqual([]);
+});
+
+test("SET-566: an empty rule accepts its first text from the generated file", async () => {
+  const { output, read, root, write } = await smallFixture({
+    ".skillset/rules/later.md": "---\ndescription: To write.\npaths: [\"src/**\"]\n---\n",
+  });
+  const path = ".claude/rules/later.md";
+  await write(path, append("Now written.")(await read(path)));
+  await output(path, true);
+  expect(await read(".skillset/rules/later.md")).toEndWith("---\n\nNow written.\n");
+  expect((await diffSkillsetResult(root)).data.changed).toEqual([]);
+});
+
+test("SET-566: text around a token that renders to several lines can still move back", async () => {
+  const source = (body: string) =>
+    `---\nname: demo\ndescription: Demo.\nmetadata:\n  config:\n    first: 1\n    second: 2\n---\n\n${body}\n`;
+  const body = "Before.\n\n{{this.metadata.config}}\n\nAfter.";
+  const { output, read, root, write } = await smallFixture({ ".skillset/skills/demo/SKILL.md": source(body) });
+  const path = ".claude/skills/demo/SKILL.md";
+  const generated = await read(path);
+  expect(generated).toContain('"second": 2');
+
+  await write(path, generated.replace('"second": 2', '"second": 3'));
+  expect((await output(path)).outputResolution.message).toContain("rewrites when it renders this skill");
+
+  await write(path, generated.replace("Before.", "Before the config.").replace("After.", "After the config.\n\nThe end."));
+  await output(path, true);
+  expect(await read(".skillset/skills/demo/SKILL.md")).toBe(
+    source("Before the config.\n\n{{this.metadata.config}}\n\nAfter the config.\n\nThe end.")
+  );
+  expect((await diffSkillsetResult(root)).data.changed).toEqual([]);
+});
+
+test("SET-566: a skill edit that the next build would undo is refused", async () => {
+  const { output, read, write } = await smallFixture({
+    ".skillset/skills/demo/SKILL.md":
+      "---\nname: demo\ndescription: Demo.\nmetadata:\n  config: {}\n---\n\n```json\n{{this.metadata.config}}\n```\n",
+  });
+  const path = ".claude/skills/demo/SKILL.md";
+  const generated = await read(path);
+  await write(path, generated.replace("```json\n{}\n```", "{}"));
+  expect(await read(path)).not.toBe(generated);
+  expect((await output(path)).outputResolution.message).toContain("would not give back this edit");
 });

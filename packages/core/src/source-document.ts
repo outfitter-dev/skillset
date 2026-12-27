@@ -103,7 +103,7 @@ export function updateMarkdownSourceDocument(
 }
 
 /** Keep CRLF line endings when every line of the original text used them. */
-function withLineEndings(text: string, original: string): string {
+export function withLineEndings(text: string, original: string): string {
   return original.includes("\r\n") && !/(?<!\r)\n|\r(?!\n)/u.test(original)
     ? text.replaceAll("\n", "\r\n")
     : text;

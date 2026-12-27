@@ -71,6 +71,8 @@ export interface ManagedOutputState {
    * needs to tell "edited" from "unknowable" must consult this set.
    */
   readonly lockIncomparablePaths: ReadonlySet<string>;
+  /** Paths whose fresh render still matches the lock, so their source has not moved on. */
+  readonly renderUnchangedPaths: ReadonlySet<string>;
   /**
    * Managed paths whose lock item no longer matches a fresh render. Populated
    * only when the caller supplies
@@ -218,10 +220,12 @@ export async function readManagedOutputState(
   const partialPaths = new Set<string>();
   const editedPaths = new Set<string>();
   const lockIncomparablePaths = new Set<string>();
+  const renderUnchangedPaths = new Set<string>();
   const renderDriftPaths = new Set<string>();
   const sinks = {
     editedPaths,
     lockIncomparablePaths,
+    renderUnchangedPaths,
     lockPaths,
     partialPaths,
     paths,
@@ -241,6 +245,7 @@ export async function readManagedOutputState(
     editedPaths,
     hasBaseline,
     lockIncomparablePaths,
+    renderUnchangedPaths,
     lockPaths,
     partialPaths,
     paths,
@@ -252,6 +257,7 @@ export async function readManagedOutputState(
 interface ManagedOutputStateSinks {
   readonly editedPaths: Set<string>;
   readonly lockIncomparablePaths: Set<string>;
+  readonly renderUnchangedPaths: Set<string>;
   readonly lockPaths: Set<string>;
   readonly partialPaths: Set<string>;
   readonly paths: Set<string>;
@@ -683,6 +689,7 @@ async function addManagedPathsFromLock(
   const {
     editedPaths,
     lockIncomparablePaths,
+    renderUnchangedPaths,
     lockPaths,
     partialPaths,
     paths,
@@ -732,6 +739,9 @@ async function addManagedPathsFromLock(
       const renderHash = renderedOutputHash(files, item, lock.schemaVersion, renderedByPath);
       if (renderHash !== undefined && renderHash !== item.outputHash) {
         for (const file of files) renderDriftPaths.add(file.displayPath);
+      }
+      if (renderHash === item.outputHash) {
+        for (const file of files) renderUnchangedPaths.add(file.displayPath);
       }
     }
     const currentHash = await currentOutputHash(files, item, lock.schemaVersion, resolveOutputPath);

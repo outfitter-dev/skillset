@@ -8845,6 +8845,7 @@ async function createExplicitUnmanagedBackup(root: string, outputPath = "AGENTS.
       partialPaths: new Set(),
       paths: new Set(),
       renderDriftPaths: new Set(),
+      renderUnchangedPaths: new Set(),
     }
   );
   const runId = prepared.backup?.runId;
