@@ -5,6 +5,7 @@ import {
   sourceUnitDisplays,
 } from "@skillset/core/internal/source-unit-selector";
 
+import { quoteShellArgument } from "./recovery-guidance";
 import type {
   ChangeBump,
   ChangeCheckIssue,
@@ -140,7 +141,7 @@ export const spanningEntry = (
     resolutions: [
       `add ${add.join(" ")} to the selection`,
       reason === "scopes"
-        ? `${entry.format === "frontmatter" ? "run `skillset change migrate --yes`, then " : ""}split it with \`skillset change split ${entry.id === undefined ? entry.path : `@${entry.id}`} ${outOfSelection.join(" ")}\``
+        ? `${entry.format === "frontmatter" ? "run `skillset change migrate --yes`, then " : ""}split it with \`skillset change split ${[entry.id === undefined ? entry.path : `@${entry.id}`, ...outOfSelection].map(quoteShellArgument).join(" ")}\``
         : "release everything together by giving no source units",
     ],
   };

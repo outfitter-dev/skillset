@@ -24,6 +24,8 @@ import {
   sourceUnitDisplay,
   sourceUnitSelector,
 } from "@skillset/core/internal/source-unit-selector";
+import { ledgerReasonEvidence } from "@skillset/core/internal/source-identity-mapping";
+import { trackInterruptibleWork } from "@skillset/core/internal/workspace-transaction-interrupt";
 import type { JsonRecord, JsonValue, SkillsetOptions } from "@skillset/core/internal/types";
 import { workspaceChangeFile, workspaceChangesDir } from "@skillset/core";
 import { updateMarkdownSourceDocument } from "@skillset/core/internal/source-document";
@@ -474,7 +476,7 @@ export async function splitPendingChange(rootPath: string, options: ChangeSplitO
     return { ...report(await plan()), ledgerPath: pendingLedgerEventsDir(storageOptions.sourceDir), written: false };
   }
 
-  return withChangeLedgerMutation(rootPath, storageOptions.sourceDir, options.lock, async (mutation) => {
+  return trackInterruptibleWork(undefined, (checkInterrupt) => withChangeLedgerMutation(rootPath, storageOptions.sourceDir, options.lock, async (mutation) => {
     const planned = await plan();
     const { entry, split } = planned;
     const existing = await readAllChangeEntries(rootPath, storageOptions);
@@ -491,11 +493,16 @@ export async function splitPendingChange(rootPath: string, options: ChangeSplitO
     await prepareRepositoryMutationPath(rootPath, movedFile);
     await prepareRepositoryMutationPath(rootPath, originalFile, { createParents: false });
     const previous = await readFile(originalFile, "utf8");
-    const sourceUnits = ledgerSourceUnits(split.sourceHashes);
+    const sourceUnits = ledgerReasonEvidence(await readChangeLedger(rootPath, storageOptions), split.id)
+      .filter((unit) => unit.sourceHash !== undefined && split.sourceHashes.get(unit.selector)?.includes(unit.sourceHash) === true)
+      .map((unit) => ({ ...unit }));
     const group = groupRef(entry.group);
+    checkInterrupt();
     await writeFile(movedFile, markdown(split.moved), { encoding: "utf8", flag: "wx" });
     try {
+      checkInterrupt();
       await writeFile(originalFile, markdown(split.kept), "utf8");
+      checkInterrupt();
       const written = await mutation.appendLedger([
         {
           payload: {
@@ -532,7 +539,7 @@ export async function splitPendingChange(rootPath: string, options: ChangeSplitO
       }
       throw error;
     }
-  });
+  }));
 }
 
 export async function readAppliedChangeRecords(

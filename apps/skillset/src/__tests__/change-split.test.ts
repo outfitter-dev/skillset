@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { buildSkillset } from "@skillset/core";
 import { readReleaseState } from "@skillset/core/internal/release-state";
+import { runWithWorkspaceTransactionInterrupt } from "@skillset/core/internal/workspace-transaction-interrupt";
 
 import { collectChangeStreamViolations } from "../../../../scripts/change-stream-guard";
 import { changeCheck, readPendingChangeEntries } from "../change-entries";
@@ -127,6 +129,49 @@ test("SET-930: stale evidence moves as it is and stays stale", async () => {
   expect(await errors(root)).not.toEqual([]);
 });
 
+test("SET-930: moved evidence keeps the hash schema it was recorded with", async () => {
+  const { id, root } = await fixture();
+  // Rewrite the recorded event as an older version would have left it.
+  const events = join(root, ".skillset/changes/events");
+  const [recorded = ""] = await readdir(events);
+  const text = await readFile(join(events, recorded), "utf8");
+  const schema = "skillset-source-unit-v3";
+  expect(text).toContain(schema);
+  await writeFile(join(events, recorded), text.replaceAll(schema, "skillset-source-unit-v2"));
+
+  const { ledgerPath } = await splitPendingChange(root, { move: [SOLO], ref: `@${id}`, write: true });
+  const written = await readFile(join(root, ledgerPath), "utf8");
+  const units = written.trim().split("\n").flatMap((line) => JSON.parse(line).payload.sourceUnits);
+  expect(units.length).toBeGreaterThan(0);
+  expect([...new Set(units.map((unit) => unit.hashSchema))]).toEqual(["skillset-source-unit-v2"]);
+  expect([...new Set(units.map((unit) => unit.selector))]).toEqual([SOLO]);
+});
+
+test("SET-930: a split asked to stop midway puts both entries back", async () => {
+  const { id, root } = await fixture();
+  const original = join(root, `.skillset/changes/${id}.md`);
+  const records = async () => Object.entries(await changesTree(root)).filter(([path]) => !path.includes(".lock/"));
+  const before = await records();
+  const text = readFileSync(original, "utf8");
+  // Asks the split to stop as soon as the original entry was rewritten.
+  let stopped = false;
+  const interrupt = {
+    activeCount: 0,
+    interrupt: () => {},
+    reason: "SIGINT",
+    get signal() {
+      stopped ||= readFileSync(original, "utf8") !== text;
+      return stopped ? AbortSignal.abort() : new AbortController().signal;
+    },
+  };
+  await expect(
+    runWithWorkspaceTransactionInterrupt(interrupt, () =>
+      splitPendingChange(root, { move: [SOLO], ref: `@${id}`, write: true }))
+  ).rejects.toThrow("interrupted by SIGINT");
+  expect(stopped).toBe(true);
+  expect(await records()).toEqual(before);
+});
+
 test("SET-930: a refused split writes nothing", async () => {
   const { id, root } = await fixture([ONE, SOLO]);
   const before = await changesTree(root);
@@ -187,6 +232,13 @@ test("SET-930: a spanning legacy entry is told to migrate before it is split", a
   const entry = await pending(root, id);
   const resolution = spanningEntry({ ...entry, format: "frontmatter" }, "scopes", [ONE], [SOLO]).resolutions.join("\n");
   expect(resolution).toContain(`run \`skillset change migrate --yes\`, then split it with \`skillset change split @${id} ${SOLO}\``);
+});
+
+test("SET-930: the suggested split command quotes names a shell would read", async () => {
+  const { id, root } = await fixture();
+  const entry = await pending(root, id);
+  const resolution = spanningEntry(entry, "scopes", [ONE], ["skill:a;touch b"]).resolutions.join("\n");
+  expect(resolution).toContain(`skillset change split @${id} 'skill:a;touch b'`);
 });
 
 test("SET-930: an ignored entry stays ignored on both sides", async () => {
