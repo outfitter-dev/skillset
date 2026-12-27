@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { listStandardProfileSchemaSnapshots } from "@skillset/provider-evidence";
 
+import { renderPluginChangelogProjection } from "./changelog";
 import { isOutputSelected } from "./config";
 import {
   AGENT_PLUGIN_MANIFEST_SCHEMA,
@@ -326,11 +327,21 @@ export async function copyAgentPluginSupportPath(
   relativePath: string
 ): Promise<readonly RenderedFile[]> {
   const sourcePath = path.join(plugin.path, relativePath);
+  // This build also writes the plugin's source changelog. The file on disk still
+  // has the previous content, so copy the content this build renders.
+  const changelog = relativePath === "CHANGELOG.md"
+    ? await renderPluginChangelogProjection(graph, plugin)
+    : undefined;
+  const renderedChangelog = changelog === undefined ? [] : [{
+    ...changelog.file,
+    path: path.posix.join(packageRoot, relativePath),
+    sourcePath: changelog.outputPath,
+  }];
   let stats;
   try {
     stats = await lstat(sourcePath);
   } catch (error) {
-    if (isNodeError(error, "ENOENT")) return [];
+    if (isNodeError(error, "ENOENT")) return renderedChangelog;
     throw error;
   }
   if (stats.isSymbolicLink()) {
@@ -342,6 +353,7 @@ export async function copyAgentPluginSupportPath(
   const resolvedSource = await realpath(sourcePath);
   assertContained(pluginRoot, resolvedSource, sourcePath);
   if (stats.isFile()) {
+    if (renderedChangelog.length > 0) return renderedChangelog;
     return [
       await copyFileFromSource(
         sourcePath,

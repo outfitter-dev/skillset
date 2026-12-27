@@ -134,9 +134,6 @@ test("SET-929: releasing in two steps gives the versions and changelogs of one r
   await applyRelease(scoped, { select: ["plugin:beta"] });
   await applyRelease(scoped, { select: ["skill:solo"] });
   await applyRelease(scoped);
-  // A plugin package copies its source changelog one build later than it is written.
-  await buildSkillset(full);
-  await buildSkillset(scoped);
 
   expect(await pendingIds(scoped)).toEqual([]);
   expect(await versions(scoped)).toEqual(await versions(full));

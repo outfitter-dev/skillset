@@ -20,8 +20,7 @@ export interface ChangelogProjection {
 }
 
 export async function renderChangelogProjections(graph: BuildGraph): Promise<readonly ChangelogProjection[]> {
-  const changes = (await readAppliedChangeRecords(graph.rootPath, { sourceDir: graph.sourceDir }))
-    .filter((change) => !change.ignored);
+  const changes = await releasedChanges(graph);
   if (changes.length === 0) return [];
 
   const projections: ChangelogProjection[] = [];
@@ -38,6 +37,20 @@ export async function renderChangelogProjections(graph: BuildGraph): Promise<rea
   }
 
   return projections.sort((left, right) => compareStrings(left.outputPath, right.outputPath));
+}
+
+/** The plugin changelog this build writes to source, or undefined when no applied change touches the plugin. */
+export async function renderPluginChangelogProjection(
+  graph: BuildGraph,
+  plugin: SourcePlugin
+): Promise<ChangelogProjection | undefined> {
+  const scoped = changesForPlugin(await releasedChanges(graph), plugin);
+  return scoped.length === 0 ? undefined : renderPluginChangelog(graph, plugin, scoped);
+}
+
+async function releasedChanges(graph: BuildGraph): Promise<readonly AppliedChangeRecord[]> {
+  return (await readAppliedChangeRecords(graph.rootPath, { sourceDir: graph.sourceDir }))
+    .filter((change) => !change.ignored);
 }
 
 function renderSkillChangelog(
