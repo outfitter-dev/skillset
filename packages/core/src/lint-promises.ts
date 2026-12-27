@@ -32,8 +32,9 @@ import { countCharacters, countLines } from "./lint-facts";
 import { markdownHeadings } from "./markdown-headings";
 
 type Value = number | string | readonly LintHeading[] | null;
-/** Every value an example gives for a fact, by id and phase. */
-type Given = ReadonlyMap<string, readonly Value[]>;
+/** The one value an example gives for a fact in a phase, or why it gives none that can be used. */
+type Reading = { readonly reason: string } | { readonly value: Value };
+type Given = ReadonlyMap<string, Reading>;
 
 /** What a rule does with an example under one setting. */
 type Verdict =
@@ -138,9 +139,13 @@ const describeOrigin = (origin: LintPolicyOrigin, chain: readonly string[]): str
 
 const keyOf = (id: LintFactId, phase: LintPhase): string => `${id} ${phase}`;
 
-/** The values an example gives, and the counts that its description and body have. */
+/**
+ * The value an example gives for each fact and phase, and the counts that its
+ * description and body have. Rendering can change text, so a rendered count that
+ * is given stands. A source count that the text contradicts can't be used.
+ */
 function valuesOf(subject: PackagedLintRule["subject"], { body, facts = {}, properties = {} }: LintPackageExample): Given {
-  const given = new Map<string, Value[]>();
+  const given = new Map<string, Reading>();
   const add = (id: string, value: unknown, read: (one: number | string) => Value = (one) => one) => {
     if (!isFactId(id)) return;
     const { phases } = lintFacts[id];
@@ -148,14 +153,21 @@ function valuesOf(subject: PackagedLintRule["subject"], { body, facts = {}, prop
     for (const phase of phases) {
       const one: unknown = phase in byPhase ? Reflect.get(byPhase, phase) : undefined;
       if (one !== null && typeof one !== "number" && typeof one !== "string") continue;
-      given.set(keyOf(id, phase), [...given.get(keyOf(id, phase)) ?? [], one === null ? null : read(one)]);
+      const value = one === null ? null : read(one);
+      const earlier = given.get(keyOf(id, phase));
+      if (earlier === undefined) given.set(keyOf(id, phase), { value });
+      else if (phase === "source" && "value" in earlier && earlier.value !== value) {
+        given.set(keyOf(id, phase), { reason: `the example gives ${nameOf(id)} as ${String(earlier.value)}, but its text has ${String(value)}` });
+      }
     }
   };
   for (const [name, value] of [...Object.entries(facts), ...Object.entries(properties)]) add(`${subject}/${name}`, value);
   add(`${subject}/descriptionCharacters`, properties.description, (text) => countCharacters(String(text)));
-  add(`${subject}/headings`, body, (text) => markdownHeadings(String(text)));
-  add(`${subject}/bodyCharacters`, body, (text) => countCharacters(String(text)));
-  add(`${subject}/bodyLines`, body, (text) => countLines(String(text)));
+  // Line endings are made the same before a real body is counted.
+  const readBody = (count: (text: string) => Value) => (text: number | string): Value => count(String(text).replaceAll(/\r\n?/gu, "\n"));
+  add(`${subject}/headings`, body, readBody((text) => markdownHeadings(text)));
+  add(`${subject}/bodyCharacters`, body, readBody(countCharacters));
+  add(`${subject}/bodyLines`, body, readBody(countLines));
   return given;
 }
 
@@ -165,6 +177,17 @@ const nameOf = (id: LintFactId): string => id.slice(id.indexOf("/") + 1);
 
 const missing = (id: LintFactId, phase: LintPhase): string =>
   `the example doesn't give ${id === "skill/headings" ? "body" : nameOf(id)}${lintFacts[id].phases.length > 1 ? ` (${phase})` : ""}`;
+
+/** A rule leaves out a unit without the value it reads, which is no pass. */
+const leftOut = (id: LintFactId): string => `the example says ${nameOf(id)} does not exist, so the rule leaves it out`;
+
+/** Why a value can't be judged, or `undefined` when it can. */
+const gapOf = (given: Given, id: LintFactId, phase: LintPhase): string | undefined => {
+  const reading = given.get(keyOf(id, phase));
+  if (reading === undefined) return missing(id, phase);
+  if ("reason" in reading) return reading.reason;
+  return reading.value === null ? leftOut(id) : undefined;
+};
 
 /** How to judge the example by one rule, or `undefined` for a rule that needs more than the values of one unit. */
 function judgeOf(policy: ResolvedLintPolicy, ruleId: LintRuleId, given: Given): ((max: number | undefined) => Verdict) | undefined {
@@ -182,9 +205,10 @@ function judgeOf(policy: ResolvedLintPolicy, ruleId: LintRuleId, given: Given): 
 /** A count is over when it is over in either phase, as lint judges it. */
 const judgeCount = (id: LintFactId, given: Given, said: string | undefined) => (max: number | undefined): Verdict => {
   if (max === undefined) return { state: "pass" };
-  const read = lintFacts[id].phases.flatMap((phase: LintPhase) =>
-    (given.get(keyOf(id, phase)) ?? []).flatMap((value) => typeof value === "number" ? [{ fact: id, phase, value }] : [])
-  );
+  const read = lintFacts[id].phases.flatMap((phase: LintPhase) => {
+    const reading = given.get(keyOf(id, phase));
+    return reading !== undefined && "value" in reading && typeof reading.value === "number" ? [{ fact: id, phase, value: reading.value }] : [];
+  });
   const [largest] = read.filter(({ value }) => isOverLimit(value, max)).toSorted((left, right) => right.value - left.value);
   if (largest !== undefined) {
     const { value } = largest;
@@ -194,31 +218,31 @@ const judgeCount = (id: LintFactId, given: Given, said: string | undefined) => (
       witness: read.filter((one) => one.value === value),
     };
   }
-  const gap = lintFacts[id].phases.find((phase: LintPhase) => !given.has(keyOf(id, phase)));
-  return gap === undefined ? { state: "pass" } : { reason: missing(id, gap), state: "unknown" };
+  const [gap] = lintFacts[id].phases.flatMap((phase: LintPhase) => gapOf(given, id, phase) ?? []);
+  return gap === undefined ? { state: "pass" } : { reason: gap, state: "unknown" };
 };
 
 const judgeCondition = (rule: PackagedLintRule, when: NonNullable<PackagedLintRule["when"]>, given: Given) => (max: number | undefined): Verdict => {
   const result = evaluateLintWhen<LintPromiseWitness>(when, max, (leaf) => {
     const { id, phase } = lintWhenInput(rule.subject, leaf);
     const source = { fact: id, phase, value: null };
-    const values = given.get(keyOf(id, phase));
-    if (values === undefined) return [{ observation: { reason: missing(id, phase), state: "unavailable" }, source }];
-    return values.map((value) => ({
-      observation: value === null ? { reason: "the example says it does not exist", state: "absent" } : { state: "observed", value },
-      source,
-    }));
+    const reading = given.get(keyOf(id, phase));
+    if (reading === undefined) return [{ observation: { reason: missing(id, phase), state: "unavailable" }, source }];
+    if ("reason" in reading) return [{ observation: { reason: reading.reason, state: "unavailable" }, source }];
+    const { value } = reading;
+    return [{ observation: value === null ? { reason: leftOut(id), state: "absent" } : { state: "observed", value }, source }];
   });
-  if ("reason" in result) return result.state === "unavailable" ? { reason: result.reason, state: "unknown" } : { state: "pass" };
+  if ("reason" in result) return { reason: result.reason, state: "unknown" };
   if (result.state === "false") return { state: "pass" };
   const matched = result.matches.map(({ source, value }): LintPromiseWitness => ({ ...source, value: typeof value === "object" ? value.text : value }));
   // A condition can hold because of what is not there. Then every value it read is the witness.
   const witness = matched.length > 0 ? matched : lintWhenLeaves(when).flatMap((leaf): readonly LintPromiseWitness[] => {
     const { id, phase } = lintWhenInput(rule.subject, leaf);
-    return (given.get(keyOf(id, phase)) ?? []).flatMap((value): readonly LintPromiseWitness[] => {
-      if (typeof value !== "object" || value === null) return [{ fact: id, phase, value }];
-      return value.length === 0 ? [{ fact: id, phase, value: null }] : value.map(({ text }) => ({ fact: id, phase, value: text }));
-    });
+    const reading = given.get(keyOf(id, phase));
+    if (reading === undefined || "reason" in reading) return [];
+    const { value } = reading;
+    if (typeof value !== "object" || value === null) return [{ fact: id, phase, value }];
+    return value.length === 0 ? [{ fact: id, phase, value: null }] : value.map(({ text }) => ({ fact: id, phase, value: text }));
   });
   return {
     message: `${rule.message}: ${[...new Set(witness.map(describeWitness))].join(", ")}${max === undefined ? "" : `; the limit is ${format(max)}`}`,

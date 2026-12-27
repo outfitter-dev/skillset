@@ -205,7 +205,7 @@ Each promise has one result:
 
 - **Holds:** every rule that is on and can be judged from one example passes it.
 - **Broken:** a rule that is on reports it. `skillset trial check` exits `1`.
-- **Unknown:** no rule reports it, and one couldn't be judged. Either the example doesn't give a value that the rule reads, or an override decides and the example has no `path`. The result names the rule and the reason. It isn't an error, and it is never counted as a pass.
+- **Unknown:** no rule reports it, and one couldn't be judged. The example doesn't give a value that the rule reads, says with `null` that it doesn't exist, or gives a source count that its own text contradicts. Or an override decides and the example has no `path`. The result names the rule and the reason. It isn't an error, and it is never counted as a pass.
 
 `path` says where the unit would be, from the workspace root, so that overrides apply to it as they would to a real one. The file doesn't have to exist. Without a path, a conflict is reported only when every combination of overrides reports it. A promise needs `expect: pass`, and can't have `options`, because the policy sets those.
 

@@ -137,6 +137,64 @@ describe("an example that promises to satisfy the whole policy", () => {
     });
   });
 
+  /** The catalog's promise beside one more rule of the same package. */
+  const beside = async (example: string, rule: string) => {
+    const root = await workspace({ [MANIFEST]: `${catalog(`${example}, promise: policy`)}  catalog/other:\n    subject: skill\n    severity: warning\n    message: Not like this\n${rule}` });
+    return only((await validateLintSource(root, "lint/catalog")).promises);
+  };
+
+  test("reads one value for each fact, and none when a source count and the text disagree", async () => {
+    const promise = await beside(`, facts: { bodyCharacters: 100 }, body: ${"a".repeat(600)}`, `    when: { all: [{ fact: bodyCharacters, phase: source, gt: 500 }, { fact: bodyCharacters, phase: rendered, lt: 300 }] }
+    examples:
+      - { facts: { bodyCharacters: { source: 600, rendered: 100 } }, expect: finding }
+      - { facts: { bodyCharacters: 100 }, expect: pass }
+`);
+    expect(promise).toMatchObject({
+      conflicts: [],
+      state: "inconclusive",
+      unknown: [
+        { reason: "the example gives bodyCharacters as 100, but its text has 600", ruleId: "catalog/other", why: "value" },
+        { reason: "the example gives bodyCharacters as 100, but its text has 600", ruleId: "skill/body-characters", why: "value" },
+      ],
+    });
+    // Rendering can change the text, so a rendered count that differs is not a contradiction.
+    const rendered = await beside(`, facts: { bodyCharacters: { source: 2, rendered: 7 } }, body: "a\\n"`, `    when: { fact: bodyCharacters, phase: rendered, gt: 5 }
+    examples:
+      - { facts: { bodyCharacters: 9 }, expect: finding }
+      - { facts: { bodyCharacters: 1 }, expect: pass }
+`);
+    expect(rendered).toMatchObject({ conflicts: [{ ruleId: "catalog/other", witness: [{ phase: "rendered", value: 7 }] }], unknown: [] });
+  });
+
+  test("is inconclusive when it says that a value another rule compares does not exist", async () => {
+    const under = async (when: string, good: string, bad: string) => {
+      const manifest = catalog(`${WHOLE}, promise: policy`).replace("x }, expect: pass", "x, license: null }, expect: pass");
+      const root = await workspace({ [MANIFEST]: `${manifest}  catalog/licensed:
+    subject: skill
+    when: { property: license, phase: source, ${when} }
+    severity: warning
+    message: Not this license
+    examples:
+      - { properties: { license: ${bad} }, expect: finding }
+      - { properties: { license: ${good} }, expect: pass }
+` });
+      return only((await validateLintSource(root, "lint/catalog")).promises);
+    };
+    expect(await under("equals: MIT", "ISC", "MIT")).toMatchObject({
+      conflicts: [],
+      state: "inconclusive",
+      unknown: [{ reason: "the example says license does not exist, so the rule leaves it out", ruleId: "catalog/licensed", why: "value" }],
+    });
+    // A rule about whether it exists can still tell.
+    expect((await under("present: true", "null", "MIT")).state).toBe("holds");
+    expect((await under("present: false", "MIT", "null")).state).toBe("conflict");
+  });
+
+  test("counts a body with Windows line endings as lint does", async () => {
+    const { promise } = await underPolicy(`, body: "a\\r\\nb\\r\\n", promise: policy`, "rules: { skill/description-budget: { max: 400 }, skill/body-characters: { max: 4 } }\n");
+    expect(promise.state).toBe("holds");
+  });
+
   test("makes no promise under a policy that turns its own rule off", async () => {
     const { promises } = await validateLintSource(await workspace({ [MANIFEST]: catalog(", promise: policy", "", "off") }), "lint/catalog");
     expect(promises).toEqual([]);
@@ -208,6 +266,17 @@ describe("a promise under the workspace's policy", () => {
     // The rule that has the example is off at the first path, so nothing is promised there.
     expect((await validateLintSource(root, POLICY)).promises).toEqual([]);
     expect(only(await at(".skillset/skills/b/SKILL.md")).state).toBe("holds");
+  });
+
+  test("names a missing fact of a package that an extended policy declares", async () => {
+    const root = await workspace({
+      [MANIFEST]: "version: 1\nnamespace: catalog\nrules:\n  catalog/few:\n    subject: skill\n    count: codeBlockCount\n    max: 3\n    severity: warning\n    message: Too many\n    examples: []\n",
+      "team.yaml": "version: 1\npackages: { catalog: ./lint/catalog }\n",
+      [POLICY]: "version: 1\nextends: [./team.yaml]\n",
+    });
+    const report = await validateLintSource(root, POLICY);
+    expect(report.status).toBe("invalid");
+    expect(report.missingFacts).toMatchObject([{ name: "codeBlockCount", ruleId: "catalog/few" }]);
   });
 
   test("locates a wrong example and a broken policy as a draft's are", async () => {

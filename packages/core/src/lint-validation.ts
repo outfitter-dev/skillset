@@ -163,6 +163,8 @@ export async function validateLintSource(rootPath: string, given: string): Promi
       // A preset that can't be followed is listed there already.
       const { message } = problem instanceof Error ? problem : { message: "" };
       if (!errors.some((one) => message.includes(one.message))) fail(problem, file);
+      // A policy it extends can declare packages of its own, and their manifests were read on the way.
+      for (const name of texts.keys()) if (isManifest(name)) manifests.add(name);
     }
   } else {
     let problem: unknown;
