@@ -478,12 +478,12 @@ Adoption writes one file, the policy at the workspace root, and creates `skillse
 
 Adoption refuses, writes nothing, and exits `1` when:
 
-- the digest is missing, or anything it covers has changed since the preview
+- anything the digest covers has changed since the preview
 - an example of a package that a selected rule comes from is wrong
 - the draft, a policy file, or a package changed just before the policy file was written
 - another adoption in the same workspace is running and doesn't finish within 10 seconds
 
-It exits `2` when a rule could not judge everything. The preview then says that the difference is not complete, shows the error when the workspace could not be rendered, and prints no digest. Fix what is incomplete first.
+It exits `2` when `--yes` is given without `--reviewed`, or the other way round. It also exits `2` when a rule could not judge everything. The preview then says that the difference is not complete, shows the error when the workspace could not be rendered, and prints no digest. Fix what is incomplete first.
 
 Skillset can't edit every way of writing a policy without rewriting it. It says why and asks you to add the rules by hand when `rules` or `packages` has entries between braces or is an alias in YAML, when the setting it would replace has a comment or an anchor inside it, or when a JSON file has several entries on one line. It fills an empty `{}`. It refuses a policy file that isn't valid UTF-8.
 

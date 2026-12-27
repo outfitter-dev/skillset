@@ -62,7 +62,7 @@ Peak memory for the fold preview on 250 skills was 320 to 344 MB. These are obse
 
 ## Checks
 
-- **Local:** [`lint-adoption-guide.test.ts`](../../../scripts/__tests__/lint-adoption-guide.test.ts) runs the guide's files and commands in order against the compiled CLI. Run it with `bun run test:focused -- scripts/__tests__/lint-adoption-guide.test.ts`.
+- **Local:** [`lint-adoption-guide.test.ts`](../../../scripts/__tests__/lint-adoption-guide.test.ts) uses the guide's files and runs its main steps in order against the compiled CLI. It also checks that each command it runs is one the guide shows. Run it with `bun run test:focused -- scripts/__tests__/lint-adoption-guide.test.ts`.
 - **Hosted:** CI runs the same test with the rest of the suite. The result for the merged revision is recorded on [SET-984](https://linear.app/outfitter/issue/SET-984), not here, because this file is part of the change it tests.
 
 ## Known limits

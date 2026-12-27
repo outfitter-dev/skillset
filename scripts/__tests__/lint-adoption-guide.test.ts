@@ -28,15 +28,18 @@ const TEAM_PACKAGE = {
 };
 
 /** The YAML files the guide shows, by the path in each file's first comment. */
-async function guideFiles(): Promise<ReadonlyMap<string, string>> {
+function guideFiles(guide: string): ReadonlyMap<string, string> {
   const files = new Map<string, string>();
-  for (const [, path, body] of (await readFile(GUIDE, "utf8")).matchAll(/```yaml\n# (\S+)\n([\s\S]*?)```/gu)) {
+  for (const [, path, body] of guide.matchAll(/```yaml\n# (\S+)\n([\s\S]*?)```/gu)) {
     if (path !== undefined && body !== undefined) files.set(path, body);
   }
   return files;
 }
 
-function skillset(root: string, ...args: readonly string[]) {
+/** Runs a command the guide shows, with the reviewed digest in place of the guide's placeholder. */
+function skillset(guide: string, root: string, ...args: readonly string[]) {
+  const shown = `skillset ${args.join(" ").replace(/sha256:[0-9a-f]{64}/u, "sha256:<digest>")}\n`;
+  expect(guide, `the guide shows: ${shown}`).toContain(shown);
   const run = Bun.spawnSync(skillsetCliArgv(...args, "--root", root), { cwd: root, stderr: "pipe", stdout: "pipe" });
   return { exit: run.exitCode, text: `${run.stdout.toString()}${run.stderr.toString()}` };
 }
@@ -52,42 +55,47 @@ async function put(root: string, path: string, body: string): Promise<void> {
 }
 
 test("the adoption guide's files and commands work in the order it gives them", async () => {
-  const files = await guideFiles();
+  const guide = await readFile(GUIDE, "utf8");
+  const files = guideFiles(guide);
   expect([...files.keys()]).toEqual(["lint/shop/skillset.lint-package.yaml", "drafts/examples.yaml", "skillset.lint.yaml"]);
   const root = await workshop();
+  const run = (...args: readonly string[]) => skillset(guide, root, ...args);
   for (const path of ["lint/shop/skillset.lint-package.yaml", "drafts/examples.yaml"]) await put(root, path, files.get(path) ?? "");
 
-  expect(skillset(root, "check", "--only", "lint").exit).toBe(0);
-  expect(skillset(root, "trial", "facts").text).toContain("headings");
-  expect(skillset(root, "trial", "check", "lint/shop").exit).toBe(0);
-  expect(skillset(root, "trial", "check", "drafts/examples.yaml").exit).toBe(0);
+  expect(run( "check", "--only", "lint").exit).toBe(0);
+  expect(run( "trial", "facts").text).toContain("headings");
+  expect(run( "trial", "check", "lint/shop").exit).toBe(0);
+  expect(run( "trial", "check", "drafts/examples.yaml").exit).toBe(0);
 
-  const preview = skillset(root, "trial", "drafts/examples.yaml");
+  const preview = run( "trial", "drafts/examples.yaml");
   expect(preview.exit, preview.text).toBe(0);
   expect(existsSync(join(root, "skillset.lint.yaml"))).toBe(false);
-  const adopted = skillset(root, "trial", "drafts/examples.yaml", "--adopt", "shop/has-examples", "--reviewed", digestOf(preview.text), "--yes");
+  const adopted = run( "trial", "drafts/examples.yaml", "--adopt", "shop/has-examples", "--reviewed", digestOf(preview.text), "--yes");
   expect(adopted.exit, adopted.text).toBe(0);
   expect(adopted.text).toContain("to undo");
-  expect(skillset(root, "check", "--only", "lint").text).toContain("shop/has-examples");
+  expect(run( "check", "--only", "lint").text).toContain("shop/has-examples");
 
   // The shared policy the guide shows next, with a stand-in for the installed package.
   await put(root, "node_modules/@team/lint-rules/package.json", JSON.stringify({ name: "@team/lint-rules", version: "1.2.0" }));
   await put(root, "node_modules/@team/lint-rules/skillset.lint-package.json", JSON.stringify(TEAM_PACKAGE));
   await put(root, "skillset.lint.yaml", files.get("skillset.lint.yaml") ?? "");
-  const shared = skillset(root, "check", "--only", "lint");
+  const shared = run( "check", "--only", "lint");
   expect(shared.exit, shared.text).toBe(0);
   expect(shared.text).not.toContain("team/few-files");
-  expect(shared.text).not.toMatch(/patch-tube[^\n]*shop\/has-examples/u);
+  // The override exempts patch-tube and leaves the other two.
+  expect(shared.text).toContain("shop/has-examples (2)");
+  expect(shared.text).not.toContain("skills/patch-tube/");
+  expect(run("explain", ".skillset/skills/tune-gears/SKILL.md").text).toContain("team/recommended");
 
   const fold = ["refactor", "fold", ".skillset/skills/true-wheel", ".skillset/skills/tune-gears/references/true-wheel.md"];
-  const plan = skillset(root, ...fold);
+  const plan = run( ...fold);
   expect(plan.exit, plan.text).toBe(0);
-  const written = skillset(root, ...fold, "--reviewed", digestOf(plan.text), "--yes");
+  const written = run( ...fold, "--reviewed", digestOf(plan.text), "--yes");
   expect(written.exit, written.text).toBe(0);
   await appendFile(join(root, ".skillset/skills/tune-gears/SKILL.md"), "\nWhen the wheel wobbles, follow [true a wheel](references/true-wheel.md).\n");
-  expect(skillset(root, "build", "--yes").exit).toBe(0);
-  expect(skillset(root, "check").exit).toBe(0);
+  expect(run( "build", "--yes").exit).toBe(0);
+  expect(run( "check").exit).toBe(0);
   // The refactor plan doesn't run the policy: the other skill now ships more files.
-  const after = skillset(root, "check", "--only", "lint");
-  expect(after.text).toMatch(/tune-gears[\s\S]*team\/few-files/u);
+  const after = run( "check", "--only", "lint");
+  expect(after.text).toMatch(/team\/few-files[^\n]*\n\s+\S*tune-gears/u);
 }, 180_000);

@@ -10,7 +10,7 @@ The examples use an invented bicycle workshop with three skills: `patch-tube`, `
 
 ## Before You Start
 
-- **A Skillset that has lint.** Skillset 0.34.0 doesn't have it. Run `skillset trial --help`. If the command is unknown, your version is too old.
+- **A Skillset that has lint.** Skillset 0.34.0 doesn't have it. Run `skillset trial facts`. If it says that it expected another command, your version is too old.
 - **A workspace that builds.** `skillset check` passes. If it reports an old lock or a setting that is no longer supported, fix that first, because lint needs the workspace to load. See [Troubleshooting](../troubleshooting.md).
 - **A clean Git worktree.** Every step below is easy to undo when your earlier work is committed.
 
@@ -22,7 +22,7 @@ Nothing here needs a network connection, a model, or an account, except installi
 skillset check --only lint
 ```
 
-Without a policy, the built-in rules run with their default limits, and each finding is a warning. The command writes nothing. It exits `0` when nothing blocks, `1` for a finding with severity `error`, and `2` when lint couldn't finish.
+Without a policy, the built-in rules run with their default limits, and each finding is a warning. The command writes nothing. It exits `0` when nothing blocks. It exits `1` for a finding with severity `error`, and also when the workspace, the policy, or a package can't be read. It exits `2` when some rules couldn't finish.
 
 ## 2. Write One Rule
 
@@ -93,7 +93,7 @@ skillset trial drafts/examples.yaml --adopt shop/has-examples --reviewed sha256:
 
 It creates `skillset.lint.yaml` when there is no policy. If the draft, the policy, a package, or the workspace changed after the preview, it writes nothing and asks you to review again.
 
-Adopting one rule from a package you didn't use before also turns on that package's other rules. The preview names each one after `also turns on`.
+Adopting one rule from a package you didn't use before also turns on that package's other rules, except those that are off by default. The preview names each one after `also turns on`.
 
 Start a rule as a `warning`. Change it to `error` when its existing findings are fixed, so the first day of the rule doesn't block unrelated work.
 
@@ -141,6 +141,8 @@ When the policy uses an installed package, install your dependencies before this
 
 ## 7. Refactor and Verify
 
+Commit your policy first, so that the refactor is the only change you would have to undo.
+
 Lint can show that a workspace has more skills or more menu text than you want. One fix is to fold a skill into a reference file of another skill:
 
 ```bash
@@ -185,7 +187,7 @@ Run lint again even when it passed before, because the refactor plan doesn't run
 | `@team/lint-rules is not at node_modules` | Install your dependencies. |
 | The policy pins one version and another is installed | Install the pinned version, or change the pin and review what the new version sets. |
 | You wrote a refactor and want to go back | If it isn't committed and the worktree was clean before it, run `git stash --include-untracked`. This sets aside every uncommitted change, not only the refactor. |
-| You want the skill back later | Run `skillset refactor extract`. First remove links to the reference file from the other skill. A name that has release history can't be used again. |
+| You want the skill back later | Remove links to the reference file from the other skill and run `skillset build --yes`. Then run `skillset refactor extract <file> <new-skill-directory> --description "<text>"`, review it, and run the command it ends with. A name that has release history can't be used again. |
 
 An unusable policy stops only `check --only lint`, `explain`, and `trial`. `skillset build` and plain `skillset check` keep working.
 
@@ -201,5 +203,5 @@ An unusable policy stops only `check --only lint`, `explain`, and `trial`. `skil
 
 - A rule reads only the facts that `skillset trial facts` lists. It can't run code or match a pattern.
 - Lint measures text and structure. It doesn't show that an agent chooses the right skill or follows it.
-- A fold is refused when the skill has hooks, eval cases, or change entries that aren't released yet.
+- Some skills can't be folded, for example one with hooks, eval cases, or change entries that aren't released yet. [Refactors](../reference/features/refactors.md#what-is-refused) has the full list.
 - A refactor preview compiles the workspace more than once, so it takes several times as long as lint. The difference shows in a workspace with hundreds of skills.
