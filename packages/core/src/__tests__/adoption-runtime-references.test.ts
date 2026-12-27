@@ -312,3 +312,14 @@ test("a computed notice path is only dynamic, while a split-quoted literal still
 test("a root variable quoted apart from its path still leads a dynamic reference", () => {
   expect(dynamicPackageReferences("node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/$NAME.js")).toEqual(["${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js"]);
 });
+
+test("a reference to a subagent file by its shipped agents/ name is judged at that path", async () => {
+  const { root, sources } = await plugin({ "subagents/settings.json": "{}", "scripts/start.sh": "cat \"${CLAUDE_PLUGIN_ROOT}/agents/settings.json\"" });
+  expect(referenced(sources)).toEqual({ "scripts/start.sh": ["subagents/settings.json"] });
+  const shipped = emitted("scripts/start.sh", { path: "agents/settings.json", sourcePath: `${pluginDir}/subagents/settings.json` });
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), shipped)).toEqual([]);
+  const omitted = qualifyRuntimeReferenceSources(sources, graph(root, ["codex"]), emitted("scripts/start.sh"));
+  expect(omitted.map((source) => source.omittedPaths)).toEqual([["subagents/settings.json"]]);
+  const [finding] = runtimeReferenceFindings(omitted[0]!, "cat \"${CLAUDE_PLUGIN_ROOT}/agents/settings.json\"");
+  expect(finding?.message).toContain("names agents/settings.json");
+});

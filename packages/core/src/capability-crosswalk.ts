@@ -592,7 +592,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed runtime reference capture (now told which notices import renamed) and manifest scope capture after the hook boundary. Both read staged files only; Claude name and description qualification is unchanged.
-      "sha256:a5be02d7104fcf30c13ac5543fc54bd23b446369aad1f1af0a0c0187b3116f2c",
+      "sha256:9daef2a639c4c0a9f79b3e50158c86696f8ddb057d8653fa3235fd76b05ceb22",
     path: "apps/skillset/src/import.ts",
   },
   {
@@ -625,7 +625,7 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed the runtime reference, manifest scope and license notice paragraphs. Manifest identity guidance is unchanged.
-      "sha256:512b691275488458b4f3cda3c494a604ed1ff1df983cb87d56c37a29e4cb3c37",
+      "sha256:dbc2eea2a6974c25e029b629029af5fb84f7e23329f9db96a15e55d4c60df1b7",
     path: "docs/guides/importing.md",
   },
   {

@@ -1787,7 +1787,7 @@ async function writeImportedPluginConfig(
 ): Promise<ImportedPluginConfig> {
   const nativeManifests = await readNativePluginManifests(targetPath);
   const licenseNormalizations = await normalizeNativePluginLicense({ ...input, stagingPath: targetPath, configDestination, manifests: nativeManifests });
-  const agentNormalizations = await normalizeNativePluginAgents({ stagingPath: targetPath, configDestination, copiedFiles: input.copiedFiles, manifests: nativeManifests });
+  const agentNormalizations = await normalizeNativePluginAgents({ sourcePath: input.sourcePath, stagingPath: targetPath, configDestination, copiedFiles: input.copiedFiles, manifests: nativeManifests });
   // `author` is source-owned, so it is stripped from provider overrides. A
   // value Skillset cannot read has no canonical form to lift, and another
   // provider's readable author would quietly stand in for it. Those providers

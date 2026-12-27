@@ -1,4 +1,4 @@
-import { lstat, rename } from "node:fs/promises";
+import { lstat, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { JsonRecord, TargetName } from "@skillset/core/internal/types";
 import { validateImportNormalizations, type ImportNormalization } from "@skillset/schema";
@@ -21,21 +21,36 @@ async function lstatOrUndefined(path: string) {
  * path are both preserved. Only the source location changes.
  */
 export async function normalizeNativePluginAgents(args: {
+  readonly sourcePath: string;
   readonly stagingPath: string;
   readonly configDestination: string;
   readonly copiedFiles: string[];
   readonly manifests: ReadonlyMap<TargetName, JsonRecord>;
 }): Promise<readonly ImportNormalization[]> {
   if (args.manifests.size === 0) return [];
-  const staged = await lstatOrUndefined(join(args.stagingPath, NATIVE_AGENTS_DIR));
-  if (staged === undefined) return [];
-  if (!staged.isDirectory()) throw new Error(`skillset: native plugin ${NATIVE_AGENTS_DIR} must be a directory of agent files; remove it or provide an explicit source configuration before importing`);
-  if ((await lstatOrUndefined(join(args.stagingPath, SOURCE_SUBAGENTS_DIR))) !== undefined) {
+  // Copying skips symlinks and empty directories, so judge the original entries.
+  const original = await lstatOrUndefined(join(args.sourcePath, NATIVE_AGENTS_DIR));
+  if (original === undefined) return [];
+  if (!original.isDirectory()) throw new Error(`skillset: native plugin ${NATIVE_AGENTS_DIR} must be a directory of agent files, not a symbolic link or file; remove it or provide an explicit source configuration before importing`);
+  if ((await lstatOrUndefined(join(args.sourcePath, SOURCE_SUBAGENTS_DIR))) !== undefined) {
     throw new Error(`skillset: native plugin contains both ${NATIVE_AGENTS_DIR}/ and ${SOURCE_SUBAGENTS_DIR}/; keep one before importing`);
   }
   const prefix = `${NATIVE_AGENTS_DIR}/`;
   const moved = args.copiedFiles.filter((file) => file.startsWith(prefix));
   if (moved.length === 0) return [];
+  // Plugin subagent Markdown is template source. A native agent body with
+  // template syntax would be evaluated, or fail, instead of shipping as written.
+  // The build also rewrites a Markdown body's CRLF line endings, so normalize
+  // whole agent files to LF here rather than ship mixed line endings.
+  const lineEndingFiles: string[] = [];
+  for (const file of moved) {
+    if (!file.endsWith(".md")) continue;
+    const text = await readFile(join(args.stagingPath, file), "utf8");
+    if (text.includes("{{")) {
+      throw new Error(`skillset: native plugin agent ${file} contains "{{", which Skillset would read as template syntax in subagents/ source; escape or remove it before importing`);
+    }
+    if (text.includes("\r\n")) lineEndingFiles.push(file);
+  }
   const pluginDestination = dirname(args.configDestination).replaceAll("\\", "/");
   const entries: ImportNormalization[] = [...args.manifests.keys()].map((dialect) => ({
     code: "native.agents-path", dialect,
@@ -43,12 +58,16 @@ export async function normalizeNativePluginAgents(args: {
     destination: { path: `${pluginDestination}/${SOURCE_SUBAGENTS_DIR}`, pointer: "" },
     occurrences: moved.length, fidelity: "unknown",
     evidence: [
-      "Copied native plugin agents moved to canonical plugin subagents/ source; file content is preserved and the build renders them back to the bundle's agents/ directory.",
+      "Copied native plugin agents moved to canonical plugin subagents/ source; the build renders them back to the bundle's agents/ directory, with Markdown agent files normalized to LF line endings.",
       "https://github.com/outfitter-dev/skillset/blob/main/docs/reference/features/agents.md",
     ],
   }));
   const validation = validateImportNormalizations(entries);
   if (!validation.ok) throw new Error(`skillset: native agents normalization evidence is not representable: ${validation.diagnostics.map((item) => item.message).join("; ")}`);
+  for (const file of lineEndingFiles) {
+    const path = join(args.stagingPath, file);
+    await writeFile(path, (await readFile(path, "utf8")).replaceAll("\r\n", "\n"));
+  }
   await rename(join(args.stagingPath, NATIVE_AGENTS_DIR), join(args.stagingPath, SOURCE_SUBAGENTS_DIR));
   for (const [index, file] of args.copiedFiles.entries()) {
     if (file.startsWith(prefix)) args.copiedFiles[index] = `${SOURCE_SUBAGENTS_DIR}/${file.slice(prefix.length)}`;

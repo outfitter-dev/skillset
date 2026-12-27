@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { lstat, mkdir, readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { buildSkillsetResult } from "@skillset/core/internal/build";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
@@ -48,4 +48,37 @@ test("a native plugin agents file that is not a directory is refused before clai
   await Bun.write(join(sourcePath, "agents"), "not a directory\n");
   await expect(importSource({ rootPath: root, sourcePath, kind: "plugin" })).rejects.toThrow("must be a directory");
   await expect(lstat(join(root, ".skillset/plugins"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("a symlinked native agents directory is refused before claim", async () => {
+  const { root, sourcePath } = await fixture();
+  await Bun.write(join(root, "elsewhere/reviewer.md"), agent);
+  await symlink(join(root, "elsewhere"), join(sourcePath, "agents"));
+  await expect(importSource({ rootPath: root, sourcePath, kind: "plugin" })).rejects.toThrow("not a symbolic link");
+  await expect(lstat(join(root, ".skillset/plugins"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("native agents beside an empty subagents directory are refused before claim", async () => {
+  const { root, sourcePath } = await fixture();
+  await Bun.write(join(sourcePath, "agents/reviewer.md"), agent);
+  await mkdir(join(sourcePath, "subagents"));
+  await expect(importSource({ rootPath: root, sourcePath, kind: "plugin" })).rejects.toThrow("both agents/ and subagents/");
+  await expect(lstat(join(root, ".skillset/plugins"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("a native agent with template syntax is refused before claim", async () => {
+  const { root, sourcePath } = await fixture();
+  await Bun.write(join(sourcePath, "agents/reviewer.md"), `${agent}Use {{> footer}} when writing.\n`);
+  await expect(importSource({ rootPath: root, sourcePath, kind: "plugin" })).rejects.toThrow("template syntax");
+  await expect(lstat(join(root, ".skillset/plugins"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("a native agent with CRLF line endings ships with LF line endings", async () => {
+  const { root, sourcePath } = await fixture();
+  await Bun.write(join(sourcePath, "agents/reviewer.md"), agent.replaceAll("\n", "\r\n"));
+  await importSource({ rootPath: root, sourcePath, kind: "plugin" });
+  expect((await buildSkillsetResult(root)).ok).toBe(true);
+  const built = await readFile(join(root, "plugins/demo/agents/reviewer.md"), "utf8");
+  expect(built).toContain("Review carefully.");
+  expect(built.includes("\r")).toBe(false);
 });

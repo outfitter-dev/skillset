@@ -57,6 +57,11 @@ export interface RuntimeReferenceSource {
    */
   readonly relativePaths?: readonly string[];
   /**
+   * The subset named by the path they ship at rather than their source path,
+   * such as `agents/reviewer.md` for plugin source `subagents/reviewer.md`.
+   */
+  readonly shippedNamePaths?: readonly string[];
+  /**
    * Package paths this file builds at run time, such as
    * `${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js`. Adoption cannot tell which file
    * such a path names, so it reports them without inventing a dependency.
@@ -206,6 +211,17 @@ export function isDocumentationPath(path: string): boolean {
 }
 
 /** Provider-scoped source (`_claude/hooks/hooks.json`) lands at the package path without its prefix. */
+/** Plugin subagent source ships in the bundle's `agents/` directory, where runtime files name it. */
+function shippedPackagePath(pluginPath: string): string | undefined {
+  const path = packagePath(pluginPath);
+  return path.startsWith("subagents/") ? `agents/${path.slice("subagents/".length)}` : undefined;
+}
+
+/** The package path a reference used: the shipped name when it named one, else the source package path. */
+function referenceTarget(source: Pick<RuntimeReferenceSource, "shippedNamePaths">, pluginPath: string): string {
+  return source.shippedNamePaths?.includes(pluginPath) === true ? (shippedPackagePath(pluginPath) ?? packagePath(pluginPath)) : packagePath(pluginPath);
+}
+
 export function packagePath(pluginPath: string): string {
   for (const target of targetNames()) {
     const prefix = `_${target}/`;
@@ -261,9 +277,15 @@ export async function captureRuntimeReferences(
     const literal = literalReferenceText(content);
     const referencedPaths: string[] = [];
     const relativePaths: string[] = [];
+    const shippedNamePaths: string[] = [];
     for (const path of candidates) {
       if (path === pluginPath) continue;
-      const kind = namesPackageFile(literal, referencing, packagePath(path), packagePaths);
+      let kind = namesPackageFile(literal, referencing, packagePath(path), packagePaths);
+      const shippedName = shippedPackagePath(path);
+      if (kind === undefined && shippedName !== undefined) {
+        kind = namesPackageFile(literal, referencing, shippedName, packagePaths);
+        if (kind !== undefined) shippedNamePaths.push(path);
+      }
       if (kind === undefined) continue;
       referencedPaths.push(path);
       if (kind === "relative") relativePaths.push(path);
@@ -286,6 +308,7 @@ export async function captureRuntimeReferences(
       ...(origin === undefined ? {} : { origin }),
       referencedPaths,
       ...(relativePaths.length === 0 ? {} : { relativePaths }),
+      ...(shippedNamePaths.length === 0 ? {} : { shippedNamePaths }),
       ...(dynamicReferences.length === 0 ? {} : { dynamicReferences }),
       ...(Object.keys(renamedPaths).length === 0 ? {} : { renamedPaths }),
     });
@@ -322,7 +345,7 @@ export function qualifyRuntimeReferenceSources(
     // resolves beside wherever the referencing file was rendered, so companions
     // that move together (`subagents/` to `agents/`) still resolve.
     const shipped = (pluginPath: string) => {
-      const target = packagePath(pluginPath);
+      const target = referenceTarget(source, pluginPath);
       if (!relative.has(pluginPath)) return byPath.has(`${outputRoot}/${target}`);
       const suffix = target.slice(sourceDirectory.length);
       return renderedPaths.some((rendered) => byPath.has(`${packageDirectory(rendered)}${suffix}`));
@@ -363,16 +386,16 @@ export function runtimeReferenceFindings(source: RuntimeReferenceFindingSource, 
     severity: "error",
     disposition: "lossy-unsupported",
     message: renamedTo === undefined
-      ? `${source.pluginPath} names ${packagePath(omitted)}, but the generated package leaves that file out, so the reference will not resolve. Move ${omitted} into a directory the package ships, such as scripts/ or src/, and update the reference, or remove the reference; then verify the command still runs.`
-      : `${source.pluginPath} names ${packagePath(omitted)}, but import renamed that file to ${packagePath(renamedTo)}, so the reference will not resolve. Update the reference to ${packagePath(renamedTo)}, then verify the command still runs.`,
+      ? `${source.pluginPath} names ${referenceTarget(source, omitted)}, but the generated package leaves that file out, so the reference will not resolve. Move ${omitted} into a directory the package ships, such as scripts/ or src/, and update the reference, or remove the reference; then verify the command still runs.`
+      : `${source.pluginPath} names ${referenceTarget(source, omitted)}, but import renamed that file to ${packagePath(renamedTo)}, so the reference will not resolve. Update the reference to ${packagePath(renamedTo)}, then verify the command still runs.`,
     source: { path: source.path },
     ...(source.origin === undefined ? {} : { origin: { path: source.origin.path } }),
     fingerprints: { content: digest(content), context: digest(`runtime-reference:${omitted}`) },
     placement: { kind: "sidecar", reason: "Runtime files must remain byte-identical." },
     evidence: [
-      { summary: `${source.pluginPath} names ${packagePath(omitted)} as a literal path token; dynamic or computed paths are not inventoried.` },
+      { summary: `${source.pluginPath} names ${referenceTarget(source, omitted)} as a literal path token; dynamic or computed paths are not inventoried.` },
       ...(renamedTo === undefined ? [] : [{ summary: `Import renamed ${omitted} to ${renamedTo}.` }]),
-      { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)} but not ${packagePath(omitted)}.` },
+      { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)} but not ${referenceTarget(source, omitted)}.` },
       ...originEvidence,
     ],
     relatedReportIds: [],
