@@ -55,7 +55,7 @@ A build without `--yes` previews and writes no generated output, even in an inte
 | --- | --- |
 | Managed file is missing | Preview and confirm a build |
 | Generated edit should be discarded | Preview `skillset reconcile <path> --use source`, then confirm |
-| Clean generated body edit should become source | Preview `skillset reconcile <path> --use output`, then confirm if eligible |
+| Clean generated skill or rule body edit should become source | Preview `skillset reconcile <path> --use output`, check the source patch it prints, then confirm if eligible |
 | Unmanaged file blocks a destination | Move, adopt, or remove it, then preview the build again |
 | Managed edit was replaced | Inspect the reported backup and preview restore |
 | A `.skillset-workspace-transaction-*` directory is left in the workspace | Run a confirmed write such as `skillset build --yes`; see [Interrupted Writes](#interrupted-writes) |

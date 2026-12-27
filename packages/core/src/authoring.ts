@@ -47,6 +47,8 @@ import {
 import { renderBuildGraph } from "./render";
 import { claudeMarketplaceSourcePlugins } from "./render-marketplaces";
 import { loadBuildGraph } from "./resolver";
+import { authoredFieldsForEdit, type AuthoredField, type ReverseFieldShape } from "./reverse-field-map";
+import { proposeRuleBody, resolveRuleSource } from "./rule-source-suggestion";
 import { updateMarkdownSourceDocument } from "./source-document";
 import { readEffectiveToolsPolicy } from "./skill-policy";
 import { targetNames, targetRecord } from "./targets";
@@ -55,9 +57,10 @@ import {
   type StandardProfileStatus,
 } from "./standard-profile-status";
 import { planToolsRealization, type ToolsRealizationPlanEntry } from "./tools-realization";
-import type { BuildGraph, GeneratedEntry, LintIssue, ProjectAgentSkillProvenance, SkillsetOptions, SourceSkill, TargetName } from "./types";
+import type { BuildGraph, GeneratedEntry, JsonRecord, LintIssue, ProjectAgentSkillProvenance, SkillsetOptions, SourceSkill, TargetName } from "./types";
 import { applyWorkspaceTransaction, type WorkspaceTransactionOptions } from "./workspace-transaction";
 import { prepareRepositoryMutationPath } from "./repository-mutation";
+import { unifiedDiff } from "./unified-diff";
 import { isJsonRecord, parseMarkdown } from "./yaml";
 import { SKILL_FILE } from "@skillset/provider-evidence";
 
@@ -144,11 +147,15 @@ export interface FeatureCapabilitySummary {
 export type SourceSuggestionStatus = "refused" | "suggestible" | "written";
 
 export interface SourceSuggestionReport {
+  /** Authored fields to edit when generated frontmatter was changed instead. */
+  readonly authoredFields?: readonly AuthoredField[];
   readonly entries: readonly GeneratedEntry[];
   readonly generatedPath: string;
   readonly lockPath?: string;
   readonly message: string;
   readonly nextSteps: readonly string[];
+  /** Unified diff of the authored file that output resolution writes. */
+  readonly patch?: string;
   readonly sourcePath?: string;
   readonly status: SourceSuggestionStatus;
   readonly wouldWrite: boolean;
@@ -475,8 +482,8 @@ export async function suggestSource(
       "Update the owning source files manually, then run `skillset build --yes`.",
     ]);
   }
-  const [sourcePath] = [...uniqueSourcePaths];
-  if (sourcePath === undefined) {
+  const [lockSourcePath] = [...uniqueSourcePaths];
+  if (lockSourcePath === undefined) {
     return refusedSourceSuggestion(generatedPath, explanation.entries, "Generated path is missing source ownership.", [
       "Run `skillset explain <path>` to inspect the stale or corrupt lock entry.",
     ]);
@@ -487,7 +494,7 @@ export async function suggestSource(
       "Use `skillset change reason <@ref>` before release.",
       "Use `skillset change amend <@ref>` for applied-history wording after release.",
       "Use `skillset release amend <@ref>` for release-event metadata.",
-    ], sourcePath);
+    ], lockSourcePath);
   }
 
   const blockingDependency = explanation.entries.find((entry) =>
@@ -496,17 +503,33 @@ export async function suggestSource(
   if (blockingDependency !== undefined) {
     return refusedSourceSuggestion(generatedPath, explanation.entries, "Generated path includes dependencies or partials that are not safe to reverse-patch.", [
       "Update the source file, resources, or partials manually, then run `skillset build --yes`.",
-    ], sourcePath);
+    ], lockSourcePath);
   }
 
   const primaryEntry = explanation.entries[0];
-  if (primaryEntry?.kind !== "standalone-skill" && primaryEntry?.kind !== "plugin-skill") {
-    return refusedSourceSuggestion(generatedPath, explanation.entries, "Only generated skill Markdown body edits are suggestible in v1.", [
+  const shape = reverseShape(primaryEntry?.kind, generatedPath);
+  if (shape === undefined) {
+    return refusedSourceSuggestion(generatedPath, explanation.entries, "Only body edits to generated skill and rule Markdown can move back to source.", [
       "Update the adaptive source manually, then run `skillset build --yes`.",
-    ], sourcePath);
+    ], lockSourcePath);
   }
-  if (!generatedPath.endsWith(".md") || !sourcePath.endsWith(".md")) {
-    return refusedSourceSuggestion(generatedPath, explanation.entries, "Only Markdown generated outputs are suggestible in v1.", [
+
+  const graph = await loadBuildGraph(rootPath, options);
+  const ruleSource = shape === "skill"
+    ? undefined
+    : await resolveRuleSource(graph, generatedPath, normalizeRepoPath(rootPath, lockSourcePath));
+  if (ruleSource !== undefined && "refusal" in ruleSource) {
+    return refusedSourceSuggestion(
+      generatedPath,
+      explanation.entries,
+      ruleSource.refusal.message,
+      ruleSource.refusal.nextSteps,
+      lockSourcePath
+    );
+  }
+  const sourcePath = ruleSource?.sourcePath ?? lockSourcePath;
+  if (!sourcePath.endsWith(".md")) {
+    return refusedSourceSuggestion(generatedPath, explanation.entries, "Only Markdown source files accept edits from generated output.", [
       "Update the adaptive source manually, then run `skillset build --yes`.",
     ], sourcePath);
   }
@@ -520,7 +543,6 @@ export async function suggestSource(
     createParents: false,
   });
   const generatedSource = await readFile(preparedGenerated.path, "utf8");
-  const graph = await loadBuildGraph(rootPath, options);
   const expectedGenerated = scopedRenderedFiles(
     graph,
     await renderBuildGraph(graph, undefined, options.scopes),
@@ -534,7 +556,7 @@ export async function suggestSource(
   const expectedSourcePath = expectedGenerated.sourcePath === undefined
     ? undefined
     : normalizeRepoPath(rootPath, expectedGenerated.sourcePath);
-  if (expectedSourcePath === undefined || expectedSourcePath !== normalizeRepoPath(rootPath, sourcePath)) {
+  if (expectedSourcePath === undefined || expectedSourcePath !== normalizeRepoPath(rootPath, lockSourcePath)) {
     return refusedSourceSuggestion(
       generatedPath,
       explanation.entries,
@@ -544,32 +566,68 @@ export async function suggestSource(
     );
   }
   const expectedGeneratedSource = textDecoder.decode(expectedGenerated.content);
-  parseMarkdown(expectedGeneratedSource, `${generatedPath} expected render`);
+  const expectedParts = parseMarkdown(expectedGeneratedSource, `${generatedPath} expected render`);
+  const sourceDocument = await readFile(preparedSource.path, "utf8");
   if (
     normalizedMarkdownFrontmatterBlock(generatedSource) !==
       normalizedMarkdownFrontmatterBlock(expectedGeneratedSource)
   ) {
-    return refusedSourceSuggestion(
+    const authoredFields = authoredFieldsForEdit({
+      edited: readableFrontmatter(generatedSource, generatedPath) ?? expectedParts.frontmatter,
+      expected: expectedParts.frontmatter,
+      shape,
+      sourceFrontmatter: readableFrontmatter(sourceDocument, sourcePath) ?? {},
+      sourcePath,
+    });
+    const named = authoredFields.map((field) => `\`${field.key}:\``).join(" and ");
+    const refusal = refusedSourceSuggestion(
       generatedPath,
       explanation.entries,
-      "Generated frontmatter differs from the expected rendered frontmatter; output resolution accepts body edits only.",
+      `Generated frontmatter differs from the expected rendered frontmatter; output resolution accepts body edits only.${
+        named.length === 0 ? "" : ` Edit ${named} in \`${sourcePath}\` instead.`
+      }`,
       [
-        "Move intentional metadata changes to adaptive or provider-specific source.",
+        named.length === 0
+          ? "Move intentional metadata changes to adaptive or provider-specific source."
+          : `Edit ${named} in \`${sourcePath}\`, then rebuild.`,
         `Run \`skillset reconcile ${generatedPath} --use source --yes\` to restore the generated output.`,
       ],
       sourcePath
     );
+    return authoredFields.length === 0 ? refusal : { ...refusal, authoredFields };
   }
-  const generatedParts = parseMarkdown(generatedSource, generatedPath);
-  const sourceDocument = await readFile(preparedSource.path, "utf8");
   const annotatedSkill = (graph.discoveredSkills ?? []).find((skill) => skill.sourcePath === sourceAbsolute);
-  if (annotatedSkill?.semanticSourceContent !== undefined) {
+  if (annotatedSkill?.semanticSourceContent !== undefined || ruleSource?.rule.bodySourceLines !== undefined) {
     return refusedSourceSuggestion(generatedPath, explanation.entries,
       "Source contains migration anchors; replacing its body from generated output would discard review locators.",
       ["Edit the authored source and its migration records together, then rebuild the generated output."], sourcePath);
   }
   const sourceParts = parseMarkdown(sourceDocument, sourcePath);
-  if (sourceParts.body === generatedParts.body) {
+  const proposal = ruleSource === undefined
+    ? { body: parseMarkdown(generatedSource, generatedPath).body }
+    : await proposeRuleBody({
+        edited: generatedSource,
+        expected: expectedGeneratedSource,
+        generatedPath,
+        graph,
+        rule: ruleSource.rule,
+        sections: ruleSource.sections,
+        sourceBody: sourceParts.body,
+      });
+  if ("refusal" in proposal) {
+    return refusedSourceSuggestion(
+      generatedPath,
+      explanation.entries,
+      proposal.refusal.message,
+      proposal.refusal.nextSteps,
+      sourcePath
+    );
+  }
+  const nextSourceDocument = updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
+    ...current,
+    body: proposal.body,
+  }));
+  if (sourceParts.body === proposal.body || nextSourceDocument === sourceDocument) {
     const lockPath = lockPathForEntry(primaryEntry);
     return {
       entries: explanation.entries,
@@ -585,10 +643,6 @@ export async function suggestSource(
   }
 
   if (write) {
-    const nextSourceDocument = updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
-      ...current,
-      body: generatedParts.body,
-    }));
     await applyWorkspaceTransaction(rootPath, {
       readOnlyInputs: [{ content: generatedSource, path: preparedGenerated.path }],
       writes: [{
@@ -616,11 +670,31 @@ export async function suggestSource(
     nextSteps: write
       ? ["Run `skillset build --yes` to refresh generated output.", "Run `skillset change add` or `skillset change check` if the source edit needs change coverage."]
       : [`Review the body change, then run \`skillset reconcile ${generatedPath} --use output --yes\`.`],
+    patch: unifiedDiff(sourcePath, sourceDocument, nextSourceDocument),
     sourcePath,
     status: write ? "written" : "suggestible",
     wouldWrite: true,
     wrote: write,
   };
+}
+
+/** The generated files whose lock entry can lead back to one authored Markdown file. */
+function reverseShape(kind: string | undefined, generatedPath: string): ReverseFieldShape | undefined {
+  if (kind === "standalone-skill" || kind === "plugin-skill") {
+    return generatedPath.endsWith(".md") ? "skill" : undefined;
+  }
+  if (kind !== "rule") return undefined;
+  if (generatedPath.endsWith(".mdc")) return "cursor-rule";
+  return generatedPath.endsWith(".md") ? "claude-rule" : undefined;
+}
+
+/** Frontmatter of a file someone may have edited; `undefined` when it does not parse. */
+function readableFrontmatter(source: string, label: string): JsonRecord | undefined {
+  try {
+    return parseMarkdown(source, label).frontmatter;
+  } catch {
+    return undefined;
+  }
 }
 
 function normalizedMarkdownFrontmatterBlock(source: string): string {

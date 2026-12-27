@@ -20,18 +20,33 @@ skillset reconcile .claude/skills/review/SKILL.md --use source
 skillset reconcile .claude/skills/review/SKILL.md --use source --yes
 ```
 
-`--use output` accepts an eligible generated Markdown body edit into its single owning source file, then rebuilds the affected generated [projection](../../glossary.md#projection). `--use source` discards the generated edit and restores the current source projection. Both preview by default and require confirmation or `--yes` to write.
+`--use output` accepts an eligible generated Markdown body edit into its single owning source file, then rebuilds the affected generated [projection](../../glossary.md#projection). `--use source` discards the generated edit and restores the current source projection. Both preview by default and require confirmation or `--yes` to write. An eligible `--use output` preview prints a `proposed source patch`, the unified diff of the authored file; the confirmed run writes that change.
 
 Omitting the path or direction can prompt in an eligible interactive terminal. Automation must supply both. The generated [`reconcile` reference](../cli/reconcile.md) owns exact syntax.
 
 ## Eligibility
 
-Output-wins is implemented only for a clean managed skill Markdown body that maps to one source path. Skillset renders the exact managed path from current source and compares the generated frontmatter block with the on-disk frontmatter after line-ending normalization. Any frontmatter difference, including formatting or comments, blocks reverse mapping because provider rendering can strip, derive, or transform source fields.
+Output-wins accepts a body edit to generated Markdown that comes from one authored file:
+
+| Generated file | Authored file the edit goes to |
+| --- | --- |
+| Skill `SKILL.md` | The skill's own `SKILL.md` |
+| `.claude/rules/**/*.md` | The rule under `.skillset/rules/` |
+| `.cursor/rules/**/*.mdc` | The rule under `.skillset/rules/` |
+| `AGENTS.md` built from one rule without `paths:` | That rule |
+| Root `AGENTS.md`, before its first rule section | `.skillset/RULES.md` |
+| `.claude/CLAUDE.md`, or root `CLAUDE.md` with `instruction_front_page: repo-root` | `.skillset/RULES.md`, or the root `AGENTS.md` in native-root mode |
+
+Skillset renders the exact managed path from current source and compares the generated frontmatter block with the on-disk frontmatter after line-ending normalization. Any frontmatter difference, including formatting or comments, blocks reverse mapping because provider rendering can strip, derive, or transform source fields. When the edited field comes from an authored one, the refusal names it: an edit to Cursor `globs` or `alwaysApply`, or to Claude `paths`, points at `paths:` in the rule. A provider glob is never translated back into `paths:`.
+
+For rules, only the lines you changed move to source. Rendering rewrites relative links and `{{...}}` tokens, so an edit to a line that holds one is refused, and so is any edit that would not come back the same after a rebuild. Make those changes in the authored rule.
 
 | Case | `--use output` result | Recovery |
 | --- | --- | --- |
-| Clean single-source skill body edit | Eligible source replacement plan | Review and confirm |
-| Generated frontmatter or metadata differs | Refused | Edit canonical source fields directly |
+| Clean single-source body edit | Eligible, with the source patch in the preview | Review and confirm |
+| Edit inside or after a rule section in `AGENTS.md` | Refused | Edit the rule named in the section's `source` attribute |
+| Edit touches rewritten text or would not survive a rebuild | Refused | Edit the authored rule |
+| Generated frontmatter or metadata differs | Refused, naming the authored field when there is one | Edit canonical source fields directly |
 | Lock is stale, corrupt, remapped, or absent | Refused | Restore trustworthy ownership first |
 | Path is unmanaged | Refused | Decide ownership manually; Skillset cannot claim it |
 | Output combines partials, shared resources, or multiple sources | Refused | Apply the intent to the owning source files manually |
@@ -60,7 +75,9 @@ Reconciliation never mutates `~/.claude`, `~/.codex`, runtime trust, marketplace
 
 ## CI Boundary
 
-`skillset check --ci` can report the same ownership and output-wins eligibility for added or changed generated paths. It never chooses a direction automatically. `--fix` remains source-wins mechanical repair; automated CI source writeback is not implemented.
+`skillset check --ci` can report the same ownership and output-wins eligibility for added or changed generated paths, and includes the source patch for each edited file that can move back. It never chooses a direction automatically. `--fix` remains source-wins mechanical repair; automated CI source writeback is not implemented.
+
+In JSON, `outputResolution.patch` holds the same diff and `outputResolution.authoredFields` lists each `{ key, sourcePath }` to edit instead.
 
 ## Provenance
 
