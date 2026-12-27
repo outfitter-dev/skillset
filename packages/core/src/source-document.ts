@@ -71,7 +71,7 @@ export function updateMarkdownSourceDocument(
     const bodyChanged = current.body !== next.body;
     if (!frontmatterChanged && !bodyChanged) return source;
     const body = next.body.replaceAll(/\r\n?/g, "\n").replace(/^\n+/, "").trimEnd();
-    if (!frontmatterChanged) return `${body}\n`;
+    if (!frontmatterChanged) return withLineEndings(`${body}\n`, source);
     return `---\n${stringifyYamlSourceDocument(next.frontmatter).trimEnd()}\n---\n\n${body}\n`;
   }
   const framing = markdownFraming(source, label);
@@ -97,9 +97,16 @@ export function updateMarkdownSourceDocument(
     ? framing.closing
     : `${frontmatter === "" ? "" : framing.delimiterEol || framing.eol}---${framing.trailingEol}`;
   const body = bodyChanged
-    ? `${next.body.replaceAll(/\r\n?/g, "\n").replace(/^\n+/, "").trimEnd()}\n`
+    ? withLineEndings(`${next.body.replaceAll(/\r\n?/g, "\n").replace(/^\n+/, "").trimEnd()}\n`, framing.body)
     : framing.body;
   return `${framing.opening}${frontmatter}${closing}${bodyChanged ? framing.bodySeparator : ""}${body}`;
+}
+
+/** Keep CRLF line endings when every line of the original text used them. */
+export function withLineEndings(text: string, original: string): string {
+  return original.includes("\r\n") && !/(?<!\r)\n|\r(?!\n)/u.test(original)
+    ? text.replaceAll("\n", "\r\n")
+    : text;
 }
 
 function parseSourceDocument(source: string, label: string): Document.Parsed {

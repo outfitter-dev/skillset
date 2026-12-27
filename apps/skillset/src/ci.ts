@@ -140,7 +140,7 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
   const lintErrors = lintIssues.filter((issue) => issue.severity === "error");
   const { reports: sourceSuggestions, scopeBlockers: reconcileScopeBlockers } =
     buildError === undefined && outputState.state === "output-diverged"
-      ? await sourceSuggestionsForDrift(rootPath, drift, buildOptions)
+      ? await sourceSuggestionsForDrift(rootPath, drift, buildOptions, new Set(outputEditedPaths))
       : { reports: [], scopeBlockers: new Map<string, readonly string[]>() };
   const layoutOnlyDriftPathList = buildError === undefined && outputState.state === "output-diverged"
     ? await layoutOnlyDriftPaths(rootPath, drift.changed, buildOptions)
@@ -456,6 +456,9 @@ export function renderCiReportMarkdown(report: CiReport): string {
     for (const suggestion of report.sourceSuggestions) {
       const source = suggestion.sourcePath === undefined ? "" : ` source \`${suggestion.sourcePath}\``;
       lines.push(`- ${suggestion.status}: \`${suggestion.generatedPath}\`${source}: ${suggestion.message}`);
+      if (suggestion.patch !== undefined) {
+        lines.push("", fencedBlock(suggestion.patch, "diff"), "");
+      }
     }
     lines.push("");
   }
@@ -537,6 +540,17 @@ function codeBlock(content: string): string {
   return ["```", content.trimEnd(), "```"].join("\n");
 }
 
+/**
+ * A fenced block whose fence is longer than any backtick run inside it. Only
+ * the final newline goes: a patch can end in a blank context line, and
+ * `git apply` rejects the patch without it.
+ */
+function fencedBlock(content: string, language: string): string {
+  const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return [`${fence}${language}`, content.replace(/\n$/u, ""), fence].join("\n");
+}
+
 function hasGeneratedChangelogDrift(diff: SkillsetDiff): boolean {
   return hasGeneratedChangelogPath([...diff.added, ...diff.changed, ...diff.missing, ...diff.removed]);
 }
@@ -548,7 +562,8 @@ function hasGeneratedChangelogPath(paths: readonly string[]): boolean {
 async function sourceSuggestionsForDrift(
   rootPath: string,
   drift: SkillsetDiff,
-  options: SkillsetOptions
+  options: SkillsetOptions,
+  editedPaths: ReadonlySet<string>
 ): Promise<{
   readonly reports: readonly SourceSuggestionReport[];
   readonly scopeBlockers: ReadonlyMap<string, readonly string[]>;
@@ -559,7 +574,14 @@ async function sourceSuggestionsForDrift(
   for (const path of paths) {
     try {
       const preview = await reconcileManagedPath(rootPath, path, options);
-      reports.push({ ...preview.outputResolution, nextSteps: [] });
+      const { patch, ...resolution } = preview.outputResolution;
+      // Output that only lags its source would patch the source back to its old
+      // text, so the patch is reported for edited output alone.
+      reports.push({
+        ...resolution,
+        nextSteps: [],
+        ...(patch === undefined || !editedPaths.has(preview.generatedPath) ? {} : { patch }),
+      });
       if (preview.outputScopeBlockers !== undefined) {
         scopeBlockers.set(preview.generatedPath, preview.outputScopeBlockers);
       }

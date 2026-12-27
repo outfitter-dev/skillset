@@ -251,6 +251,9 @@ export async function reconcileManagedPath(
     outputResolution = { ...outputResolution, nextSteps: [] };
   }
 
+  // A lone rule's AGENTS.md is locked to the rules directory; the resolution
+  // names the authored file it found.
+  const reportedSourcePath = outputResolution.sourcePath ?? sourcePath;
   return {
     applied: write && choice !== undefined,
     ...(backupManifestPath === undefined ? {} : { backupManifestPath }),
@@ -261,7 +264,7 @@ export async function reconcileManagedPath(
       ? { outputScopeBlockers: outputScopeError.unrelatedPaths }
       : {}),
     outputResolution,
-    ...(sourcePath === undefined ? {} : { sourcePath }),
+    ...(reportedSourcePath === undefined ? {} : { sourcePath: reportedSourcePath }),
     sourceResolutionAvailable: true,
     writtenPaths,
   };
@@ -436,6 +439,10 @@ export function renderReconcileReport(report: ReconcileReport): string {
     `  source wins: ${report.sourceResolutionAvailable ? "available; re-render managed output from source" : "refused; source resolution is unavailable"}`,
     `  output wins: ${report.outputResolution.wouldWrite ? "available" : "refused"}; ${report.outputResolution.message}`,
   ];
+  const { patch } = report.outputResolution;
+  if (!report.applied && patch !== undefined) {
+    lines.push("  proposed source patch:", ...patch.replace(/\n$/u, "").split("\n").map((line) => `    ${line}`));
+  }
   if (report.applied) {
     lines.push(`skillset: reconciled using ${report.choice} (${report.writtenPaths.length} generated file${report.writtenPaths.length === 1 ? "" : "s"} refreshed)`);
     if (report.choice === "source" && report.backupRunId !== undefined) {

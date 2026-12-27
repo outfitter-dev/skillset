@@ -61,7 +61,7 @@ describe("authored source document writes", () => {
     }));
 
     expect(updated.slice(0, updated.indexOf("New body."))).toBe(prefix);
-    expect(updated).toEndWith("New body.\n");
+    expect(updated).toEndWith("New body.\r\n");
   });
 
   test("keeps mixed frontmatter delimiter framing intact for body-only Markdown updates", () => {
@@ -82,7 +82,7 @@ describe("authored source document writes", () => {
     expect(updateMarkdownSourceDocument(source, "fixture.md", (current) => ({
       ...current,
       body: "New body.",
-    }))).toBe(`---${eol}---${eol}${eol}New body.\n`);
+    }))).toBe(`---${eol}---${eol}${eol}New body.${eol}`);
   });
 
   test.each(["\n", "\r\n"])("adds metadata to empty frontmatter with %p line endings", (eol) => {

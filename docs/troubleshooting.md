@@ -194,9 +194,9 @@ Do not confirm it yet. Run `skillset diff`, `skillset status`, and `skillset exp
 
 ## A generated file was edited
 
-Ordinary build treats source as authority and may back up the target-side edit. If the edit was intentional, preview `skillset reconcile <path> --use output`; confirm only when the proposed source change is correct. Use `--use source` when the generated edit should be discarded.
+Ordinary build treats source as authority and may back up the target-side edit. If the edit was intentional, preview `skillset reconcile <path> --use output`; it prints the source patch for a skill or rule body edit, so confirm only when that patch is correct. Use `--use source` when the generated edit should be discarded.
 
-Reconciliation is deliberately bounded and may refuse unsafe reverse mappings. See [Reconcile Generated Edits](reference/features/reconcile.md).
+Reconciliation is deliberately bounded and may refuse unsafe reverse mappings. When it refuses an edited frontmatter field, edit the authored field it names, such as `paths:` for a Cursor `globs` edit. See [Reconcile Generated Edits](reference/features/reconcile.md).
 
 ## Skillset reports a provider-format update
 

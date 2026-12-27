@@ -496,7 +496,7 @@ Provider-native source body.
     root
   );
   expect(refused.exitCode).toBe(1);
-  expect(refused.stderr).toContain("Only generated skill Markdown body edits are suggestible in v1");
+  expect(refused.stderr).toContain("Only body edits to generated skill and rule Markdown can move back to source");
   expect(await readFile(sourceAbsolute, "utf8")).toBe(originalSource);
   expect(await readFile(generatedAbsolute, "utf8")).toBe(editedGenerated);
 });
