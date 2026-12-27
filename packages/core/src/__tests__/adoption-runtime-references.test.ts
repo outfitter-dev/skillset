@@ -55,7 +55,7 @@ test("only whole path tokens in non-documentation files count as references", as
     "index.js": "export {};",
     "index.json": "{}",
     "scripts/start.sh": "node \"${CLAUDE_PLUGIN_ROOT}/index.js\"\n",
-    "scripts/vendored.sh": "node vendor/index.js && cat index.json && node my-index.js\n",
+    "scripts/vendored.sh": "cd \"$CLAUDE_PLUGIN_ROOT\" && node vendor/index.js && cat index.json && node my-index.js\n",
     "README.md": "Run index.js to start.",
     "notes.TXT": "index.js",
     "_claude/hooks/hooks.json": JSON.stringify({ command: "${CLAUDE_PLUGIN_ROOT}/scripts/start.sh" }),
@@ -81,7 +81,7 @@ test("symlinked files are never read as references", async () => {
 });
 
 test("only a successful render that ships the referencing file establishes an omission", async () => {
-  const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "node ./index.js" });
+  const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "cd \"$CLAUDE_PLUGIN_ROOT\" && node ./index.js" });
   expect(qualifyRuntimeReferenceSources(sources, graph(root), { ok: false, data: [] })).toEqual([]);
   expect(qualifyRuntimeReferenceSources(sources, graph(root), emitted())).toEqual([]);
   expect(qualifyRuntimeReferenceSources(sources, graph(root), emitted("scripts/start.sh", "index.js"))).toEqual([]);
@@ -100,7 +100,7 @@ test("provider-scoped sources are judged at their package path", async () => {
 });
 
 test("an omitted reference records one blocking flag per omitted file and refuses a repeat", async () => {
-  const content = "node index.js && node lib/util.js";
+  const content = "cd \"$CLAUDE_PLUGIN_ROOT\" && node index.js && node lib/util.js";
   const { root, sources } = await plugin({ "index.js": "", "lib/util.js": "", "scripts/start.sh": content });
   const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("scripts/start.sh"));
   const flags = runtimeReferenceFindings(qualified[0]!, content);
@@ -136,7 +136,7 @@ test("a module-relative token names the sibling file, while a root variable stil
 });
 
 test("a referencing file shipped under another path still qualifies by its render provenance", async () => {
-  const { root, sources } = await plugin({ "hooks/hooks.json": "{\"command\":\"node ./index.js\"}", "index.js": "" });
+  const { root, sources } = await plugin({ "hooks/hooks.json": "{\"command\":\"cd ${CLAUDE_PLUGIN_ROOT} && node ./index.js\"}", "index.js": "" });
   const relocated = emitted({ path: ".cursor-plugin/hooks.json", sourcePath: `${pluginDir}/hooks/hooks.json` });
   expect(qualifyRuntimeReferenceSources(sources, graph(root), relocated).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
   const elsewhere = emitted({ path: ".cursor-plugin/hooks.json", sourcePath: `${pluginDir}/other.json` });
@@ -146,7 +146,7 @@ test("a referencing file shipped under another path still qualifies by its rende
 test("a scoped source for a disabled provider is not shipped by another provider's file at the same path", async () => {
   const { root, sources } = await plugin({
     "_claude/scripts/start.sh": "echo claude",
-    "_cursor/scripts/start.sh": "node ./index.js",
+    "_cursor/scripts/start.sh": "cd \"$CURSOR_PLUGIN_ROOT\" && node ./index.js",
     "index.js": "",
   });
   expect(sources.map((source) => source.pluginPath)).toEqual(["_cursor/scripts/start.sh"]);
@@ -157,7 +157,7 @@ test("a scoped source for a disabled provider is not shipped by another provider
 });
 
 test("a standards-only render still qualifies references in the shared package", async () => {
-  const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "node ./index.js" });
+  const { root, sources } = await plugin({ "index.js": "", "scripts/start.sh": "cd \"$CLAUDE_PLUGIN_ROOT\" && node ./index.js" });
   expect(qualifyRuntimeReferenceSources(sources, graph(root, []), emitted("scripts/start.sh")).map((source) => source.omittedPaths)).toEqual([["index.js"]]);
 });
 
@@ -322,4 +322,33 @@ test("a reference to a subagent file by its shipped agents/ name is judged at th
   expect(omitted.map((source) => source.omittedPaths)).toEqual([["subagents/settings.json"]]);
   const [finding] = runtimeReferenceFindings(omitted[0]!, "cat \"${CLAUDE_PLUGIN_ROOT}/agents/settings.json\"");
   expect(finding?.message).toContain("names agents/settings.json");
+});
+
+test("a bare token in a nested file names a package file only when the file anchors itself to the package", async () => {
+  const { sources } = await plugin({
+    "AGENTS.md": "Repository notes.",
+    "index.js": "",
+    "hooks/stop-hook.sh": "cat <<EOF\nRead any AGENTS.md files in the project, then check ./index.js.\nEOF\n",
+    "scripts/session-start.sh": "PLUGIN_DIR=\"$CLAUDE_PLUGIN_ROOT\"\ncd \"$PLUGIN_DIR\"\nnode index.js\n",
+    "start.sh": "node index.js",
+  });
+  expect(referenced(sources)).toEqual({
+    "scripts/session-start.sh": ["index.js"],
+    "start.sh": ["index.js"],
+  });
+});
+
+test("a computed plugin-root path still anchors the file for its literal names", async () => {
+  const content = 'cd "${CLAUDE_PLUGIN_ROOT}/${SUBDIR:-.}" && node ./index.js\n';
+  const { root, sources } = await plugin({ "hooks/run.sh": content, "index.js": "" });
+  expect(sources).toEqual([expect.objectContaining({
+    pluginPath: "hooks/run.sh",
+    referencedPaths: ["index.js"],
+    dynamicReferences: ["${CLAUDE_PLUGIN_ROOT}/${SUBDIR:-.}"],
+  })]);
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("hooks/run.sh"));
+  expect(qualified).toEqual([expect.objectContaining({ omittedPaths: ["index.js"] })]);
+  expect(runtimeReferenceFindings(qualified[0]!, content).map((flag) => flag.code).sort()).toEqual(
+    [RUNTIME_REFERENCE_DYNAMIC_CODE, RUNTIME_REFERENCE_OMITTED_CODE].sort()
+  );
 });

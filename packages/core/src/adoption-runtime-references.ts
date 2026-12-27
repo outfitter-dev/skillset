@@ -35,6 +35,9 @@ const DOCUMENTATION_EXTENSIONS = [".md", ".mdx", ".markdown", ".txt"] as const;
 const PLUGIN_ROOT_VARIABLES = "(?:CLAUDE_PLUGIN_ROOT|CODEX_PLUGIN_ROOT|CURSOR_PLUGIN_ROOT|PLUGIN_ROOT)";
 const ROOT_VARIABLE_PREFIX = String.raw`(?:\$\{${PLUGIN_ROOT_VARIABLES}\}/|\$${PLUGIN_ROOT_VARIABLES}/)`;
 
+/** Any use of a plugin-root variable, which anchors a nested file to the package. */
+const NAMES_PLUGIN_ROOT = new RegExp(String.raw`\$\{?${PLUGIN_ROOT_VARIABLES}\b`, "u");
+
 /** A plugin-root variable or `./` that may lead a package-relative path. */
 const REFERENCE_ROOT_PREFIX = String.raw`(?:${ROOT_VARIABLE_PREFIX}|\./)?`;
 
@@ -193,13 +196,21 @@ function packageDirectory(path: string): string {
  * referencing file's directory names the file there.
  */
 function namesPackageFile(
-  content: string, referencing: string, path: string, packagePaths: ReadonlySet<string>
+  content: string, referencing: string, path: string, packagePaths: ReadonlySet<string>, anchored: boolean
 ): "package" | "relative" | undefined {
   // Every pattern ends in the file's own name, so a file without it cannot match.
   if (!content.includes(path.slice(path.lastIndexOf("/") + 1))) return undefined;
   const directory = packageDirectory(referencing);
-  const rootReference = referencePattern(path).test(content)
-    && (directory === "" || !packagePaths.has(`${directory}${path}`) || rootVariablePattern(path).test(content));
+  // A bare or `./` token in a nested file resolves against the working
+  // directory, which is the user's project unless the file anchors itself to
+  // the package. Only a file that names a plugin-root variable is read as
+  // anchored, so a prompt that mentions the user's `AGENTS.md` is not a
+  // package dependency. `anchored` is judged on the original content, since
+  // the literal text blanks out computed paths such as
+  // `${CLAUDE_PLUGIN_ROOT}/${SUBDIR}` along with their root variable.
+  const rootReference = rootVariablePattern(path).test(content)
+    || (referencePattern(path).test(content)
+      && (directory === "" || (!packagePaths.has(`${directory}${path}`) && anchored)));
   if (rootReference) return "package";
   if (directory !== "" && path.startsWith(directory) && relativePattern(path.slice(directory.length)).test(content)) return "relative";
   return undefined;
@@ -275,15 +286,16 @@ export async function captureRuntimeReferences(
     if (content === undefined) continue;
     const referencing = packagePath(pluginPath);
     const literal = literalReferenceText(content);
+    const anchored = NAMES_PLUGIN_ROOT.test(content);
     const referencedPaths: string[] = [];
     const relativePaths: string[] = [];
     const shippedNamePaths: string[] = [];
     for (const path of candidates) {
       if (path === pluginPath) continue;
-      let kind = namesPackageFile(literal, referencing, packagePath(path), packagePaths);
+      let kind = namesPackageFile(literal, referencing, packagePath(path), packagePaths, anchored);
       const shippedName = shippedPackagePath(path);
       if (kind === undefined && shippedName !== undefined) {
-        kind = namesPackageFile(literal, referencing, shippedName, packagePaths);
+        kind = namesPackageFile(literal, referencing, shippedName, packagePaths, anchored);
         if (kind !== undefined) shippedNamePaths.push(path);
       }
       if (kind === undefined) continue;
@@ -293,7 +305,7 @@ export async function captureRuntimeReferences(
     const renamedPaths: Record<string, string> = {};
     for (const [original, imported] of renamed) {
       if (imported === pluginPath) continue;
-      if (namesPackageFile(literal, referencing, packagePath(original), packagePaths) === undefined) continue;
+      if (namesPackageFile(literal, referencing, packagePath(original), packagePaths, anchored) === undefined) continue;
       referencedPaths.push(original);
       renamedPaths[original] = imported;
     }
