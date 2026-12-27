@@ -10,6 +10,15 @@ import { targetNames } from "./targets";
 import type { BuildGraph, SourceOrigin, TargetName } from "./types";
 
 export const RUNTIME_REFERENCE_OMITTED_CODE = "adopt.runtime-reference-omitted";
+export const RUNTIME_REFERENCE_DYNAMIC_CODE = "adopt.runtime-reference-dynamic";
+
+/** Every code a runtime reference source can record. */
+export const RUNTIME_REFERENCE_CODES: ReadonlySet<string> = new Set([RUNTIME_REFERENCE_OMITTED_CODE, RUNTIME_REFERENCE_DYNAMIC_CODE]);
+
+/** At most this many distinct dynamic paths are reported per file. */
+const DYNAMIC_REFERENCE_CAP = 20;
+/** Longer dynamic path tokens are cut to this many characters in findings. */
+const DYNAMIC_REFERENCE_MAX_LENGTH = 160;
 
 /** Files larger than this are not scanned for references. */
 const REFERENCE_SCAN_MAX_BYTES = 1024 * 1024;
@@ -47,6 +56,18 @@ export interface RuntimeReferenceSource {
    * root and must ship at its package path.
    */
   readonly relativePaths?: readonly string[];
+  /**
+   * Package paths this file builds at run time, such as
+   * `${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js`. Adoption cannot tell which file
+   * such a path names, so it reports them without inventing a dependency.
+   */
+  readonly dynamicReferences?: readonly string[];
+  /**
+   * Referenced names that import renamed, keyed by the original plugin-relative
+   * path, such as `LICENSE` copied as `LICENSE.txt`. The original name is never
+   * shipped, so a reference to it cannot resolve.
+   */
+  readonly renamedPaths?: Readonly<Record<string, string>>;
 }
 
 export interface RuntimeReferenceFindingSource extends RuntimeReferenceSource {
@@ -96,6 +117,62 @@ function rootVariablePattern(path: string): RegExp {
 /** The token bare or after `./`, as a path relative to the referencing file's directory. */
 function relativePattern(path: string): RegExp {
   return cachedPattern(`${TOKEN_START}(?:\\./)?${escapeRegExp(path)}${TOKEN_END}`);
+}
+
+/**
+ * A path led by a plugin-root variable, up to the first character that ends a
+ * shell word or a quoted string. Only a plugin-root variable is matched, so the
+ * path is certainly inside the package.
+ */
+const ROOT_PATH_TOKEN = new RegExp(String.raw`${ROOT_VARIABLE_PREFIX}[^\s"'\x60;|&<>()]*`, "gu");
+/** Characters that make a path depend on run-time values: variables, globs and brace or %VAR% expansion. */
+const DYNAMIC_PATH_CHARACTER = /[$*?[{%]/u;
+
+/**
+ * A plugin-root variable closed by a quote before its path, as in
+ * `"${CLAUDE_PLUGIN_ROOT}"/LICENSE`, or `\"` inside a JSON string. The shell
+ * joins the two parts into one word, so the scan does too.
+ */
+const QUOTED_ROOT = new RegExp(String.raw`(\$\{${PLUGIN_ROOT_VARIABLES}\}|\$${PLUGIN_ROOT_VARIABLES})\\?["']/`, "gu");
+
+function joinQuotedRoots(content: string): string {
+  return content.replace(QUOTED_ROOT, "$1/");
+}
+
+/** Every plugin-root path token whose remainder depends on run-time values, in full. */
+function dynamicPathTokens(content: string): readonly string[] {
+  if (!/PLUGIN_ROOT/u.test(content)) return [];
+  const tokens: string[] = [];
+  for (const match of joinQuotedRoots(content).matchAll(ROOT_PATH_TOKEN)) {
+    const token = match[0];
+    const prefix = /^\$\{?[A-Z_]+\}?\//u.exec(token)?.[0] ?? "";
+    if (DYNAMIC_PATH_CHARACTER.test(token.slice(prefix.length))) tokens.push(token);
+  }
+  return tokens;
+}
+
+/**
+ * Plugin-root paths whose remainder depends on run-time values. Literal paths
+ * are judged by name elsewhere; these are only reported, never resolved.
+ */
+export function dynamicPackageReferences(content: string): readonly string[] {
+  const found = new Set<string>();
+  for (const token of dynamicPathTokens(content)) {
+    found.add(token.length > DYNAMIC_REFERENCE_MAX_LENGTH ? `${token.slice(0, DYNAMIC_REFERENCE_MAX_LENGTH)}…` : token);
+  }
+  return [...found].sort(compareStrings).slice(0, DYNAMIC_REFERENCE_CAP);
+}
+
+/**
+ * The text that literal names are judged against: quoted roots joined to their
+ * paths, and every computed path blanked out, so `${CLAUDE_PLUGIN_ROOT}/LICENSE*`
+ * or `.../LICENSE${EXT}` is reported only as dynamic and never as a literal
+ * dependency. A separate literal occurrence in the same file still counts.
+ */
+function literalReferenceText(content: string): string {
+  let text = joinQuotedRoots(content);
+  for (const token of dynamicPathTokens(content)) text = text.split(token).join(" ".repeat(token.length));
+  return text;
 }
 
 function packageDirectory(path: string): string {
@@ -165,26 +242,41 @@ export async function captureRuntimeReferences(
     readonly workspacePath: (pluginPath: string) => string;
     readonly configPath: string;
     readonly origin?: (pluginPath: string) => SourceOrigin | undefined;
+    /** Files import renamed, original plugin-relative path to imported path. */
+    readonly renamedFiles?: ReadonlyMap<string, string>;
   }
 ): Promise<readonly RuntimeReferenceSource[]> {
   const candidates = [...new Set(files)].filter((path) => path !== "skillset.yaml").sort(compareStrings);
   const packagePaths = new Set(candidates.map(packagePath));
+  // An original name that is also an imported file still names that file.
+  const renamed = [...(source.renamedFiles ?? new Map<string, string>())]
+    .filter(([original]) => !packagePaths.has(packagePath(original)))
+    .sort(([left], [right]) => compareStrings(left, right));
   const sources: RuntimeReferenceSource[] = [];
   for (const pluginPath of candidates) {
     if (isDocumentationPath(pluginPath)) continue;
     const content = await regularFileText(pluginRoot, pluginPath);
     if (content === undefined) continue;
     const referencing = packagePath(pluginPath);
+    const literal = literalReferenceText(content);
     const referencedPaths: string[] = [];
     const relativePaths: string[] = [];
     for (const path of candidates) {
       if (path === pluginPath) continue;
-      const kind = namesPackageFile(content, referencing, packagePath(path), packagePaths);
+      const kind = namesPackageFile(literal, referencing, packagePath(path), packagePaths);
       if (kind === undefined) continue;
       referencedPaths.push(path);
       if (kind === "relative") relativePaths.push(path);
     }
-    if (referencedPaths.length === 0) continue;
+    const renamedPaths: Record<string, string> = {};
+    for (const [original, imported] of renamed) {
+      if (imported === pluginPath) continue;
+      if (namesPackageFile(literal, referencing, packagePath(original), packagePaths) === undefined) continue;
+      referencedPaths.push(original);
+      renamedPaths[original] = imported;
+    }
+    const dynamicReferences = dynamicPackageReferences(content);
+    if (referencedPaths.length === 0 && dynamicReferences.length === 0) continue;
     const origin = source.origin?.(pluginPath);
     sources.push({
       path: source.workspacePath(pluginPath),
@@ -194,6 +286,8 @@ export async function captureRuntimeReferences(
       ...(origin === undefined ? {} : { origin }),
       referencedPaths,
       ...(relativePaths.length === 0 ? {} : { relativePaths }),
+      ...(dynamicReferences.length === 0 ? {} : { dynamicReferences }),
+      ...(Object.keys(renamedPaths).length === 0 ? {} : { renamedPaths }),
     });
   }
   return sources;
@@ -234,7 +328,7 @@ export function qualifyRuntimeReferenceSources(
       return renderedPaths.some((rendered) => byPath.has(`${packageDirectory(rendered)}${suffix}`));
     };
     const omittedPaths = source.referencedPaths.filter((path) => !shipped(path));
-    return omittedPaths.length === 0 ? [] : [{ ...source, omittedPaths }];
+    return omittedPaths.length === 0 && (source.dynamicReferences ?? []).length === 0 ? [] : [{ ...source, omittedPaths }];
   });
 }
 
@@ -257,21 +351,48 @@ export function runtimeReferenceFindings(source: RuntimeReferenceFindingSource, 
   if (digest(content) !== source.contentHash) {
     throw new Error(`skillset: ${source.path} changed after runtime reference capture; repeat adoption before recording projection findings.`);
   }
-  return source.omittedPaths.map((omitted) => createInitialMigrationFlag({
+  const origin = source.origin;
+  const originEvidence = [
+    ...(origin?.repo === undefined ? [] : [{ summary: "Original repository.", reference: origin.repo }]),
+    ...(origin?.ref === undefined ? [] : [{ summary: `Original revision: ${origin.ref}.` }]),
+  ];
+  const omitted = source.omittedPaths.map((omitted) => {
+    const renamedTo = source.renamedPaths?.[omitted];
+    return createInitialMigrationFlag({
     code: RUNTIME_REFERENCE_OMITTED_CODE,
     severity: "error",
     disposition: "lossy-unsupported",
-    message: `${source.pluginPath} names ${packagePath(omitted)}, but the generated package leaves that file out, so the reference will not resolve. Move ${omitted} into a directory the package ships, such as scripts/ or src/, and update the reference, or remove the reference; then verify the command still runs.`,
+    message: renamedTo === undefined
+      ? `${source.pluginPath} names ${packagePath(omitted)}, but the generated package leaves that file out, so the reference will not resolve. Move ${omitted} into a directory the package ships, such as scripts/ or src/, and update the reference, or remove the reference; then verify the command still runs.`
+      : `${source.pluginPath} names ${packagePath(omitted)}, but import renamed that file to ${packagePath(renamedTo)}, so the reference will not resolve. Update the reference to ${packagePath(renamedTo)}, then verify the command still runs.`,
     source: { path: source.path },
     ...(source.origin === undefined ? {} : { origin: { path: source.origin.path } }),
     fingerprints: { content: digest(content), context: digest(`runtime-reference:${omitted}`) },
     placement: { kind: "sidecar", reason: "Runtime files must remain byte-identical." },
     evidence: [
       { summary: `${source.pluginPath} names ${packagePath(omitted)} as a literal path token; dynamic or computed paths are not inventoried.` },
+      ...(renamedTo === undefined ? [] : [{ summary: `Import renamed ${omitted} to ${renamedTo}.` }]),
       { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)} but not ${packagePath(omitted)}.` },
-      ...(source.origin?.repo === undefined ? [] : [{ summary: "Original repository.", reference: source.origin.repo }]),
-      ...(source.origin?.ref === undefined ? [] : [{ summary: `Original revision: ${source.origin.ref}.` }]),
+      ...originEvidence,
+    ],
+    relatedReportIds: [],
+    });
+  });
+  const dynamic = (source.dynamicReferences ?? []).map((reference) => createInitialMigrationFlag({
+    code: RUNTIME_REFERENCE_DYNAMIC_CODE,
+    severity: "warning",
+    disposition: "ambiguous",
+    message: `${source.pluginPath} builds the package path ${reference} at run time, so adoption cannot tell which file it needs. Check that every file this path can name ships in the generated package; accept this finding once you have.`,
+    source: { path: source.path },
+    ...(origin === undefined ? {} : { origin: { path: origin.path } }),
+    fingerprints: { content: digest(content), context: digest(`runtime-reference-dynamic:${reference}`) },
+    placement: { kind: "sidecar", reason: "Runtime files must remain byte-identical." },
+    evidence: [
+      { summary: `${source.pluginPath} has a plugin-root path whose remainder holds a variable, glob or expansion; no dependency was inferred from it.` },
+      { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)}.` },
+      ...originEvidence,
     ],
     relatedReportIds: [],
   }));
+  return [...omitted, ...dynamic];
 }

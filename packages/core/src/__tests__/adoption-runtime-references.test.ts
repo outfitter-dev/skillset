@@ -4,7 +4,9 @@ import { dirname, join } from "node:path";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import {
   captureRuntimeReferences,
+  dynamicPackageReferences,
   qualifyRuntimeReferenceSources,
+  RUNTIME_REFERENCE_DYNAMIC_CODE,
   RUNTIME_REFERENCE_OMITTED_CODE,
   runtimeReferenceFindings,
   type RuntimeReferenceSource,
@@ -190,4 +192,123 @@ test("a root reference to a relocated companion is still omitted", async () => {
   const { root, sources } = await plugin({ "subagents/config.json": "{}", "scripts/start.sh": "cat \"${CLAUDE_PLUGIN_ROOT}/subagents/config.json\"" });
   const moved = emitted("scripts/start.sh", { path: "agents/config.json", sourcePath: `${pluginDir}/subagents/config.json` });
   expect(qualifyRuntimeReferenceSources(sources, graph(root), moved).map((source) => source.omittedPaths)).toEqual([["subagents/config.json"]]);
+});
+
+test("only plugin-root paths with run-time parts count as dynamic references", () => {
+  const content = [
+    'node "${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js"',
+    "bash $CLAUDE_PLUGIN_ROOT/hooks/*.sh",
+    'cat "${PLUGIN_ROOT}/data/${MODE}.json"',
+    "run ${CODEX_PLUGIN_ROOT}/bin/tool-%ARCH%.exe",
+    "node ${CLAUDE_PLUGIN_ROOT}/scripts/start.js",
+    "ls $HOME/$USER/*.sh",
+    "node ./scripts/$NAME.js",
+    "node ${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js",
+  ].join("\n");
+  expect(dynamicPackageReferences(content)).toEqual([
+    "$CLAUDE_PLUGIN_ROOT/hooks/*.sh",
+    "${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js",
+    "${CODEX_PLUGIN_ROOT}/bin/tool-%ARCH%.exe",
+    "${PLUGIN_ROOT}/data/${MODE}.json",
+  ]);
+  expect(dynamicPackageReferences("no root variable here: $NAME/*.js")).toEqual([]);
+  const many = Array.from({ length: 25 }, (_, index) => `$CLAUDE_PLUGIN_ROOT/s/$X${String(index).padStart(2, "0")}`).join("\n");
+  expect(dynamicPackageReferences(many)).toHaveLength(20);
+  expect(dynamicPackageReferences(`$CLAUDE_PLUGIN_ROOT/$${"a".repeat(300)}`)[0]).toHaveLength(161);
+});
+
+test("a shipped file with a dynamic package path records one advisory and no invented omission", async () => {
+  const content = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js"\n';
+  const { root, sources } = await plugin({ "hooks/run.sh": content, "scripts/a.js": "" });
+  expect(sources).toEqual([expect.objectContaining({ pluginPath: "hooks/run.sh", referencedPaths: [], dynamicReferences: ["${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js"] })]);
+  expect(qualifyRuntimeReferenceSources(sources, graph(root), emitted("scripts/a.js"))).toEqual([]);
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("hooks/run.sh"));
+  expect(qualified).toEqual([expect.objectContaining({ omittedPaths: [] })]);
+  const flags = runtimeReferenceFindings(qualified[0]!, content);
+  expect(flags.map((flag) => [flag.code, flag.severity, flag.disposition])).toEqual([[RUNTIME_REFERENCE_DYNAMIC_CODE, "warning", "ambiguous"]]);
+  expect(flags[0]?.message).toContain("builds the package path ${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js at run time");
+
+  const recorded = await recordImportedFindings(root, { runtimeReferences: qualified });
+  expect(recorded.flags).toHaveLength(1);
+  expect(await Bun.file(join(root, pluginDir, "hooks/run.sh")).text()).toBe(content);
+  await expect(recordImportedFindings(root, { runtimeReferences: qualified })).rejects.toThrow("already has migration records");
+});
+
+test("a dynamic path in a documentation file is not reported", async () => {
+  const { sources } = await plugin({ "README.md": "Run ${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js.\n" });
+  expect(sources).toEqual([]);
+});
+
+test("a reference to a name import renamed is omitted and says what it became", async () => {
+  const root = await createTestFixtureRoot("runtime-references-renamed-");
+  const files = { "LICENSE.txt": "Terms.\n", "hooks/notice.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE\n", "hooks/ok.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE.txt\n" };
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
+    await Bun.write(join(root, pluginDir, path), content);
+  }
+  const sources = await captureRuntimeReferences(join(root, pluginDir), Object.keys(files), {
+    workspacePath: (path) => `${pluginDir}/${path}`,
+    configPath,
+    renamedFiles: new Map([["LICENSE", "LICENSE.txt"]]),
+  });
+  expect(referenced(sources)).toEqual({ "hooks/notice.sh": ["LICENSE"], "hooks/ok.sh": ["LICENSE.txt"] });
+  expect(sources.find((source) => source.pluginPath === "hooks/notice.sh")?.renamedPaths).toEqual({ LICENSE: "LICENSE.txt" });
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("LICENSE.txt", "hooks/notice.sh", "hooks/ok.sh"));
+  expect(qualified.map((source) => [source.pluginPath, source.omittedPaths])).toEqual([["hooks/notice.sh", ["LICENSE"]]]);
+  const flags = runtimeReferenceFindings(qualified[0]!, files["hooks/notice.sh"]);
+  expect(flags.map((flag) => [flag.code, flag.severity])).toEqual([[RUNTIME_REFERENCE_OMITTED_CODE, "error"]]);
+  expect(flags[0]?.message).toContain("import renamed that file to LICENSE.txt");
+  expect(flags[0]?.evidence.map((item) => item.summary)).toContain("Import renamed LICENSE to LICENSE.txt.");
+});
+
+test("a renamed original that is still imported under its own name is judged as that file", async () => {
+  const root = await createTestFixtureRoot("runtime-references-renamed-kept-");
+  const files = { LICENSE: "Terms.\n", "hooks/notice.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE\n" };
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
+    await Bun.write(join(root, pluginDir, path), content);
+  }
+  const sources = await captureRuntimeReferences(join(root, pluginDir), Object.keys(files), {
+    workspacePath: (path) => `${pluginDir}/${path}`,
+    configPath,
+    renamedFiles: new Map([["LICENSE", "LICENSE.txt"]]),
+  });
+  expect(sources[0]?.renamedPaths).toBeUndefined();
+  expect(referenced(sources)).toEqual({ "hooks/notice.sh": ["LICENSE"] });
+});
+
+test("a computed notice path is only dynamic, while a split-quoted literal still names the renamed notice", async () => {
+  const root = await createTestFixtureRoot("runtime-references-renamed-computed-");
+  const files = {
+    "LICENSE.txt": "Terms.\n",
+    "hooks/glob.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE*\n",
+    "hooks/ext.sh": "EXT=.txt; cat \"${CLAUDE_PLUGIN_ROOT}/LICENSE${EXT}\"\n",
+    "hooks/split.sh": "cat \"${CLAUDE_PLUGIN_ROOT}\"/LICENSE\n",
+    "hooks/hooks.json": JSON.stringify({ command: "cat \"${CLAUDE_PLUGIN_ROOT}\"/LICENSE" }),
+    "hooks/both.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE*; cat ${CLAUDE_PLUGIN_ROOT}/LICENSE\n",
+  };
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
+    await Bun.write(join(root, pluginDir, path), content);
+  }
+  const sources = await captureRuntimeReferences(join(root, pluginDir), Object.keys(files), {
+    workspacePath: (path) => `${pluginDir}/${path}`,
+    configPath,
+    renamedFiles: new Map([["LICENSE", "LICENSE.txt"]]),
+  });
+  expect(referenced(sources)).toEqual({
+    "hooks/both.sh": ["LICENSE"],
+    "hooks/ext.sh": [],
+    "hooks/glob.sh": [],
+    "hooks/hooks.json": ["LICENSE"],
+    "hooks/split.sh": ["LICENSE"],
+  });
+  const dynamic = Object.fromEntries(sources.map((source) => [source.pluginPath, source.dynamicReferences ?? []]));
+  expect(dynamic["hooks/glob.sh"]).toEqual(["${CLAUDE_PLUGIN_ROOT}/LICENSE*"]);
+  expect(dynamic["hooks/ext.sh"]).toEqual(["${CLAUDE_PLUGIN_ROOT}/LICENSE${EXT}"]);
+  expect(dynamic["hooks/split.sh"]).toEqual([]);
+});
+
+test("a root variable quoted apart from its path still leads a dynamic reference", () => {
+  expect(dynamicPackageReferences("node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/$NAME.js")).toEqual(["${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js"]);
 });

@@ -366,6 +366,7 @@ export async function prepareImportSource(options: ImportOptions): Promise<Prepa
     if (nativeHookBoundary !== undefined) copiedFiles = nativeHookBoundary.files;
     const runtimeReferenceSources = options.kind === "plugin"
       ? await captureRuntimeReferences(stagingPath, copiedFiles, {
+        renamedFiles: renamedLicenseFiles(copied.normalizations),
         workspacePath: (path) => normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, path))),
         configPath: normalizeCopiedImportPath(relative(options.rootPath, join(targetPath, "skillset.yaml"))),
         ...(options.sourceOrigin === undefined ? {} : { origin: (path: string) => options.sourceOrigin?.(sourcePath, packagePath(path)) }),
@@ -2228,4 +2229,17 @@ function claimImportedSourceDirectory(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Import normalizations that rename a copied notice to the canonical `LICENSE.txt`. */
+const LICENSE_RENAME_CODES: ReadonlySet<string> = new Set(["native.license-path", "agent-plugins.license-path"]);
+
+/** The notice renames import made, so a reference to the original name is judged as unresolved. */
+function renamedLicenseFiles(normalizations: readonly ImportNormalization[]): ReadonlyMap<string, string> {
+  const renamed = new Map<string, string>();
+  for (const normalization of normalizations) {
+    if (!LICENSE_RENAME_CODES.has(normalization.code) || normalization.source.pointer !== "") continue;
+    renamed.set(normalization.source.path, "LICENSE.txt");
+  }
+  return renamed;
 }
