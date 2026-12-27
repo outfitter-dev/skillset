@@ -30,7 +30,7 @@
  */
 import { escapeTerminalText } from "@skillset/core/internal/workspace-transaction-leftover";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
 import type { SkillsetRenderResult } from "@skillset/core";
@@ -75,6 +75,12 @@ import {
   type PersistExternalFixtureReportResult,
   writeExternalRunReport,
 } from "./external-report";
+import {
+  compareAdoptionSnapshots,
+  isRepeatIdentical,
+  type RepeatComparison,
+  snapshotAdoption,
+} from "./external-repeat";
 
 const MANIFEST_PATH = "fixtures/external/repos.yaml";
 const CLONES_DIR = "fixtures/external/repos";
@@ -85,6 +91,7 @@ const REPORTS_DIR = ".skillset/cache/fixtures";
 const COMPARISON_EXCLUDED_PATHS = [".DS_Store", "skillset.yaml"];
 const COMPARISON_EXCLUDED_PREFIXES = [".git/", ".skillset/"];
 const REPORT_LIST_CAP = 100;
+const REPEAT_LABEL = "repeat adoption";
 
 export interface ExternalRepoEntry {
   readonly expect?: ExternalExpectation;
@@ -739,6 +746,8 @@ export async function runExternalRepo(
     stages.push({ detail: errorMessage(error), ok: false, stage: "compare" });
   }
 
+  stages.push(await repeatAdoptionStage(clonePath, targets, cloneCacheContext));
+
   return {
     name,
     ok: stages.every((stage) => stage.ok),
@@ -746,6 +755,68 @@ export async function runExternalRepo(
     stages,
     summary,
     survey,
+  };
+}
+
+/**
+ * Adopts the clone a second time from a clean start and compares the adopted
+ * source and isolated build with the first adoption. Reported as a compare
+ * stage entry because the fixture report's phase keys are fixed.
+ */
+async function repeatAdoptionStage(
+  clonePath: string,
+  targets: readonly TargetName[],
+  cacheContext: OperationalPathContext
+): Promise<ExternalStageResult> {
+  const generatedRootPath = resolveOperationalPath(cacheContext, ISOLATED_OUT_ROOT);
+  try {
+    const first = await snapshotAdoption(clonePath, generatedRootPath);
+    await cleanSkillsetLeftovers(clonePath);
+    await rm(generatedRootPath, { force: true, recursive: true });
+    const again = await adoptSkillset(clonePath, { targets, write: true });
+    if (again.migrationError !== undefined || again.buildError !== undefined) {
+      return {
+        detail: `${REPEAT_LABEL}: second adoption failed: ${again.migrationError ?? again.buildError}`,
+        ok: false,
+        stage: "compare",
+      };
+    }
+    const comparison = compareAdoptionSnapshots(
+      first,
+      await snapshotAdoption(clonePath, generatedRootPath)
+    );
+    return repeatStage(comparison, first.size);
+  } catch (error) {
+    return { detail: `${REPEAT_LABEL}: ${errorMessage(error)}`, ok: false, stage: "compare" };
+  }
+}
+
+export function repeatStage(
+  comparison: RepeatComparison,
+  fileCount: number
+): ExternalStageResult {
+  if (isRepeatIdentical(comparison)) {
+    return {
+      detail: `${REPEAT_LABEL}: ${fileCount} adopted and generated file(s) identical`,
+      ok: true,
+      stage: "compare",
+    };
+  }
+  const groups: string[] = [];
+  for (const [label, paths] of [
+    ["changed", comparison.changed],
+    ["first only", comparison.firstOnly],
+    ["second only", comparison.secondOnly],
+  ] as const) {
+    if (paths.length === 0) {continue;}
+    const listed = paths.slice(0, PURITY_DETAIL_CAP);
+    const overflow = paths.length - listed.length;
+    groups.push(`${label}: ${listed.join(", ")}${overflow > 0 ? ` (and ${overflow} more)` : ""}`);
+  }
+  return {
+    detail: `${REPEAT_LABEL} not deterministic; ${groups.join("; ")}`,
+    ok: false,
+    stage: "compare",
   };
 }
 

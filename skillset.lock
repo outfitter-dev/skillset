@@ -27,9 +27,9 @@
       "owner": {
         "target": "codex"
       },
-      "provenanceHash": "sha256:1bd1ff091f9e46e779ab82b1f7fb5a6b6efaec4f97a489bcbd61185b553ac5df",
+      "provenanceHash": "sha256:f61d3ff762f6783c3e21d142a526c1b29895855acf7a0cd8980233928467faf1",
       "role": "bundle",
-      "sourceHash": "sha256:76147c34154810a889d0971e896e50d8a748bb4234305674e47b0a0a4a185c6f",
+      "sourceHash": "sha256:b0871ec9a4b00d2a5ccb1b80fabbe7ece87e1e949a125f79bf818fedff5cb0b2",
       "sourcePath": "skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
@@ -55,9 +55,9 @@
       "owner": {
         "target": "claude"
       },
-      "provenanceHash": "sha256:25f6e035940d3cd8dee0d348dbf59fbdc718cf0a2a2ecac23dc523e07ddc4cad",
+      "provenanceHash": "sha256:e4c969b8588496a986bd219423cb460a9cd89f258fb576dbfc7222aab8a5cf59",
       "role": "bundle",
-      "sourceHash": "sha256:6ae290276ff61129f1ab00c0245b4f1f2eabd2030af0f5a8fa790091369bc95c",
+      "sourceHash": "sha256:9b440bb563e3019bcb8fa5c4bec57778bd4c1021b9cad58fbed045579ea55564",
       "sourcePath": "skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
@@ -147,9 +147,9 @@
       "owner": {
         "target": "cursor"
       },
-      "provenanceHash": "sha256:ec53bf47e24f11acdff329b7753e489e2f347384f0ba619162f240328b8f8383",
+      "provenanceHash": "sha256:e89bb59d762a5e7b1d806da7ba25a703bc142fa58d46ee23509a7f6eae9ef836",
       "role": "bundle",
-      "sourceHash": "sha256:0cae4d63ef260f54cdfc68371e2ac35620f6dd3adfc3de106a473f34534a52cf",
+      "sourceHash": "sha256:8d627c0553baab357684d4a6ef26fc951d06eaa7f512194b8d8c95bf1f072f26",
       "sourcePath": "skillset.yaml",
       "targetState": "generated",
       "validation": "structured"

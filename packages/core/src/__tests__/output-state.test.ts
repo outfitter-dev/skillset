@@ -1411,6 +1411,37 @@ codex: true
     expect((await verifySkillsetResult(root)).ok).toBe(false);
   });
 
+  it("hashes marketplace release facts without change event times", async () => {
+    const root = await marketplaceFixture("claude");
+    const statePath = join(root, ".skillset/changes/state.json");
+    const writeState = async (version: string, updatedAt: string): Promise<void> => {
+      await mkdir(join(root, ".skillset/changes"), { recursive: true });
+      await writeFile(statePath, `${JSON.stringify({
+        schemaVersion: 2,
+        scopes: { "plugin:local--tools": { updatedAt, version } },
+        sourceMoveCursor: null,
+      })}\n`);
+    };
+    const marketplaceSourceHash = async (): Promise<unknown> => {
+      expect((await buildSkillsetResult(root)).ok).toBe(true);
+      const lock: unknown = JSON.parse(await readFile(join(root, "skillset.lock"), "utf8"));
+      const items = isJsonRecord(lock) && Array.isArray(lock.items) ? lock.items : [];
+      const item = items.find((entry) => isJsonRecord(entry) && entry.name === "claude-marketplace");
+      return isJsonRecord(item) ? item.sourceHash : undefined;
+    };
+
+    await writeState("1.2.0", "2026-12-01T00:00:00.000Z");
+    const first = await marketplaceSourceHash();
+    await writeState("1.2.0", "2026-12-27T10:00:00.000Z");
+    const retimed = await marketplaceSourceHash();
+    await writeState("1.3.0", "2026-12-27T10:00:00.000Z");
+    const bumped = await marketplaceSourceHash();
+
+    expect(first).toEqual(expect.stringMatching(/^sha256:/u));
+    expect(retimed).toBe(first);
+    expect(bumped).not.toBe(first);
+  });
+
   it("retains established-workspace source-driven marketplace refreshes", async () => {
     const root = await marketplaceFixture("cursor");
     expect((await buildSkillsetResult(root)).ok).toBe(true);
