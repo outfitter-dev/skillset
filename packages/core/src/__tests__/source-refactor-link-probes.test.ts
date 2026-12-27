@@ -54,6 +54,18 @@ describe("source refactor link verification", () => {
       .replace("[unused]: j.md", "[unused]: moved/j.md"));
   });
 
+  test("the same characters inside a link title are left as written, whoever the title belongs to", () => {
+    const body = [
+      "See [chart](chart.md) and [help](https://example.test \"[chart](chart.md)\") and [used].",
+      "",
+      "[used]: https://example.test/used \"[chart](chart.md)\"",
+      "[unused]: https://example.test/unused \"[chart](chart.md)\"",
+      "[other]: other.md \"[chart](chart.md)\"",
+      "",
+    ].join("\n");
+    expect(read(body).text).toBe(body.replace("See [chart](chart.md)", "See [chart](moved/chart.md)").replace("[other]: other.md", "[other]: moved/other.md"));
+  });
+
   test("a document with no candidate is not parsed", () => {
     expect(read("See [out](https://example.test/a.md).\n")).toEqual({ parses: 0, text: "See [out](https://example.test/a.md).\n" });
   });

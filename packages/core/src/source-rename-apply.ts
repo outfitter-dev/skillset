@@ -9,6 +9,7 @@ import { buildSkillsetResult, verifySkillsetResult } from "./build";
 import type { SkillsetOutputStateBlocker } from "./output-state";
 import { compareStrings, resolveInside } from "./path";
 import { renderBuildGraph } from "./render";
+import { withIgnorePolicyOf } from "./render-project-hooks";
 import { loadBuildGraph } from "./resolver";
 import { assertSourceHookBindingsPreserved } from "./source-hook-bindings";
 import { sourceLifecyclePendingAppend } from "./source-lifecycle-ledger";
@@ -163,7 +164,7 @@ export async function planSourceMutationGeneratedEffects(
       currentRendered,
       sourcePlan.operations
     );
-    await inspect.afterSource?.(shadowRoot);
+    await withIgnorePolicyOf(rootPath, async () => inspect.afterSource?.(shadowRoot));
     if (sourcePlan.operations.some((operation) => operation.kind === "move")) {
       assertSourceHookBindingsPreserved(
         currentGraph,
@@ -172,14 +173,14 @@ export async function planSourceMutationGeneratedEffects(
         planError
       );
     }
-    const shadowBuild = await buildSkillsetResult(shadowRoot);
+    const shadowBuild = await withIgnorePolicyOf(rootPath, async () => buildSkillsetResult(shadowRoot));
     if (!shadowBuild.ok) {
       throw planError(
         `projected generated output is blocked; reconcile it before ${action}:\n${describeBlockers(shadowBuild.outputState.blockers)}`
       );
     }
     const nextRendered = shadowBuild.data;
-    await inspect.afterBuild?.(shadowRoot);
+    await withIgnorePolicyOf(rootPath, async () => inspect.afterBuild?.(shadowRoot));
     await assertNoUnmanagedOutputCollisions(
       rootPath,
       currentRendered,

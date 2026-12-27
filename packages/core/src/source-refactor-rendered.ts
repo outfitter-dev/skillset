@@ -8,6 +8,7 @@ import { isPathInside } from "./path";
 import { localDestination } from "./rendered-markdown-links";
 import { rewriteMarkdownLinkTargets } from "./rule-links";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
+import { verifiedLinks } from "./source-refactor-link-probes";
 import { labelOf, pairOutputs, renderedOutputs, type RenderedOutput } from "./source-refactor-outputs";
 import type { SourceRefactorComparison, SourceRefactorLinkRewrite, SourceRefactorMapping, SourceRefactorRefusal } from "./source-refactor-types";
 import { display } from "./source-rename-paths";
@@ -38,7 +39,8 @@ export interface RenderedComparison {
  * Compare each moved file as it is rendered before the change with the same
  * file as it is rendered after, output by output. A Markdown document may
  * differ only in a link destination that the plan lists as rewritten, in a
- * destination or a rendered path reference that still names the same file,
+ * destination or a rendered path reference that still names the same file
+ * (one that reads the same is checked too, because its base has moved),
  * and, for an entry, in the header it gets or loses, the blank lines under it
  * and whitespace at its end. Any other file is compared byte for
  * byte. A difference is refused with the line it is on. A pair that cannot be
@@ -83,6 +85,12 @@ export function compareRenderedDocuments(
     return bytes !== undefined && others !== undefined && Buffer.compare(bytes, others) === 0;
   };
 
+  /** The rendered files a path names before the change: the file itself, or those under a directory. */
+  const named = (path: string): readonly string[] => {
+    if (rendered(sides.before, path) !== undefined || sides.before.described.state !== "observed") return [path];
+    return [...sides.before.described.value.files.keys()].filter((file) => isPathInside(path, file));
+  };
+
   for (const { after, before, from, role, to } of files) {
     for (const { next, old, readers } of pairOutputs(before, after)) {
       const label = labelOf(readers, (old ?? next)?.projectUse === true);
@@ -95,7 +103,7 @@ export function compareRenderedDocuments(
       }
       compared.push({ after: next.path, before: old.path, from: shown(from), targets: label });
       const difference = from.endsWith(".md")
-        ? markdownDifference({ ...old, text: old.text }, { ...next, text: next.text }, role, { linkRewrites, sameFile: sameFile(old, next), to: shown(to) })
+        ? markdownDifference({ ...old, text: old.text }, { ...next, text: next.text }, role, { linkRewrites, named, rendered: (path) => rendered(sides.before, path) !== undefined, sameFile: sameFile(old, next), to: shown(to) })
         : (Buffer.compare(old.content ?? new Uint8Array(), next.content ?? new Uint8Array()) === 0 ? undefined : "its bytes differ");
       if (difference !== undefined) {
         refusals.push({
@@ -110,6 +118,10 @@ export function compareRenderedDocuments(
 
 interface Allowed {
   readonly linkRewrites: readonly SourceRefactorLinkRewrite[];
+  /** The files a path names before the change. */
+  readonly named: (path: string) => readonly string[];
+  /** Whether a path is a rendered file before the change. */
+  readonly rendered: (path: string) => boolean;
   readonly sameFile: (named: string, landed: string) => boolean;
   /** The moved document's path after the plan, as `linkRewrites` names it. */
   readonly to: string;
@@ -132,34 +144,51 @@ function markdownDifference(before: Rendered, after: Rendered, role: SourceRefac
     const line = index === -1 ? left.length : index;
     return `line ${line + 1} of the body reads ${excerpt(oldLines[line])} before and ${excerpt(nextLines[line])} after`;
   }
-  const at = old.targets.findIndex((target, index) => !sameLink(target, next.targets[index] ?? "", before.path, after.path, allowed));
-  return at === -1 ? undefined : `the path ${JSON.stringify(old.targets[at])} becomes ${JSON.stringify(next.targets[at])}, which is neither a link rewrite the plan lists nor the same file after the move`;
+  const at = old.targets.findIndex((target, index) => !sameLink(target, next.targets[index]?.path ?? "", before.path, after.path, allowed));
+  if (at === -1) return undefined;
+  const [from, to] = [old.targets[at]?.path, next.targets[at]?.path];
+  return from === to
+    ? `the path ${JSON.stringify(from)} reads the same but names another file from where the document lands`
+    : `the path ${JSON.stringify(from)} becomes ${JSON.stringify(to)}, which is neither a link rewrite the plan lists nor the same file after the move`;
 }
 
 /** A path reference as the build renders one: `@` and a path from the document to the file. An address or a handle matches too, and is the same on both sides. */
 const REFERENCE = /(?<![\w@])@([\w./-]*[\w-])/gu;
+
+interface Target {
+  /** A link the Markdown parser reads, a rendered path reference, or text that only looks like a link. */
+  readonly kind: "link" | "reference" | "text";
+  readonly path: string;
+}
 
 /**
  * The text with each link destination and each rendered path reference taken
  * out, and what was taken out in order. The match is lexical and the same on
  * both sides: the link rewriter's for a destination, `REFERENCE` for a path.
  */
-function linkFree(body: string): { readonly targets: readonly string[]; readonly text: string } {
-  const targets: string[] = [];
-  const keep = (target: string): string => {
-    targets.push(target);
+function linkFree(body: string): { readonly targets: readonly Target[]; readonly text: string } {
+  const targets: Target[] = [];
+  const { links } = verifiedLinks(body, (target) => target);
+  const keep = (kind: Target["kind"], path: string): string => {
+    targets.push({ kind, path });
     return LINK;
   };
-  const text = rewriteMarkdownLinkTargets(body, keep).replaceAll(REFERENCE, (_, path: string) => `@${keep(path)}`);
+  const text = rewriteMarkdownLinkTargets(body, (path) => keep(links[targets.length] === true ? "link" : "text", path)).replaceAll(REFERENCE, (_, path: string) => `@${keep("reference", path)}`);
   return { targets, text };
 }
 
-function sameLink(old: string, next: string, oldPath: string, nextPath: string, { linkRewrites, sameFile, to }: Allowed): boolean {
-  if (old === next || linkRewrites.some((rewrite) => rewrite.path === to && rewrite.from === old && rewrite.to === next)) return true;
-  // A target may write a destination its own way. It is the same link when it still names the same rendered file.
+function sameLink({ kind, path: old }: Target, next: string, oldPath: string, nextPath: string, allowed: Allowed): boolean {
+  if (old !== next && allowed.linkRewrites.some((rewrite) => rewrite.path === allowed.to && rewrite.from === old && rewrite.to === next)) return true;
   const [oldLocal, nextLocal] = [localDestination(old), localDestination(next)];
-  if (oldLocal === undefined || nextLocal === undefined || suffixOf(old) !== suffixOf(next)) return false;
-  return sameFile(posix.join(posix.dirname(oldPath), oldLocal), posix.join(posix.dirname(nextPath), nextLocal));
+  if (oldLocal === undefined || nextLocal === undefined) return old === next;
+  if (suffixOf(old) !== suffixOf(next)) return false;
+  const from = posix.join(posix.dirname(oldPath), oldLocal);
+  const landed = posix.join(posix.dirname(nextPath), nextLocal);
+  // Text that only looks like a link, or an address, names no file. It is the same when it reads the same.
+  if (old === next && (kind === "text" || (kind === "reference" && !allowed.rendered(from)))) return true;
+  // A target may write a destination its own way, and the same words may name another file from a new place.
+  const files = allowed.named(from);
+  return files.length > 0 && files.every((file) => allowed.sameFile(file, posix.join(landed, posix.relative(from, file))));
 }
 
 const suffixOf = (target: string): string => {

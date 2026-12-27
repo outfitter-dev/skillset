@@ -98,6 +98,26 @@ describe("source refactor rendered text before and after", () => {
     expect(source(await tree(root))).toEqual(source(before));
   });
 
+  test("an extract is refused when a link from a partial would open another file from where the playbook lands", async () => {
+    const plan = await extract({
+      [PARTIAL]: "Read the [table](references/table.md).\n",
+      [PLAYBOOK]: "# Cable pull\n\n{{> stand}}\n",
+      [`${SKILLS}/tune-gears/references/references/table.md`]: "Gear table.\n",
+      [`${SKILLS}/tune-gears/references/cable-pull/references/table.md`]: "Cable table.\n",
+    });
+    expect(plan.refusals.map(({ code }) => code)).toEqual(["rendered-text", "rendered-text"]);
+    expect(of(plan, "rendered-text")[1]).toContain('the path "references/table.md" reads the same but names another file from where the document lands');
+  });
+
+  test("an unchanged link between files that move together, a link to their directory and text that only looks like a link are the same", async () => {
+    const plan = await fold({
+      [PARTIAL]: String.raw`Read [the wheel](../notes/dish.md), [all notes](../notes/), [out](https://example.test/a.md) and \[x](../SKILL.md).` + "\n",
+      [SPOKE]: "# Spoke tension\n\n{{> stand}}\n",
+      [`${SKILLS}/true-wheel/notes/dish.md`]: "Dish.\n",
+    });
+    expect(plan.refusals).toEqual([]);
+  });
+
   test("a target that renders one side only is a task, and nothing is reported as compared for it", async () => {
     const plan = await fold({ [GEARS]: skill("tune-gears", GEARS_DESCRIPTION, GEARS_BODY, "codex: false\n") });
     expect(plan.refusals).toEqual([]);

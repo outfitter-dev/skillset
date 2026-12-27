@@ -2,13 +2,15 @@
 
 import { Parser } from "commonmark";
 
-import { rewriteMarkdownLinkTargets } from "./rule-links";
+import { referenceDefinitionTargets, rewriteMarkdownLinkTargets } from "./rule-links";
 
 /** The Markdown parser the build reads links with. A test passes its own to count the parses. */
 export type MarkdownParse = (body: string) => ReturnType<Parser["parse"]>;
 const parseMarkdownBody: MarkdownParse = (body) => new Parser().parse(body);
 
 export interface VerifiedLinks {
+  /** For each match that has a replacement, in the order the link rewriter meets them, whether the parser reads it as a link. */
+  readonly links: readonly boolean[];
   /** The body with each match the parser reads as a link replaced by what `replacement` returns. */
   readonly rewrite: (replacement: (target: string, rewritten: string) => string) => string;
 }
@@ -46,32 +48,33 @@ export function verifiedLinks(body: string, next: (target: string) => string | u
   });
   const all = Array.from({ length: matches }, (_, index) => index);
   const together = (): readonly boolean[] | undefined => {
-    const links = readProbes(parse(each(numbered)), all.map(numbered));
+    const links = readProbes(parse, each(numbered), all.map(numbered));
     if (links.every(Boolean)) return links;
-    const beside = readProbes(parse(each((index) => (links[index] === true ? numbered(index) : undefined))), all.map(numbered));
-    const rewritten = readProbes(parse(each((index, _, to) => (links[index] === true ? to : numbered(index)))), all.map(numbered));
+    const beside = readProbes(parse, each((index) => (links[index] === true ? numbered(index) : undefined)), all.map(numbered));
+    const rewritten = readProbes(parse, each((index, _, to) => (links[index] === true ? to : numbered(index))), all.map(numbered));
     return all.every((index) => (links[index] === true ? beside[index] === true : rewritten[index] === false)) ? links : undefined;
   };
-  const isLink = matches === 0 ? [] : (together() ?? all.map((wanted) => readProbes(parse(each((index) => (index === wanted ? probe : undefined))), [probe])[0] === true));
-  return { rewrite: (replacement) => each((index, target, rewritten) => (isLink[index] === true ? replacement(target, rewritten) : undefined)) };
+  const isLink = matches === 0 ? [] : (together() ?? all.map((wanted) => readProbes(parse, each((index) => (index === wanted ? probe : undefined)), [probe])[0] === true));
+  return { links: isLink, rewrite: (replacement) => each((index, target, rewritten) => (isLink[index] === true ? replacement(target, rewritten) : undefined)) };
 }
 
 /**
  * Whether the parser reads each probe as a destination: of a link or an
  * image, or of a reference definition, which it takes out of the document
  * whether or not a link uses it. Anywhere else a probe is left in a node's
- * text.
+ * text or title, or sits in the title of a definition no link uses.
  */
-function readProbes(document: ReturnType<Parser["parse"]>, probes: readonly string[]): readonly boolean[] {
+function readProbes(parse: MarkdownParse, body: string, probes: readonly string[]): readonly boolean[] {
   const destinations = new Set<string>();
   const literals: string[] = [];
-  const walker = document.walker();
+  const walker = parse(body).walker();
   for (let event = walker.next(); event !== null; event = walker.next()) {
     if (!event.entering) continue;
-    const { destination, literal, type } = event.node;
+    const { destination, literal, title, type } = event.node;
     if ((type === "link" || type === "image") && typeof destination === "string") destinations.add(destination);
-    if (typeof literal === "string") literals.push(literal);
+    for (const text of [literal, title]) if (typeof text === "string") literals.push(text);
   }
   const text = literals.join("\n");
-  return probes.map((probe) => destinations.has(probe) || !text.includes(probe));
+  const defined = new Set(referenceDefinitionTargets(body));
+  return probes.map((probe) => destinations.has(probe) || (defined.has(probe) && !text.includes(probe)));
 }

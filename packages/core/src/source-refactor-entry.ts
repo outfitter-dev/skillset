@@ -77,7 +77,8 @@ export async function readRefactorEntry(rootPath: string, path: string, operatio
     throw new SourceRefactorPlanError(`${shown} starts with a byte order mark, which keeps the build from reading its frontmatter; remove the mark first`);
   }
   if (operation === "extract") {
-    if (source.text.startsWith("---")) {
+    // Only a line of exactly three dashes opens frontmatter. A longer run is a rule in the text.
+    if (/^---(?:\r|\n|$)/u.test(source.text)) {
       throw new SourceRefactorPlanError(`${shown} has frontmatter of its own, so it is ambiguous which fields the skill should take; remove it first`);
     }
     return { comments: [], firstLine: 1, frontmatter: {}, playbook: source.text, source };

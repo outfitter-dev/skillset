@@ -5,10 +5,11 @@ import childProcess from "node:child_process";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { buildSkillset } from "../build";
+import { createTestGitFixtureRoot, runTestGit } from "../../../../scripts/test-helpers/git-remote";
+import { buildSkillset, verifySkillsetResult } from "../build";
 import { applySourceRefactor, planSourceRefactor } from "../source-refactor";
 import { recoverWorkspaceTransactions } from "../workspace-transaction";
-import { FOLD, SKILLS, TUBE_SKILL, tree, workshop, write } from "./source-refactor-fixture";
+import { FOLD, SKILLS, TUBE_SKILL, WORKSHOP, tree, workshop, write } from "./source-refactor-fixture";
 
 const WHEEL = `${SKILLS}/true-wheel/SKILL.md`;
 
@@ -41,6 +42,24 @@ describe("source refactor preview", () => {
     } finally {
       for (const spy of [spawned, ...unused]) spy.mockRestore();
     }
+  });
+});
+
+describe("source refactor in a repository that ignores its skill roots", () => {
+  test("the automatic SessionStart hooks stay, and the output is current after the write", async () => {
+    const root = await createTestGitFixtureRoot("skillset-source-refactor-hooks-");
+    await runTestGit(root, "init", "-q");
+    await write(root, { ...WORKSHOP, ".gitignore": ".claude/skills/\n.agents/skills/\n" });
+    await buildSkillset(root);
+    const settings = join(root, ".claude/settings.json");
+    const before = await readFile(settings, "utf8");
+    expect(before).toContain("hooks run session-start");
+    const plan = await planSourceRefactor({ ...FOLD, rootPath: root });
+    expect(plan.refusals).toEqual([]);
+    expect(plan.isolation?.rebuildIdentical).toBe(true);
+    await applySourceRefactor({ ...FOLD, reviewed: plan.digest, rootPath: root });
+    expect(await readFile(settings, "utf8")).toBe(before);
+    expect((await verifySkillsetResult(root)).ok).toBe(true);
   });
 });
 

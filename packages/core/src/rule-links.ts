@@ -72,6 +72,11 @@ export function rewriteMarkdownLinkTargets(body: string, rewrite: (target: strin
   );
 }
 
+/** The targets of the reference definitions `rewriteMarkdownLinkTargets` recognizes, code included. */
+export function referenceDefinitionTargets(body: string): readonly string[] {
+  return [...body.matchAll(REFERENCE_DEFINITION)].flatMap(([, , target]) => (target === undefined ? [] : [target]));
+}
+
 function rebaseTarget(target: string, scopeDir: string, outputDir: string): string | undefined {
   if (!isRelativeLinkTarget(target)) return undefined;
   const suffixIndex = target.search(/[?#]/u);

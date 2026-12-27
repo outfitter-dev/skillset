@@ -1,4 +1,5 @@
 import { readFile, stat } from "./workspace-fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile as execFileCallback } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -385,6 +386,17 @@ async function assertNoLegacyClaudeSessionStart(rootPath: string, projectRoot: s
   }
 }
 
+const ignorePolicyRoot = new AsyncLocalStorage<string>();
+
+/**
+ * Render a copy of a workspace with the ignore rules of the workspace itself.
+ * A disposable copy has no repository, so Git would call every output root
+ * tracked there and `auto` would take the hooks out.
+ */
+export function withIgnorePolicyOf<T>(rootPath: string, render: () => Promise<T>): Promise<T> {
+  return ignorePolicyRoot.run(rootPath, render);
+}
+
 async function automaticPlacementEnabled(
   graph: BuildGraph,
   placements: readonly HookPlacement[],
@@ -414,7 +426,7 @@ function lockRecordsPlacements(placements: readonly HookPlacement[], previousLoc
 async function outputRootIsIgnored(graph: BuildGraph, path: string): Promise<boolean> {
   try {
     await execFile("git", ["check-ignore", "-q", "--no-index", "--", `${path.replace(/\/$/, "")}/`], {
-      cwd: graph.rootPath,
+      cwd: ignorePolicyRoot.getStore() ?? graph.rootPath,
       env: gitSafeEnv(),
     });
     return true;

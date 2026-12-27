@@ -68,6 +68,8 @@ describe("source refactor bytes", () => {
     await unplannable(root, { ...cable, rootPath: root }, "has frontmatter of its own, so it is ambiguous which fields the skill should take");
     const ruled = await workshop({ [PLAYBOOK]: "# Cable pull\n\n---\n\nPull.\n" });
     expect((await planSourceRefactor({ ...cable, rootPath: ruled })).state).toBe("ready");
+    const opened = await workshop({ [PLAYBOOK]: "----\n\n# Cable pull\n" });
+    expect((await planSourceRefactor({ ...cable, rootPath: opened })).state).toBe("ready");
   });
 });
 
