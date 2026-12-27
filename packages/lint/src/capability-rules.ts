@@ -79,10 +79,10 @@ export const matchCondition = (
   });
 
 /**
- * The least `max` that a unit passes, for a rule that has one. It has a reason
- * and no value when it depends on something that could not be read.
+ * The least `max` that a unit passes, for a rule that has one. It has no
+ * value, and says why, when the answer there rests on something that is not there.
  */
-export type LintCutoff = { readonly ruleId: LintRuleId; readonly unit: string } & ({ readonly reason: string } | { readonly value: number });
+export type LintCutoff = { readonly ruleId: LintRuleId; readonly unit: string } & ({ readonly unsettled: Pick<LintSkip, "detail" | "reason"> } | { readonly value: number });
 
 interface Judgement {
   readonly coverage: LintRuleCoverage;
@@ -263,8 +263,8 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
     const rendered = matches.length === 0
       ? leaves.every((leaf) => lintWhenInput(subject, leaf).phase === "rendered")
       : matches.some(({ source }) => source.phase === "rendered");
-    const { limit, unread } = result;
-    if (unread !== undefined) cutoffs.push({ reason: unread, ruleId, unit: unit.id });
+    const { limit, unsettled } = result;
+    if (unsettled !== undefined) cutoffs.push({ ruleId, unit: unit.id, unsettled: { detail: unsettled.reason, reason: unsettled.state } });
     else if (typeof limit?.value === "number") cutoffs.push({ ruleId, unit: unit.id, value: limit.value });
     const heading = matches.flatMap(({ source, value }) => typeof value === "object" && source.phase === "source" ? [value] : [])[0];
     const contributors = limit === undefined || limit.source.phase === "source" ? [] : contributorsTo(set, unit, limit.source);

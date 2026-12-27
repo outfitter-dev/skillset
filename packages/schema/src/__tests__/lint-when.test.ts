@@ -230,9 +230,17 @@ test("the limit is the value that a higher max has to reach", () => {
   // The first ends with a limit of 9, and nothing ends the second.
   expect(limitOf({ all: [lines, files, LONG] }, values)).toBe(9);
   expect(limitOf({ any: [files, LONG] }, values)).toBeUndefined();
-  // What could not be read may be larger, unless something else holds the condition anyway.
+  // The answer at that value can rest on one that is not there, unless something else holds the condition anyway.
   const rendered = { bodyLines: UNKNOWN, fileCount: seen(9) };
-  expect(judge({ any: [files, lines] }, rendered, 5)).toMatchObject({ limit: { value: 9 }, unread: "the render failed" });
-  expect(judge(files, { fileCount: [seen(9), UNKNOWN] }, 5)).toMatchObject({ limit: { value: 9 }, unread: "the render failed" });
-  expect(judge({ any: [files, lines, LONG] }, rendered, 5)).not.toHaveProperty("unread");
+  expect(judge({ any: [files, lines] }, rendered, 5)).toMatchObject({ limit: { value: 9 }, unsettled: { reason: "the render failed", state: "unavailable" } });
+  expect(judge(files, { fileCount: [seen(9), UNKNOWN] }, 5)).toMatchObject({ limit: { value: 9 }, unsettled: { reason: "the render failed", state: "unavailable" } });
+  expect(judge({ any: [files, lines, LONG] }, rendered, 5)).not.toHaveProperty("unsettled");
+  const license: LintWhen = { equals: "MIT", property: "license" };
+  const either: LintWhen = { any: [files, license] };
+  const unlicensed = { bodyLines: seen(7), fileCount: seen(9), license: ABSENT };
+  expect(judge(either, unlicensed, 5)).toMatchObject({ limit: { value: 9 }, unsettled: ABSENT });
+  // A part of `all` that passes first settles the rest.
+  expect(judge({ all: [either, lines] }, unlicensed, 5)).toMatchObject({ limit: { value: 7 } });
+  expect(judge({ all: [either, lines] }, unlicensed, 5)).not.toHaveProperty("unsettled");
+  expect(judge({ all: [either, lines] }, { ...unlicensed, bodyLines: seen(40) }, 5)).toMatchObject({ limit: { value: 9 }, unsettled: ABSENT });
 });

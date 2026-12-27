@@ -135,7 +135,7 @@ async function judge(draft: LintDraftSource, { digest, omitted, rootPath: copy }
     const inWordsOf = (skip: LintSkip): LintSkip => skip.detail === undefined ? skip : { ...skip, detail: inWords(skip.detail) };
     const unmeasured = [
       ...(values.report.coverage.find((entry) => entry.ruleId === ruleId)?.skipped ?? []).filter(({ reason }) => reason === "unavailable" || reason === "absent"),
-      ...cutoffs.flatMap((cutoff): readonly LintSkip[] => "reason" in cutoff ? [{ detail: cutoff.reason, reason: "unavailable", unit: cutoff.unit }] : []),
+      ...cutoffs.flatMap((cutoff): readonly LintSkip[] => "unsettled" in cutoff ? [{ ...cutoff.unsettled, unit: cutoff.unit }] : []),
     ].filter(({ unit }) => !coverage.skipped.some((skip) => skip.unit === unit));
     return [{
       ...coverage,

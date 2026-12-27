@@ -228,17 +228,21 @@ export interface LintWhenMatch<Source> {
  * rests on a value that does not exist, and `unavailable` on one that could
  * not be read. Neither is a pass or a finding.
  */
-type LintWhenResult<Source> =
-  | {
-      /** The value a higher `max` has to reach before the unit passes. A condition that no `max` can turn has none. */
-      readonly limit?: LintWhenMatch<Source>;
-      readonly matches: readonly LintWhenMatch<Source>[];
-      readonly state: "true";
-      /** Why a higher `max` may have to reach more than `limit`: a value it depends on could not be read. */
-      readonly unread?: string;
-    }
-  | { readonly reason: string; readonly state: "absent" | "unavailable" }
-  | { readonly state: "false" };
+type LintWhenResult<Source> = LintWhenTrue<Source> | LintWhenUnsettled | { readonly state: "false" };
+
+interface LintWhenUnsettled {
+  readonly reason: string;
+  readonly state: "absent" | "unavailable";
+}
+
+interface LintWhenTrue<Source> {
+  /** The value a higher `max` has to reach before the unit passes. A condition that no `max` can turn has none. */
+  readonly limit?: LintWhenMatch<Source>;
+  readonly matches: readonly LintWhenMatch<Source>[];
+  readonly state: "true";
+  /** Why the unit may not pass at `limit`: the answer there rests on a value that is not there. */
+  readonly unsettled?: LintWhenUnsettled;
+}
 
 const matchesIn = (leaf: LintWhenLeaf, max: number | undefined, value: number | string | readonly LintHeading[]): readonly Value[] => {
   if (leaf.fact !== undefined) {
@@ -273,7 +277,7 @@ const judgeLeaf = <Source>(leaf: LintWhenLeaf, max: number | undefined, readings
   }
   if (matches.length > 0) {
     const limit = leaf.fact !== undefined && comparisonOf(leaf).limit === "max" ? farthest(matches, "largest") : undefined;
-    return { ...(limit === undefined ? {} : { limit, ...(unknown === undefined ? {} : { unread: unknown.reason }) }), matches, state: "true" };
+    return { ...(limit === undefined ? {} : { limit, ...(unknown === undefined ? {} : { unsettled: unknown }) }), matches, state: "true" };
   }
   if (unknown !== undefined) return unknown;
   return observed ? { state: "false" } : { reason: reasons.absent ?? "nothing measures it", state: "absent" };
@@ -297,24 +301,37 @@ export const evaluateLintWhen = <Source>(
     if (inner.state === "true") return { state: "false" };
     return inner.state === "false" ? { matches: [], state: "true" } : inner;
   }
-  const [parts, decisive] = when.all !== undefined ? [when.all, "false"] as const : [when.any, "true"] as const;
-  const results = parts.map((part) => evaluateLintWhen(part, max, read));
-  const decided = results.filter((result) => result.state === decisive);
-  // The first part to pass ends `all`, and the last one ends `any`.
-  if (decided.length > 0) return decisive === "false" ? { state: "false" } : heldBy(decided, "largest", results.find(({ state }) => state === "unavailable"));
-  const open = results.find(({ state }) => state === "unavailable") ?? results.find(({ state }) => state === "absent");
-  if (open !== undefined) return open;
-  return decisive === "true" ? { state: "false" } : heldBy(results, "smallest");
+  const results = (when.all ?? when.any).map((part) => evaluateLintWhen(part, max, read));
+  const held = results.flatMap((result) => result.state === "true" ? [result] : []);
+  const unsettled = results.flatMap((result) => result.state === "absent" || result.state === "unavailable" ? [result] : []);
+  const open = unsettled.find(({ state }) => state === "unavailable") ?? unsettled[0];
+  if (when.all === undefined) return held.length > 0 ? heldByAny(held, open) : open ?? { state: "false" };
+  return results.some(({ state }) => state === "false") ? { state: "false" } : open ?? heldByAll(held);
 };
 
-const heldBy = <Source>(results: readonly LintWhenResult<Source>[], which: "largest" | "smallest", open?: LintWhenResult<Source>): LintWhenResult<Source> => {
-  const held = results.flatMap((result) => result.state === "true" ? [result] : []);
+/** One part of `any` that no limit can turn, or that is not settled, leaves the whole of it so. */
+const heldByAny = <Source>(held: readonly LintWhenTrue<Source>[], open: LintWhenUnsettled | undefined): LintWhenTrue<Source> => {
   const limits = held.flatMap(({ limit }) => limit ?? []);
-  // One part of `any` that no limit can turn holds the whole of it.
-  const limit = which === "largest" && limits.length < held.length ? undefined : farthest(limits, which);
-  const unread = held.find((result) => result.unread !== undefined)?.unread ?? (open !== undefined && "reason" in open ? open.reason : undefined);
-  return { ...(limit === undefined ? {} : { limit, ...(unread === undefined ? {} : { unread }) }), matches: held.flatMap(({ matches }) => matches), state: "true" };
+  const limit = limits.length < held.length ? undefined : farthest(limits, "largest");
+  return heldAt(held, limit, held.find(({ unsettled }) => unsettled !== undefined)?.unsettled ?? open);
 };
+
+/** The first part of `all` to pass settles it, whatever the others rest on. */
+const heldByAll = <Source>(held: readonly LintWhenTrue<Source>[]): LintWhenTrue<Source> => {
+  const limit = farthest(held.flatMap((part) => part.limit ?? []), "smallest");
+  const first = held.filter((part) => limit !== undefined && part.limit?.value === limit.value);
+  return heldAt(held, limit, first.every(({ unsettled }) => unsettled !== undefined) ? first[0]?.unsettled : undefined);
+};
+
+const heldAt = <Source>(
+  held: readonly LintWhenTrue<Source>[],
+  limit: LintWhenMatch<Source> | undefined,
+  unsettled: LintWhenUnsettled | undefined
+): LintWhenTrue<Source> => ({
+  ...(limit === undefined ? {} : { limit, ...(unsettled === undefined ? {} : { unsettled }) }),
+  matches: held.flatMap(({ matches }) => matches),
+  state: "true",
+});
 
 const farthest = <Source>(matches: readonly LintWhenMatch<Source>[], which: "largest" | "smallest"): LintWhenMatch<Source> | undefined =>
   matches.toSorted((left, right) => (Number(left.value) - Number(right.value)) * (which === "smallest" ? 1 : -1))[0];
