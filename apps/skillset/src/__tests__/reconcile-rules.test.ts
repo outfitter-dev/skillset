@@ -173,3 +173,19 @@ test("SET-566: the check report does not offer to undo a source edit that is not
   expect(report.drift.changed).toContain(".claude/rules/testing.md");
   expect(JSON.stringify(report.sourceSuggestions ?? [])).not.toContain('"patch"');
 });
+
+test("SET-566: Claude project instructions map back to a native root AGENTS.md", async () => {
+  const root = await createTestFixtureRoot("skillset-reconcile-native-");
+  await Bun.write(
+    join(root, "skillset.yaml"),
+    "skillset:\n  name: native\nworkspace:\n  nativeAgents: true\ncompile:\n  targets: [claude]\n"
+  );
+  const authored = "# Root\n\nRead [guide](docs/guide.md).\n\nKeep {{literal}} braces.\n";
+  await writeFile(join(root, "AGENTS.md"), authored);
+  await buildSkillset(root);
+  const path = join(root, ".claude/CLAUDE.md");
+  await writeFile(path, `${await readFile(path, "utf8")}\nAdded.\n`);
+  const report = await reconcileManagedPath(root, ".claude/CLAUDE.md", { choice: "output", write: true });
+  expect(report.outputResolution.patch).toContain("+++ b/AGENTS.md\n");
+  expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe(`${authored}\nAdded.\n`);
+});
