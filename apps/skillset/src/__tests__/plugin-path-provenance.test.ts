@@ -363,11 +363,11 @@ test("marketplace hashes sort prefix siblings by logical config path", async () 
   ).toEqual([
     [
       "chatgpt-marketplace",
-      "sha256:710c0ccd90f041cc5eaaa3d2e73c4092e7496bce1b62c609d2f0734500a18ba3",
+      "sha256:bbda61c07393eb3c016c191e42cbe9d72fb6c706ca6b5a3f7565a2b4b7dc7e3b",
     ],
     [
       "claude-marketplace",
-      "sha256:bee78f622bf582c66087ce58e822e597f5752a7220a488c20a11dd8744cea0f4",
+      "sha256:8a8fcb7e21eae365308ccaae6c54db98df0fb207251544437382636c5162c7f6",
     ],
   ]);
 });

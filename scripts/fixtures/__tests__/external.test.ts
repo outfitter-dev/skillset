@@ -219,7 +219,9 @@ test("runExternalRepo adopts a marketplace-shaped repo in place and reports roun
     ["build", true],
     ["purity", true],
     ["compare", true],
+    ["compare", true],
   ]);
+  expect(report.stages.at(-1)?.detail).toStartWith("repeat adoption: ");
   expect(report.ok).toBe(true);
   expect(await readFile(join(clone, "AGENTS.md"), "utf8")).toBe(marketplaceFiles()["AGENTS.md"]!);
   expect(await Bun.file(join(clone, ".skillset/rules/agents.md")).exists()).toBe(false);
@@ -327,6 +329,7 @@ test("runExternalRepo passes when re-run on the same clone", async () => {
     ["lint", true],
     ["build", true],
     ["purity", true],
+    ["compare", true],
     ["compare", true],
   ]);
 });

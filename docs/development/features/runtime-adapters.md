@@ -77,6 +77,8 @@ Each entry in `fixtures/external/repos.yaml` pins an `expect` block: `result: pa
 
 Each round trip sorts the files that differ from the original into four classes. `mode-only` files have the same bytes and a different mode. `formatting` files match once line endings, trailing spaces and the final newline are normalized, or are JSON that parses to the same value. `frontmatter-only` files are Markdown whose body matches after that normalization. Everything else is `content`, which a reviewer still has to explain. The saved evidence reports only the counts. On their own the classes do not pass or fail a fixture. An `expect` block may also pin them under `differences`, as a count for each class, such as `content: 1`. A class it leaves out is pinned at zero. When a pinned run's counts move, the run drifts, so a known-good baseline cannot quietly gain a new `content` difference.
 
+Every fixture whose isolated build succeeds is then adopted a second time from a clean start. The harness compares `skillset.yaml`, `.skillset/` outside its cache, and the isolated build with the first adoption, byte for byte and with file modes. The only normalization is the `updatedAt` time that `.skillset/changes/state.json` records for each scope, because it says when adoption ran rather than what it produced. Any other difference adds a failed `compare` entry headed `repeat adoption not deterministic` that names the changed files.
+
 ## Troubleshooting
 
 - A runtime mistakenly accepted by `compile.targets` is a boundary violation; add a runtime record or adapter instead of expanding provider configuration.

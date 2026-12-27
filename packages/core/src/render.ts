@@ -3204,7 +3204,7 @@ async function hashMarketplaceSource(
   target: TargetName
 ): Promise<string> {
   const hash = createHash("sha256");
-  hash.update(`skillset-${target === "codex" ? LEGACY_CHATGPT_BUNDLE_SEGMENT : target}-marketplace-source-v1\0`);
+  hash.update(`skillset-${target === "codex" ? LEGACY_CHATGPT_BUNDLE_SEGMENT : target}-marketplace-source-v2\0`);
   const paths = [graph.rootConfigPath, ...graph.plugins.map((plugin) => plugin.configPath)]
     .map((path) => ({ path, key: logicalDiagnosticPath(graph.rootPath, path) }))
     .sort((left, right) => compareStrings(left.key, right.key));
@@ -3216,8 +3216,22 @@ async function hashMarketplaceSource(
       : await readFile(path));
     hash.update("\0");
   }
-  hash.update(JSON.stringify(graph.releaseState));
+  hash.update(JSON.stringify(marketplaceReleaseFacts(graph)));
   return `sha256:${hash.digest("hex")}`;
+}
+
+/**
+ * The release facts a marketplace catalog renders: each scope's version and
+ * whether it was removed. The scope's `updatedAt` is when a change event ran,
+ * not what the catalog says, so hashing it would make the same source hash
+ * differently on every adoption or refresh.
+ */
+function marketplaceReleaseFacts(
+  graph: BuildGraph
+): readonly (readonly [string, string, boolean])[] {
+  return Object.entries(graph.releaseState.scopes)
+    .map(([scope, state]) => [scope, state.version, state.removed === true] as const)
+    .sort((left, right) => compareStrings(left[0], right[0]));
 }
 
 /** Directories at the top of the source root that hold records, not source. */
