@@ -6,8 +6,9 @@ import { dirname, relative, resolve } from "node:path";
 
 import { isPathInside } from "./path";
 import { localDestination } from "./rendered-markdown-links";
-import { encodeLinkPath, isRelativeLinkTarget, rewriteMarkdownLinkTargets } from "./rule-links";
+import { encodeLinkPath, isRelativeLinkTarget } from "./rule-links";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
+import { verifiedLinks } from "./source-refactor-link-probes";
 import type { SourceRefactorLinkRewrite, SourceRefactorRefusal } from "./source-refactor-types";
 import { display, toPosix } from "./source-rename-paths";
 
@@ -26,7 +27,7 @@ export interface RefactorLinkDocument {
 
 export interface RefactorLinks {
   readonly refusals: readonly SourceRefactorRefusal[];
-  /** Text with each rewritten destination taken out, so a later scan for plain mentions does not count a link twice. */
+  /** Text with each destination of a link to a moved file taken out, rewritten or not, so a later scan for plain mentions does not count a working link. */
   readonly residues: ReadonlyMap<string, string>;
   readonly rewrites: readonly SourceRefactorLinkRewrite[];
   /** Rewritten text by the path the document is read from. Only documents that changed are listed. */
@@ -79,14 +80,14 @@ export function planRefactorLinks(
       if (destination === undefined || !linked.has(resolved)) return undefined;
       const plain = encodeLinkPath(toPosix(relative(dirname(to), destination)));
       // A destination written with `./` keeps it, so an extract gives back what a fold was given.
-      const rewritten = `${path.startsWith("./") && !plain.startsWith(".") ? "./" : ""}${plain}${suffix}`;
-      return rewritten === target ? undefined : rewritten;
+      return `${path.startsWith("./") && !plain.startsWith(".") ? "./" : ""}${plain}${suffix}`;
     };
     const verified = verifiedLinks(body, next);
     const rewrittenBody = verified.rewrite((target, rewritten) => {
-      rewrites.push({ from: target, path: display(rootPath, to), to: rewritten });
+      if (rewritten !== target) rewrites.push({ from: target, path: display(rootPath, to), to: rewritten });
       return rewritten;
     });
+    // A link that keeps its destination follows its file as well, so it is no plain mention either.
     residues.set(from, verified.rewrite(() => ""));
     if (rewrittenBody !== body) texts.set(from, `${head}${rewrittenBody}`);
 
@@ -154,51 +155,6 @@ function sharedResources({ host, operation, skill, skillDir }: RefactorEndpoints
       return resource === undefined || shared(resource) ? undefined : resource.targetPath;
     },
   };
-}
-
-/**
- * The link rewriter finds destinations by pattern, outside code. Text it
- * matches is not always a link: an escaped bracket, an HTML comment and an
- * HTML block hold the same characters. Each match is therefore tried alone
- * with a probe destination, and only a match the Markdown parser then reads
- * as a link, an image or a reference definition is rewritten. The rest is
- * left as written.
- */
-function verifiedLinks(body: string, next: (target: string) => string | undefined): {
-  readonly rewrite: (replacement: (target: string, rewritten: string) => string) => string;
-} {
-  let probe = "skillsetrefactorprobe";
-  while (body.includes(probe)) probe = `x${probe}`;
-  const each = (choose: (index: number, target: string, rewritten: string) => string | undefined): string => {
-    let index = 0;
-    return rewriteMarkdownLinkTargets(body, (target) => {
-      const rewritten = next(target);
-      return rewritten === undefined ? undefined : choose(index++, target, rewritten);
-    });
-  };
-  let matches = 0;
-  each(() => {
-    matches += 1;
-    return undefined;
-  });
-  const isLink = Array.from({ length: matches }, (_, wanted) => readAsLink(each((index) => (index === wanted ? probe : undefined)), probe));
-  return { rewrite: (replacement) => each((index, target, rewritten) => (isLink[index] === true ? replacement(target, rewritten) : undefined)) };
-}
-
-/**
- * Whether the parser reads `probe` as a destination: of a link or an image,
- * or of a reference definition, which it takes out of the document whether or
- * not a link uses it. Anywhere else the probe is left in a node's text.
- */
-function readAsLink(body: string, probe: string): boolean {
-  let literal = false;
-  const walker = new Parser().parse(body).walker();
-  for (let event = walker.next(); event !== null; event = walker.next()) {
-    if (!event.entering) continue;
-    if ((event.node.type === "link" || event.node.type === "image") && event.node.destination === probe) return true;
-    literal ||= event.node.literal?.includes(probe) === true;
-  }
-  return !literal;
 }
 
 /** Link and image destinations in document order, as the build's Markdown parser reads them. */

@@ -41,6 +41,7 @@ export interface SourceRefactorRefusal {
     | "pending-change"
     | "plugin-reference"
     | "preprocessing"
+    | "rendered-text"
     | "resources"
     | "skill-syntax";
   readonly message: string;
@@ -101,6 +102,23 @@ export interface SourceRefactorLinkRewrite {
   /** The document that holds the link, at the path it has after the plan. */
   readonly path: string;
   readonly to: string;
+}
+
+/**
+ * One moved file whose render before the change was compared with its render
+ * after it, for one output. It says what was compared and no more: a pair that
+ * differs by more than the plan shows is a `rendered-text` refusal, and a pair
+ * that could not be formed is a task.
+ */
+export interface SourceRefactorComparison {
+  /** The rendered file after the change. */
+  readonly after: string;
+  /** The rendered file before the change. */
+  readonly before: string;
+  /** The source file, at the path it has before the plan. */
+  readonly from: string;
+  /** Who reads the output: target names, and a standard profile where one is rendered. */
+  readonly targets: string;
 }
 
 /** A source file the plan read whole. The digest covers its mode and a hash of its raw bytes. */
@@ -180,14 +198,16 @@ export interface SourceRefactorPlan {
   readonly rationale: readonly string[];
   readonly refusals: readonly SourceRefactorRefusal[];
   readonly removeEmptyParents: true;
+  /** Each moved file and output whose rendered text was compared before and after. Empty when the changed source did not render. */
+  readonly renderedComparisons: readonly SourceRefactorComparison[];
   readonly replay: SourceRefactorReplay;
   /** The identity of each file the plan moves. The write checks it again on the file it has secured, before the file lands. */
   /** The destination's `SKILL.md` as it was read. It is not written, and the write is undone if it changed. */
   readonly readOnlyInputs: readonly { readonly content: string; readonly path: string }[];
   readonly sourceTreeIdentities: readonly { readonly hash: string; readonly path: string }[];
   /**
-   * `applied` means the source is absent and the destination exists, so there
-   * is nothing to do. It does not say which command wrote the destination.
+   * `applied` means the source is absent or holds no file and the destination
+   * exists, so there is nothing to do. It does not say which command wrote the destination.
    */
   readonly state: "applied" | "ready" | "refused";
   /** Work the plan leaves to a person. None of it is written. */

@@ -4,6 +4,7 @@ import { compareStrings } from "./path";
 import { rewritePreprocessReferences } from "./preprocess";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
 import { skillOnlySyntax, unsettledSyntax, type RefactorEntry } from "./source-refactor-entry";
+import type { RenderedOutput } from "./source-refactor-outputs";
 import type { SourceRefactorRefusal } from "./source-refactor-types";
 import { display, pluginForPath } from "./source-rename-paths";
 import type { BuildGraph, JsonRecord, SourceResource } from "./types";
@@ -121,4 +122,50 @@ export function skillSyntaxTasks(rootPath: string, endpoints: RefactorEndpoints,
     ? `${shown} has ${text} on line ${line}, which is a positional argument or an amount of money; check that the step reads the same in ${home}`
     : `${shown} has ${text} on line ${line}, inside another code block; the Markdown parser reads it as that block's text, so the plan does not refuse it. Check that Claude does not run it ${endpoints.operation === "fold" ? "today" : "once the file is a SKILL.md"}`
   );
+}
+
+const lineCount = (text: string): number => text.split(/\r\n|\r|\n/u).length - 1;
+
+/**
+ * The same two scans on the entry as each target renders it, before the
+ * change and after. A partial or a variable is expanded there, so a command or
+ * a placeholder it brings in is found although the authored text does not
+ * show it. What the authored text shows is reported from the source and is
+ * left out here, and a render after the change adds only what no render
+ * before it showed. A line is a line of the rendered file.
+ */
+export function renderedSyntax(
+  rootPath: string,
+  endpoints: RefactorEndpoints,
+  entry: RefactorEntry,
+  sides: { readonly after: readonly RenderedOutput[]; readonly before: readonly RenderedOutput[] }
+): { readonly refusals: readonly SourceRefactorRefusal[]; readonly tasks: readonly string[] } {
+  const shown = display(rootPath, endpoints.files.find(({ role }) => role === "entry")?.from ?? endpoints.playbookPath);
+  const known = new Set([...skillOnlySyntax(entry), ...unsettledSyntax(entry)].map(({ text }) => text));
+  const refused = new Map<string, string[]>();
+  const tasks: string[] = [];
+  const scan = (outputs: readonly RenderedOutput[]): readonly string[] => outputs.flatMap(({ head, label, path, text }) => {
+    if (text === undefined) return [];
+    const rendered = { firstLine: lineCount(head) + 1, frontmatter: entry.frontmatter, playbook: text };
+    const run = skillOnlySyntax(rendered).filter((one) => !known.has(one.text));
+    const unsettled = unsettledSyntax(rendered).filter((one) => !known.has(one.text));
+    const found = run.map((one) => `${one.text} on line ${one.line}`).join(", ");
+    if (found !== "") refused.set(found, [...(refused.get(found) ?? []), `${path} (${label})`]);
+    for (const one of unsettled) {
+      tasks.push(`${path} (${label}), rendered from ${shown}, has ${one.text} on line ${one.line}, which the authored text does not show; check that the step reads the same once the file ${endpoints.operation === "fold" ? "is a reference file" : "is a SKILL.md"}`);
+    }
+    return [...run, ...unsettled].map((one) => one.text);
+  });
+  // What the renders before the change showed is known by the time the renders after it are read.
+  for (const text of scan(sides.before)) known.add(text);
+  scan(sides.after);
+  return {
+    refusals: [...refused].map(([found, files]) => ({
+      code: "skill-syntax" as const,
+      message: `${files.join(", ")}, rendered from ${shown}, ${files.length === 1 ? "has" : "have"} ${found}, which the authored text does not show: a partial or a variable brings it in. ${endpoints.operation === "fold"
+        ? "Claude fills these in or runs them only in a skill's own SKILL.md, so in a reference file they would stay as written"
+        : "In a reference file these are plain text, and Claude would fill them in or run them once the file is a SKILL.md"}. Reword the included text so it needs no placeholder and no command first`,
+    })),
+    tasks,
+  };
 }

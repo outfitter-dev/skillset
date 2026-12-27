@@ -1,7 +1,7 @@
 /* eslint-disable unicorn/import-style -- Named path helpers keep assertions compact. */
 
 import { describe, expect, test } from "bun:test";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { verifySkillsetResult } from "../build";
@@ -64,6 +64,31 @@ describe("source refactor of a skill with several companion directories", () => 
       "SKILL.md", "assets", "assets/rim", "assets/rim/profile.txt", "references", "references/spoke-tension.md", "scripts", "scripts/measure.sh",
     ]);
     await expect(verifySkillsetResult(root)).resolves.toMatchObject({ ok: true });
+  });
+});
+
+describe("source refactor of a skill with an empty directory", () => {
+  test("a fold leaves the directory it did not empty, and the same fold run again has nothing to do", async () => {
+    const root = await workshop();
+    await mkdir(join(root, SKILLS, "true-wheel/notes/later"), { recursive: true });
+    const plan = await planSourceRefactor({ ...FOLD, rootPath: root });
+    await applySourceRefactor({ ...FOLD, reviewed: plan.digest, rootPath: root });
+    expect((await readdir(join(root, SKILLS, "true-wheel"), { recursive: true })).toSorted()).toEqual(["notes", "notes/later"]);
+
+    const folded = await tree(root);
+    const again = await planSourceRefactor({ ...FOLD, rootPath: root });
+    expect(again).toMatchObject({ rationale: [`${FOLD.from} is absent or holds no file, and ${FOLD.to} exists, so there is nothing to do.`], state: "applied" });
+    await expect(applySourceRefactor({ ...FOLD, reviewed: plan.digest, rootPath: root })).resolves.toMatchObject({ applied: true, writtenPaths: [] });
+    expect(await tree(root)).toEqual(folded);
+  });
+
+  test("a source that still holds a file beside a destination that exists is not taken for a written plan", async () => {
+    const root = await workshop();
+    const plan = await planSourceRefactor({ ...FOLD, rootPath: root });
+    await applySourceRefactor({ ...FOLD, reviewed: plan.digest, rootPath: root });
+    await mkdir(join(root, SKILLS, "true-wheel/notes"), { recursive: true });
+    await writeFile(join(root, SKILLS, "true-wheel/notes/later.txt"), "later\n");
+    await expect(planSourceRefactor({ ...FOLD, rootPath: root })).rejects.toThrow(`destination already exists: ${FOLD.to}`);
   });
 });
 

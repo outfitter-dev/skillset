@@ -5,7 +5,7 @@ import { lstat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { validateSlug } from "./path";
-import { ENTRY_FILE, mappedFiles, type RefactorFile } from "./source-refactor-files";
+import { ENTRY_FILE, holdsFile, mappedFiles, type RefactorFile } from "./source-refactor-files";
 import { SourceRefactorPlanError } from "./source-refactor-types";
 import type { SourceRefactorKind } from "./source-refactor-types";
 import {
@@ -48,7 +48,12 @@ export interface RefactorEndpoints {
 export const skillSelector = (plugin: SourcePlugin | undefined, id: string): string =>
   plugin === undefined ? selectorForStandaloneSkill(id) : selectorForPluginSkill(plugin.id, id);
 
-/** `applied` when the source is gone and the destination is there, which is how a written plan looks. */
+/**
+ * `applied` when the source is gone and the destination is there, which is how
+ * a written plan looks. A source directory that holds no file counts as gone:
+ * a write moves files and removes the directories it empties, so a directory
+ * that was empty before it is left behind.
+ */
 export async function refactorAlreadyApplied(
   rootPath: string,
   graph: BuildGraph,
@@ -56,7 +61,7 @@ export async function refactorAlreadyApplied(
 ): Promise<boolean> {
   const fromPath = await futureContainedPath(rootPath, request.from, "from");
   const toPath = await futureContainedPath(rootPath, request.to, "to");
-  if ((await pathExists(fromPath)) || !(await pathExists(toPath))) return false;
+  if ((await holdsFile(fromPath)) || !(await pathExists(toPath))) return false;
   return request.operation === "fold"
     ? hostOfPlaybook(graph, toPath) !== undefined
     : liveSkillAt(graph, toPath) !== undefined;

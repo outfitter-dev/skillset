@@ -181,4 +181,15 @@ describe("source refactor extract", () => {
     expect(renamed.state).toBe("ready");
     expect(dirname(renamed.mapping[0]?.to ?? "")).toBe(`${SKILLS}/true-wheel-two`);
   });
+
+  test("a node_modules directory inside the files to move is named, because the disposable workspace does not copy it", async () => {
+    const folded = await workshop({ [`${SKILLS}/true-wheel/scripts/node_modules/gauge/index.js`]: "module.exports = 0.3;\n" });
+    await refusedEach(folded, [
+      [FOLD, `${SKILLS}/true-wheel/scripts/node_modules is a node_modules directory inside the files to move; the disposable workspace the plan compiles in does not copy installed dependencies, so the change cannot be compiled. Remove the directory, or move it out of the skill, first`],
+    ]);
+    const extracted = await workshop({ ...cablePull, [`${SKILLS}/tune-gears/references/cable-pull/node_modules/gauge/index.js`]: "module.exports = 0.3;\n" });
+    await refusedEach(extracted, [
+      [{ ...EXTRACT, description: "Take up cable slack.", from: PLAYBOOK, to: `${SKILLS}/cable-pull` }, `${SKILLS}/tune-gears/references/cable-pull/node_modules is a node_modules directory inside the files to move`],
+    ]);
+  });
 });

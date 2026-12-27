@@ -97,7 +97,7 @@ describe("SET-983 refactor command", () => {
     expect(written).toMatch(/skillset: wrote \d+ workspace paths/u);
     expect(await readFile(join(root, TO), "utf8")).toBe(`# True a wheel\n\n${SECRET}\n`);
     await expect(access(join(root, FROM))).rejects.toThrow();
-    expect(await text({ ...request(root), reviewed, yes: true })).toContain("skillset: nothing to do; the source is absent and the destination exists");
+    expect(await text({ ...request(root), reviewed, yes: true })).toContain("skillset: nothing to do; the source is absent or holds no file, and the destination exists");
   });
 
   test("a digest for another plan is refused and nothing is written", async () => {

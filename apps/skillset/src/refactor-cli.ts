@@ -76,6 +76,13 @@ function permissionLine({ explicitOnly, gainedGrants, lostDenials, missingGrants
   return `${target}: ${facts.filter((fact) => fact !== undefined).join("; ")}`;
 }
 
+/** What was compared, by who reads the output. A pair that differs is under refused, and one that could not be formed is a task. */
+function comparedLines({ renderedComparisons }: SourceRefactorPlan): readonly string[] {
+  const files = new Map<string, Set<string>>();
+  for (const { from, targets } of renderedComparisons) files.set(targets, (files.get(targets) ?? new Set()).add(from));
+  return [...files].map(([targets, moved]) => `${targets}: ${moved.size} moved file(s)`);
+}
+
 function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, written: readonly string[] | undefined): string {
   const would = written === undefined ? "would" : "did";
   const lines = [
@@ -106,11 +113,12 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
       ...plan.isolation.states.map(({ digest, files, skills, state }) => `${state}: ${skills.length} skill(s), ${files} file(s), ${digest}`),
       `rebuild identical: ${plan.isolation.rebuildIdentical ? "yes" : "no"} (this proves reproduction only, not behavior)`,
     ])),
+    ...section("rendered text compared before and after", comparedLines(plan)),
     ...section("tasks for a person", plan.tasks),
     ...section("refused", plan.refusals.map(({ code, message }) => `${code}: ${message}`)),
     `  plan: ${plan.digest}`,
   ];
-  if (plan.state === "applied") lines.push("skillset: nothing to do; the source is absent and the destination exists");
+  if (plan.state === "applied") lines.push("skillset: nothing to do; the source is absent or holds no file, and the destination exists");
   else if (written !== undefined) lines.push(`skillset: wrote ${written.length} workspace path${written.length === 1 ? "" : "s"}`);
   else if (plan.state === "refused") lines.push("skillset: this plan cannot be written; clear what it lists under refused and plan again");
   else lines.push(`skillset: preview only; to write this plan run ${applyInstruction(request, plan.digest)}`);

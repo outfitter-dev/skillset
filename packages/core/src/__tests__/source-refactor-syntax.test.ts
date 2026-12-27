@@ -98,9 +98,9 @@ describe("source refactor preprocessing", () => {
 
   test("a fold of an entry that turns preprocessing off is refused when its body has a token the build would expand", async () => {
     const plan = await fold({ [WHEEL]: wheel(literal, OFF) });
-    // Without the hold this fold is written: the build expands the one token, and nothing else refuses it.
+    // The hold names the setting. The comparison of rendered text finds the same change, once for each output.
     const quiet = await fold({ [WHEEL]: wheel("# True a wheel\n\nWrite {{skillset.source_root}} here.", OFF) });
-    expect(quiet.refusals.map(({ code }) => code)).toEqual(["preprocessing"]);
+    expect(quiet.refusals.map(({ code }) => code)).toEqual(["preprocessing", "rendered-text", "rendered-text"]);
     expect(of(plan, "preprocessing")[0]).toBe(
       `${WHEEL} sets skillset.preprocess: false, so {{> torque}} on line 10, {{skillset.source_root}} on line 10, a marked link on line 12, {{{this.name}}} on line 12 are literal text today; the fold drops that setting with the frontmatter, and the build would expand them in a reference file. Remove the setting and escape each token with triple braces first`
     );

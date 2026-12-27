@@ -119,4 +119,17 @@ describe("source refactor plain mentions", () => {
       `${GEARS} mentions the directory references/cable-pull/, which the plan moves to ${SKILLS}/cable-pull/; update the mention by hand`,
     ]);
   });
+
+  test("a link between two files that move together keeps its destination and is not listed as a plain mention to edit", async () => {
+    const plan = await fold({
+      [SPOKE]: "# Spoke tension\n\nRun [the check](../scripts/check.sh). The file scripts/gauge.sh is named in prose.\n",
+      [`${SKILLS}/true-wheel/scripts/check.sh`]: "#!/bin/sh\necho true\n",
+      [`${SKILLS}/true-wheel/scripts/gauge.sh`]: "#!/bin/sh\necho 0.3\n",
+    });
+    expect(plan.refusals).toEqual([]);
+    expect(plan.linkRewrites).toEqual([]);
+    expect(plan.tasks.filter((task) => task.startsWith(`${SPOKE} mentions `))).toEqual([
+      `${SPOKE} mentions scripts/gauge.sh, which the plan moves to ${SKILLS}/tune-gears/references/true-wheel/scripts/gauge.sh; update the mention by hand`,
+    ]);
+  });
 });
