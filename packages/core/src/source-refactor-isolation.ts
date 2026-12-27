@@ -5,6 +5,7 @@ import type { LintReport } from "@skillset/schema";
 import { verifySkillsetResult } from "./build";
 import { lintObserved, observeForLint } from "./lint-operation";
 import { observeWorkspace, type WorkspaceObservation } from "./lint-facts";
+import type { LintChanges } from "./lint-selection";
 import { loadBuildGraph } from "./resolver";
 import { isolationState, writtenFiles } from "./source-refactor-observe";
 import type { RefactorLintPolicy } from "./source-refactor-lint";
@@ -92,8 +93,8 @@ export async function compileInIsolation(
 }
 
 /** The lint report of a disposable workspace. A message that names the copy would change the digest on every run. */
-async function lintShadow(lintPolicy: RefactorLintPolicy, graph: BuildGraph, observation: WorkspaceObservation, shadowRoot: string): Promise<LintReport | undefined> {
-  const lint = await lintUnder(lintPolicy, graph, observation);
+async function lintShadow(lintPolicy: RefactorLintPolicy, graph: BuildGraph, observation: WorkspaceObservation, shadowRoot: string, access?: LintChanges["access"]): Promise<LintReport | undefined> {
+  const lint = await lintUnder(lintPolicy, graph, observation, access);
   if (lint === undefined) return undefined;
   const said = <T extends { readonly message: string }>(problem: T): T => ({ ...problem, message: withoutShadowRoot(problem.message, shadowRoot) });
   return { ...lint, findings: lint.findings.map(said), unrecognized: lint.unrecognized.map(said) };
@@ -102,14 +103,16 @@ async function lintShadow(lintPolicy: RefactorLintPolicy, graph: BuildGraph, obs
 /**
  * Lint the source with some operations applied, in a disposable copy that is
  * not built. `failure` says why the changed source does not load or render.
- * Lint still reports what it found when only the render failed.
+ * Lint still reports what it found when only the render failed. `access` is
+ * what each unit can do now, so that a rule about wider access can compare.
  */
 export async function lintInIsolation(
   rootPath: string,
   graph: BuildGraph,
   rendered: readonly RenderedFile[],
   operations: readonly SourceMutationOperation[],
-  lintPolicy: RefactorLintPolicy
+  lintPolicy: RefactorLintPolicy,
+  access: LintChanges["access"]
 ): Promise<{ readonly failure?: string; readonly lint?: LintReport }> {
   let shadow: string | undefined;
   try {
@@ -117,7 +120,7 @@ export async function lintInIsolation(
       shadow = shadowRoot;
       const shadowGraph = await loadBuildGraph(shadowRoot);
       const observation = await observeWorkspace(shadowGraph);
-      const lint = await lintShadow(lintPolicy, shadowGraph, observation, shadowRoot);
+      const lint = await lintShadow(lintPolicy, shadowGraph, observation, shadowRoot, access);
       return {
         ...(observation.render.state === "observed" ? {} : { failure: withoutShadowRoot(observation.render.reason, shadowRoot) }),
         ...(lint === undefined ? {} : { lint }),
@@ -129,10 +132,10 @@ export async function lintInIsolation(
 }
 
 /** The lint report of a workspace that is already rendered, unless its policy can't be used. */
-export async function lintUnder(lintPolicy: RefactorLintPolicy, graph: BuildGraph, observation: WorkspaceObservation): Promise<LintReport | undefined> {
+export async function lintUnder(lintPolicy: RefactorLintPolicy, graph: BuildGraph, observation: WorkspaceObservation, access?: LintChanges["access"]): Promise<LintReport | undefined> {
   if (lintPolicy.state === "unavailable") return undefined;
   const { policy } = lintPolicy;
-  return (await lintObserved(graph, await observeForLint(graph, observation), policy === undefined ? {} : { policy })).report;
+  return (await lintObserved(graph, await observeForLint(graph, observation), { ...(access === undefined ? {} : { access }), ...(policy === undefined ? {} : { policy }) })).report;
 }
 
 /**

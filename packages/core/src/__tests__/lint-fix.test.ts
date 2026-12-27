@@ -79,6 +79,15 @@ describe("a suggested fix", () => {
     expect(candidate).toMatchObject({ comparison: { added: [{ ruleId: "skill/duplicate-description" }] }, state: "regression" });
   });
 
+  test("is a regression when it also widens what the skill may do, under a policy that says so", async () => {
+    const wider = MOVING[GUIDE].replace("---\n\n", "allowed-tools: Bash\n---\n\n");
+    const strict = { ...FIX_WORKSPACE, "skillset.lint.yaml": `${FIX_WORKSPACE["skillset.lint.yaml"]}  workspace/grant-widened: error\n` };
+    const added = [{ ruleId: "workspace/grant-widened" }];
+    expect(await only(await patchOf(strict, { ...MOVING, [GUIDE]: wider }), strict)).toMatchObject({ comparison: { added }, state: "regression" });
+    expect(await only(await patchOf(strict, MOVING), strict)).toMatchObject({ comparison: { added: [] }, state: "works" });
+    expect(await only(await patchOf(FIX_WORKSPACE, { ...MOVING, [GUIDE]: wider }))).toMatchObject({ comparison: { added: [] }, state: "works" });
+  });
+
   test("can add a file and keep its mode", async () => {
     const script = ".skillset/skills/guide/scripts/run.sh";
     const candidate = await only(await patchOf(FIX_WORKSPACE, { ...MOVING, [script]: "#!/bin/sh\n" }, [script]));

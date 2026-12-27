@@ -88,6 +88,8 @@ const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
 const RENDER_FAILED = "the render failed with an error listed in this report";
 
 export interface LintWorkspaceOptions {
+  /** What each unit could do before, for a caller that compares two whole workspaces and selects nothing. */
+  readonly access?: LintChanges["access"];
   /** Report only on units these changes can affect. The whole workspace is still judged. */
   readonly changes?: LintChanges;
   /** From `loadLintPolicy`. Without one, every rule keeps its default. */
@@ -142,7 +144,7 @@ export async function lintWithFacts(
 export async function lintObserved(
   graph: BuildGraph,
   { checkedSkills, emitted, observation }: LintObservedWorkspace,
-  { changes, policy }: LintWorkspaceOptions = {}
+  { access, changes, policy }: LintWorkspaceOptions = {}
 ): Promise<{ readonly facts: LintFactSet; readonly renderFailure?: LintDraftFailure; readonly report: LintReport }> {
   const { facts, render } = observation;
 
@@ -162,7 +164,7 @@ export async function lintObserved(
     failed = { ...unrecognizedFrom(failure), ...(ruleId === undefined ? {} : { ruleId }) };
   }
 
-  const capability = runCapabilityRules(facts, policy, await gatherEvidence(graph, observation, changes, policy));
+  const capability = runCapabilityRules(facts, policy, await gatherEvidence(graph, observation, changes?.access ?? access, policy));
   // Past the providers' own maximum, the budget has nothing to add.
   const tooLong = new Set(
     findings.filter(({ ruleId }) => ruleId === "skill/description-length").flatMap(({ owners }) => owners)
@@ -236,13 +238,13 @@ export async function lintObserved(
 async function gatherEvidence(
   graph: BuildGraph,
   observation: WorkspaceObservation,
-  changes: LintChanges | undefined,
+  before: LintChanges["access"] | undefined,
   policy: ResolvedLintPolicy = []
 ): Promise<LintEvidence> {
   return {
-    ...(changes?.access === undefined || !canRun(policy, "workspace/grant-widened")
+    ...(before === undefined || !canRun(policy, "workspace/grant-widened")
       ? {}
-      : { access: { after: accessOf(graph, observation), before: changes.access } }),
+      : { access: { after: accessOf(graph, observation), before } }),
     ...(LOSS_RULES.some((ruleId) => canRun(policy, ruleId))
       ? { losses: await collectLosses(graph, observation) }
       : {}),

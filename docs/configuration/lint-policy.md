@@ -63,7 +63,7 @@ Each rule takes a severity, `off`, `warning`, or `error`, or a mapping:
 | `workspace/output-unproven` | `off` | No |
 | `workspace/grant-widened` | `off` | No |
 
-The [rule reference](../development/features/lint.md#capability-rules) says what each one judges, and [how the defaults were chosen](../development/features/lint.md#default-limits). `workspace/grant-widened` compares with an earlier commit, so it only reports under `--since`.
+The [rule reference](../development/features/lint.md#capability-rules) says what each one judges, and [how the defaults were chosen](../development/features/lint.md#default-limits). `workspace/grant-widened` compares with an earlier commit, so it only reports under `--since`, or [between a fix and the source it changes](#try-a-suggested-fix).
 
 A rule from a [package](#packages) takes the same settings, under its own name, such as `acme/short-body`.
 

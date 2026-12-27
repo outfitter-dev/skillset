@@ -12,6 +12,7 @@ import {
 } from "@skillset/schema";
 
 import { InputValidationError } from "./input-validation-error";
+import { accessOf } from "./lint-access";
 import { observeWorkspace } from "./lint-facts";
 import { LintFixPatchError, readLintFixPatch } from "./lint-fix-patch";
 import { readFromWorkspace } from "./lint-policy-data";
@@ -39,6 +40,7 @@ export async function previewLintFixes(givenRoot: string, paths: readonly string
   const observation = await observeWorkspace(graph);
   // A fix can be what makes the workspace render again, so one that doesn't is still a baseline.
   const rendered = observation.render.state === "observed" ? observation.render.value : [];
+  const access = accessOf(graph, observation);
   const before = await lintUnder(lintPolicy, graph, observation);
   if (before === undefined) throw new TypeError("a loaded policy gave no lint report");
 
@@ -51,7 +53,7 @@ export async function previewLintFixes(givenRoot: string, paths: readonly string
       if (text === undefined) throw new LintFixPatchError(`${file} does not exist`);
       const patch = await readLintFixPatch(graph, text, policyPaths);
       ({ files } = patch);
-      const { failure, lint } = await lintInIsolation(rootPath, graph, rendered, patch.operations, lintPolicy);
+      const { failure, lint } = await lintInIsolation(rootPath, graph, rendered, patch.operations, lintPolicy, access);
       const comparison = lint === undefined ? undefined : compare(before, lint);
       return { ...(comparison === undefined ? {} : { comparison }), files, path: file, ...stateOf(comparison, failure) };
     } catch (error) {
