@@ -1179,14 +1179,9 @@ async function renderSkillWithBody(
     plugins: graph.plugins.map((plugin) => ({ ...plugin, skills: plugin.skills.map(withBody) })),
     standaloneSkills: graph.standaloneSkills.map(withBody),
   };
-  try {
-    const rendered = scopedRenderedFiles(edited, await renderBuildGraph(edited, undefined, options.scopes), options.scopes);
-    const file = rendered.find((candidate) => candidate.path === generatedPath);
-    return file === undefined ? undefined : parseMarkdown(textDecoder.decode(file.content), generatedPath).body;
-  } catch {
-    // The edit made the skill unrenderable; the caller refuses it.
-    return undefined;
-  }
+  const rendered = scopedRenderedFiles(edited, await renderBuildGraph(edited, undefined, options.scopes), options.scopes);
+  const file = rendered.find((candidate) => candidate.path === generatedPath);
+  return file === undefined ? undefined : parseMarkdown(textDecoder.decode(file.content), generatedPath).body;
 }
 
 function replaceLiteralSource(source: string, body: string): string {

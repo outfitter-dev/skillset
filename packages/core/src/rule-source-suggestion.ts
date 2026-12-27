@@ -100,12 +100,13 @@ export async function proposeRuleBody(input: {
   // Nothing to carry back: keep the authored spacing around the body too.
   if (body === sourceBody) return { body: input.sourceBody };
 
-  const rerendered = await renderWithBody(graph, rule, body, generatedPath);
+  const rerendered = await attemptRender(() => renderWithBody(graph, rule, body, generatedPath));
+  if ("failure" in rerendered) return refuseUnrenderable("rule", rerendered.failure);
   if (
-    rerendered === undefined ||
-    !rerendered.startsWith(prefix) ||
-    !rerendered.endsWith(suffix) ||
-    bodyOf(rerendered) !== editedBody
+    rerendered.text === undefined ||
+    !rerendered.text.startsWith(prefix) ||
+    !rerendered.text.endsWith(suffix) ||
+    bodyOf(rerendered.text) !== editedBody
   ) {
     return refuse("Rendering the edited rule again would not give back this edit, for example because it adds a relative link or a `{{...}}` token.", [
       "Make that change in the authored rule, then run `skillset build --yes`.",
@@ -135,8 +136,9 @@ export async function proposeSkillBody(input: {
     ]);
   }
   if (body === sourceBody) return { body: input.sourceBody };
-  const rerendered = await input.render(body);
-  if (rerendered === undefined || trimBlankEdges(rerendered) !== edited) {
+  const rerendered = await attemptRender(() => input.render(body));
+  if ("failure" in rerendered) return refuseUnrenderable("skill", rerendered.failure);
+  if (rerendered.text === undefined || trimBlankEdges(rerendered.text) !== edited) {
     return refuse("Rendering the edited skill again would not give back this edit, for example because it adds a `{{...}}` token or changes the text around one.", [
       "Make that change in the authored skill, then run `skillset build --yes`.",
     ]);
@@ -226,14 +228,26 @@ async function renderWithBody(
   const rules = graph.rules.map((candidate) =>
     candidate.sourcePath === rule.sourcePath ? { ...candidate, body } : candidate
   );
+  const rendered = await renderRules({ ...graph, rules }, new Map());
+  const file = rendered.find((candidate) => candidate.path === generatedPath);
+  return file === undefined ? undefined : normalizeText(textDecoder.decode(file.content));
+}
+
+/** Render the edited source, keeping the reason when the edit makes it unrenderable. */
+async function attemptRender(
+  render: () => Promise<string | undefined>
+): Promise<{ readonly text: string | undefined } | { readonly failure: string }> {
   try {
-    const rendered = await renderRules({ ...graph, rules }, new Map());
-    const file = rendered.find((candidate) => candidate.path === generatedPath);
-    return file === undefined ? undefined : normalizeText(textDecoder.decode(file.content));
-  } catch {
-    // The edit made the rule unrenderable; the caller refuses it.
-    return undefined;
+    return { text: await render() };
+  } catch (error) {
+    return { failure: (error instanceof Error ? error.message : String(error)).replace(/^skillset: /, "") };
   }
+}
+
+function refuseUnrenderable(kind: "rule" | "skill", failure: string): { readonly refusal: RuleSuggestionRefusal } {
+  return refuse(`The edited ${kind} would not render: ${failure}`, [
+    "Fix the edit in the generated file, or make the change in the authored source.",
+  ]);
 }
 
 function normalizeText(text: string): string {
