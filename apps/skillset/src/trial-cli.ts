@@ -1,5 +1,3 @@
-import { previewLintDraft } from "@skillset/core/internal/lint-draft";
-import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import type {
   LintDraftActivation,
   LintDraftChange,
@@ -7,64 +5,85 @@ import type {
   LintDraftMatch,
   LintDraftReport,
   LintDraftRule,
+  LintDraftUndoStep,
+  LintFactBriefRequest,
   LintPackageExampleOutcome,
   LintRuleOptions,
   LintRuleSetting,
-  SkillsetCliDiagnostic,
 } from "@skillset/schema";
 
-import { runFiniteCommand } from "./cli-finite-command";
-import { quoteShellArgument } from "./recovery-guidance";
+import { renderCliResult } from "./cli-output";
+import { onClosedOutput } from "./closed-output";
+import { printable, printableLine } from "./printable";
+import { ruleAuthoringExitCode, ruleAuthoringResult, runRuleAuthoring, trialExitCode, type RuleAuthoringOperation } from "./rule-authoring";
 import { createTerminalRenderer, type TerminalRenderer, type TerminalRenderOptions } from "./terminal-renderer";
+import { renderBrief, renderCheck, renderFacts } from "./trial-authoring-render";
 
-export interface TrialCommandRequest {
+interface TrialPreviewRequest {
   readonly draftPath: string;
-  /** `--root` as typed, to repeat in the command that adopts. Missing when it wasn't given. */
-  readonly givenRoot?: string;
   readonly jsonOutput: boolean;
   readonly reviewed: string | undefined;
   readonly rootPath: string;
   /** The rules to try. Every rule the draft sets, when empty. */
   readonly rules: readonly string[];
+  readonly subcommand?: undefined;
   readonly yes: boolean;
 }
 
-/** A draft that can't be read, or a workspace that can't load, fails before there is a report. */
-export function runTrialCommand({ draftPath, givenRoot, jsonOutput, reviewed, rootPath, rules, yes }: TrialCommandRequest): Promise<void> {
-  return runFiniteCommand({
-    execute: async () => previewLintDraft(await loadBuildGraph(rootPath), {
-      ...(yes ? { adopt: { reviewed } } : {}),
-      draftPath,
-      ...(rules.length === 0 ? {} : { rules }),
-    }),
-    exitCode: trialExitCode,
-    json: (report) => ({
-      command: "trial",
-      data: report,
-      diagnostics: trialDiagnostics(report),
-      kind: report.adoption?.state === "adopted" ? "mutation" : "plan",
-    }),
-    jsonOutput,
-    renderHuman: (report, writer) => {
-      writer.stdout.write(`${renderTrial(report, givenRoot === undefined ? {} : { root: givenRoot })}\n`);
-    },
+interface TrialOutput {
+  readonly jsonOutput: boolean;
+  readonly rootPath: string;
+}
+
+export type TrialCommandRequest =
+  | TrialPreviewRequest
+  | (TrialOutput & { readonly path: string; readonly subcommand: "check" })
+  | (TrialOutput & { readonly request: LintFactBriefRequest; readonly subcommand: "brief" })
+  | (TrialOutput & { readonly subcommand: "facts" })
+  | { readonly rootPath: string; readonly subcommand: "serve"; readonly write: boolean };
+
+function operationOf(request: Exclude<TrialCommandRequest, { readonly subcommand: "serve" }>): RuleAuthoringOperation {
+  switch (request.subcommand) {
+    case "brief": return { kind: "brief", request: request.request };
+    case "check": return { kind: "check", path: request.path };
+    case "facts": return { kind: "facts" };
+    default: return {
+      ...(request.yes ? { adopt: { reviewed: request.reviewed } } : {}),
+      draftPath: request.draftPath,
+      kind: "trial",
+      rules: request.rules,
+    };
+  }
+}
+
+/**
+ * Every route under `trial` runs one rule authoring operation and prints its
+ * result as text or as the one JSON document. `trial serve` hands the same
+ * operations to an MCP client instead. A draft that can't be read, or a
+ * workspace that can't load, fails before there is a result.
+ */
+export async function runTrialCommand(request: TrialCommandRequest): Promise<void> {
+  if (request.subcommand === "serve") return (await import("./trial-serve")).runTrialServe(request);
+  onClosedOutput();
+  const outcome = await runRuleAuthoring(request.rootPath, operationOf(request)).catch((error: unknown) => {
+    // The message can quote a draft or a package, and without --json it is printed as it is.
+    if (!request.jsonOutput && error instanceof Error) error.message = printableLine(error.message);
+    throw error;
   });
+  process.stdout.write(
+    request.jsonOutput ? renderCliResult(ruleAuthoringResult(outcome))
+      : `${
+        outcome.kind === "trial" ? renderTrial(outcome.data)
+          : outcome.kind === "facts" ? renderFacts(outcome.data)
+          : outcome.kind === "check" ? renderCheck(outcome.data)
+          : renderBrief(outcome.data)
+      }\n`
+  );
+  const exitCode = ruleAuthoringExitCode(outcome);
+  if (exitCode !== 0) process.exitCode = exitCode;
 }
 
-/** 0 when the rules can be adopted or were, 2 when the preview is incomplete, and 1 for anything else that stops adoption. */
-export function trialExitCode({ adoption, status }: LintDraftReport): number {
-  if (adoption !== undefined && adoption.state !== "refused") return 0;
-  if (status === "incomplete") return 2;
-  return status === "blocked" || adoption !== undefined ? 1 : 0;
-}
-
-function trialDiagnostics({ adoption, blocked }: LintDraftReport): readonly SkillsetCliDiagnostic[] {
-  return (adoption?.state === "refused" ? adoption.refusals : blocked).map(({ code, message }) => ({
-    code: `lint.draft-${code}`,
-    message,
-    severity: "error",
-  }));
-}
+export { trialExitCode };
 
 const count = (value: number, noun: string): string => `${value.toLocaleString("en-US")} ${noun}${value === 1 ? "" : "s"}`;
 
@@ -79,19 +98,15 @@ const describeSetting = (setting: LintRuleSetting | undefined): string =>
     ? "not in the policy"
     : `${setting.severity}${setting.max === undefined ? "" : ` over ${setting.max.toLocaleString("en-US")}`}`;
 
-/** `root` is the `--root` that the command to adopt needs again. */
-export interface TrialRenderOptions extends TerminalRenderOptions {
-  readonly root?: string;
-}
-
 /**
  * The trial as text: what the draft sets, each example, what each rule
  * reports before and with the draft, the units whose findings differ, the
  * status of each side, the edit to the policy file and every rule it turns on,
  * and the digest to adopt with.
  */
-export function renderTrial(report: LintDraftReport, options: TrialRenderOptions = {}): string {
+export function renderTrial(given: LintDraftReport, options: TerminalRenderOptions = {}): string {
   const renderer = createTerminalRenderer(options);
+  const report = printable(given);
   const { adoption, baseline, comparison, current, draft, policy } = report;
   const selected = draft.rules.filter((rule) => rule.selected);
   const chosen = new Set(selected.map(({ ruleId }) => ruleId));
@@ -134,7 +149,7 @@ export function renderTrial(report: LintDraftReport, options: TrialRenderOptions
       ...policy.changes.map((change) => renderer.wrap(`${adoption?.state === "adopted" ? "wrote" : "would write"} ${describeChange(change)}`, 2)),
       ...policy.activates.map((activation) => renderer.wrap(`also ${adoption?.state === "adopted" ? "turned" : "turns"} on ${describeActivation(activation)}`, 2)),
     ].join("\n"),
-    renderEnd(renderer, report, options.root),
+    renderEnd(renderer, report, given.adoptCommand),
   ].join("\n\n");
 }
 
@@ -231,23 +246,40 @@ function describeChange(change: LintDraftChange): string {
   return `rules.${change.ruleId}: ${describeOptions(change.after)}${change.before === undefined ? "" : ` (it was ${describeOptions(change.before)})`}`;
 }
 
-function renderEnd(renderer: TerminalRenderer, { adoption, blocked, digest, draft, policy }: LintDraftReport, root: string | undefined): string {
-  const selected = draft.rules.filter((rule) => rule.selected).map(({ ruleId }) => `--adopt ${ruleId}`);
+/** `adoptCommand` is the one in the result, before anything in it was made printable, because it has to run as it is. */
+function renderEnd(renderer: TerminalRenderer, { adoption, blocked, digest, draft, policy }: LintDraftReport, adoptCommand: LintDraftReport["adoptCommand"]): string {
   const refused = (reasons: LintDraftReport["blocked"], summary: string) => [
     ...reasons.map(({ message }) => renderer.wrap(`${renderer.bold("error")} ${message}`)),
     renderer.wrap(`skillset: ${summary}`),
   ].join("\n");
-  if (adoption?.state === "adopted") return renderer.wrap(`skillset: adopted ${count(selected.length, "rule")} into ${adoption.written.join(", ")}`);
+  if (adoption?.state === "adopted") {
+    return [
+      ...(adoption.undo === undefined ? [] : [[
+        renderer.bold("to undo"),
+        ...adoption.undo.steps.map((step) => renderer.wrap(describeUndo(step), 2)),
+        renderer.wrap(adoption.undo.note, 2),
+      ].join("\n"), ""]),
+      renderer.wrap(`skillset: adopted ${count(draft.rules.filter(({ selected }) => selected).length, "rule")} into ${adoption.written.join(", ")}`),
+    ].join("\n");
+  }
   if (adoption?.state === "unchanged") return renderer.wrap(`skillset: ${policy.path} already sets every selected rule; nothing was written`);
   if (adoption?.state === "refused") return refused(adoption.refusals, "nothing was adopted");
   if (blocked.length > 0) return refused(blocked, "preview only; these rules can't be adopted yet");
-  if (policy.changes.length === 0) return renderer.wrap("skillset: preview only; there is nothing to adopt");
+  if (adoptCommand === undefined) return renderer.wrap("skillset: preview only; there is nothing to adopt");
   return [
     `reviewed: ${digest}`,
-    "skillset: preview only; to adopt these rules, run",
-    `  skillset trial ${pathArgument(draft.path)}${root === undefined ? "" : ` --root ${quoteShellArgument(root)}`} ${selected.join(" ")} --reviewed ${digest} --yes`,
+    ...(adoptCommand.shell === undefined
+      ? ["skillset: preview only; a name here has characters that can't be pasted, so to adopt these rules, run this list of arguments without a shell", `  ${printableLine(JSON.stringify(adoptCommand.argv))}`]
+      : ["skillset: preview only; to adopt these rules, run", `  ${adoptCommand.shell}`]),
   ].join("\n");
 }
 
-/** A path that starts with a hyphen would be read as an option. */
-const pathArgument = (path: string): string => quoteShellArgument(path.startsWith("-") ? `./${path}` : path);
+const describeWritten = (wrote: LintDraftUndoStep["wrote"]): string =>
+  typeof wrote === "string" ? wrote : "name" in wrote ? `${wrote.name} ${wrote.version}` : describeOptions(wrote);
+
+/** One entry to take out or put back, with the draft and the package it came from. */
+function describeUndo({ action, entry, origin, restore, wrote }: LintDraftUndoStep): string {
+  const source = origin.package === undefined ? "" : `, package ${origin.package.name === undefined ? origin.package.path : `${origin.package.name} ${origin.package.version}`}`;
+  const how = action === "remove" || restore === undefined ? `remove ${entry}` : `set ${entry} back to ${describeOptions(restore)}`;
+  return `${how} (adoption wrote ${describeWritten(wrote)}, from ${origin.draft}${source})`;
+}

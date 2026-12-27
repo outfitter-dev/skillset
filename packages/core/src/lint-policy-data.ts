@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { LintPolicyError } from "@skillset/schema";
+import { parseTree, type ParseError } from "jsonc-parser";
 import YAML from "yaml";
 
 import { isMissingPathError, MISSING_PATH_ENOENT_OR_ENOTDIR } from "./fs-existence";
@@ -18,6 +19,22 @@ export const EXTENSIONS = ["yaml", "json"] as const;
  */
 export type ReadPolicyFile = (file: string) => Promise<string | undefined>;
 
+/** Text that isn't JSON, with the one-based place where reading it stopped. */
+export class LintJsonSyntaxError extends LintPolicyError {
+  readonly column: number;
+  readonly line: number;
+
+  constructor(text: string, cause: SyntaxError) {
+    super(`invalid JSON: ${cause.message}`, { cause });
+    // JSON.parse decides what is JSON, but only its message can say where it stopped, and that differs by runtime.
+    const errors: ParseError[] = [];
+    parseTree(text, errors, { allowEmptyContent: false, allowTrailingComma: false, disallowComments: true });
+    const before = text.slice(0, errors[0]?.offset ?? 0);
+    this.column = before.length - before.lastIndexOf("\n");
+    this.line = before.split("\n").length;
+  }
+}
+
 /** The data in a policy or package file. YAML and JSON are read alike, and nothing in them runs. */
 export function parseData(file: string, text: string): unknown {
   if (!EXTENSIONS.some((extension) => file.endsWith(`.${extension}`))) {
@@ -28,7 +45,7 @@ export function parseData(file: string, text: string): unknown {
       JSON.parse(text);
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      throw new LintPolicyError(`invalid JSON: ${error.message}`, { cause: error });
+      throw new LintJsonSyntaxError(text, error);
     }
   }
   // JSON is YAML too, and this parser rejects a repeated key where JSON.parse keeps the last.

@@ -100,6 +100,30 @@ export interface LintDraftAffectedSource {
   readonly unit: string;
 }
 
+/** One entry that adoption wrote, where it came from, and what puts the file back. */
+export interface LintDraftUndoStep {
+  /** `remove` deletes the entry. `restore` writes `restore` in its place. */
+  readonly action: "remove" | "restore";
+  /** The entry in the policy file, such as `rules.skill/body-lines` or `packages.acme`. */
+  readonly entry: string;
+  /** The draft that set it, and the package that defines the rule or is declared. */
+  readonly origin: { readonly draft: string; readonly package?: LintPackageIdentity };
+  /** What the entry held before, for `restore`. */
+  readonly restore?: LintRuleOptions;
+  /** What adoption wrote there. */
+  readonly wrote: LintPackageRef | LintRuleOptions;
+}
+
+/** How to reverse one adoption by hand. Skillset has no command that does it. */
+export interface LintDraftUndo {
+  /** True when adoption made the file, so deleting it reverses everything. */
+  readonly created: boolean;
+  readonly file: string;
+  /** What to mind while editing by hand. */
+  readonly note: string;
+  readonly steps: readonly LintDraftUndoStep[];
+}
+
 /** Why a draft can't be adopted as it is, or why an adoption wrote nothing. */
 export interface LintDraftRefusal {
   /**
@@ -117,11 +141,23 @@ export interface LintDraftRefusal {
  * is, and `current` is the same facts with the selected rules adopted.
  */
 export interface LintDraftReport {
-  /** Set when adoption was asked for. `written` lists the files it wrote. */
+  /** Set when adoption was asked for. `written` lists the files it wrote, and `undo` says how to reverse them. */
   readonly adoption?: {
     readonly refusals: readonly LintDraftRefusal[];
     readonly state: "adopted" | "refused" | "unchanged";
+    /** Present when something was written. */
+    readonly undo?: LintDraftUndo;
     readonly written: readonly string[];
+  };
+  /**
+   * The command that adopts what this preview shows. Missing when nothing is
+   * left to adopt, or when the rules can't be adopted as they are.
+   */
+  readonly adoptCommand?: {
+    /** The program and its arguments, with the workspace root. Run them as they are, without a shell. */
+    readonly argv: readonly string[];
+    /** The same command for a POSIX shell. Missing when an argument has a character that is not safe to print or paste. */
+    readonly shell?: string;
   };
   readonly baseline: LintDraftSide;
   /** Why the selected rules can't be adopted. Empty when they can. */

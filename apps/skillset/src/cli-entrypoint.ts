@@ -2,10 +2,9 @@ import { reportCliError, runCli } from "./cli-core";
 import {
   CliOutputError,
   CliUsageError,
-  cliErrorDiagnosticCode,
   cliExitCode,
   createCliEvent,
-  createCliResult,
+  cliFailureResult,
   readCliCommand,
   readCliMachineMode,
   renderCliEvent,
@@ -37,12 +36,11 @@ export async function runCliEntrypoint(
       reportCliError(error);
       return;
     }
-    const message = error instanceof Error ? error.message : String(error);
     const exitCode = cliExitCode(error);
     const command = error instanceof CliOutputError
       ? error.command ?? readCliCommand(args)
       : readCliCommand(args);
-    const data = { exitCode, message };
+    const data = { exitCode, message: error instanceof Error ? error.message : String(error) };
     const output =
       mode === "jsonl"
         ? renderCliEvent(
@@ -53,15 +51,7 @@ export async function runCliEntrypoint(
               sequence: 1,
             })
           )
-        : renderCliResult(
-            createCliResult({
-              command,
-              data: {},
-              diagnostics: [{ code: cliErrorDiagnosticCode(error), message, severity: "error" }],
-              exitCode,
-              kind: "diagnostics",
-            })
-          );
+        : renderCliResult(cliFailureResult(command, error));
     process.stdout.write(output);
     process.exitCode = exitCode;
   }

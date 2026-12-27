@@ -352,7 +352,7 @@ export const parseLintPackage = (input: unknown, readHeadings?: ReadLintHeadings
   };
   const parsedPresets = Object.fromEntries(Object.keys(presets).toSorted().map((name) => {
     const where = `presets.${name}`;
-    if (Object.hasOwn(parsedRules, parseName(name, namespace, where))) throw new LintPolicyError(`${name} is both a rule and a preset`);
+    if (Object.hasOwn(parsedRules, parseName(name, namespace, where))) throw new LintPolicyError(`${where} is both a rule and a preset`);
     const body = checkKeys(presets[name], where, ["extends", "rules", "overrides"]);
     try {
       const { extends: parents, overrides, rules: set } = parseLintPolicy({ ...body, version: 1 }, registry);

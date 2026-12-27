@@ -529,6 +529,10 @@ export const CLI_ROUTE_FLAGS = {
   "test status": ["--json", "--root"],
   "test tail": ["--json", "--lines", "--root"],
   trial: ["--adopt", "--json", "--reviewed", "--root", "--yes"],
+  "trial brief": ["--json", "--kind", "--reason"],
+  "trial check": ["--json", "--root"],
+  "trial facts": ["--json", "--root"],
+  "trial serve": ["--root", "--write"],
   update: ["--json", "--root", "--yes"],
 } as const;
 
@@ -567,6 +571,9 @@ export const FINITE_JSON_ROUTES = [
   "test list",
   "test tail",
   "trial",
+  "trial brief",
+  "trial check",
+  "trial facts",
   "change add",
   "change amend",
   "change check",
@@ -594,6 +601,7 @@ export const STRUCTURED_OUTPUT_EXCEPTIONS = [
   "hooks print:raw-artifact",
   "hooks run:protocol-exit",
   "hooks context:protocol-format",
+  "trial serve:protocol-stream",
 ] as const;
 
 export type CliCommand = (typeof CLI_COMMANDS)[number];

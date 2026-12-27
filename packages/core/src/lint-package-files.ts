@@ -18,6 +18,13 @@ const MODULES = "node_modules";
 /** Told what each rule did with each of its examples. With one, a wrong example is not an error. */
 export type OnLintPackageExample = (outcome: LintPackageExampleOutcome) => void;
 
+/** A package as the policy `file` declares it. */
+export interface LintPackageDeclaration {
+  readonly file: string;
+  readonly namespace: string;
+  readonly reference: LintPackageRef;
+}
+
 /**
  * Read one package that the policy `file` declares. Only its manifest is read,
  * as data. A package's own code, scripts and dependencies are never loaded.
@@ -26,9 +33,19 @@ export type OnLintPackageExample = (outcome: LintPackageExampleOutcome) => void;
 export async function loadLintPackage(
   rootPath: string,
   read: ReadPolicyFile,
-  { file, namespace, reference }: { readonly file: string; readonly namespace: string; readonly reference: LintPackageRef },
+  declaration: LintPackageDeclaration,
   onExample?: OnLintPackageExample
 ): Promise<LintPackageSource> {
+  const identity = await locateLintPackage(rootPath, declaration);
+  // `read` can give an earlier commit, and only the working tree has the installed package.
+  return readManifest(identity.name === undefined ? read : readFromWorkspace(rootPath), identity, `packages.${identity.namespace}`, onExample);
+}
+
+/** Where a declared package is. A pinned one is known to be installed, at the version the policy pins. */
+export async function locateLintPackage(
+  rootPath: string,
+  { file, namespace, reference }: LintPackageDeclaration
+): Promise<LintPackageSource["identity"]> {
   const where = `packages.${namespace}`;
   if (typeof reference === "string") {
     // One spelling for a directory, so that two files can declare it with and without a trailing slash.
@@ -36,19 +53,18 @@ export async function loadLintPackage(
     if (!isRelativePathInside(directory, { path: path.posix })) {
       throw new LintPolicyError(`${where} is ${reference}, which is outside the workspace`);
     }
-    return readManifest(read, { namespace, path: directory }, where, onExample);
+    return { namespace, path: directory };
   }
   const { name, version } = reference;
   const directory = await installedDirectory(rootPath, name);
-  const installed = readFromWorkspace(rootPath);
   const described = path.posix.join(directory, "package.json");
-  const found = packageJson(described, await installed(described));
+  const found = packageJson(described, await readFromWorkspace(rootPath)(described));
   if (found.name !== name || found.version !== version) {
     throw new LintPolicyError(
       `${where} pins ${name} ${version}, but ${directory} holds ${found.name} ${found.version}; install ${version}, or change the pin and review what the new version sets`
     );
   }
-  return readManifest(installed, { name, namespace, path: directory, version }, where, onExample);
+  return { name, namespace, path: directory, version };
 }
 
 async function readManifest(

@@ -1,13 +1,81 @@
-import { assertBooleanOption, CliArgReader } from "./cli-arg-reader";
+import { assertBooleanOption, CliArgReader, type CliOptionToken } from "./cli-arg-reader";
 import { resolveCliRoot } from "./cli-arg-values";
 import type { CliParseContext } from "./cli-arg-values";
 import { CliUsageError } from "./cli-output";
+import { parseFactId } from "./rule-authoring";
 import type { TrialCommandRequest } from "./trial-cli";
 
+const SUBCOMMANDS = ["brief", "check", "facts", "serve"] as const;
+type Subcommand = (typeof SUBCOMMANDS)[number];
+
+const FLAGS = {
+  brief: ["--kind", "--reason", "--json"],
+  check: ["--json", "--root"],
+  facts: ["--json", "--root"],
+  serve: ["--write", "--root"],
+} as const satisfies Record<Subcommand, readonly string[]>;
+
+const POSITIONAL: Readonly<Partial<Record<Subcommand, string>>> = { brief: "<subject>/<name>", check: "<path>" };
+
+/**
+ * `trial <draft-path>` previews or adopts. `trial facts`, `trial check`,
+ * `trial brief`, and `trial serve` are the other steps of writing a rule. No
+ * draft can have one of those names, because a draft ends in `.yaml` or `.json`.
+ */
 export const parseTrialCommandRequest = (
   args: readonly string[],
   context: CliParseContext
 ): TrialCommandRequest => {
+  const subcommand = SUBCOMMANDS.find((name) => name === args[1]);
+  return subcommand === undefined ? parsePreview(args, context) : parseSubcommand(subcommand, args, context);
+};
+
+function parseSubcommand(subcommand: Subcommand, args: readonly string[], context: CliParseContext): TrialCommandRequest {
+  const reader = new CliArgReader(args, 2);
+  const route = `trial ${subcommand}`;
+  const flags: Record<string, string | true> = {};
+  let positional: string | undefined;
+  while (!reader.done) {
+    const value = reader.readOptionalPositional();
+    if (value !== undefined) {
+      if (positional !== undefined || POSITIONAL[subcommand] === undefined) {
+        throw new CliUsageError(`skillset: ${route} accepts ${POSITIONAL[subcommand] === undefined ? "no positional argument" : `exactly ${POSITIONAL[subcommand]}`}`);
+      }
+      positional = value;
+      continue;
+    }
+    const option = reader.readOption() as CliOptionToken;
+    if (!(FLAGS[subcommand] as readonly string[]).includes(option.flag)) {
+      throw new CliUsageError(`skillset: ${route} only supports ${FLAGS[subcommand].join(", ").replace(/, ([^,]+)$/u, ", and $1")}; received ${option.raw}`);
+    }
+    if (option.flag === "--json" || option.flag === "--write") {
+      assertBooleanOption(option);
+      flags[option.flag] = true;
+    } else flags[option.flag] = reader.readRequiredOptionValue(option);
+  }
+  const text = (flag: string): string | undefined => typeof flags[flag] === "string" ? flags[flag] : undefined;
+  const need = <Value>(value: Value | undefined, what: string): Value => {
+    if (value === undefined) throw new CliUsageError(`skillset: ${route} requires ${what}`);
+    return value;
+  };
+  const output = { jsonOutput: flags["--json"] === true, rootPath: resolveCliRoot(context, text("--root")) };
+  switch (subcommand) {
+    case "brief": {
+      const kind = need(text("--kind"), "--kind count or --kind text");
+      if (kind !== "count" && kind !== "text") throw new CliUsageError(`skillset: ${route} --kind must be count or text; received ${kind}`);
+      return {
+        ...output,
+        request: { ...parseFactId(need(positional, POSITIONAL.brief ?? "")), intent: need(text("--reason"), "--reason with what the rule should catch"), kind },
+        subcommand,
+      };
+    }
+    case "check": return { ...output, path: need(positional, POSITIONAL.check ?? ""), subcommand };
+    case "facts": return { ...output, subcommand };
+    case "serve": return { rootPath: output.rootPath, subcommand, write: flags["--write"] === true };
+  }
+}
+
+function parsePreview(args: readonly string[], context: CliParseContext): TrialCommandRequest {
   const reader = new CliArgReader(args, 1);
   const rules: string[] = [];
   let draftPath: string | undefined;
@@ -27,9 +95,7 @@ export const parseTrialCommandRequest = (
     if (option === undefined) break;
     switch (option.flag) {
       case "--adopt": {
-        const rule = reader.readRequiredOptionValue(option);
-        if (rule.trim() === "") throw new CliUsageError("skillset: trial --adopt needs a rule, such as skill/body-lines");
-        rules.push(rule);
+        rules.push(reader.readRequiredOptionValue(option));
         break;
       }
       case "--json": {
@@ -59,7 +125,7 @@ export const parseTrialCommandRequest = (
   }
 
   if (draftPath === undefined) {
-    throw new CliUsageError("skillset: trial requires <draft-path>");
+    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, and serve");
   }
   if (yes && (rules.length === 0 || reviewed === undefined)) {
     throw new CliUsageError(
@@ -71,11 +137,10 @@ export const parseTrialCommandRequest = (
   }
   return {
     draftPath,
-    ...(rootPath === undefined ? {} : { givenRoot: rootPath }),
     jsonOutput,
     reviewed,
     rootPath: resolveCliRoot(context, rootPath),
     rules,
     yes,
   };
-};
+}

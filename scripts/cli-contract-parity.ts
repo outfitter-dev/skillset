@@ -282,6 +282,16 @@ function runtimeRouteSeed(route: string, flag?: CliFlag): readonly string[] {
         ...(flag === "--yes" ? ["--adopt", "skill/body-lines", "--reviewed", "sha256:example"] : []),
         ...(flag === "--reviewed" ? ["--adopt", "skill/body-lines", "--yes"] : []),
       ];
+    case "trial brief":
+      return [
+        "trial",
+        "brief",
+        "skill/exampleCount",
+        ...(flag === "--kind" ? [] : ["--kind", "count"]),
+        ...(flag === "--reason" ? [] : ["--reason", "An example"]),
+      ];
+    case "trial check":
+      return ["trial", "check", "drafts/example.yaml"];
     case "test worker":
       return ["test", "worker", "run-id"];
     default:
@@ -312,7 +322,7 @@ function runtimeFlagArgs(flag: CliFlag, route: string): readonly string[] {
       case "--include":
         return "ci";
       case "--kind":
-        return "skill";
+        return route === "trial brief" ? "count" : "skill";
       case "--lines":
         return "1";
       case "--only":
