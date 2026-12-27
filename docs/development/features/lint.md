@@ -155,13 +155,14 @@ An expansion path is an include chain from the unit to a file that is behind the
 
 ## Rule Authoring Steps
 
-Three more operations in `@skillset/core` cover the steps before a preview. None of them writes, runs code from the workspace, or makes a network call. `listLintFacts` and the preview render the workspace, and a render can start `git check-ignore`, which reads Git's configuration.
+Four more operations in `@skillset/core` cover the steps around a preview. None of them writes to the workspace, runs code from the workspace, or makes a network call. `listLintFacts` and the preview render the workspace, and a render can start `git check-ignore`, which reads Git's configuration. `previewLintFixes` also starts `git apply`, in a temporary directory.
 
 | Operation | Returns | Notes |
 | --- | --- | --- |
 | `listLintFacts(graph)` | `LintFactListing`, schema `skillset.lint.facts@1` | Every entry of `lintFacts` with its meaning, its kind, the key a condition reads it with, and for each phase how many values were observed, absent, and unavailable, with one sample. `status` is `incomplete` when the render failed or any value is unavailable. |
 | `validateLintSource(rootPath, path)` | `LintValidationReport`, schema `skillset.lint.validation@1` | A directory or a manifest is read as a package, the policy file at the root as the policy, and any other file as a draft. Each error has a file, a `where` key path, and a line and column when the key can be found. A wrong example is an error at its own entry. `missingFacts` lists each name a rule reads that its subject doesn't have. A pinned package is read where it is installed, and a problem in it is located in its own manifest. |
 | `briefMissingLintFact(request)` | `LintFactBrief`, schema `skillset.lint.fact-brief@1` | `exists` with the fact's entry, `other-kind` when the fact by that name can't answer a question of the kind asked, or `missing` with a proposed manifest and draft, the error that manifest fails with today, and what an issue must say. The error is the one `parseLintPackage` gives for the proposed text, not a copy of its wording. |
+| `previewLintFixes(rootPath, patches)` | `LintFixReport`, schema `skillset.lint.fix@1` | Each patch is applied to a copy of the authored source, and the files it changes become source operations. `lintInIsolation` applies those to a disposable workspace, and `compareRefactorLint` compares the two reports, as it does for a refactor. |
 
 `validateLintSource` reads through `readLintDraft` and `loadLintPackage`, the readers the preview uses, and follows each preset with `followPreset`, as loading a policy does, so it can't accept what a preview rejects. Those readers stop at the first problem in a file, and so does the report. The line and column come from a second parse of the same text that keeps positions, and are left out when the key isn't in the file.
 
@@ -399,6 +400,7 @@ bun run test:focused -- packages/core/src/__tests__/lint-operation.test.ts packa
 - `packages/schema/src/__tests__/lint-package.test.ts` covers the manifest: versions, names, counts, conditions, examples that don't hold or leave out what the rule reads, and presets.
 - `packages/schema/src/__tests__/lint-when.test.ts` covers every key, operator, name, and type a condition rejects, the size limits, text that looks like code, and each answer under `all`, `any`, and `not`.
 - `packages/core/src/__tests__/lint-promises.test.ts` covers promises under presets, defaults, a policy, overrides with and without a path, and a draft, with both rules, the chain, and the value of each conflict, and the unknown results.
+- `packages/core/src/__tests__/lint-fix.test.ts` covers a fix that breaks a link beside one that works, each other state, patches that reach outside the authored source, and a workspace that doesn't render. It checks that no file of the workspace changes.
 - `packages/core/src/__tests__/markdown-headings.test.ts` covers what is a heading and what is only text that looks like one, such as a line in a code fence.
 - `packages/core/src/__tests__/lint-package-files.test.ts` covers finding a package by path and by pin, links, every way a declaration can fail, shared presets, origins, and comparing two policies with packages.
 - `scripts/__tests__/lint-package/package.test.ts` packs a fixture package, unpacks it into `node_modules`, and checks in a native binary that it resolves and judges exactly as its directory does, with no install and none of its code run. It also compiles a consumer against the package's own types, and checks that two rules typed as `LintPackageRule` are the rules the manifest holds.

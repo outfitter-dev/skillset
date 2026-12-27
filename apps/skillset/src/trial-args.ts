@@ -5,21 +5,22 @@ import { CliUsageError } from "./cli-output";
 import { parseFactId } from "./rule-authoring";
 import type { TrialCommandRequest } from "./trial-cli";
 
-const SUBCOMMANDS = ["brief", "check", "facts", "serve"] as const;
+const SUBCOMMANDS = ["brief", "check", "facts", "fix", "serve"] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
 
 const FLAGS = {
   brief: ["--kind", "--reason", "--json"],
   check: ["--json", "--root"],
   facts: ["--json", "--root"],
+  fix: ["--json", "--root"],
   serve: ["--write", "--root"],
 } as const satisfies Record<Subcommand, readonly string[]>;
 
-const POSITIONAL: Readonly<Partial<Record<Subcommand, string>>> = { brief: "<subject>/<name>", check: "<path>" };
+const POSITIONAL: Readonly<Partial<Record<Subcommand, string>>> = { brief: "<subject>/<name>", check: "<path>", fix: "<patch>..." };
 
 /**
  * `trial <draft-path>` previews or adopts. `trial facts`, `trial check`,
- * `trial brief`, and `trial serve` are the other steps of writing a rule. No
+ * `trial brief`, `trial fix`, and `trial serve` are the other steps of writing a rule. No
  * draft can have one of those names, because a draft ends in `.yaml` or `.json`.
  */
 export const parseTrialCommandRequest = (
@@ -34,14 +35,14 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
   const reader = new CliArgReader(args, 2);
   const route = `trial ${subcommand}`;
   const flags: Record<string, string | true> = {};
-  let positional: string | undefined;
+  const positionals: string[] = [];
   while (!reader.done) {
     const value = reader.readOptionalPositional();
     if (value !== undefined) {
-      if (positional !== undefined || POSITIONAL[subcommand] === undefined) {
+      if (POSITIONAL[subcommand] === undefined || (positionals.length > 0 && subcommand !== "fix")) {
         throw new CliUsageError(`skillset: ${route} accepts ${POSITIONAL[subcommand] === undefined ? "no positional argument" : `exactly ${POSITIONAL[subcommand]}`}`);
       }
-      positional = value;
+      positionals.push(value);
       continue;
     }
     const option = reader.readOption() as CliOptionToken;
@@ -53,6 +54,7 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
       flags[option.flag] = true;
     } else flags[option.flag] = reader.readRequiredOptionValue(option);
   }
+  const [positional] = positionals;
   const text = (flag: string): string | undefined => typeof flags[flag] === "string" ? flags[flag] : undefined;
   const need = <Value>(value: Value | undefined, what: string): Value => {
     if (value === undefined) throw new CliUsageError(`skillset: ${route} requires ${what}`);
@@ -71,6 +73,10 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
     }
     case "check": return { ...output, path: need(positional, POSITIONAL.check ?? ""), subcommand };
     case "facts": return { ...output, subcommand };
+    case "fix": {
+      need(positional, "at least one <patch>");
+      return { ...output, paths: positionals, subcommand };
+    }
     case "serve": return { rootPath: output.rootPath, subcommand, write: flags["--write"] === true };
   }
 }
@@ -125,7 +131,7 @@ function parsePreview(args: readonly string[], context: CliParseContext): TrialC
   }
 
   if (draftPath === undefined) {
-    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, and serve");
+    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, fix, and serve");
   }
   if (yes && (rules.length === 0 || reviewed === undefined)) {
     throw new CliUsageError(

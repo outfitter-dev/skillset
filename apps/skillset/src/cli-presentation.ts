@@ -454,6 +454,12 @@ const PRESENTATION = {
     summary: "List the facts a lint rule can read, with what this workspace has for each.",
     synopses: ["trial facts [--json] [--root <path>]"],
   },
+  "trial fix": {
+    examples: ["skillset trial fix fixes/shorter.patch", "skillset trial fix fixes/shorter.patch fixes/split.patch"],
+    group: "Inspect",
+    summary: "Try suggested fixes for lint findings in a disposable copy, and show what each one breaks.",
+    synopses: ["trial fix <patch>... [--json] [--root <path>]"],
+  },
   "trial serve": {
     examples: ["skillset trial serve --root .", "skillset trial serve --root . --write"],
     flagMeanings: {

@@ -10,15 +10,17 @@ import {
   PACKAGE_PATH,
   POLICY,
   POLICY_PATH,
+  pathOf,
   UNRENDERABLE,
   WORKSPACE,
   WRONG_PACKAGE,
 } from "../../../../packages/core/src/__tests__/lint-draft-fixture";
+import { patchOf } from "../../../../packages/core/src/__tests__/lint-fix-fixture";
 import { contractFixture, runSkillsetCli } from "./contract-test-helpers";
 import { McpTestClient, type McpToolAnswer } from "./mcp-test-client";
 
 const SLOW = 120_000;
-const READ_ONLY_TOOLS = ["trial_facts", "trial_check", "trial_brief", "trial_preview"];
+const READ_ONLY_TOOLS = ["trial_facts", "trial_check", "trial_brief", "trial_preview", "trial_fix"];
 const INTENT = "A skill that carries the alpha partial should say so.";
 
 /** Every entry under the root with its time and bytes, to show that nothing was written, moved, or left behind. */
@@ -189,6 +191,8 @@ describe("skillset trial serve", () => {
       ...WORKSPACE,
       "drafts/bad.yaml": "version: 1\nrules:\n  skill/body-lines:\n    severity: loud\n",
       "drafts/comma.json": `{\n  "version": 1,\n}\n`,
+      // Shortens the one description that is over the built-in limit.
+      "fix.patch": await patchOf(WORKSPACE, { [pathOf("plain")]: (WORKSPACE[pathOf("plain")] ?? "").replace("Use it when asked. ".repeat(4), "") }),
       "lint/preset/skillset.lint-package.yaml": "version: 1\nnamespace: preset\npresets:\n  preset/a:\n    rules: {}\n    extends: [gone]\n",
       "skillset.lint-package.yaml": "version: 1\nnamespace: whole\n",
     };
@@ -203,6 +207,9 @@ describe("skillset trial serve", () => {
       { args: { path: "../outside.yaml" }, cli: ["trial", "check", "../outside.yaml"], exitCode: 1, tool: "trial_check" },
       { args: { draft: DRAFT_PATH }, cli: ["trial", DRAFT_PATH], exitCode: 0, tool: "trial_preview" },
       { args: { draft: DRAFT_PATH, rules: ["markers/alpha"] }, cli: ["trial", DRAFT_PATH, "--adopt", "markers/alpha"], exitCode: 0, tool: "trial_preview" },
+      { args: { patches: ["fix.patch"] }, cli: ["trial", "fix", "fix.patch"], exitCode: 0, tool: "trial_fix" },
+      { args: { patches: ["none.patch"] }, cli: ["trial", "fix", "none.patch"], exitCode: 1, tool: "trial_fix" },
+      { args: { patches: [" "] }, cli: ["trial", "fix", " "], exitCode: 2, tool: "trial_fix" },
       // What was given and is blank is refused by the operation, so the code and the words are the same for both.
       ...["", "  "].flatMap((blank) => [
         { args: { path: blank }, cli: ["trial", "check", blank], exitCode: 2, tool: "trial_check" },
@@ -270,7 +277,7 @@ describe("skillset trial serve", () => {
         expect(inputSchema).toMatchObject({ additionalProperties: false, type: "object" });
       }
       // No tool takes a root or any other path that could leave the workspace the server started with.
-      expect(tools.flatMap(({ inputSchema }) => Object.keys(inputSchema.properties as object)).toSorted()).toEqual(["draft", "fact", "intent", "kind", "path", "rules"]);
+      expect(tools.flatMap(({ inputSchema }) => Object.keys(inputSchema.properties as object)).toSorted()).toEqual(["draft", "fact", "intent", "kind", "patches", "path", "rules"]);
 
       const preview = resultOf<LintDraftReport>(await client.call("trial_preview", { draft: DRAFT_PATH }));
       expect(preview.data.status).toBe("ready");

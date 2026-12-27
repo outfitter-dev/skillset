@@ -780,6 +780,14 @@ describe("SET-299 CLI request characterization", () => {
       },
     },
     {
+      route: "trial fix",
+      args: ["trial", "fix", "a.patch", "b.patch", "--root", ROOT, "--json"],
+      expected: {
+        command: "trial",
+        request: { jsonOutput: true, paths: ["a.patch", "b.patch"], rootPath: ROOT, subcommand: "fix" },
+      },
+    },
+    {
       route: "trial serve",
       args: ["trial", "serve", "--write", "--root", ROOT],
       expected: {

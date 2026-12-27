@@ -28,10 +28,10 @@ function reader(tool: string, args: Args, known: readonly string[]) {
   const unknown = Object.keys(args).find((key) => !known.includes(key));
   if (unknown !== undefined) throw new CliUsageError(`skillset: ${tool} takes ${known.join(", ") || "no arguments"}; received ${unknown}`);
   return {
-    list(key: string): readonly string[] {
+    list(key: string, what = "rule ids"): readonly string[] {
       const value = args[key] ?? [];
       if (!Array.isArray(value) || value.some((one) => typeof one !== "string")) {
-        throw new CliUsageError(`skillset: ${tool} needs ${key} as a list of rule ids`);
+        throw new CliUsageError(`skillset: ${tool} needs ${key} as a list of ${what}`);
       }
       return value as readonly string[];
     },
@@ -102,6 +102,14 @@ const TOOLS: readonly ToolSource[] = [
     title: "Preview a draft",
   },
   {
+    command: "fix",
+    description: "Try suggested fixes for lint findings before anyone edits the source. Each patch is a unified diff of authored source, applied and rendered alone in a disposable copy, and lint there is compared with lint now. Get each fix's state (works, regression, no-effect, does-not-render, incomplete, unusable), the findings it removes, adds, and changes, and in `works` the ones that are valid. Writes nothing. Same result as `skillset trial fix <patch>... --json`.",
+    inputSchema: schema({ patches: { description: "Each patch file to try, as a path from the workspace root. At least one.", items: { type: "string" }, minItems: 1, type: "array" } }, ["patches"]),
+    name: "trial_fix",
+    operation: (args) => ({ kind: "fix", paths: reader("trial_fix", args, ["patches"]).list("patches", "paths") }),
+    title: "Try suggested fixes",
+  },
+  {
     command: "trial",
     description: "Write the named rules of a draft, and the package entries they need, into the workspace's lint policy file. It writes only when `reviewed` is the digest of a preview of the same rules and nothing reviewed has changed since. The result lists each entry written, where it came from, and how to reverse it. Ask the person before calling this. Same result as `skillset trial <draft> --adopt <rule>... --reviewed <digest> --yes --json`.",
     inputSchema: schema({
@@ -158,9 +166,9 @@ export interface TrialServeRequest {
  * Serve the rule authoring tools for one workspace over standard input and
  * output until the input closes. The workspace is fixed here and no tool takes
  * another. The server opens no network connection and runs nothing from the
- * workspace. The one program it can start is `git check-ignore`, to learn
- * whether Git ignores an output directory, and Git reads its own configuration
- * for that. Everything else it reads is in the workspace.
+ * workspace. The one program it can start is Git: `git check-ignore`, to
+ * learn whether Git ignores an output directory, and `git apply`, to apply a
+ * patch in a disposable copy. Git reads its own configuration for that. Everything else it reads is in the workspace.
  */
 export async function runTrialServe({ rootPath, write }: TrialServeRequest): Promise<void> {
   const isDirectory = await stat(rootPath).then((entry) => entry.isDirectory(), () => false);
@@ -174,7 +182,7 @@ export async function runTrialServe({ rootPath, write }: TrialServeRequest): Pro
   await serveMcp({
     input: process.stdin,
     instructions: [
-      "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, and trial_preview to see what a draft changes.",
+      "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, trial_preview to see what a draft changes, and trial_fix to see whether a suggested fix for a finding breaks another rule.",
       write
         ? "trial_adopt writes the reviewed rules to the workspace's lint policy file. Call it only after the person has seen the preview and asked for it, with the digest that preview returned."
         : "This server is read-only. To adopt rules, a person runs the command that trial_preview returns in data.adoptCommand, or restarts the server with --write.",

@@ -32,19 +32,22 @@ type Problem = LintFinding | LintUnrecognized;
  * its own. What is left is matched when one side's targets include the other's,
  * as when a skill was over a limit on one target and is now over it on two.
  * There too, two that say the same come first, so the order of a report does
- * not decide which finding spread and which one went away.
+ * not decide which finding spread and which one went away. Last, a problem that
+ * several units share is the same one when only some of them still have it, as
+ * when one of three skills with the same description gets its own.
  */
 export function compareRefactorLint(before: LintReport, after: LintReport): SourceRefactorLint {
   const [old, now] = [before, after].map(({ findings, unrecognized }): readonly Problem[] => [...findings, ...unrecognized]);
   const same = pair(old ?? [], now ?? [], contentOf);
   const near = pair(same.removed, same.added, (problem) => JSON.stringify([subjectOf(problem), targetsOf(problem)]));
-  const said = pair(near.removed, near.added, (problem) => JSON.stringify([subjectOf(problem), problem.message]), overlap);
+  const said = pair(near.removed, near.added, (problem) => JSON.stringify([subjectOf(problem), messageOf(problem)]), overlap);
   const spread = pair(said.removed, said.added, subjectOf, overlap);
+  const shrunk = pair(spread.removed, spread.added, ruleOf, (earlier, later) => hasFewerOwners(earlier, later) && overlap(earlier, later));
   return {
-    added: spread.added,
-    changed: [...near.pairs, ...said.pairs, ...spread.pairs],
+    added: shrunk.added,
+    changed: [...near.pairs, ...said.pairs, ...spread.pairs, ...shrunk.pairs],
     incomplete: [...new Set([before, after].flatMap(({ coverage }) => coverage.flatMap(({ ruleId, state }) => (state === "incomplete" ? [ruleId] : []))))].toSorted(),
-    removed: spread.removed,
+    removed: shrunk.removed,
     state: "compared",
   };
 }
@@ -76,12 +79,23 @@ function pair(
 }
 
 const contentOf = (problem: Problem): string =>
-  JSON.stringify("ruleId" in problem ? { ...problem, range: problem.range?.path } : problem);
+  JSON.stringify("ruleId" in problem ? { ...problem, message: messageOf(problem), range: problem.range?.path } : problem);
+
+/** What a problem says, without the line that a heading is on. The quote before it closes the heading's own text. */
+const messageOf = ({ message }: Problem): string => message.replaceAll(/(?<=(?<!\\)") on line \d+/gu, "");
 
 const subjectOf = (problem: Problem): string =>
   JSON.stringify("ruleId" in problem
     ? [problem.ruleId, problem.code, problem.owners, problem.featureId, problem.range?.path]
     : [problem.code, problem.featureId, problem.path]);
+
+const ruleOf = (problem: Problem): string => JSON.stringify("ruleId" in problem ? [problem.ruleId, problem.code] : [problem.code]);
+
+const ownersOf = (problem: Problem): readonly string[] => ("ruleId" in problem ? problem.owners : []);
+
+/** The later one is about some of the units the earlier one is about, and no other. */
+export const hasFewerOwners = (earlier: Problem, later: Problem): boolean =>
+  ownersOf(later).length < ownersOf(earlier).length && includesEvery(ownersOf(earlier), ownersOf(later));
 
 const targetsOf = (problem: Problem): readonly string[] => ("ruleId" in problem ? problem.targets ?? [] : []);
 
@@ -89,5 +103,5 @@ const targetsOf = (problem: Problem): readonly string[] => ("ruleId" in problem 
 const overlap = (earlier: Problem, later: Problem): boolean =>
   includesEvery(targetsOf(earlier), targetsOf(later)) || includesEvery(targetsOf(later), targetsOf(earlier));
 
-/** No targets means the finding is about the source, so it is not a smaller set of targets. */
+/** An empty list is not a smaller one: a finding without targets is about the source. */
 const includesEvery = (all: readonly string[], some: readonly string[]): boolean => some.length > 0 && some.every((target) => all.includes(target));

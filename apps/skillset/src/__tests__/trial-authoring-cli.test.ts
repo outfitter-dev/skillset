@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { LintDraftReport } from "@skillset/schema";
 
 import { DRAFT_PATH, POLICY_PATH, WORKSPACE, WRONG_PACKAGE, PACKAGE_PATH } from "../../../../packages/core/src/__tests__/lint-draft-fixture";
+import { BREAKING, DETAIL, FIX_WORKSPACE, GUIDE, MOVING, patchOf } from "../../../../packages/core/src/__tests__/lint-fix-fixture";
 import { parseTrialCommandRequest } from "../trial-args";
 import { skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 import { contractFixture, runSkillsetCli } from "./contract-test-helpers";
@@ -210,6 +211,34 @@ presets:
   });
 });
 
+describe("skillset trial fix", () => {
+  test("prints what each fix changes and which one works, and writes nothing", async () => {
+    const root = await contractFixture({
+      ...FIX_WORKSPACE,
+      "cut.patch": await patchOf(FIX_WORKSPACE, BREAKING),
+      "move.patch": await patchOf(FIX_WORKSPACE, MOVING),
+    });
+    const before = await tree(root);
+    const both = await runSkillsetCli("trial", "fix", "cut.patch", "move.patch", "--root", root);
+    expect([both.exitCode, both.stderr]).toEqual([0, ""]);
+    const text = both.stdout.replaceAll(/\s+/gu, " ");
+    expect(text).toContain(`cut.patch: REGRESSION changed ${GUIDE} removed ${DETAIL}`);
+    expect(text).toContain(`adds error skill/bundle-link-missing ${GUIDE}: bundle Markdown link "references/detail.md"`);
+    expect(text).toContain(`move.patch: works changed ${GUIDE} changed ${DETAIL} removes warning skill/body-characters ${GUIDE}: body is 298 characters; the limit is 200`);
+    expect(text).toContain("skillset: move.patch works; nothing was written, so apply the one you choose yourself");
+
+    const one = await runSkillsetCli("trial", "fix", "cut.patch", "--json", "--root", root);
+    expect(one.exitCode).toBe(1);
+    expect(JSON.parse(one.stdout)).toMatchObject({
+      command: "trial fix",
+      data: { status: "blocked", works: [] },
+      diagnostics: [{ code: "lint.fix-regression" }],
+      ok: false,
+    });
+    expect(await tree(root)).toEqual(before);
+  });
+});
+
 describe("trial arguments", () => {
   const parse = (...args: readonly string[]) => parseTrialCommandRequest(["trial", ...args], { cwd: "/work" });
 
@@ -222,6 +251,7 @@ describe("trial arguments", () => {
       rootPath: "/work",
       subcommand: "brief",
     });
+    expect(parse("fix", "a.patch", "b.patch")).toEqual({ jsonOutput: false, paths: ["a.patch", "b.patch"], rootPath: "/work", subcommand: "fix" });
     expect(parse("serve")).toEqual({ rootPath: "/work", subcommand: "serve", write: false });
     expect(parse("serve", "--write", "--root", "/repo")).toEqual({ rootPath: "/repo", subcommand: "serve", write: true });
     expect(parse("drafts/facts.yaml")).toMatchObject({ draftPath: "drafts/facts.yaml" });
@@ -243,7 +273,9 @@ describe("trial arguments", () => {
       [["serve", "--yes"], "skillset: trial serve only supports --write, and --root; received --yes"],
       [["serve", "--write=1"], "--write"],
       [["serve", "drafts/x.yaml"], "skillset: trial serve accepts no positional argument"],
-      [[], "skillset: trial requires <draft-path>, or one of facts, check, brief, and serve"],
+      [[], "skillset: trial requires <draft-path>, or one of facts, check, brief, fix, and serve"],
+      [["fix"], "skillset: trial fix requires at least one <patch>"],
+      [["fix", "a.patch", "--yes"], "skillset: trial fix only supports --json, and --root; received --yes"],
     ] as const) {
       expect(() => parse(...args), args.join(" ")).toThrow(message);
     }

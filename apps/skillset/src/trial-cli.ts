@@ -17,6 +17,7 @@ import { onClosedOutput } from "./closed-output";
 import { printable, printableLine } from "./printable";
 import { ruleAuthoringExitCode, ruleAuthoringResult, runRuleAuthoring, trialExitCode, type RuleAuthoringOperation } from "./rule-authoring";
 import { createTerminalRenderer, type TerminalRenderer, type TerminalRenderOptions } from "./terminal-renderer";
+import { renderFixes } from "./trial-fix-render";
 import { renderBrief, renderCheck, renderFacts, renderPromises } from "./trial-authoring-render";
 
 interface TrialPreviewRequest {
@@ -40,6 +41,7 @@ export type TrialCommandRequest =
   | (TrialOutput & { readonly path: string; readonly subcommand: "check" })
   | (TrialOutput & { readonly request: LintFactBriefRequest; readonly subcommand: "brief" })
   | (TrialOutput & { readonly subcommand: "facts" })
+  | (TrialOutput & { readonly paths: readonly string[]; readonly subcommand: "fix" })
   | { readonly rootPath: string; readonly subcommand: "serve"; readonly write: boolean };
 
 function operationOf(request: Exclude<TrialCommandRequest, { readonly subcommand: "serve" }>): RuleAuthoringOperation {
@@ -47,6 +49,7 @@ function operationOf(request: Exclude<TrialCommandRequest, { readonly subcommand
     case "brief": return { kind: "brief", request: request.request };
     case "check": return { kind: "check", path: request.path };
     case "facts": return { kind: "facts" };
+    case "fix": return { kind: "fix", paths: request.paths };
     default: return {
       ...(request.yes ? { adopt: { reviewed: request.reviewed } } : {}),
       draftPath: request.draftPath,
@@ -75,6 +78,7 @@ export async function runTrialCommand(request: TrialCommandRequest): Promise<voi
       : `${
         outcome.kind === "trial" ? renderTrial(outcome.data)
           : outcome.kind === "facts" ? renderFacts(outcome.data)
+          : outcome.kind === "fix" ? renderFixes(outcome.data)
           : outcome.kind === "check" ? renderCheck(outcome.data)
           : renderBrief(outcome.data)
       }\n`

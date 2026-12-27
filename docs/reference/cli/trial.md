@@ -103,6 +103,30 @@ skillset trial facts [--json] [--root <path>]
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
 
+## `skillset trial fix`
+
+Try suggested fixes for lint findings in a disposable copy, and show what each one breaks.
+
+### Usage
+
+```text
+skillset trial fix <patch>... [--json] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
+
+### Examples
+
+```text
+skillset trial fix fixes/shorter.patch
+skillset trial fix fixes/shorter.patch fixes/split.patch
+```
+
 ## `skillset trial serve`
 
 Serve the rule authoring operations to a local MCP client over stdio.

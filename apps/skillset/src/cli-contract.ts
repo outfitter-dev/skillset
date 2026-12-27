@@ -545,6 +545,7 @@ export const CLI_ROUTE_FLAGS = {
   "trial brief": ["--json", "--kind", "--reason"],
   "trial check": ["--json", "--root"],
   "trial facts": ["--json", "--root"],
+  "trial fix": ["--json", "--root"],
   "trial serve": ["--root", "--write"],
   update: ["--json", "--root", "--yes"],
 } as const;
@@ -588,6 +589,7 @@ export const FINITE_JSON_ROUTES = [
   "trial brief",
   "trial check",
   "trial facts",
+  "trial fix",
   "change add",
   "change amend",
   "change check",

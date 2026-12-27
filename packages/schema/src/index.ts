@@ -323,6 +323,8 @@ export type {
 } from "./lint-authoring";
 
 export { LINT_DRAFT_SCHEMA } from "./lint-draft";
+export { LINT_FIX_SCHEMA } from "./lint-fix";
+export type { LintFixCandidate, LintFixChangedProblem, LintFixProblem, LintFixReport } from "./lint-fix";
 export type {
   LintDraftAffectedSource,
   LintDraftActivation,

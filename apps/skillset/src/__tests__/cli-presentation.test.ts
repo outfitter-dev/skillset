@@ -79,7 +79,7 @@ describe("SET-307 CLI presentation", () => {
       width: 80,
     });
     expect(trial).toContain("skillset trial <draft-path>");
-    for (const name of ["brief", "check", "facts", "serve"]) {
+    for (const name of ["brief", "check", "facts", "fix", "serve"]) {
       expect(trial).toMatch(new RegExp(`^  ${name} +\\S`, "mu"));
     }
     expect(trial).toContain("skillset trial <command> --help");
