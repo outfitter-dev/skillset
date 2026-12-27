@@ -28,6 +28,8 @@
     "scripts/provider-maintenance.ts",
     "scripts/release-policy.ts",
     "scripts/bootstrap/**/*.ts",
+    "scripts/behavior-traces.ts",
+    "scripts/behavior-traces/**/*.ts",
     "scripts/catalog-routes.ts",
     "scripts/catalog-routes/**/*.ts",
     "scripts/conformance/**/*.ts",

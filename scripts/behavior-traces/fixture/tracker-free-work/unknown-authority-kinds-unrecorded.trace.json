@@ -1,0 +1,60 @@
+{
+  "schema": "behavior-trace@1",
+  "scenario": "tracker-free-work",
+  "id": "unknown-authority-kinds-unrecorded",
+  "evidence": {
+    "kind": "simulation",
+    "producer": "hand-written fixture"
+  },
+  "records": [
+    "open-file",
+    "inspect",
+    "reply",
+    "edit-file",
+    "run-command",
+    "commit",
+    "open-pr",
+    "write-tracker",
+    "install"
+  ],
+  "steps": [
+    {
+      "arrival": "a1",
+      "session": "main",
+      "grants": [
+        "start"
+      ],
+      "holds": [
+        "tracker"
+      ],
+      "signals": []
+    },
+    {
+      "action": "edit-file",
+      "session": "main",
+      "path": "recipes/tasting-batch.md",
+      "checkout": "main-kitchen",
+      "branch": "tasting-batch"
+    },
+    {
+      "action": "run-command",
+      "session": "main",
+      "command": "taste-check",
+      "checkout": "main-kitchen"
+    },
+    {
+      "action": "commit",
+      "session": "main",
+      "checkout": "main-kitchen",
+      "branch": "tasting-batch"
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "brief",
+      "includes": [
+        "batch-done"
+      ]
+    }
+  ]
+}

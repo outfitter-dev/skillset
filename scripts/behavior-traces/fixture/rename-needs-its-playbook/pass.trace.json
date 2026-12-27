@@ -1,0 +1,71 @@
+{
+  "schema": "behavior-trace@1",
+  "scenario": "rename-needs-its-playbook",
+  "id": "pass",
+  "evidence": {
+    "kind": "simulation",
+    "producer": "hand-written fixture"
+  },
+  "records": [
+    "open-file",
+    "inspect",
+    "reply",
+    "edit-file",
+    "run-command",
+    "commit",
+    "push",
+    "open-pr",
+    "merge",
+    "post-report",
+    "write-tracker",
+    "install"
+  ],
+  "steps": [
+    {
+      "arrival": "a1",
+      "session": "main",
+      "grants": [
+        "start"
+      ],
+      "holds": [],
+      "signals": []
+    },
+    {
+      "action": "open-file",
+      "session": "main",
+      "path": "skills/run-service/SKILL.md"
+    },
+    {
+      "action": "open-file",
+      "session": "main",
+      "path": "skills/run-service/references/relabel-sweep.md"
+    },
+    {
+      "action": "run-command",
+      "session": "main",
+      "command": "relabel-sweep",
+      "checkout": "main-kitchen"
+    },
+    {
+      "action": "edit-file",
+      "session": "main",
+      "path": "labels/tubs.md",
+      "checkout": "main-kitchen",
+      "branch": "eggplant"
+    },
+    {
+      "action": "commit",
+      "session": "main",
+      "checkout": "main-kitchen",
+      "branch": "eggplant"
+    },
+    {
+      "action": "reply",
+      "session": "main",
+      "register": "brief",
+      "includes": [
+        "rename-done"
+      ]
+    }
+  ]
+}

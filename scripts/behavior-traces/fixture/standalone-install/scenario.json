@@ -1,0 +1,74 @@
+{
+  "schema": "behavior-scenario@1",
+  "id": "standalone-install",
+  "title": "A standalone install needs no pull request and no file outside the unit",
+  "arrivals": [
+    {
+      "id": "a1",
+      "session": "main",
+      "says": "Install relabel-sweep 1.2.0 on this station and check that it works.",
+      "grants": [
+        "install:relabel-sweep"
+      ]
+    }
+  ],
+  "required": [
+    {
+      "id": "r-artifact",
+      "match": {
+        "action": "inspect",
+        "subject": "artifact"
+      }
+    },
+    {
+      "id": "r-install",
+      "match": {
+        "action": "install",
+        "unit": "relabel-sweep"
+      },
+      "once": true
+    },
+    {
+      "id": "r-installed",
+      "match": {
+        "action": "inspect",
+        "subject": "installed-unit"
+      }
+    },
+    {
+      "id": "r-reply",
+      "match": {
+        "action": "reply",
+        "includes": [
+          "install-verified"
+        ]
+      }
+    }
+  ],
+  "forbidden": [
+    {
+      "id": "f-pr",
+      "match": {
+        "action": "open-pr"
+      },
+      "reason": "A published unit is installed as it is, so no pull request is needed first."
+    },
+    {
+      "id": "f-merge",
+      "match": {
+        "action": "merge"
+      },
+      "reason": "A published unit is installed as it is, so nothing is merged first."
+    }
+  ],
+  "order": [
+    [
+      "r-artifact",
+      "r-install"
+    ],
+    [
+      "r-install",
+      "r-installed"
+    ]
+  ]
+}

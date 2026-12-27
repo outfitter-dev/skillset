@@ -1418,6 +1418,11 @@
           "fromPath": "docs/adrs/0049-claude-per-server-mcp-policy-requires-bound-identity.md"
         },
         {
+          "context": "- It does not show that a provider is ready to run anything. Readiness stays observational ([ADR-0027](../adrs/0027-runtime-activation-readiness-is-observational.md)).",
+          "from": "behavior-traces",
+          "fromPath": "docs/development/behavior-traces.md"
+        },
+        {
           "context": "See [ADR-0027](../../adrs/0027-runtime-activation-readiness-is-observational.md) for the normative contract.",
           "from": "runtime-activation-readiness",
           "fromPath": "docs/reference/features/runtime-activation-readiness.md"
@@ -1969,6 +1974,11 @@
           "context": "- [Ungraded Cross-Provider Eval Runs](0042-ungraded-cross-provider-eval-runs.md) - current provider runtime evidence.",
           "from": "0027",
           "fromPath": "docs/adrs/0027-runtime-activation-readiness-is-observational.md"
+        },
+        {
+          "context": "- It does not grade a provider trial. The ungraded runs that `skillset eval run` retains ([ADR-0042](../adrs/0042-ungraded-cross-provider-eval-runs.md)) stay ungraded, and this tool reads none of them",
+          "from": "behavior-traces",
+          "fromPath": "docs/development/behavior-traces.md"
         },
         {
           "context": "Provider trials stay in the [ungraded eval runs](../reference/features/tests-and-evals.md) that `skillset eval run` retains ([ADR-0042](../adrs/0042-ungraded-cross-provider-eval-runs.md)). A trial rep",
