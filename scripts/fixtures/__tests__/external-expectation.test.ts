@@ -102,3 +102,30 @@ test("every pinned external fixture declares an expectation", async () => {
   expect(entries.length).toBeGreaterThan(0);
   expect(entries.filter((entry) => entry.expect === undefined).map((entry) => entry.name)).toEqual([]);
 });
+
+test("a pinned failure does not hide another failed stage", () => {
+  const run = [
+    ...stages({ detail: "skillset: skills/x/evals/evals.json is reserved", stage: "import" }),
+    { detail: "dirty paths outside skillset.yaml and .skillset/: README.md", ok: false, stage: "purity" as const },
+  ];
+  const outcome = evaluateExternalExpectation(run, knownFailure);
+  expect(outcome.matched).toBe(false);
+  expect(outcome.detail).toContain("1 more stage(s) failed: purity: dirty paths");
+});
+
+test("a compare pin that names its finding count drifts when a second blocker appears", () => {
+  const pinned = "1 open adoption finding(s) need review: adopt.runtime-reference-omitted at hooks/a.sh";
+  const pin: ExternalExpectation = {
+    detail: pinned,
+    result: "fail",
+    stage: "compare",
+  };
+  const compare = (detail: string) => [{ detail, ok: false, stage: "compare" as const }];
+  expect(evaluateExternalExpectation(compare(`${pinned}; harness cross-check: 1 dropped file(s)`), pin).matched).toBe(true);
+  expect(
+    evaluateExternalExpectation(
+      compare("2 open adoption finding(s) need review: adopt.runtime-reference-omitted at hooks/a.sh; adopt.runtime-reference-omitted at hooks/b.sh"),
+      pin
+    ).matched
+  ).toBe(false);
+});

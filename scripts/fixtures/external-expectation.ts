@@ -2,8 +2,10 @@
  * Pinned expectations for external fixture runs.
  *
  * Each `fixtures/external/repos.yaml` entry may declare what its pinned run is
- * expected to do: pass every stage, or fail at one named stage with a detail
- * that names the known cause. A run that matches its expectation is reported
+ * expected to do: pass every stage, or fail at exactly one named stage with a
+ * detail that names the known cause. Any other failed stage is drift. A
+ * compare detail should pin its finding count ("1 open adoption finding(s)
+ * need review: ..."), so a second blocker in the same stage is drift too. A run that matches its expectation is reported
  * as such and does not fail the lane; any other outcome is drift and does.
  * Entries without an expectation keep the plain pass/fail exit.
  */
@@ -125,6 +127,15 @@ export function evaluateExternalExpectation(
   const wanted = `expected failure at ${expectation.stage} naming ${JSON.stringify(expectation.detail)}`;
   if (failed === undefined) {
     return { detail: `${wanted}; the run passed`, matched: false };
+  }
+  // The pinned failure accounts for one stage only. Any other failed stage,
+  // such as purity after a known build error or a second import, is new.
+  const others = stages.filter((stage) => !stage.ok && stage !== failed);
+  if (others.length > 0) {
+    return {
+      detail: `${wanted}; ${others.length} more stage(s) failed: ${others.map((stage) => `${stage.stage}: ${firstLine(stage.detail)}`).join("; ")}`,
+      matched: false,
+    };
   }
   if (failed.stage !== expectation.stage) {
     return {
