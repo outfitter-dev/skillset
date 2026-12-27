@@ -53,7 +53,7 @@ describe("the harness is offline", () => {
       for (const route of ROUTES) expect([file, route.source, route.test(source)]).toEqual([file, route.source, false]);
     }
     const cli = files.get(path.join(TOOL, "cli.ts")) ?? "";
-    expect(cli).toContain('import { mkdir, readFile, stat, writeFile } from "node:fs/promises";');
+    expect(cli).toContain('import { lstat, mkdir, readFile, stat, writeFile } from "node:fs/promises";');
     // Two writes: the report, and the summary when one was asked for.
     expect(cli.match(/await write\(/gu)?.length).toBe(2);
     expect(cli.match(/\bwriteFile\(/gu)?.length).toBe(1);

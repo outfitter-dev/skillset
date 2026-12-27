@@ -139,7 +139,7 @@ F=scripts/behavior-traces/fixture/tracker-free-work
 bun scripts/behavior-traces.ts check --scenario $F/scenario.json --trace $F/pass.trace.json --trace $F/fail-tracker-write.trace.json --out /tmp/traces/report.json --summary /tmp/traces/summary.txt
 ```
 
-`--scenario` and `--trace` repeat. The report (`behavior-trace-report@1`) names every file it read, by the path it was given, with the SHA-256 of the file's bytes. The command prints the summary and exits with status 2 when a file is refused or an output cannot be written. An output that is the same file as an input, even through a link, is refused. A failing trace is a result, not an error, so it does not change the exit status.
+`--scenario` and `--trace` repeat. The report (`behavior-trace-report@1`) names every file it read, by the path it was given, with the SHA-256 of the file's bytes. The command prints the summary and exits with status 2 when a file is refused or an output cannot be written. An output that is the same file as an input, even through a link, is refused. So is an output that is a link to something that does not exist. A failing trace is a result, not an error, so it does not change the exit status.
 
 Scenarios and traces are read by path, so the scenarios of a private catalog can stay outside this repository. Keep their reports outside it too.
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { parseJson } from "../catalog-routes/parse-fields";
@@ -46,6 +46,8 @@ const why = (error: unknown) => (error instanceof Error ? error.message : String
 async function identity(file: string): Promise<string> {
   const found = await stat(file, { bigint: true }).catch(() => undefined);
   if (found !== undefined) return `${found.dev}:${found.ino}`;
+  // A write would follow the link and make the file it names, which another path may name too.
+  if ((await lstat(file).catch(() => undefined))?.isSymbolicLink()) throw new BehaviorTraceError(`behavior-traces: \`${file}\` is a link to something that does not exist; give the path of the file itself`);
   const parent = path.dirname(file);
   // Creating the missing directory would change what the rest of the path names.
   if (path.basename(file) === "..") throw new BehaviorTraceError(`behavior-traces: \`${file}\` goes up from a directory that does not exist; give the path without \`..\``);

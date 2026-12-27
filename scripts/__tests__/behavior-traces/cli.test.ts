@@ -122,6 +122,17 @@ describe("behavior-traces command", () => {
     expect(await Bun.file(path.join(root, "archive", "report.json")).exists()).toBe(true);
   });
 
+  test("refuses an output that is a link to nothing, or is under one", async () => {
+    const root = await createTestFixtureRoot("behavior-traces-dangling-");
+    const [report, shelf] = [path.join(root, "report.json"), path.join(root, "shelf")];
+    await symlink(report, path.join(root, "alias.json"));
+    await symlink(path.join(root, "absent"), shelf);
+    for (const flags of [["--out", path.join(root, "alias.json"), "--summary", report], ["--out", report, "--summary", path.join(root, "alias.json")], ["--out", path.join(shelf, "report.json")]]) {
+      await expect(runBehaviorTraces(["check", ...TRACKER, ...flags])).rejects.toThrow(/is a link to something that does not exist/u);
+    }
+    expect(await Bun.file(report).exists()).toBe(false);
+  });
+
   test("says plainly when it cannot write the report", async () => {
     const root = await createTestFixtureRoot("behavior-traces-write-");
     await writeFile(path.join(root, "file"), "");
