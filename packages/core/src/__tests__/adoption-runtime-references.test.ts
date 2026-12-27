@@ -337,3 +337,18 @@ test("a bare token in a nested file names a package file only when the file anch
     "start.sh": ["index.js"],
   });
 });
+
+test("a computed plugin-root path still anchors the file for its literal names", async () => {
+  const content = 'cd "${CLAUDE_PLUGIN_ROOT}/${SUBDIR:-.}" && node ./index.js\n';
+  const { root, sources } = await plugin({ "hooks/run.sh": content, "index.js": "" });
+  expect(sources).toEqual([expect.objectContaining({
+    pluginPath: "hooks/run.sh",
+    referencedPaths: ["index.js"],
+    dynamicReferences: ["${CLAUDE_PLUGIN_ROOT}/${SUBDIR:-.}"],
+  })]);
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("hooks/run.sh"));
+  expect(qualified).toEqual([expect.objectContaining({ omittedPaths: ["index.js"] })]);
+  expect(runtimeReferenceFindings(qualified[0]!, content).map((flag) => flag.code).sort()).toEqual(
+    [RUNTIME_REFERENCE_DYNAMIC_CODE, RUNTIME_REFERENCE_OMITTED_CODE].sort()
+  );
+});
