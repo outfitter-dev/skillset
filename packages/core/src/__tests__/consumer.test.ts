@@ -244,6 +244,42 @@ skillset:
     );
   });
 
+  it("keeps a same-scope notice beside an explicit license id", async () => {
+    const root = await fixture({
+      "skillset.yaml": `
+skillset:
+  name: license-notice-root
+claude: true
+codex: false
+`,
+      ".skillset/plugins/noticed/skillset.yaml": `
+skillset:
+  name: noticed
+  license: Apache-2.0
+`,
+      ".skillset/plugins/noticed/LICENSE.txt": "Authored Apache notice.\n",
+      ".skillset/plugins/noticed/skills/inherits/SKILL.md": `
+---
+name: inherits
+description: Inherits the plugin license.
+---
+
+Body.
+`,
+    });
+
+    expect((await buildSkillsetResult(root)).ok).toBe(true);
+    await expect(
+      Bun.file(join(root, "plugins/noticed/LICENSE.txt")).text()
+    ).resolves.toBe("Authored Apache notice.\n");
+    const manifest = JSON.parse(
+      await Bun.file(
+        join(root, "plugins/noticed/.claude-plugin/plugin.json")
+      ).text()
+    ) as Record<string, unknown>;
+    expect(manifest.license).toBe("Apache-2.0");
+  });
+
   it("rejects local license files when the same scope opts out", async () => {
     const root = await fixture({
       "skillset.yaml": `

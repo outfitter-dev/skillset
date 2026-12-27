@@ -123,15 +123,7 @@ export async function inspectAgentPluginImport(
       `skillset: Agent Plugins license ${JSON.stringify(parsed.license)} cannot be mapped to canonical source; supported values are ${SOURCE_LICENSE_IDS.join(", ")}`
     );
   }
-  if (
-    typeof parsed.license === "string" &&
-    ((await isFile(join(sourcePath, "LICENSE"))) ||
-      (await isFile(join(sourcePath, "LICENSE.txt"))))
-  ) {
-    throw new Error(
-      "skillset: Agent Plugins package license metadata and bundled license text cannot both be mapped to canonical source; remove one before importing"
-    );
-  }
+  // A supported license id and a bundled notice map to `skillset.license` beside the same-scope LICENSE.txt.
   validateVersionField(parsed, "Agent Plugins manifest version");
   const sourceMetadataValidation = validateSourceMetadata(
     sourceMetadataForManifest(parsed, "agent-plugin-import").metadata,
@@ -470,16 +462,6 @@ async function validateAgentPluginSkill(
     ) {
       throw new Error(
         `skillset: Agent Plugins skill ${skillFile} references missing LICENSE.txt`
-      );
-    }
-    if (
-      SOURCE_LICENSE_IDS.includes(
-        license as (typeof SOURCE_LICENSE_IDS)[number]
-      ) &&
-      (await isFile(join(dirname(skillFile), "LICENSE.txt")))
-    ) {
-      throw new Error(
-        `skillset: Agent Plugins skill ${skillFile} license metadata and bundled LICENSE.txt cannot both be mapped to canonical source; remove one before importing`
       );
     }
   }

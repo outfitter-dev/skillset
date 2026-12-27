@@ -624,8 +624,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the runtime reference (dynamic paths and renamed notices) and manifest scope paragraphs. Manifest identity guidance is unchanged.
-      "sha256:8dfd93352270965fea214a64aece7645a05cad4cefd08d6215d203a811e3278f",
+      // Reviewed the runtime reference, manifest scope and license notice paragraphs. Manifest identity guidance is unchanged.
+      "sha256:814e41f7bbaffe0486f865d3cdf06aaeacf46130cccdbef787245425a553914b",
     path: "docs/guides/importing.md",
   },
   {
