@@ -197,6 +197,8 @@ describe("@skillset/schema contracts", () => {
       "docs/reference/schemas/0.1.0/change-entry.schema.json",
       "docs/reference/schemas/0.1.0/test-declaration.schema.json",
       "docs/reference/schemas/0.1.0/skill-eval.schema.json",
+      "docs/reference/schemas/0.1.0/lint-policy.schema.json",
+      "docs/reference/schemas/0.1.0/lint-package.schema.json",
       "docs/reference/schemas/0.1.0/activation-inspection.schema.json",
       "docs/reference/schemas/0.1.0/activation-proof-receipt.schema.json",
       "docs/reference/schemas/0.1.0/cli-result.schema.json",

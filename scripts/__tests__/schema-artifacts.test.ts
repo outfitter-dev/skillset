@@ -1,8 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import Ajv2020 from "ajv/dist/2020";
+
 import { parseYamlRecord } from "../../packages/core/src/yaml";
 import {
+  lintPackageContract,
+  lintPolicyContract,
   reportContract,
   SKILLSET_SCHEMA_VERSION,
   skillsetSchemaContracts,
@@ -131,6 +135,27 @@ test("SET-445: external fixture repository identity has runtime and schema parit
 test("SET-182: generated workspace examples use the language-server schema comment", async () => {
   const workspace = await readFile(join("docs", "reference", "examples", "workspace-config.yaml"), "utf8");
   expect(workspace.startsWith("# yaml-language-server: $schema=https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/workspace-config.schema.json\n")).toBe(true);
+});
+
+test("SET-1026: every lint file shown in the docs matches its editor schema", async () => {
+  const accepts = (schema: SchemaJsonRecord) => new Ajv2020({ strict: false }).compile(schema);
+  const policy = accepts(lintPolicyContract.schema);
+  const pack = accepts(lintPackageContract.schema);
+  const checked = { pack: 0, policy: 0 };
+  for (const page of [join("docs", "configuration", "lint-policy.md"), join("docs", "guides", "lint-adoption.md")]) {
+    for (const [, block = ""] of (await readFile(page, "utf8")).matchAll(/^```yaml\n(.*?)^```/gmsu)) {
+      const value = parseYamlRecord(block, page);
+      const rules = Object.values(value.rules ?? {});
+      const isPackage = "namespace" in value || rules.some((rule) => typeof rule === "object" && rule !== null && "examples" in rule);
+      if (!isPackage && !("version" in value)) continue;
+      const file = isPackage ? { namespace: "acme", version: 1, ...value } : value;
+      const validate = isPackage ? pack : policy;
+      expect([page, block, validate(file), validate.errors]).toEqual([page, block, true, null]);
+      checked[isPackage ? "pack" : "policy"] += 1;
+    }
+  }
+  expect(checked.pack).toBeGreaterThanOrEqual(4);
+  expect(checked.policy).toBeGreaterThanOrEqual(3);
 });
 
 test("SET-182: schema freshness rejects stale generated artifacts", () => {

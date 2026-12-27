@@ -3,7 +3,7 @@ import type { LintFactId, LintHeading, LintObservation, LintPhase, LintScope } f
 import { checkKeys, isPolicyRecord, LintPolicyError } from "./lint-policy";
 
 /** How a number is compared with a limit: over, at least, under, at most, equal, and not equal. */
-const LINT_COMPARISONS = ["gt", "gte", "lt", "lte", "eq", "ne"] as const;
+export const LINT_COMPARISONS = ["gt", "gte", "lt", "lte", "eq", "ne"] as const;
 type Comparison = (typeof LINT_COMPARISONS)[number];
 
 /** The most a `when` can hold. `depth` counts the condition itself, so a bare test has depth 1. */
@@ -12,7 +12,7 @@ export const LINT_WHEN_LIMITS = { depth: 4, headingCharacters: 200, nodes: 16 } 
 /** A number, or `max` for the rule's limit, which a policy can set. */
 type Limit = number | "max";
 
-const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+export const LINT_HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
 type Key = Comparison | "all" | "any" | "equals" | "fact" | "heading" | "level" | "not" | "phase" | "present" | "property";
 
@@ -33,7 +33,7 @@ type LintPropertyTest =
   | Only<{ phase?: LintPhase; present: boolean; property: string }>;
 
 /** Match a heading of the body by its exact text, at one level or at any. */
-type LintHeadingTest = Only<{ heading: string; level?: (typeof HEADING_LEVELS)[number]; phase?: LintPhase }>;
+type LintHeadingTest = Only<{ heading: string; level?: (typeof LINT_HEADING_LEVELS)[number]; phase?: LintPhase }>;
 
 export type LintWhenLeaf = LintComparison | LintHeadingTest | LintPropertyTest;
 
@@ -157,7 +157,7 @@ const parseLeaf = (value: Record<string, unknown>, where: string, subject: Subje
   if (!isFactText(heading) || /[\r\n]/u.test(heading) || [...heading].length > LINT_WHEN_LIMITS.headingCharacters) {
     throw new LintPolicyError(`${where}.heading must be the heading's exact text: one line of at most ${LINT_WHEN_LIMITS.headingCharacters} characters, with no space around it`);
   }
-  const known = HEADING_LEVELS.find((candidate) => candidate === level);
+  const known = LINT_HEADING_LEVELS.find((candidate) => candidate === level);
   if (level !== undefined && known === undefined) throw new LintPolicyError(`${where}.level must be 1 to 6`);
   return { heading, ...(known === undefined ? {} : { level: known }), ...parsePhase(phase, where, `${subject}/headings` as LintFactId) };
 };

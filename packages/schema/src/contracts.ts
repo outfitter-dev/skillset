@@ -3,6 +3,7 @@ import { importNormalizationSchema } from "./import-normalization";
 import { MIGRATION_LOCATION_PATTERN, migrationStateSchema } from "./migration-state-contract";
 export { MIGRATION_STATE_SCHEMA_VERSION, MIGRATION_FLAG_STATES, MIGRATION_FLAG_SEVERITIES, MIGRATION_FLAG_DISPOSITIONS, MIGRATION_MARKER_LABELS } from "./migration-state-contract";
 import { sortSchemaRecord } from "./json";
+import { lintPackageSchema, lintPolicySchema } from "./lint-schema";
 import { RETIRED_RULE_IMPORT_KIND } from "./retired-vocabulary";
 import type { SchemaJsonRecord, SkillsetSchemaContract } from "./types";
 import {
@@ -858,6 +859,20 @@ export const migrationStateContract = contract(
   "Skillset Migration State",
   "Workspace migration flags, stable identity evidence, and explicit review decisions.",
   migrationStateSchema
+);
+
+export const lintPolicyContract = contract(
+  "lint-policy",
+  "Skillset Lint Policy",
+  "Lint policy in `skillset.lint.yaml` or `skillset.lint.json`, or a policy file that one extends.",
+  lintPolicySchema
+);
+
+export const lintPackageContract = contract(
+  "lint-package",
+  "Skillset Lint Package",
+  "Package of lint rules and presets in `skillset.lint-package.yaml` or `skillset.lint-package.json`.",
+  lintPackageSchema
 );
 
 export const reportContract = contract(

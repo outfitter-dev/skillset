@@ -1,0 +1,2243 @@
+{
+  "$defs": {
+    "limited": {
+      "anyOf": [
+        {
+          "description": "off, or how a finding is reported. An error fails the lint check.",
+          "enum": [
+            "off",
+            "warning",
+            "error"
+          ]
+        },
+        {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "max": {
+              "description": "The largest value that passes.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "severity": {
+              "description": "off, or how a finding is reported. An error fails the lint check.",
+              "enum": [
+                "off",
+                "warning",
+                "error"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "pluginWhen": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            },
+            {
+              "required": [
+                "eq"
+              ]
+            },
+            {
+              "required": [
+                "ne"
+              ]
+            }
+          ],
+          "properties": {
+            "eq": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fact": {
+              "enum": [
+                "discoveryCharacters"
+              ]
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "const": "max"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "gte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lt": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ne": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "phase": {
+              "enum": [
+                "rendered"
+              ]
+            }
+          },
+          "required": [
+            "fact"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            },
+            {
+              "required": [
+                "eq"
+              ]
+            },
+            {
+              "required": [
+                "ne"
+              ]
+            }
+          ],
+          "properties": {
+            "eq": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fact": {
+              "enum": [
+                "skillCount"
+              ]
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "const": "max"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "gte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lt": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ne": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "phase": {
+              "enum": [
+                "source"
+              ]
+            }
+          },
+          "required": [
+            "fact"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/$defs/pluginWhen"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/$defs/pluginWhen"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/pluginWhen"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "skillWhen": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            },
+            {
+              "required": [
+                "eq"
+              ]
+            },
+            {
+              "required": [
+                "ne"
+              ]
+            }
+          ],
+          "properties": {
+            "eq": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fact": {
+              "enum": [
+                "bodyCharacters",
+                "bodyLines",
+                "descriptionCharacters"
+              ]
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "const": "max"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "gte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lt": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ne": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "phase": {
+              "enum": [
+                "source",
+                "rendered"
+              ]
+            }
+          },
+          "required": [
+            "fact",
+            "phase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            },
+            {
+              "required": [
+                "eq"
+              ]
+            },
+            {
+              "required": [
+                "ne"
+              ]
+            }
+          ],
+          "properties": {
+            "eq": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fact": {
+              "enum": [
+                "discoveryCharacters",
+                "fileCount"
+              ]
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "const": "max"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "gte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lt": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ne": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "phase": {
+              "enum": [
+                "rendered"
+              ]
+            }
+          },
+          "required": [
+            "fact"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "equals"
+              ]
+            },
+            {
+              "required": [
+                "present"
+              ]
+            }
+          ],
+          "properties": {
+            "equals": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "type": "string"
+            },
+            "phase": {
+              "enum": [
+                "source",
+                "rendered"
+              ]
+            },
+            "present": {
+              "type": "boolean"
+            },
+            "property": {
+              "enum": [
+                "description",
+                "license"
+              ]
+            }
+          },
+          "required": [
+            "property",
+            "phase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "heading": {
+              "maxLength": 200,
+              "pattern": "^\\S(?:[^\\r\\n]*\\S)?$",
+              "type": "string"
+            },
+            "level": {
+              "enum": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ]
+            },
+            "phase": {
+              "enum": [
+                "source",
+                "rendered"
+              ]
+            }
+          },
+          "required": [
+            "heading",
+            "phase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/$defs/skillWhen"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/$defs/skillWhen"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/skillWhen"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "unlimited": {
+      "anyOf": [
+        {
+          "description": "off, or how a finding is reported. An error fails the lint check.",
+          "enum": [
+            "off",
+            "warning",
+            "error"
+          ]
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "severity": {
+              "description": "off, or how a finding is reported. An error fails the lint check.",
+              "enum": [
+                "off",
+                "warning",
+                "error"
+              ]
+            }
+          },
+          "required": [
+            "severity"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "workspaceWhen": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            },
+            {
+              "required": [
+                "eq"
+              ]
+            },
+            {
+              "required": [
+                "ne"
+              ]
+            }
+          ],
+          "properties": {
+            "eq": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fact": {
+              "enum": [
+                "fileCount",
+                "sharedReaderCount"
+              ]
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "const": "max"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "gte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lt": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ne": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "phase": {
+              "enum": [
+                "rendered"
+              ]
+            }
+          },
+          "required": [
+            "fact"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            },
+            {
+              "required": [
+                "eq"
+              ]
+            },
+            {
+              "required": [
+                "ne"
+              ]
+            }
+          ],
+          "properties": {
+            "eq": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fact": {
+              "enum": [
+                "pluginCount",
+                "skillCount"
+              ]
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "const": "max"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "gte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lt": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lte": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ne": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "phase": {
+              "enum": [
+                "source"
+              ]
+            }
+          },
+          "required": [
+            "fact"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/$defs/workspaceWhen"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/$defs/workspaceWhen"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/workspaceWhen"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/lint-package.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "namespace": {
+      "description": "The prefix of every rule and preset here. A policy names the package by it.",
+      "pattern": "^(?!(?:eval|plugin|rules|skill|workspace)(?:/|$))[a-z][a-z0-9-]*$",
+      "type": "string"
+    },
+    "presets": {
+      "additionalProperties": false,
+      "description": "Presets by full name, <namespace>/<name>. Each selects rules and sets them.",
+      "patternProperties": {
+        "^(?!(?:eval|plugin|rules|skill|workspace)(?:/|$))[a-z][a-z0-9-]*/[a-z0-9][a-z0-9-]*$": {
+          "additionalProperties": false,
+          "properties": {
+            "extends": {
+              "description": "Built-in presets, and other presets of this package.",
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "lean",
+                      "portable",
+                      "strict"
+                    ]
+                  },
+                  {
+                    "pattern": "^(?!(?:eval|plugin|rules|skill|workspace)(?:/|$))[a-z][a-z0-9-]*/[a-z0-9][a-z0-9-]*$",
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "overrides": {
+              "description": "Settings for some paths. A later one replaces an earlier one.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "exclude": {
+                    "description": "Paths to leave out of files.",
+                    "items": {
+                      "pattern": "^(?!!|/|[A-Za-z]:)(?!.*//)(?!(?:.*/)?\\.\\.(?:/|$))[^\\s\\\\[\\]](?:[^\\\\[\\]]*[^\\s\\\\[\\]])?$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "files": {
+                    "description": "Authored paths from the workspace root. ** is any number of directories, and a trailing / is everything below.",
+                    "items": {
+                      "pattern": "^(?!!|/|[A-Za-z]:)(?!.*//)(?!(?:.*/)?\\.\\.(?:/|$))[^\\s\\\\[\\]](?:[^\\\\[\\]]*[^\\s\\\\[\\]])?$",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "rules": {
+                    "additionalProperties": false,
+                    "description": "Rules by name, each with a severity or a mapping. A rule from a declared package is <namespace>/<name>.",
+                    "patternProperties": {
+                      "^(?!(?:eval|plugin|rules|skill|workspace)(?:/|$))[a-z][a-z0-9-]*/[a-z0-9][a-z0-9-]*$": {
+                        "$ref": "#/$defs/limited"
+                      }
+                    },
+                    "properties": {
+                      "eval/skill-coverage": {
+                        "$ref": "#/$defs/unlimited"
+                      },
+                      "plugin/discovery-budget": {
+                        "$ref": "#/$defs/limited"
+                      },
+                      "plugin/skill-count": {
+                        "$ref": "#/$defs/limited"
+                      },
+                      "skill/body-characters": {
+                        "$ref": "#/$defs/limited"
+                      },
+                      "skill/body-lines": {
+                        "$ref": "#/$defs/limited"
+                      },
+                      "skill/description-budget": {
+                        "$ref": "#/$defs/limited"
+                      },
+                      "skill/duplicate-description": {
+                        "$ref": "#/$defs/unlimited"
+                      },
+                      "workspace/grant-widened": {
+                        "$ref": "#/$defs/unlimited"
+                      },
+                      "workspace/output-degraded": {
+                        "$ref": "#/$defs/unlimited"
+                      },
+                      "workspace/output-unproven": {
+                        "$ref": "#/$defs/unlimited"
+                      },
+                      "workspace/output-unsupported": {
+                        "$ref": "#/$defs/unlimited"
+                      },
+                      "workspace/plugin-count": {
+                        "$ref": "#/$defs/limited"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "files",
+                  "rules"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "rules": {
+              "additionalProperties": false,
+              "description": "Rules by name, each with a severity or a mapping. A rule from a declared package is <namespace>/<name>.",
+              "patternProperties": {
+                "^(?!(?:eval|plugin|rules|skill|workspace)(?:/|$))[a-z][a-z0-9-]*/[a-z0-9][a-z0-9-]*$": {
+                  "$ref": "#/$defs/limited"
+                }
+              },
+              "properties": {
+                "eval/skill-coverage": {
+                  "$ref": "#/$defs/unlimited"
+                },
+                "plugin/discovery-budget": {
+                  "$ref": "#/$defs/limited"
+                },
+                "plugin/skill-count": {
+                  "$ref": "#/$defs/limited"
+                },
+                "skill/body-characters": {
+                  "$ref": "#/$defs/limited"
+                },
+                "skill/body-lines": {
+                  "$ref": "#/$defs/limited"
+                },
+                "skill/description-budget": {
+                  "$ref": "#/$defs/limited"
+                },
+                "skill/duplicate-description": {
+                  "$ref": "#/$defs/unlimited"
+                },
+                "workspace/grant-widened": {
+                  "$ref": "#/$defs/unlimited"
+                },
+                "workspace/output-degraded": {
+                  "$ref": "#/$defs/unlimited"
+                },
+                "workspace/output-unproven": {
+                  "$ref": "#/$defs/unlimited"
+                },
+                "workspace/output-unsupported": {
+                  "$ref": "#/$defs/unlimited"
+                },
+                "workspace/plugin-count": {
+                  "$ref": "#/$defs/limited"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "rules": {
+      "additionalProperties": false,
+      "description": "Rules by full name, <namespace>/<name>.",
+      "patternProperties": {
+        "^(?!(?:eval|plugin|rules|skill|workspace)(?:/|$))[a-z][a-z0-9-]*/[a-z0-9][a-z0-9-]*$": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "The number to judge. The rule reports a unit whose count is over max.",
+                  "enum": [
+                    "discoveryCharacters",
+                    "skillCount"
+                  ]
+                },
+                "examples": {
+                  "allOf": [
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "finding"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "pass"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    }
+                  ],
+                  "description": "Cases the rule must judge as stated: at least one finding and one pass.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expect": {
+                        "enum": [
+                          "finding",
+                          "pass"
+                        ]
+                      },
+                      "facts": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "discoveryCharacters": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "skillCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max": {
+                            "description": "The largest value that passes.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "expect",
+                      "facts"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "max": {
+                  "description": "The largest value that passes.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What is wrong. The finding adds the measured value and the limit.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "remediation": {
+                  "description": "What to do about it.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "severity": {
+                  "description": "off, or how a finding is reported. An error fails the lint check.",
+                  "enum": [
+                    "off",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "subject": {
+                  "const": "plugin"
+                }
+              },
+              "required": [
+                "subject",
+                "count",
+                "max",
+                "message",
+                "examples"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "examples": {
+                  "allOf": [
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "finding"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "pass"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    }
+                  ],
+                  "description": "Cases the rule must judge as stated: at least one finding and one pass.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expect": {
+                        "enum": [
+                          "finding",
+                          "pass"
+                        ]
+                      },
+                      "facts": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "discoveryCharacters": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "skillCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max": {
+                            "description": "The largest value that passes.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "properties": {
+                        "additionalProperties": false,
+                        "properties": {},
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "expect"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "max": {
+                  "description": "The largest value that passes.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What is wrong. The finding adds the measured value and the limit.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "remediation": {
+                  "description": "What to do about it.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "severity": {
+                  "description": "off, or how a finding is reported. An error fails the lint check.",
+                  "enum": [
+                    "off",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "subject": {
+                  "const": "plugin"
+                },
+                "when": {
+                  "$ref": "#/$defs/pluginWhen",
+                  "description": "A condition. The rule reports each unit it is true for."
+                }
+              },
+              "required": [
+                "subject",
+                "when",
+                "message",
+                "examples"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "The number to judge. The rule reports a unit whose count is over max.",
+                  "enum": [
+                    "bodyCharacters",
+                    "bodyLines",
+                    "descriptionCharacters",
+                    "discoveryCharacters",
+                    "fileCount"
+                  ]
+                },
+                "examples": {
+                  "allOf": [
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "finding"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "pass"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    }
+                  ],
+                  "description": "Cases the rule must judge as stated: at least one finding and one pass.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expect": {
+                        "enum": [
+                          "finding",
+                          "pass"
+                        ]
+                      },
+                      "facts": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bodyCharacters": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "bodyLines": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "descriptionCharacters": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "discoveryCharacters": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "fileCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max": {
+                            "description": "The largest value that passes.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "expect",
+                      "facts"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "max": {
+                  "description": "The largest value that passes.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What is wrong. The finding adds the measured value and the limit.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "remediation": {
+                  "description": "What to do about it.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "severity": {
+                  "description": "off, or how a finding is reported. An error fails the lint check.",
+                  "enum": [
+                    "off",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "subject": {
+                  "const": "skill"
+                }
+              },
+              "required": [
+                "subject",
+                "count",
+                "max",
+                "message",
+                "examples"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "examples": {
+                  "allOf": [
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "finding"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "pass"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    }
+                  ],
+                  "description": "Cases the rule must judge as stated: at least one finding and one pass.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "body": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "rendered": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "source": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "expect": {
+                        "enum": [
+                          "finding",
+                          "pass"
+                        ]
+                      },
+                      "facts": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bodyCharacters": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "bodyLines": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "descriptionCharacters": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "discoveryCharacters": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "fileCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max": {
+                            "description": "The largest value that passes.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "properties": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "description": {
+                            "anyOf": [
+                              {
+                                "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "license": {
+                            "anyOf": [
+                              {
+                                "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "expect"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "max": {
+                  "description": "The largest value that passes.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What is wrong. The finding adds the measured value and the limit.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "remediation": {
+                  "description": "What to do about it.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "severity": {
+                  "description": "off, or how a finding is reported. An error fails the lint check.",
+                  "enum": [
+                    "off",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "subject": {
+                  "const": "skill"
+                },
+                "when": {
+                  "$ref": "#/$defs/skillWhen",
+                  "description": "A condition. The rule reports each unit it is true for."
+                }
+              },
+              "required": [
+                "subject",
+                "when",
+                "message",
+                "examples"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "The number to judge. The rule reports a unit whose count is over max.",
+                  "enum": [
+                    "fileCount",
+                    "pluginCount",
+                    "sharedReaderCount",
+                    "skillCount"
+                  ]
+                },
+                "examples": {
+                  "allOf": [
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "finding"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "pass"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    }
+                  ],
+                  "description": "Cases the rule must judge as stated: at least one finding and one pass.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expect": {
+                        "enum": [
+                          "finding",
+                          "pass"
+                        ]
+                      },
+                      "facts": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "fileCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "pluginCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "sharedReaderCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "skillCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max": {
+                            "description": "The largest value that passes.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "expect",
+                      "facts"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "max": {
+                  "description": "The largest value that passes.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What is wrong. The finding adds the measured value and the limit.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "remediation": {
+                  "description": "What to do about it.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "severity": {
+                  "description": "off, or how a finding is reported. An error fails the lint check.",
+                  "enum": [
+                    "off",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "subject": {
+                  "const": "workspace"
+                }
+              },
+              "required": [
+                "subject",
+                "count",
+                "max",
+                "message",
+                "examples"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "examples": {
+                  "allOf": [
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "finding"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "contains": {
+                        "properties": {
+                          "expect": {
+                            "const": "pass"
+                          }
+                        },
+                        "required": [
+                          "expect"
+                        ],
+                        "type": "object"
+                      }
+                    }
+                  ],
+                  "description": "Cases the rule must judge as stated: at least one finding and one pass.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expect": {
+                        "enum": [
+                          "finding",
+                          "pass"
+                        ]
+                      },
+                      "facts": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "fileCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "pluginCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "sharedReaderCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "rendered": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "skillCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max": {
+                            "description": "The largest value that passes.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "properties": {
+                        "additionalProperties": false,
+                        "properties": {},
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "expect"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "max": {
+                  "description": "The largest value that passes.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What is wrong. The finding adds the measured value and the limit.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "remediation": {
+                  "description": "What to do about it.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "severity": {
+                  "description": "off, or how a finding is reported. An error fails the lint check.",
+                  "enum": [
+                    "off",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "subject": {
+                  "const": "workspace"
+                },
+                "when": {
+                  "$ref": "#/$defs/workspaceWhen",
+                  "description": "A condition. The rule reports each unit it is true for."
+                }
+              },
+              "required": [
+                "subject",
+                "when",
+                "message",
+                "examples"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "version",
+    "namespace"
+  ],
+  "title": "Skillset Lint Package",
+  "type": "object"
+}

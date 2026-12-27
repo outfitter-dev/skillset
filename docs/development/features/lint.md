@@ -293,10 +293,11 @@ Not compared yet:
 
 The policy covers the capability rules only. Making an existing check a warning would report a pass for a workspace that then fails to build.
 
+`packages/schema/src/lint-schema.ts` builds the JSON Schemas for policies and packages from the same rule, preset, and fact lists that the parsers read, and `bun run schema:generate` writes them. The parsers stay the authority. Their tests run each accepted and refused input through the schema too, and name the ones only a parser can refuse.
+
 Not supported yet:
 
 - `skillset.lint.ts`. `LintPolicy` is typed, but `@skillset/schema` isn't published, so authors can't import the type. The fixtures in `scripts/__tests__/lint-policy/` show a typed policy read without running it, and one compiled to JSON with explicit trust.
-- A JSON Schema file for completion in editors.
 
 ## Packages
 

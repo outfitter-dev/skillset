@@ -101,6 +101,8 @@ export {
   cliEventContract,
   cliResultContract,
   hookContract,
+  lintPackageContract,
+  lintPolicyContract,
   ruleFrontmatterContract,
   pluginConfigContract,
   reportContract,

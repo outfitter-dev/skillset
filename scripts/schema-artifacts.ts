@@ -5,6 +5,8 @@ import {
   SKILLSET_SCHEMA_VERSION,
   deriveSkillsetExampleArtifacts,
   deriveSkillsetJsonSchemaArtifacts,
+  lintPackageContract,
+  lintPolicyContract,
   schemaUri,
   skillsetSchemaContracts,
 } from "../packages/schema/src";
@@ -151,7 +153,7 @@ async function readTextIfExists(path: string): Promise<string | undefined> {
 }
 
 function renderSchemaReadme(): string {
-  const schemaRows = skillsetSchemaContracts
+  const schemaRows = [...skillsetSchemaContracts, lintPolicyContract, lintPackageContract]
     .map((contract) => `| \`${contract.id}\` | [\`${contract.id}.schema.json\`](./${SKILLSET_SCHEMA_VERSION}/${contract.id}.schema.json) | ${contract.description} |`)
     .join("\n");
   const exampleRows = deriveSkillsetExampleArtifacts()
@@ -170,7 +172,7 @@ function renderSchemaReadme(): string {
     "",
     "## Schemas",
     "",
-    `The combined schema is [\`skillset.schema.json\`](./${SKILLSET_SCHEMA_VERSION}/skillset.schema.json). Use the document-specific schemas below for editor file associations.`,
+    `The combined schema is [\`skillset.schema.json\`](./${SKILLSET_SCHEMA_VERSION}/skillset.schema.json). It leaves out the two lint files, which aren't skill source. Use the document-specific schemas below for editor file associations.`,
     "",
     "| Contract | Artifact | Purpose |",
     "| --- | --- | --- |",
@@ -187,6 +189,8 @@ function renderSchemaReadme(): string {
     "## Editor Integration",
     "",
     `Workspace manifests can use the YAML language-server comment \`# yaml-language-server: $schema=${schemaUri("workspace-config")}\`. Skillset scaffolds this comment because the manifest schema is strict and should not need an extra \`$schema\` key in authored YAML.`,
+    "",
+    `Lint policies and lint packages can use the same comment with \`${schemaUri("lint-policy")}\` and \`${schemaUri("lint-package")}\`. See [Lint Policy](../../configuration/lint-policy.md#complete-names-in-an-editor).`,
     "",
     `Rule frontmatter is published as [\`rule-frontmatter.schema.json\`](./${SKILLSET_SCHEMA_VERSION}/rule-frontmatter.schema.json) with no alias at its previous file name. Editor associations that still point at the file retired by [ADR-0039](../../adrs/0039-rules-name-authored-guidance-source.md) must switch to \`${schemaUri("rule-frontmatter")}\`.`,
     "",
