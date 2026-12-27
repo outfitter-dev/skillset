@@ -73,6 +73,28 @@ describe("SET-307 CLI presentation", () => {
     expect(importHelp).not.toContain("external path");
   });
 
+  test("lists the subcommands of a command that also runs on its own", () => {
+    const trial = renderCliHelp(["trial", "--help"], {
+      color: false,
+      width: 80,
+    });
+    expect(trial).toContain("skillset trial <draft-path>");
+    for (const name of ["brief", "check", "facts", "serve"]) {
+      expect(trial).toMatch(new RegExp(`^  ${name} +\\S`, "mu"));
+    }
+    expect(trial).toContain("skillset trial <command> --help");
+    const facts = renderCliHelp(["trial", "facts", "--help"], {
+      color: false,
+      width: 80,
+    });
+    expect(facts).not.toContain("Commands");
+    const build = renderCliHelp(["build", "--help"], {
+      color: false,
+      width: 80,
+    });
+    expect(build).not.toContain("Commands");
+  });
+
   test("does not treat option or positional values as help route words", () => {
     for (const args of [
       ["build", "--root", "nested", "--help"],

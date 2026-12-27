@@ -96,6 +96,16 @@ function renderCommandHelp(
     renderer.bold("Usage"),
     `  skillset ${command} <command> [options]`,
     "",
+    ...renderSubcommands(renderer, command, routes),
+  ].join("\n");
+}
+
+function renderSubcommands(
+  renderer: TerminalRenderer,
+  command: CliCommand,
+  routes: readonly CliRoutePresentation[]
+): readonly string[] {
+  return [
     renderer.bold("Commands"),
     renderDefinitionList(
       renderer,
@@ -108,7 +118,7 @@ function renderCommandHelp(
     renderer.dim(
       `Run \`skillset ${command} <command> --help\` for route options.`
     ),
-  ].join("\n");
+  ];
 }
 
 function renderRouteHelp(
@@ -144,6 +154,19 @@ function renderRouteHelp(
       renderer.bold("Examples"),
       ...route.examples.map((example) => `  ${example}`)
     );
+  }
+  // A command that works on its own can also have subcommands, which its
+  // usage line doesn't show.
+  if (route.route === route.command) {
+    const subcommands = commandPresentations(route.command).filter(
+      (entry) => entry.route !== route.route
+    );
+    if (subcommands.length > 0) {
+      sections.push(
+        "",
+        ...renderSubcommands(renderer, route.command, subcommands)
+      );
+    }
   }
   return sections.join("\n");
 }

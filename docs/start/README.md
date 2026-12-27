@@ -27,6 +27,7 @@ Bring existing [provider-native](../glossary.md#provider-native) work into Skill
 Keep source and generated output current while you edit.
 
 - [Development loop](../guides/development-loop.md) covers check, preview, write, watch, inspect, and commit.
+- [Adopt lint rules](../guides/lint-adoption.md) covers a first rule, a shared preset, a CI check, and a verified refactor.
 - [Troubleshooting](../troubleshooting.md) starts from observable symptoms when that loop fails.
 
 ## Ship

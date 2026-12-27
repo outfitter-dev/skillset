@@ -49,6 +49,10 @@ skillset check --ci --since origin/main
 
 The npm-installed command uses Node only for the launcher and does not require Bun. Pin either package to the intended release version in a production workflow. The [installation guide](../start/installation.md) owns the complete route and runtime matrix.
 
+## Check the Lint Policy
+
+`check --ci` does not run a [lint policy](../configuration/lint-policy.md). If the workspace has one, add a separate step that runs `skillset check --only lint`. See [Adopt Lint Rules](lint-adoption.md#6-check-it-in-ci).
+
 ## Reproduce the Check Locally
 
 Run the same branch-aware readiness mode against your trunk ref:

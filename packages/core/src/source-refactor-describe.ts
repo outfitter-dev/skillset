@@ -31,8 +31,8 @@ export function refactorRationale(rootPath: string, endpoints: RefactorEndpoints
       : `${playbook} becomes the body of ${skill}/SKILL.md. Its frontmatter is the name of the directory and the description given, and nothing else.`,
     ...(companions === 0 ? [] : [
       endpoints.operation === "fold"
-        ? `${plural(companions, "companion file")} move under ${display(rootPath, endpoints.companionRoot)}/, so no name can collide with a file of the destination.`
-        : `${plural(companions, "companion file")} move from ${display(rootPath, endpoints.companionRoot)}/ to the root of the new skill.`,
+        ? `${plural(companions, "companion file")} ${companions === 1 ? "moves" : "move"} under ${display(rootPath, endpoints.companionRoot)}/, so no name can collide with a file of the destination.`
+        : `${plural(companions, "companion file")} ${companions === 1 ? "moves" : "move"} from ${display(rootPath, endpoints.companionRoot)}/ to the root of the new skill.`,
     ]),
     "Marked references and structured fields are rewritten by the rename machinery, and a Markdown link that names a moved file is rewritten to follow it. Plain prose is left as written and listed as a task.",
   ];
