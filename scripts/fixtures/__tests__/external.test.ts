@@ -1040,6 +1040,20 @@ test("external adoption fails compare on the product's own dropped-runtime findi
   expect(report.stages.filter((stage) => stage.stage !== "compare").every((stage) => stage.ok)).toBe(true);
 });
 
+test("external adoption fails compare when a kept file names a notice import renamed", async () => {
+  const clone = await gitFixture({
+    ...marketplaceFiles(),
+    "plugins/demo/LICENSE": "Terms.\n",
+    "plugins/demo/hooks/hooks.json": JSON.stringify({
+      hooks: { SessionStart: [{ hooks: [{ type: "command", command: "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE" }] }] },
+    }),
+  });
+  const report = await runExternalRepo("renamed-notice", clone, ["claude"]);
+  const compare = report.stages.find((stage) => stage.stage === "compare");
+  expect(compare).toMatchObject({ ok: false });
+  expect(compare?.detail).toContain("adopt.runtime-reference-omitted at .skillset/plugins/demo/_claude/hooks/hooks.json");
+});
+
 function blockingFlag(
   code: string,
   path: string,
