@@ -228,6 +228,8 @@ function runtimeRouteSeed(route: string, flag?: CliFlag): readonly string[] {
     case "change show":
     case "release amend":
       return [...route.split(" "), "@example"];
+    case "change split":
+      return ["change", "split", "@example", "skill:example"];
     case "explain":
       return ["explain", "skill.md"];
     case "hooks setup":

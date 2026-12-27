@@ -59,10 +59,24 @@ Refresh previews by default and appends coverage events only with `--yes`. It do
 | Edit a pending reason | `skillset change reason @a1b2c3 --reason "…"` | Updates reason evidence while preserving the id |
 | Append to a pending reason | `skillset change reason @a1b2c3 --append --reason "…"` | Appends after validation |
 | Intentionally exclude a pending reason from release | `skillset change ignore @a1b2c3` | Previews; appends ignore evidence with `--yes` |
+| Separate source units that one pending reason covers | `skillset change split @a1b2c3 skill:review` | Previews; writes both reasons and their evidence with `--yes` |
 | Correct applied change wording | `skillset change amend @a1b2c3 --reason "…"` | Appends an amendment; original history remains |
 | Correct release-event notes | `skillset release amend @a1b2c3 --reason "…"` | Appends release amendment evidence |
 
 An ignored reason remains visible but contributes no bump or changelog entry. Applying a release that covers it records its current source hash so status does not repeatedly report the intentionally ignored edit.
+
+### Split a Reason
+
+`skillset change split <@ref> <source-unit>...` moves the named source units out of a pending reason and into a new one. Use it when one reason covers units that you want to [release separately](releases.md#release-selected-source-units):
+
+```bash
+skillset change split @a1b2c3 skill:review
+skillset change split @a1b2c3 skill:review --yes
+```
+
+The original keeps its id and its other source units. The new reason gets its own id, which the command prints after `--yes`, and the same text, bump, group, and ignored state. Recorded source hashes move with their source units unchanged, so stale evidence stays stale. Review both reasons afterward and use `skillset change reason` where the shared text no longer fits.
+
+Name each source unit exactly as the reason lists it. The command writes nothing if a unit is not in the reason, if no unit would remain, if the ref is not pending, if a unit you move has no recorded evidence, if an unfinished release already names the entry, or if the entry still uses [legacy frontmatter](#legacy-pending-entries). You can split a plugin from its member, or two members of one plugin, but the plugin version still increases when either side is released.
 
 ## Legacy Pending Entries
 
@@ -91,7 +105,7 @@ Output-kind `--only` is rejected for change status/check because a [destination]
 
 ## Writes and Exit Behavior
 
-Read commands (`status`, `check`, `list`, `show`, and `history`) write nothing. `add`, `reason`, and amendments write their named source-side records. `refresh`, `ignore`, and migration are plan-first and require `--yes` to apply. Validation or uncovered changes produce a nonzero check result.
+Read commands (`status`, `check`, `list`, `show`, and `history`) write nothing. `add`, `reason`, and amendments write their named source-side records. `refresh`, `ignore`, `split`, and migration are plan-first and require `--yes` to apply. Validation or uncovered changes produce a nonzero check result.
 
 Package-facing edits can require both ledgers: `.skillset/changes/` records [workspace](../../glossary.md#workspace) source intent, while `.changeset/*.md` records npm release intent. Generated schemas and examples are evidence, not substitutes for either source record.
 
@@ -103,7 +117,7 @@ See [Source Change, Release, and Dependency Provenance](../../adrs/0014-source-c
 
 ## Merging Change Streams
 
-Pending-event writers do not append to a tracked stream. `change add`, `reason`, `refresh`, `ignore`, `migrate`, and the applying `draft`, `promote`, `move`, `rename`, and `new` writes each create one new pending event file under `.skillset/changes/events/`. The name starts with the mutation's UTC stamp and ends with its first event id, so two branches add two different files and git merges them without a conflict, in either direction. Pending files are write-once: never edit, rename, or delete one by hand. `skillset release apply` is the only writer that removes them, when it folds them into `ledger.jsonl`; a release with no entry to apply leaves them pending. If `release apply` ends before it finishes, run it again: a change entry the recorded release already names is not released a second time, and the rerun only removes its pending file and rebuilds generated output.
+Pending-event writers do not append to a tracked stream. `change add`, `reason`, `refresh`, `ignore`, `split`, `migrate`, and the applying `draft`, `promote`, `move`, `rename`, and `new` writes each create one new pending event file under `.skillset/changes/events/`. The name starts with the mutation's UTC stamp and ends with its first event id, so two branches add two different files and git merges them without a conflict, in either direction. Pending files are write-once: never edit, rename, or delete one by hand. `skillset release apply` is the only writer that removes them, when it folds them into `ledger.jsonl`; a release with no entry to apply leaves them pending. If `release apply` ends before it finishes, run it again: a change entry the recorded release already names is not released a second time, and the rerun only removes its pending file and rebuilds generated output.
 
 The trunk streams only gain records at the end. `release apply` appends to `ledger.jsonl`, `history.jsonl`, and `releases.jsonl`; `change amend` appends to `amendments.jsonl`, and `release amend` appends to `release-amendments.jsonl`. An amendment retains the original record and adds a correction naming its ID. Declare the built-in `union` merge strategy for them in `.gitattributes` so branches that append records can retain both sides during a restack:
 

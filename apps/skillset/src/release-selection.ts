@@ -140,7 +140,7 @@ export const spanningEntry = (
     resolutions: [
       `add ${add.join(" ")} to the selection`,
       reason === "scopes"
-        ? `split it: record each side with its own \`skillset change add\`, then delete ${entry.path}`
+        ? `${entry.format === "frontmatter" ? "run `skillset change migrate --yes`, then " : ""}split it with \`skillset change split ${entry.id === undefined ? entry.path : `@${entry.id}`} ${outOfSelection.join(" ")}\``
         : "release everything together by giving no source units",
     ],
   };

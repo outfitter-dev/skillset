@@ -435,6 +435,7 @@ export const CLI_ROUTE_FLAGS = {
   ],
   "change refresh": ["--json", "--ref", "--root", "--since", "--yes"],
   "change show": ["--json", "--ref", "--root"],
+  "change split": ["--json", "--ref", "--root", "--yes"],
   "change status": ["--json", "--root", "--since", "--staged"],
   check: [
     "--ci",
@@ -591,6 +592,7 @@ export const FINITE_JSON_ROUTES = [
   "change reason",
   "change refresh",
   "change show",
+  "change split",
   "change status",
   "release amend",
   "release apply",

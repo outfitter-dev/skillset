@@ -291,7 +291,8 @@ export async function readPendingChangeEntries(
         reason: directives.reason,
         schemaDiagnostics: [],
         scopes,
-        sourceHashes: ledgerFacts?.sourceHashes ?? new Map(),
+        // The ledger still has the evidence of a scope that `change split` moved away.
+        sourceHashes: new Map([...(ledgerFacts?.sourceHashes ?? [])].filter(([scope]) => scopes.includes(scope))),
       };
       entries.push(entry);
       if (ledgerFacts?.ignoreEventRecorded === true) CHANGE_IGNORE_EVENT_ENTRIES.add(entry);

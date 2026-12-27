@@ -175,7 +175,7 @@ test("SET-929: an entry that spans the selection stops the release before any wr
       reason: "scopes",
       resolutions: [
         "add skill:solo to the selection",
-        `split it: record each side with its own \`skillset change add\`, then delete .skillset/changes/${spanning}.md`,
+        `split it with \`skillset change split @${spanning} skill:solo\``,
       ],
     }),
   ]);
