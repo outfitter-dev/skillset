@@ -73,6 +73,8 @@ bun run conformance:external
 
 It may acquire pinned fixtures and writes XDG-backed reports under the logical `.skillset/cache/fixtures/` path. It does not belong in default checks.
 
+Each entry in `fixtures/external/repos.yaml` pins an `expect` block: `result: pass`, or `result: fail` with the one `stage` that fails and a `detail` naming the known cause. A `compare` detail starts with its finding count, such as `1 open adoption finding(s) need review: ...`, so a second blocker shows as drift. A run that matches its expectation reports `matched` and does not fail the lane. Any other outcome is drift and exits non-zero, including another failed stage or an unexpected pass. When a fix changes a fixture's outcome, update its expectation in the same change. `update` keeps expectations, so a re-pin shows what moved.
+
 ## Troubleshooting
 
 - A runtime mistakenly accepted by `compile.targets` is a boundary violation; add a runtime record or adapter instead of expanding provider configuration.

@@ -16,7 +16,11 @@
  *   bun scripts/fixtures/external.ts update [name]   # re-pin to upstream HEAD, then sync
  *   bun scripts/fixtures/external.ts run    [name]   # adopt -> purity -> round-trip report
  *
- * Run failures (init/import/lint/build/purity errors) exit non-zero. The
+ * Run failures (init/import/lint/build/purity errors) exit non-zero, unless
+ * the entry pins an `expect` block that the run matches (see
+ * external-expectation.ts): a pinned known failure then reports "matched", and
+ * any other outcome, including an unexpected pass, is drift and exits
+ * non-zero. `update` keeps expectations, so a re-pin shows what moved. The
  * purity stage is the hard invariant: after a run, `git status` in the clone
  * may only show root skillset.yaml and paths under .skillset/ — anything else
  * is a toolchain defect.
@@ -53,6 +57,13 @@ import { isTargetName, TARGET_LIST_TEXT } from "../../packages/core/src/targets"
 import type { TargetName } from "../../packages/core/src/types";
 import { parseYamlRecord } from "../../packages/core/src/yaml";
 import {
+  evaluateExternalExpectation,
+  type ExternalExpectation,
+  type ExternalStageName,
+  parseExternalExpectation,
+  renderExternalExpectation,
+} from "./external-expectation";
+import {
   persistExternalFixtureReport,
   type PersistExternalFixtureReportResult,
   writeExternalRunReport,
@@ -69,6 +80,7 @@ const COMPARISON_EXCLUDED_PREFIXES = [".git/", ".skillset/"];
 const REPORT_LIST_CAP = 100;
 
 export interface ExternalRepoEntry {
+  readonly expect?: ExternalExpectation;
   readonly name: string;
   readonly notes?: string;
   readonly ref: string;
@@ -116,7 +128,9 @@ export function parseExternalManifest(
         `skillset: ${label} entry ${name} notes must be a string`
       );
     }
+    const expectation = parseExternalExpectation(entry.expect, name, label);
     entries.push({
+      ...(expectation === undefined ? {} : { expect: expectation }),
       name,
       ...(notes === undefined ? {} : { notes }),
       ref,
@@ -182,6 +196,9 @@ export function renderExternalManifest(
     }
     if (entry.notes !== undefined) {
       lines.push(`    notes: ${JSON.stringify(entry.notes)}`);
+    }
+    if (entry.expect !== undefined) {
+      lines.push(...renderExternalExpectation(entry.expect));
     }
   }
   return `${lines.join("\n")}\n`;
@@ -447,14 +464,7 @@ export function compareStage(
 export interface ExternalStageResult {
   readonly detail: string;
   readonly ok: boolean;
-  readonly stage:
-    | "acquire"
-    | "build"
-    | "compare"
-    | "import"
-    | "init"
-    | "lint"
-    | "purity";
+  readonly stage: ExternalStageName;
 }
 
 export interface ExternalRoundTrip {
@@ -1141,6 +1151,8 @@ async function main(): Promise<void> {
     manifestSha256,
     rootPath,
   });
+  let matched = 0;
+  const drifted: string[] = [];
   for (const { entry, receipt, report } of executions) {
     for (const stage of report.stages) {
       console.log(
@@ -1164,7 +1176,23 @@ async function main(): Promise<void> {
     console.log(`  report: ${receipt.stored.report.id}`);
     console.log(`  show: skillset report show ${receipt.stored.report.id}`);
     console.log(`  path: ${receipt.stored.resolvedPath}`);
-    if (!report.ok) {process.exitCode = 1;}
+    if (entry.expect === undefined) {
+      if (!report.ok) {process.exitCode = 1;}
+      continue;
+    }
+    const outcome = evaluateExternalExpectation(report.stages, entry.expect);
+    console.log(
+      `  expectation: ${outcome.matched ? "matched" : "DRIFT"}: ${outcome.detail}`
+    );
+    if (outcome.matched) {matched += 1;} else {
+      drifted.push(entry.name);
+      process.exitCode = 1;
+    }
+  }
+  if (matched + drifted.length > 0) {
+    console.log(
+      `external: expectations ${matched} matched, ${drifted.length} drifted${drifted.length > 0 ? ` (${drifted.join(", ")})` : ""}`
+    );
   }
 }
 
