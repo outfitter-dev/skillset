@@ -42,6 +42,14 @@ export interface LintPackageExample {
   readonly name?: string;
   /** Options a policy might set, in place of the rule's defaults. */
   readonly options?: { readonly max?: number };
+  /** Where the unit would be, from the workspace root, for a promise that depends on an override. */
+  readonly path?: string;
+  /**
+   * `policy` promises that a unit like this passes every rule of a policy that
+   * has the rule on, and not only this rule. Reading the package judges the rule
+   * alone. `skillset trial` judges the promise, once the presets are resolved.
+   */
+  readonly promise?: "policy";
   /** The subject's text facts by name. */
   readonly properties?: Readonly<Record<string, ExampleValue<string>>>;
 }
@@ -161,6 +169,25 @@ const parseName = (id: string, namespace: string, where: string): string => {
 
 const said = (expect: LintPackageExample["expect"]): string => expect === "finding" ? "a finding" : "a pass";
 
+/** Only a pass can be promised, and only under the options that the policy sets. */
+const parsePromise = (
+  at: string,
+  { expect, options, path, promise }: Readonly<Record<"expect" | "options" | "path" | "promise", unknown>>
+): Pick<LintPackageExample, "path" | "promise"> => {
+  if (promise === undefined) {
+    if (path !== undefined) throw new LintPolicyError(`${at}.path is read only with promise: policy; add the promise, or remove path`);
+    return {};
+  }
+  if (promise !== "policy") throw new LintPolicyError(`${at}.promise must be policy`);
+  if (expect !== "pass") throw new LintPolicyError(`${at}.promise needs expect: pass, because a finding can't satisfy a policy`);
+  if (options !== undefined) throw new LintPolicyError(`${at}.options can't be set with a promise, because the policy sets the options`);
+  if (path === undefined) return { promise };
+  if (typeof path !== "string" || path.startsWith("/") || path.includes("\\") || path.split("/").some((part) => part === "" || part === "." || part === "..")) {
+    throw new LintPolicyError(`${at}.path must be a file from the workspace root, such as .skillset/skills/deploy/SKILL.md`);
+  }
+  return { path, promise };
+};
+
 /** The parts every example has, and a check that the list has both kinds. */
 const parseEach = (
   value: unknown,
@@ -171,15 +198,16 @@ const parseEach = (
   if (!Array.isArray(value)) throw new LintPolicyError(`${where} must be a list`);
   const examples = value.map((raw: unknown, index): LintPackageExample => {
     const at = `${where}[${index}]`;
-    const item = checkKeys(raw, at, ["name", "facts", "properties", "body", "expect", "options"]);
-    const { expect, name } = item;
+    const item = checkKeys(raw, at, ["name", "facts", "properties", "body", "expect", "options", "promise", "path"]);
+    const { expect, name, path, promise } = item;
     if (expect !== "finding" && expect !== "pass") throw new LintPolicyError(`${at}.expect must be finding or pass`);
     if (name !== undefined && typeof name !== "string") throw new LintPolicyError(`${at}.name must be text`);
+    const promised = parsePromise(at, { expect, options: item.options, path, promise });
     const shared: Pick<LintPackageExample, "expect" | "name"> = { expect, ...(name === undefined ? {} : { name }) };
     const { judged, ...parts } = parse(item, at, shared);
     if (report === undefined && judged.problem !== undefined) throw new LintPolicyError(judged.problem);
     report?.({ ...judged, ...shared, index });
-    return { ...shared, ...parts };
+    return { ...shared, ...parts, ...promised };
   });
   for (const expect of ["finding", "pass"] as const) {
     if (!examples.some((example) => example.expect === expect)) {

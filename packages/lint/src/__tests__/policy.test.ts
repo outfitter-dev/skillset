@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { parseLintPolicy, policyRules } from "@skillset/schema";
 import type { LintPolicy, LintUnitSource } from "@skillset/schema";
 
-import { comparePolicies, orderPolicyLayers, rulesFor, settingFor, summarizePolicy } from "../policy";
+import { comparePolicies, orderPolicyLayers, originChain, possibleSettings, rulesFor, settingFor, summarizePolicy } from "../policy";
 
 const ROOT = "root.yaml";
 const LINES = "skill/body-lines";
@@ -156,5 +156,25 @@ describe("comparison", () => {
 
   test("a rule with no unit to judge still shows its change", async () => {
     expect(await compare({ [ROOT]: {} }, { [ROOT]: { rules: { [LINES]: "error" } } }, [])).toMatchObject([{ ruleId: LINES, units: [] }]);
+  });
+});
+
+describe("every setting a rule can have", () => {
+  test("is one for each combination of overrides, with the default when nothing sets it", async () => {
+    const policy = await resolve({
+      [ROOT]: {
+        extends: ["./base.yaml"],
+        overrides: [{ files: ["skills/a/"], rules: { [LINES]: { max: 9 } } }, { files: ["skills/b/"], rules: { [LINES]: "off" } }],
+      },
+      "base.yaml": { rules: { [LINES]: { max: 5, severity: "error" } } },
+    });
+    expect(possibleSettings(policy, LINES).map(({ max, severity }) => `${severity} ${max}`).toSorted()).toEqual(["error 5", "error 9", "off 5", "off 9"]);
+    expect(possibleSettings(policy, EVALS)).toEqual([settingFor(policy, EVALS)]);
+  });
+
+  test("a setting is traced through the files that led to it", async () => {
+    const policy = await resolve({ [ROOT]: { extends: ["./left.yaml"] }, "left.yaml": { extends: ["strict"] } });
+    expect(originChain(policy, { kind: "preset", name: "strict" })).toEqual([ROOT, "left.yaml", "strict"]);
+    expect(originChain(policy, { kind: "default" })).toEqual([]);
   });
 });

@@ -23,6 +23,8 @@ export interface LintPackageSource {
 }
 
 interface PolicyLayer {
+  /** What extends it, from the policy that was asked for to the layer itself, by name or path. The first way there, when several lead to it. */
+  readonly chain?: readonly string[];
   readonly origin: Exclude<LintPolicyOrigin, { readonly kind: "default" }>;
   /** The packages whose rules this layer can set. */
   readonly packages?: readonly LintPackageSource[];
@@ -136,9 +138,9 @@ export const orderPolicyLayers = async (
           `${path} extends ${JSON.stringify(reference)}, which is not a preset; expected ${LINT_PRESETS.join(", ")}, or a path that starts with ./ or ../, or a preset of a declared package`
         );
       }
-      place(`preset ${name}`, { origin: { kind: "preset", name }, policy: presets[name] });
+      place(`preset ${name}`, { chain: [...trail, path, name], origin: { kind: "preset", name }, policy: presets[name] });
     }
-    place(path, { origin, ...(packages === undefined ? {} : { packages }), policy });
+    place(path, { chain: [...trail, path], origin, ...(packages === undefined ? {} : { packages }), policy });
   };
   await visit(root, []);
   return layers;
@@ -182,26 +184,31 @@ const defaultsOf = (
   return { defaultMax, defaultSeverity, unset: { kind: "default" } };
 };
 
-/** What a rule does for the unit authored at `path`, or without one, before any override. */
-export const settingFor = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path?: string): LintRuleSetting => {
+const unsetSetting = (policy: ResolvedLintPolicy, ruleId: LintRuleId): LintRuleSetting => {
   const { defaultMax, defaultSeverity, unset } = defaultsOf(policy, ruleId);
-  let setting: LintRuleSetting = {
+  return {
     ...(defaultMax === undefined ? {} : { max: defaultMax }),
     origins: { ...(defaultMax === undefined ? {} : { max: unset }), severity: unset },
     severity: defaultSeverity,
   };
+};
+
+/** A setting with what one layer or override sets in its place. */
+const withOptions = (setting: LintRuleSetting, options: LintRuleOptions, origin: LintPolicyOrigin): LintRuleSetting => ({
+  ...setting,
+  ...options,
+  origins: {
+    ...setting.origins,
+    ...(options.max === undefined ? {} : { max: origin }),
+    ...(options.severity === undefined ? {} : { severity: origin }),
+  },
+});
+
+/** What a rule does for the unit authored at `path`, or without one, before any override. */
+export const settingFor = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path?: string): LintRuleSetting => {
+  let setting = unsetSetting(policy, ruleId);
   const apply = (options: LintRuleOptions | undefined, origin: LintPolicyOrigin) => {
-    if (options === undefined) return;
-    const { max, severity } = options;
-    setting = {
-      ...setting,
-      ...options,
-      origins: {
-        ...setting.origins,
-        ...(max === undefined ? {} : { max: origin }),
-        ...(severity === undefined ? {} : { severity: origin }),
-      },
-    };
+    if (options !== undefined) setting = withOptions(setting, options, origin);
   };
   for (const { origin, policy: { overrides, rules } } of policy) {
     apply(rules[ruleId], origin);
@@ -210,6 +217,34 @@ export const settingFor = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path?
     }
   }
   return setting;
+};
+
+/**
+ * Every setting a rule could have for a unit whose path is not known: each
+ * override may apply to it or not. Overrides that no one path matches are also
+ * counted together, so the list can hold a setting that no unit has, and never
+ * lacks one that a unit has.
+ */
+export const possibleSettings = (policy: ResolvedLintPolicy, ruleId: LintRuleId): readonly LintRuleSetting[] => {
+  let settings: readonly LintRuleSetting[] = [unsetSetting(policy, ruleId)];
+  // Two ways to the same limit and severity are one setting.
+  const distinct = (all: readonly LintRuleSetting[]): readonly LintRuleSetting[] =>
+    [...new Map(all.toReversed().map((setting) => [`${setting.severity} ${setting.max}`, setting] as const)).values()].toReversed();
+  for (const { origin, policy: { overrides, rules } } of policy) {
+    const own = rules[ruleId];
+    if (own !== undefined) settings = distinct(settings.map((setting) => withOptions(setting, own, origin)));
+    for (const [index, override] of overrides.entries()) {
+      const set = override.rules[ruleId];
+      if (set !== undefined) settings = distinct([...settings, ...settings.map((setting) => withOptions(setting, set, { ...origin, override: index }))]);
+    }
+  }
+  return settings;
+};
+
+/** How a setting got into the policy, from the policy itself to the layer that set it. Empty for a default. */
+export const originChain = (policy: ResolvedLintPolicy, origin: LintPolicyOrigin): readonly string[] => {
+  const same = (one: LintPolicyOrigin): string => JSON.stringify({ ...one, override: undefined });
+  return policy.find((layer) => same(layer.origin) === same(origin))?.chain ?? [];
 };
 
 /** Why a rule does nothing under a setting, if it does nothing. */
@@ -229,13 +264,16 @@ export const canRun = (policy: ResolvedLintPolicy, ruleId: CapabilityRuleId): bo
     })
   );
 
+/** Every rule that judges a unit of this kind, on or off. */
+export const ruleIdsFor = (policy: ResolvedLintPolicy, kind: LintUnitSource["kind"]): readonly LintRuleId[] =>
+  ruleIdsOf(policy).filter((ruleId) => judgesKind(policy, ruleId, kind));
+
 /** Every rule that judges a unit of this kind, with its settings there. */
 export const rulesFor = (
   policy: ResolvedLintPolicy,
   { kind, path }: LintUnitSource
 ): readonly (LintRuleSetting & { readonly ruleId: LintRuleId })[] =>
-  ruleIdsOf(policy).filter((ruleId) => judgesKind(policy, ruleId, kind))
-    .map((ruleId) => ({ ruleId, ...settingFor(policy, ruleId, path) }));
+  ruleIdsFor(policy, kind).map((ruleId) => ({ ruleId, ...settingFor(policy, ruleId, path) }));
 
 export const summarizePolicy = (policy: ResolvedLintPolicy, units: readonly LintUnitSource[]): LintPolicySummary => ({
   layers: policy.map(({ origin }) => origin),

@@ -177,6 +177,40 @@ A rule has one of two forms. `count` is the short one: it reports a unit whose c
 
 Each example gives `facts` for one unit and expects `finding` or `pass`. It is judged with the rule's `max`, or with `options: { max: 300 }` to show what a policy's setting does. A rule needs at least one example of each. Skillset checks every example each time it reads the package, so a package with a wrong example is an error wherever it is used. A rule can't be adopted until its examples pass.
 
+### Promise a Whole Policy
+
+An example shows one rule. A pass doesn't say that the rest of a policy accepts the same unit, and an example can contradict it. Say which one you mean with `promise: policy`:
+
+```yaml
+examples:
+  # A local example: only this rule has to pass it.
+  - { name: long body, facts: { bodyCharacters: 7900 }, expect: pass }
+  # A promise: every rule of a policy with this rule on has to pass it.
+  - name: a catalog entry
+    promise: policy
+    path: .skillset/skills/catalog/SKILL.md
+    facts: { bodyCharacters: 900, bodyLines: 30, descriptionCharacters: 380 }
+    expect: pass
+```
+
+If a preset of the package also sets `skill/description-budget: { max: 300 }`, the rule still passes the second example, and the promise is broken. `skillset trial check` names both rules, the preset that set the limit and what it was reached through, and the value that breaks it. An example without the promise is never judged this way.
+
+| Checked | Under |
+| --- | --- |
+| `skillset trial check <package>` | Each preset of the package, or its defaults when it has no preset |
+| `skillset trial check skillset.lint.yaml` | The workspace's policy, with everything it extends and its overrides |
+| `skillset trial <draft-path>` | The policy with the draft. A promise that only the draft breaks blocks adoption. One that the policy breaks already is shown and blocks nothing. |
+
+Each promise has one result:
+
+- **Holds:** every rule that is on and can be judged from one example passes it.
+- **Broken:** a rule that is on reports it. `skillset trial check` exits `1`.
+- **Unknown:** no rule reports it, and one couldn't be judged. Either the example doesn't give a value that the rule reads, or an override decides and the example has no `path`. The result names the rule and the reason. It isn't an error, and it is never counted as a pass.
+
+`path` says where the unit would be, from the workspace root, so that overrides apply to it as they would to a real one. The file doesn't have to exist. Without a path, a conflict is reported only when every combination of overrides reports it. A promise needs `expect: pass`, and can't have `options`, because the policy sets those.
+
+Give the text rather than the count where you can. A `description` property also gives `descriptionCharacters`, and a `body` also gives `bodyCharacters`, `bodyLines`, and the headings. Rules that need more than one unit, such as `skill/duplicate-description`, are listed as what one example can't show. Checking a promise doesn't change what `skillset check --only lint` reports.
+
 ### Conditions
 
 A condition is data. It names facts that Skillset already measures and compares them. It can't run code, match a pattern, or read a file, and a key it doesn't list is an error.
@@ -525,7 +559,7 @@ An agent can write a rule with the same steps an author uses. Each step is a com
 | Step | Command | Tool |
 | --- | --- | --- |
 | See which facts a rule can read, and what the workspace has for each | `skillset trial facts` | `trial_facts` |
-| Check a draft or a package, with its examples | `skillset trial check <path>` | `trial_check` |
+| Check a draft, a package, or the policy, with its examples and [promises](#promise-a-whole-policy) | `skillset trial check <path>` | `trial_check` |
 | Ask for a fact that doesn't exist | `skillset trial brief <subject>/<name> --kind <count|text> --reason <text>` | `trial_brief` |
 | Preview the findings a draft adds and removes | `skillset trial <draft-path> [--adopt <rule>]` | `trial_preview` |
 | Adopt the rules you reviewed | `skillset trial <draft-path> --adopt <rule> --reviewed <digest> --yes` | `trial_adopt` |
@@ -539,7 +573,7 @@ The work goes in this order:
 5. Run `skillset trial` on the draft and read who the rule would affect. Change the rule or the draft and preview again until the findings are the ones you mean.
 6. Show the preview to the person who owns the policy. Adopt only when they agree, with the digest of the preview they saw.
 
-`skillset trial facts` exits `2` when it couldn't read every value, as when the workspace doesn't render, and then says that a count is not the whole workspace. `skillset trial check` exits `1` when the file has a problem. Neither writes anything, and `skillset trial brief` doesn't read the workspace at all.
+`skillset trial facts` exits `2` when it couldn't read every value, as when the workspace doesn't render, and then says that a count is not the whole workspace. `skillset trial check` exits `1` when the file has a problem or a promise is broken. Neither writes anything, and `skillset trial brief` doesn't read the workspace at all.
 
 ### Serve the Steps to an Agent
 

@@ -140,13 +140,25 @@ const conditionOf = (subject: Subject): SchemaJsonRecord => {
   };
 };
 
+/** A file from the workspace root: no empty, `.` or `..` part, and no backslash. */
+const PROMISE_PATH = String.raw`^(?!\.{1,2}(/|$))[^/\\]+(/(?!\.{1,2}(/|$))[^/\\]+)*$`;
+
 const examplesOf = (properties: SchemaJsonRecord, required: readonly string[]): SchemaJsonRecord => ({
-  ...list(strict({
-    ...properties,
-    expect: { enum: ["finding", "pass"] },
-    name: { type: "string" },
-    options: strict({ max }),
-  }, ["expect", ...required])),
+  ...list({
+    ...strict({
+      ...properties,
+      expect: { enum: ["finding", "pass"] },
+      name: { type: "string" },
+      options: strict({ max }),
+      path: { description: "Where the unit would be, from the workspace root. Only with promise.", pattern: PROMISE_PATH, type: "string" },
+      promise: { const: "policy", description: "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it." },
+    }, ["expect", ...required]),
+    // A promise is about a pass, under the options that the policy sets.
+    allOf: [
+      { anyOf: [{ not: { required: ["path"] } }, { required: ["promise"] }] },
+      { anyOf: [{ not: { required: ["promise"] } }, { not: { required: ["options"] }, properties: { expect: { const: "pass" } } }] },
+    ],
+  }),
   // A rule needs an example of each.
   allOf: ["finding", "pass"].map((expect) => ({ contains: { properties: { expect: { const: expect } }, required: ["expect"], type: "object" } })),
   description: "Cases the rule must judge as stated: at least one finding and one pass.",

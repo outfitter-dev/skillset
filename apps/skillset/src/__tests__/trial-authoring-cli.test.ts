@@ -65,6 +65,38 @@ describe("the steps of writing a rule, as commands", () => {
     expect(PACKAGE_PATH in before).toBe(true);
   });
 
+  test("trial check prints an example that breaks its promise, and what is unknown about one", async () => {
+    const pack = (example: string) => `version: 1
+namespace: catalog
+rules:
+  catalog/described:
+    subject: skill
+    when: { property: description, phase: source, present: false }
+    message: A skill says when to use it
+    examples:
+      - { properties: { description: null }, expect: finding }
+      - { name: an entry, promise: policy, ${example}, expect: pass }
+presets:
+  catalog/short: { rules: { skill/description-budget: { max: 300 } } }
+  catalog/team: { extends: [catalog/short] }
+`;
+    const root = await contractFixture({
+      ...WORKSPACE,
+      "lint/long/skillset.lint-package.yaml": pack(`properties: { description: ${"x".repeat(380)} }`),
+      "lint/plain/skillset.lint-package.yaml": pack("properties: { description: Use it }"),
+    });
+    const broken = await runSkillsetCli("trial", "check", "lint/long", "--root", root);
+    expect(broken.exitCode).toBe(1);
+    const text = broken.stdout.replaceAll(/\s+/gu, " ");
+    expect(text).toContain("BROKEN catalog/described an entry under catalog/team: reported by skill/description-budget");
+    expect(text).toContain("under catalog/team skill/description-budget reports it: descriptionCharacters is 380, over the limit of 300 (set by catalog/short; catalog/team extends catalog/short)");
+
+    const unknown = await runSkillsetCli("trial", "check", "lint/plain", "--root", root);
+    expect(unknown.exitCode).toBe(0);
+    expect(unknown.stdout).toContain("  unknown catalog/described an entry under catalog/team\n");
+    expect(unknown.stdout).toContain("    skill/body-lines: the example doesn't give bodyLines (source)\n");
+  });
+
   test("trial check puts a name into a command only when trial brief takes it, and prints no control character", async () => {
     const names = ["x; touch pwned #", "$(touch pwned)", "two\\nlines", "clear\\e[2J", "code-blocks", ""];
     const rules = names.map((name, index) => `  bad/r${index}: { subject: skill, when: { fact: "${name}", gt: 1 }, message: x, examples: [] }\n`);

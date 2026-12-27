@@ -63,7 +63,7 @@ skillset trial brief skill/codeBlockCount --kind count --reason "A skill should 
 
 ## `skillset trial check`
 
-Check a draft lint policy or a lint package, and locate each problem.
+Check a draft, a lint package, or the lint policy, and locate each problem.
 
 ### Usage
 
@@ -83,6 +83,7 @@ skillset trial check <path> [--json] [--root <path>]
 ```text
 skillset trial check drafts/tighter.yaml
 skillset trial check lint/acme
+skillset trial check skillset.lint.yaml
 ```
 
 ## `skillset trial facts`

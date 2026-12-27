@@ -67,11 +67,11 @@ const TOOLS: readonly ToolSource[] = [
   },
   {
     command: "check",
-    description: "Read a draft policy or a lint package as data and report each problem with its file, setting, and line, each example with what the rule did with it, and each fact a rule names that doesn't exist. Works when the workspace can't be rendered. Same result as `skillset trial check <path> --json`.",
+    description: "Read a draft policy, a lint package, or the workspace's lint policy as data and report each problem with its file, setting, and line, each example with what the rule did with it, whether each example with `promise: policy` satisfies the whole policy, and each fact a rule names that doesn't exist. Works when the workspace can't be rendered. Same result as `skillset trial check <path> --json`.",
     inputSchema: schema({ path: text("A draft file, a package directory, or a package manifest, as a path from the workspace root.") }, ["path"]),
     name: "trial_check",
     operation: (args) => ({ kind: "check", path: reader("trial_check", args, ["path"]).text("path") }),
-    title: "Check a draft or a package",
+    title: "Check a draft, a package, or the policy",
   },
   {
     command: "brief",

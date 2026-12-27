@@ -21,6 +21,7 @@ import {
   type LintDraftUndoStep,
   type LintPackageExampleOutcome,
   type LintPackageRef,
+  type LintPromiseOutcome,
   type LintReport,
   type LintRuleCoverage,
   type LintRuleId,
@@ -38,6 +39,7 @@ import { loadLintPackage, PACKAGE_MANIFESTS } from "./lint-package-files";
 import { parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
 import { editLintPolicy } from "./lint-policy-edit";
 import { loadLintPolicy, POLICY_FILES, policyFiles } from "./lint-policy-files";
+import { brokenPromise, judgeLintPromises } from "./lint-promises";
 import { isRelativePathInside } from "./path";
 import { prepareRepositoryMutationPath } from "./repository-mutation";
 import type { BuildGraph } from "./types";
@@ -135,7 +137,13 @@ export async function previewLintDraft(
     const examples = [...outcomes.values()].toSorted((left, right) =>
       left.ruleId === right.ruleId ? left.index - right.index : left.ruleId < right.ruleId ? -1 : 1
     );
-    const blocked = blockers(examples, needed, complete);
+    const promises = judgeLintPromises(after ?? [], `${file} with the draft`);
+    // A promise that the policy breaks already is not the draft's doing, so it is shown and blocks nothing.
+    const broken = new Set(judgeLintPromises(before ?? [], file).flatMap(conflictKeys));
+    const blocked = blockers(examples, needed, complete, promises.map((promise) => ({
+      ...promise,
+      conflicts: promise.conflicts.filter((_conflict, index) => !broken.has(conflictKeys(promise)[index] ?? "")),
+    })));
 
     const files = new Map<string, string | null>();
     for (const name of [
@@ -160,6 +168,7 @@ export async function previewLintDraft(
         exists: existing !== undefined,
         path: file,
       },
+      promises,
       schema: LINT_DRAFT_SCHEMA,
       status: complete ? (blocked.length > 0 ? "blocked" : "ready") : "incomplete",
     };
@@ -338,11 +347,16 @@ const SKIPPED: Readonly<Record<LintSkip["reason"], string>> = {
   unavailable: "the value could not be read",
 };
 
+/** One for each conflict of a promise, the same under two policies when the same rule reports the same example. */
+const conflictKeys = ({ conflicts, index, ruleId }: LintPromiseOutcome): readonly string[] =>
+  conflicts.map((conflict) => JSON.stringify([ruleId, index, conflict.ruleId]));
+
 /** A package with a wrong example can't be read by lint at all, so one blocks every rule of that package. */
 function blockers(
   examples: readonly LintPackageExampleOutcome[],
   needed: readonly LintPackageSource[],
-  complete: boolean
+  complete: boolean,
+  promises: readonly LintPromiseOutcome[]
 ): readonly LintDraftRefusal[] {
   return [
     ...examples.flatMap(({ problem, ruleId }): LintDraftRefusal[] =>
@@ -350,6 +364,7 @@ function blockers(
         ? [{ code: "wrong-example", message: problem }]
         : []
     ),
+    ...promises.flatMap(brokenPromise).map((message) => ({ code: "broken-promise" as const, message })),
     ...(complete ? [] : [{
       code: "incomplete" as const,
       message: "a rule could not judge everything, so the preview can't show everything the draft changes; fix what is incomplete first",

@@ -302,6 +302,13 @@ export type {
   LintUnitSource,
 } from "./lint-facts";
 
+export type {
+  LintPromiseConflict,
+  LintPromiseOutcome,
+  LintPromiseUnknown,
+  LintPromiseWitness,
+} from "./lint-promise";
+
 export { LINT_FACT_BRIEF_SCHEMA, LINT_FACT_LIST_SCHEMA, LINT_VALIDATION_SCHEMA, lintFactMeanings } from "./lint-authoring";
 export type {
   LintFactBrief,
