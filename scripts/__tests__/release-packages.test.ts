@@ -156,7 +156,7 @@ describe("coordinated release package set", () => {
     );
   });
 
-  test("pins each staged executable payload and the environment library source and build", () => {
+  test("pins staged executables and the environment library build without source", () => {
     for (const spec of RELEASE_PACKAGE_SPECS) {
       if (spec.role !== "library")
         expect(expectedReleaseTarballFiles(spec)).toHaveLength(4);
@@ -166,7 +166,7 @@ describe("coordinated release package set", () => {
     const libraryFiles = expectedReleaseTarballFiles(library);
     expect(libraryFiles).toContain("dist/index.js");
     expect(libraryFiles).toContain("dist/jsonc-parser-LICENSE.md");
-    expect(libraryFiles).toContain("src/index.ts");
+    expect(libraryFiles.some((file) => file.startsWith("src/"))).toBe(false);
     expect(libraryFiles).toContain("dist/types/index.d.ts");
     expect(libraryFiles).toContain("NOTICE.md");
     expect(libraryFiles.some((file) => file.startsWith("tests/"))).toBe(false);

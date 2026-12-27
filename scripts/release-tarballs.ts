@@ -48,7 +48,6 @@ export function expectedReleaseTarballFiles(
       "dist/index.js",
       "dist/jsonc-parser-LICENSE.md",
       "package.json",
-      ...sourceFiles,
       ...sourceFiles.map((source) =>
         source.replace(/^src\//, "dist/types/").replace(/\.ts$/, ".d.ts")
       ),
