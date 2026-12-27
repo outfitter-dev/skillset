@@ -110,6 +110,21 @@ const TOOLS: readonly ToolSource[] = [
     title: "Try suggested fixes",
   },
   {
+    command: "replay",
+    description: "Judge pinned snapshots of the workspace with the rules of one draft, to choose a limit from more than the current checkout. A revision comes from the Git objects in this clone, and a fixture is a directory of the workspace that is a workspace itself. Get each snapshot's state (judged, incomplete, missing, unusable), what each rule found, the measured value of every unit, and what changed from each revision to the next. Nothing is fetched, checked out, or run. Writes nothing. Same result as `skillset trial replay <draft> --at <revision> --fixture <path> --json`.",
+    inputSchema: schema({
+      draft: { description: "The draft, as a path from the workspace root.", type: "string" },
+      fixtures: { description: "Directories to judge, as paths from the workspace root.", items: { type: "string" }, type: "array" },
+      revisions: { description: "Git revisions to judge, in the order to compare them.", items: { type: "string" }, type: "array" },
+    }, ["draft"]),
+    name: "trial_replay",
+    operation: (args) => {
+      const read = reader("trial_replay", args, ["draft", "fixtures", "revisions"]);
+      return { draftPath: read.text("draft"), fixtures: read.list("fixtures", "paths"), kind: "replay", revisions: read.list("revisions", "revisions") };
+    },
+    title: "Replay a draft",
+  },
+  {
     command: "trial",
     description: "Write the named rules of a draft, and the package entries they need, into the workspace's lint policy file. It writes only when `reviewed` is the digest of a preview of the same rules and nothing reviewed has changed since. The result lists each entry written, where it came from, and how to reverse it. Ask the person before calling this. Same result as `skillset trial <draft> --adopt <rule>... --reviewed <digest> --yes --json`.",
     inputSchema: schema({
@@ -167,8 +182,10 @@ export interface TrialServeRequest {
  * output until the input closes. The workspace is fixed here and no tool takes
  * another. The server opens no network connection and runs nothing from the
  * workspace. The one program it can start is Git: `git check-ignore`, to
- * learn whether Git ignores an output directory, and `git apply`, to apply a
- * patch in a disposable copy. Git reads its own configuration for that. Everything else it reads is in the workspace.
+ * learn whether Git ignores an output directory, `git apply`, to apply a patch
+ * in a disposable copy, and `git rev-parse`, `git ls-tree`, and
+ * `git cat-file`, to read a revision. Git reads its own configuration for
+ * that. Everything else it reads is in the workspace.
  */
 export async function runTrialServe({ rootPath, write }: TrialServeRequest): Promise<void> {
   const isDirectory = await stat(rootPath).then((entry) => entry.isDirectory(), () => false);
@@ -182,7 +199,7 @@ export async function runTrialServe({ rootPath, write }: TrialServeRequest): Pro
   await serveMcp({
     input: process.stdin,
     instructions: [
-      "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, trial_preview to see what a draft changes, and trial_fix to see whether a suggested fix for a finding breaks another rule.",
+      "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, trial_preview to see what a draft changes, trial_replay to see what a draft reports at earlier revisions, and trial_fix to see whether a suggested fix for a finding breaks another rule.",
       write
         ? "trial_adopt writes the reviewed rules to the workspace's lint policy file. Call it only after the person has seen the preview and asked for it, with the digest that preview returned."
         : "This server is read-only. To adopt rules, a person runs the command that trial_preview returns in data.adoptCommand, or restarts the server with --write.",

@@ -28,6 +28,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--all` | `selection` | `boolean` | Select every configured generated output rather than updated output. |
 | `--append` | `mutation` | `boolean` | Append to an existing pending change reason. |
 | `--attach <value>` | `selection` | `value` | Attach a new adaptive hook to an existing source-unit selector; without it, new hook writes a shared definition to the source root hooks/ folder. |
+| `--at <value>...` | `selection` | `repeatable-value` | Judge the workspace as it is at a Git revision, from the objects in this clone. |
 | `--background` | `mode` | `boolean` | Queue an ad hoc test and return after recording it. |
 | `--bump <value>` | `input` | `value` | Set the release impact of a change entry. |
 | `--ci` | `mode` | `boolean` | Run check with strict non-interactive CI policy and reporting. |
@@ -44,6 +45,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--field <value>` | `selection` | `value` | Select one lookup field path. |
 | `--fields` | `selection` | `boolean` | Show lookup field facts. |
 | `--fix` | `mutation` | `boolean` | With check --ci, repair the ordinary drift allowed by local check --write. |
+| `--fixture <value>...` | `selection` | `repeatable-value` | Judge a directory of the workspace that is a workspace itself. |
 | `--format <value>` | `output` | `value` | Select a protocol command encoding such as hook context env or json. |
 | `--from <value>` | `input` | `value` | Select the provider origin for local import. |
 | `--frontmatter` | `selection` | `boolean` | Show lookup frontmatter facts. |

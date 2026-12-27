@@ -2,6 +2,7 @@ import { previewLintDraft } from "@skillset/core/internal/lint-draft";
 import { briefMissingLintFact } from "@skillset/core/internal/lint-fact-brief";
 import { listLintFacts } from "@skillset/core/internal/lint-fact-list";
 import { previewLintFixes } from "@skillset/core/internal/lint-fix";
+import { replayLintDraft, type LintReplayRequest } from "@skillset/core/internal/lint-replay";
 import { validateLintSource } from "@skillset/core/internal/lint-validation";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import type {
@@ -10,6 +11,7 @@ import type {
   LintFactBriefRequest,
   LintFactListing,
   LintFixReport,
+  LintReplayReport,
   LintValidationReport,
   SchemaJsonRecord,
   SkillsetCliDiagnostic,
@@ -34,6 +36,7 @@ export type RuleAuthoringOperation =
       /** The patches to try, each on its own. */
       readonly paths: readonly string[];
     }
+  | ({ readonly kind: "replay" } & LintReplayRequest)
   | {
       /** Write the named rules, when the digest is the one reviewed. A preview when left out. */
       readonly adopt?: { readonly reviewed: string | undefined };
@@ -48,6 +51,7 @@ export type RuleAuthoringOutcome =
   | { readonly data: LintFactBrief; readonly kind: "brief" }
   | { readonly data: LintFactListing; readonly kind: "facts" }
   | { readonly data: LintFixReport; readonly kind: "fix" }
+  | { readonly data: LintReplayReport; readonly kind: "replay" }
   | { readonly data: LintValidationReport; readonly kind: "check" };
 
 /** The route that names each operation in a result, which is also the command that runs it. */
@@ -56,6 +60,7 @@ export const RULE_AUTHORING_COMMANDS = {
   check: "trial check",
   facts: "trial facts",
   fix: "trial fix",
+  replay: "trial replay",
   trial: "trial",
 } as const satisfies Record<RuleAuthoringOperation["kind"], string>;
 
@@ -73,6 +78,15 @@ function refuseBlank(operation: RuleAuthoringOperation): void {
     case "fix": {
       if (operation.paths.length === 0) throw new CliUsageError(`skillset: ${RULE_AUTHORING_COMMANDS.fix} needs at least one patch`);
       for (const patch of operation.paths) need(patch, "the path of a patch");
+      return;
+    }
+    case "replay": {
+      need(operation.draftPath, "the path of a draft");
+      if (operation.revisions.length + operation.fixtures.length === 0) {
+        throw new CliUsageError(`skillset: ${RULE_AUTHORING_COMMANDS.replay} needs at least one revision or fixture`);
+      }
+      for (const revision of operation.revisions) need(revision, "a Git revision");
+      for (const fixture of operation.fixtures) need(fixture, "the path of a fixture");
       return;
     }
     case "trial": {
@@ -112,6 +126,7 @@ export async function runRuleAuthoring(rootPath: string, operation: RuleAuthorin
     case "check": return { data: await validateLintSource(rootPath, operation.path), kind: "check" };
     case "facts": return { data: await listLintFacts(await loadBuildGraph(rootPath)), kind: "facts" };
     case "fix": return { data: await previewLintFixes(rootPath, operation.paths), kind: "fix" };
+    case "replay": return { data: await replayLintDraft(rootPath, operation), kind: "replay" };
     case "trial": {
       const { adopt, draftPath, rules } = operation;
       const report = await previewLintDraft(await loadBuildGraph(rootPath), {
@@ -139,6 +154,7 @@ export function ruleAuthoringExitCode(outcome: RuleAuthoringOutcome): number {
     case "check": return outcome.data.status === "valid" ? 0 : 1;
     case "facts": return outcome.data.status === "complete" ? 0 : 2;
     case "fix": return { blocked: 1, incomplete: 2, ready: 0 }[outcome.data.status];
+    case "replay": return outcome.data.status === "complete" ? 0 : 2;
     case "trial": return trialExitCode(outcome.data);
   }
 }
@@ -164,6 +180,9 @@ function diagnosticsOf(outcome: RuleAuthoringOutcome): readonly SkillsetCliDiagn
     case "fix": return outcome.data.status === "ready" ? [] : outcome.data.candidates.map(({ path, reason, state }) =>
       error(`lint.fix-${state}`, `${path}: ${reason ?? (state === "regression" ? "it adds a problem or makes one worse" : "it removes no problem")}`)
     );
+    case "replay": return outcome.data.snapshots.flatMap(({ input, reason, state }) => state === "judged" ? [] : [
+      error(`lint.replay-${state}`, `${input.kind === "revision" ? input.revision : input.path}: ${reason ?? state}`),
+    ]);
     case "trial": {
       const { adoption, blocked } = outcome.data;
       return (adoption?.state === "refused" ? adoption.refusals : blocked).map(({ code, message }) => error(`lint.draft-${code}`, message));

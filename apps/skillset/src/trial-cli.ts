@@ -1,3 +1,4 @@
+import type { LintReplayRequest } from "@skillset/core/internal/lint-replay";
 import type {
   LintDraftActivation,
   LintDraftChange,
@@ -18,6 +19,7 @@ import { printable, printableLine } from "./printable";
 import { ruleAuthoringExitCode, ruleAuthoringResult, runRuleAuthoring, trialExitCode, type RuleAuthoringOperation } from "./rule-authoring";
 import { createTerminalRenderer, type TerminalRenderer, type TerminalRenderOptions } from "./terminal-renderer";
 import { renderFixes } from "./trial-fix-render";
+import { renderReplay } from "./trial-replay-render";
 import { renderBrief, renderCheck, renderFacts, renderPromises } from "./trial-authoring-render";
 
 interface TrialPreviewRequest {
@@ -42,6 +44,7 @@ export type TrialCommandRequest =
   | (TrialOutput & { readonly request: LintFactBriefRequest; readonly subcommand: "brief" })
   | (TrialOutput & { readonly subcommand: "facts" })
   | (TrialOutput & { readonly paths: readonly string[]; readonly subcommand: "fix" })
+  | (TrialOutput & LintReplayRequest & { readonly subcommand: "replay" })
   | { readonly rootPath: string; readonly subcommand: "serve"; readonly write: boolean };
 
 function operationOf(request: Exclude<TrialCommandRequest, { readonly subcommand: "serve" }>): RuleAuthoringOperation {
@@ -50,6 +53,7 @@ function operationOf(request: Exclude<TrialCommandRequest, { readonly subcommand
     case "check": return { kind: "check", path: request.path };
     case "facts": return { kind: "facts" };
     case "fix": return { kind: "fix", paths: request.paths };
+    case "replay": return { draftPath: request.draftPath, fixtures: request.fixtures, kind: "replay", revisions: request.revisions };
     default: return {
       ...(request.yes ? { adopt: { reviewed: request.reviewed } } : {}),
       draftPath: request.draftPath,
@@ -79,6 +83,7 @@ export async function runTrialCommand(request: TrialCommandRequest): Promise<voi
         outcome.kind === "trial" ? renderTrial(outcome.data)
           : outcome.kind === "facts" ? renderFacts(outcome.data)
           : outcome.kind === "fix" ? renderFixes(outcome.data)
+          : outcome.kind === "replay" ? renderReplay(outcome.data)
           : outcome.kind === "check" ? renderCheck(outcome.data)
           : renderBrief(outcome.data)
       }\n`
