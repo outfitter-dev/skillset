@@ -35,6 +35,9 @@ const DOCUMENTATION_EXTENSIONS = [".md", ".mdx", ".markdown", ".txt"] as const;
 const PLUGIN_ROOT_VARIABLES = "(?:CLAUDE_PLUGIN_ROOT|CODEX_PLUGIN_ROOT|CURSOR_PLUGIN_ROOT|PLUGIN_ROOT)";
 const ROOT_VARIABLE_PREFIX = String.raw`(?:\$\{${PLUGIN_ROOT_VARIABLES}\}/|\$${PLUGIN_ROOT_VARIABLES}/)`;
 
+/** Any use of a plugin-root variable, which anchors a nested file to the package. */
+const NAMES_PLUGIN_ROOT = new RegExp(String.raw`\$\{?${PLUGIN_ROOT_VARIABLES}\b`, "u");
+
 /** A plugin-root variable or `./` that may lead a package-relative path. */
 const REFERENCE_ROOT_PREFIX = String.raw`(?:${ROOT_VARIABLE_PREFIX}|\./)?`;
 
@@ -198,8 +201,14 @@ function namesPackageFile(
   // Every pattern ends in the file's own name, so a file without it cannot match.
   if (!content.includes(path.slice(path.lastIndexOf("/") + 1))) return undefined;
   const directory = packageDirectory(referencing);
-  const rootReference = referencePattern(path).test(content)
-    && (directory === "" || !packagePaths.has(`${directory}${path}`) || rootVariablePattern(path).test(content));
+  // A bare or `./` token in a nested file resolves against the working
+  // directory, which is the user's project unless the file anchors itself to
+  // the package. Only a file that names a plugin-root variable is read as
+  // anchored, so a prompt that mentions the user's `AGENTS.md` is not a
+  // package dependency.
+  const rootReference = rootVariablePattern(path).test(content)
+    || (referencePattern(path).test(content)
+      && (directory === "" || (!packagePaths.has(`${directory}${path}`) && NAMES_PLUGIN_ROOT.test(content))));
   if (rootReference) return "package";
   if (directory !== "" && path.startsWith(directory) && relativePattern(path.slice(directory.length)).test(content)) return "relative";
   return undefined;

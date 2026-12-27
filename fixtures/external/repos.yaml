@@ -22,9 +22,7 @@ repos:
     ref: 244f4c7bc15e98552af7cc5a67e70dfcdea9ab12
     notes: "Nested marketplace-style Claude plugin under plugins/review-loop."
     expect:
-      result: fail
-      stage: compare
-      detail: "1 open adoption finding(s) need review: adopt.runtime-reference-omitted at .skillset/plugins/review-loop/_claude/hooks/stop-hook.sh"
+      result: pass
   - name: cursor-browser-motion-plugin
     repo: https://github.com/dusa89/cursor-browser-motion-plugin
     ref: c892f0982756e4d39ad4a007b0aa0e45908b88f1
