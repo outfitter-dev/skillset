@@ -81,7 +81,8 @@ export async function writeExternalRunReport(
     evidence,
     countOriginalOnly(report),
     countDifferent(report),
-    report.summary.behavior
+    report.summary.behavior,
+    report.survey
   );
   await mkdir(reportDir, { recursive: true });
   await writeFile(join(reportDir, "report.md"), markdown);
@@ -274,7 +275,7 @@ function renderExternalEvidenceMarkdown(evidence: {
   readonly phases: SkillsetExternalFixtureReportPayload["phases"];
   readonly pipelinePassed: boolean;
   readonly summaries: SkillsetExternalFixtureReportPayload["summaries"];
-}, originalOnly: OriginalOnlyCounts, different: Readonly<Record<DifferenceClass, number>>, behavior: SkillsetAdoptionBehaviorCounts): string {
+}, originalOnly: OriginalOnlyCounts, different: Readonly<Record<DifferenceClass, number>>, behavior: SkillsetAdoptionBehaviorCounts, survey: ExternalRunReport["survey"]): string {
   const lines = [
     `# External fixture evidence: ${evidence.fixture.name}`,
     "",
@@ -294,6 +295,8 @@ function renderExternalEvidenceMarkdown(evidence: {
     "",
     `- survey candidates: ${evidence.summaries.surveyCandidates}`,
     `- imported units: ${evidence.summaries.importedUnits}`,
+    `- survey skips: ${formatTally(survey.skips.map((skip) => skip.surface))}`,
+    `- survey diagnostics: ${formatTally(survey.diagnostics.map((diagnostic) => diagnostic.code))}`,
     `- migration flags: ${evidence.summaries.migrationFlags}`,
     `- adoption behavior: ${behavior.normalized} normalized, ${behavior.preserved} preserved, ${behavior.lost} lost, ${behavior.unsupported} unsupported, ${behavior.review} needs a decision`,
     `- comparison differences: ${evidence.summaries.comparisonDifferences}`,
@@ -302,6 +305,21 @@ function renderExternalEvidenceMarkdown(evidence: {
     `- render results: ${evidence.summaries.renderResults.rendered} rendered, ${evidence.summaries.renderResults.skipped} skipped, ${evidence.summaries.renderResults.unsupported} unsupported, ${evidence.summaries.renderResults.failed} failed`
   );
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Counts fixed identifiers (survey surfaces, diagnostic codes) as
+ * `N (k a, j b)`, sorted by identifier. Paths and messages stay out of the
+ * saved report.
+ */
+function formatTally(values: readonly string[]): string {
+  if (values.length === 0) return "none";
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  const parts = [...counts.entries()]
+    .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([value, count]) => `${count} ${value}`);
+  return `${values.length} (${parts.join(", ")})`;
 }
 
 async function gitOutput(
