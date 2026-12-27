@@ -3,12 +3,13 @@
 
 import { dirname, posix } from "node:path";
 
+import { Parser } from "commonmark";
+
 import type { WorkspaceObservation } from "./lint-facts";
 import { isPathInside } from "./path";
 import { localDestination } from "./rendered-markdown-links";
 import { rewriteMarkdownLinkTargets } from "./rule-links";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
-import { verifiedLinks } from "./source-refactor-link-probes";
 import { labelOf, pairOutputs, renderedOutputs, type RenderedOutput } from "./source-refactor-outputs";
 import type { SourceRefactorComparison, SourceRefactorLinkRewrite, SourceRefactorMapping, SourceRefactorRefusal } from "./source-refactor-types";
 import { display } from "./source-rename-paths";
@@ -144,49 +145,69 @@ function markdownDifference(before: Rendered, after: Rendered, role: SourceRefac
     const line = index === -1 ? left.length : index;
     return `line ${line + 1} of the body reads ${excerpt(oldLines[line])} before and ${excerpt(nextLines[line])} after`;
   }
-  const at = old.targets.findIndex((target, index) => !sameLink(target, next.targets[index]?.path ?? "", before.path, after.path, allowed));
-  if (at === -1) return undefined;
-  const [from, to] = [old.targets[at]?.path, next.targets[at]?.path];
-  return from === to
-    ? `the path ${JSON.stringify(from)} reads the same but names another file from where the document lands`
-    : `the path ${JSON.stringify(from)} becomes ${JSON.stringify(to)}, which is neither a link rewrite the plan lists nor the same file after the move`;
+  const at = old.targets.findIndex((target, index) => !sameTarget(target, next.targets[index] ?? "", before.path, after.path, allowed));
+  if (at !== -1) return `the path ${JSON.stringify(old.targets[at])} becomes ${JSON.stringify(next.targets[at])}, which is neither a link rewrite the plan lists nor the same file after the move`;
+  return movedBase(before, after, text, allowed);
+}
+
+/**
+ * A path that reads the same on both sides may still name another file,
+ * because the document it is in has moved. Links are read with the parser the
+ * build uses, so one in angle brackets counts and text that only looks like
+ * one does not. A path reference counts when it names a rendered file.
+ */
+function movedBase(before: Rendered, after: Rendered, text: (body: string) => string, allowed: Allowed): string | undefined {
+  const links = destinations(text(before.text));
+  const landed = destinations(text(after.text));
+  if (links.length !== landed.length) return "the document holds another number of links";
+  const references = [...text(before.text).matchAll(REFERENCE)]
+    .flatMap(([, path]) => (path !== undefined && allowed.rendered(posix.join(posix.dirname(before.path), path)) ? [path] : []));
+  const kept = new Set([...text(after.text).matchAll(REFERENCE)].map(([, path]) => path));
+  const same = [...links.filter((link, index) => link === landed[index]), ...references.filter((path) => kept.has(path))];
+  const other = same.find((path) => localDestination(path) !== undefined && !sameFiles(path, path, before.path, after.path, allowed));
+  return other === undefined ? undefined : `the path ${JSON.stringify(other)} reads the same but names another file from where the document lands`;
+}
+
+/** The destination of each link and image the Markdown parser reads, in order. */
+function destinations(body: string): readonly string[] {
+  const found: string[] = [];
+  const walker = new Parser().parse(body).walker();
+  for (let event = walker.next(); event !== null; event = walker.next()) {
+    if (event.entering && (event.node.type === "link" || event.node.type === "image")) found.push(event.node.destination ?? "");
+  }
+  return found;
 }
 
 /** A path reference as the build renders one: `@` and a path from the document to the file. An address or a handle matches too, and is the same on both sides. */
 const REFERENCE = /(?<![\w@])@([\w./-]*[\w-])/gu;
-
-interface Target {
-  /** A link the Markdown parser reads, a rendered path reference, or text that only looks like a link. */
-  readonly kind: "link" | "reference" | "text";
-  readonly path: string;
-}
 
 /**
  * The text with each link destination and each rendered path reference taken
  * out, and what was taken out in order. The match is lexical and the same on
  * both sides: the link rewriter's for a destination, `REFERENCE` for a path.
  */
-function linkFree(body: string): { readonly targets: readonly Target[]; readonly text: string } {
-  const targets: Target[] = [];
-  const { links } = verifiedLinks(body, (target) => target);
-  const keep = (kind: Target["kind"], path: string): string => {
-    targets.push({ kind, path });
+function linkFree(body: string): { readonly targets: readonly string[]; readonly text: string } {
+  const targets: string[] = [];
+  const keep = (target: string): string => {
+    targets.push(target);
     return LINK;
   };
-  const text = rewriteMarkdownLinkTargets(body, (path) => keep(links[targets.length] === true ? "link" : "text", path)).replaceAll(REFERENCE, (_, path: string) => `@${keep("reference", path)}`);
+  const text = rewriteMarkdownLinkTargets(body, keep).replaceAll(REFERENCE, (_, path: string) => `@${keep(path)}`);
   return { targets, text };
 }
 
-function sameLink({ kind, path: old }: Target, next: string, oldPath: string, nextPath: string, allowed: Allowed): boolean {
-  if (old !== next && allowed.linkRewrites.some((rewrite) => rewrite.path === allowed.to && rewrite.from === old && rewrite.to === next)) return true;
+function sameTarget(old: string, next: string, oldPath: string, nextPath: string, allowed: Allowed): boolean {
+  if (old === next || allowed.linkRewrites.some((rewrite) => rewrite.path === allowed.to && rewrite.from === old && rewrite.to === next)) return true;
+  // A target may write a destination its own way. It is the same link when it still names the same rendered file.
+  return suffixOf(old) === suffixOf(next) && sameFiles(old, next, oldPath, nextPath, allowed);
+}
+
+/** Whether two local paths name the same rendered file, or directories where every file of the first is in the second. */
+function sameFiles(old: string, next: string, oldPath: string, nextPath: string, allowed: Allowed): boolean {
   const [oldLocal, nextLocal] = [localDestination(old), localDestination(next)];
-  if (oldLocal === undefined || nextLocal === undefined) return old === next;
-  if (suffixOf(old) !== suffixOf(next)) return false;
+  if (oldLocal === undefined || nextLocal === undefined) return false;
   const from = posix.join(posix.dirname(oldPath), oldLocal);
   const landed = posix.join(posix.dirname(nextPath), nextLocal);
-  // Text that only looks like a link, or an address, names no file. It is the same when it reads the same.
-  if (old === next && (kind === "text" || (kind === "reference" && !allowed.rendered(from)))) return true;
-  // A target may write a destination its own way, and the same words may name another file from a new place.
   const files = allowed.named(from);
   return files.length > 0 && files.every((file) => allowed.sameFile(file, posix.join(landed, posix.relative(from, file))));
 }

@@ -49,7 +49,7 @@ describe("source refactor tool access", () => {
   });
 
   test("a destination that grants every tool lacks none of the folded skill's grants, and its own grant is still reported as gained", () => {
-    const routes = { hostBefore: [], operation: "fold", playbookCharacters: 0 } as const;
+    const routes = { hostBefore: [], operation: "fold", playbookCharacters: () => 0 } as const;
     const [all] = permissionChanges({ ...routes, entry: [view("claude", false, ["Read", "Bash"])], hostAfter: [view("claude", false, ["*"])] });
     expect(all).toMatchObject({ gainedGrants: ["*"], missingGrants: [], reach: "kept" });
     const [some] = permissionChanges({ ...routes, entry: [view("claude", false, ["Read", "Bash"])], hostAfter: [view("claude", false, ["Read"])] });
@@ -60,7 +60,7 @@ describe("source refactor tool access", () => {
   });
 
   test("denial refusals name each target on its own and nothing where no denial is lost", () => {
-    const routes = { hostBefore: [], operation: "fold", playbookCharacters: 0 } as const;
+    const routes = { hostBefore: [], operation: "fold", playbookCharacters: () => 0 } as const;
     const permissions = permissionChanges({
       ...routes,
       entry: [view("claude", false, [], ["Bash(rm *)", "Write"]), view("codex", false)],

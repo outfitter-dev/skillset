@@ -76,7 +76,8 @@ export interface RouteViews {
   readonly hostAfter: readonly SkillView[];
   readonly hostBefore: readonly SkillView[];
   readonly operation: "extract" | "fold";
-  readonly playbookCharacters: number;
+  /** Characters a reader of the playbook loads on one target, as it is rendered there. */
+  readonly playbookCharacters: (target: TargetName) => number;
 }
 
 export const byTarget = (views: readonly SkillView[], target: TargetName): SkillView | undefined =>
@@ -94,7 +95,7 @@ export function contextTradeoffs({ entry, hostAfter, hostBefore, operation, play
     const own = byTarget(entry, target);
     const before = byTarget(hostBefore, target);
     const after = byTarget(hostAfter, target);
-    const viaPlaybook = (host: SkillView | undefined) => (host === undefined ? null : host.bodyCharacters + playbookCharacters);
+    const viaPlaybook = (host: SkillView | undefined) => (host === undefined ? null : host.bodyCharacters + playbookCharacters(target));
     const direct = own === undefined ? null : own.bodyCharacters;
     return operation === "fold"
       ? {

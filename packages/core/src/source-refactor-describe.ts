@@ -17,7 +17,7 @@ import type {
   SourceRefactorReplaySkill,
 } from "./source-refactor-types";
 import { allSkills, display, pluginForSkill, toPosix } from "./source-rename-paths";
-import type { BuildGraph, SourceSkill } from "./types";
+import type { BuildGraph, SourceSkill, TargetName } from "./types";
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -110,7 +110,7 @@ export function refactorAlternatives(
   before: WorkspaceObservation,
   context: readonly SourceRefactorContext[],
   entry: readonly SkillView[],
-  playbookCharacters: number
+  playbookCharacters: (target: TargetName) => number
 ): readonly SourceRefactorAlternative[] {
   const menu = (views: readonly SkillView[]) => views.map(({ menuCharacters, target }) => `${menuCharacters} on ${target}`).join(", ") || "none rendered";
   const selected: SourceRefactorAlternative = {
@@ -136,7 +136,7 @@ export function refactorAlternatives(
       return {
         costs: [
           ...views.map(({ bodyCharacters, explicitOnly, target }) =>
-            `${target}: route ${bodyCharacters + playbookCharacters} characters${explicitOnly ? ", and only a person can invoke it" : ""}`
+            `${target}: route ${bodyCharacters + playbookCharacters(target)} characters${explicitOnly ? ", and only a person can invoke it" : ""}`
           ),
           "not compiled; plan it to see its collateral output",
         ],

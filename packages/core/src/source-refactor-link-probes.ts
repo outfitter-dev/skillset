@@ -9,8 +9,6 @@ export type MarkdownParse = (body: string) => ReturnType<Parser["parse"]>;
 const parseMarkdownBody: MarkdownParse = (body) => new Parser().parse(body);
 
 export interface VerifiedLinks {
-  /** For each match that has a replacement, in the order the link rewriter meets them, whether the parser reads it as a link. */
-  readonly links: readonly boolean[];
   /** The body with each match the parser reads as a link replaced by what `replacement` returns. */
   readonly rewrite: (replacement: (target: string, rewritten: string) => string) => string;
 }
@@ -55,7 +53,7 @@ export function verifiedLinks(body: string, next: (target: string) => string | u
     return all.every((index) => (links[index] === true ? beside[index] === true : rewritten[index] === false)) ? links : undefined;
   };
   const isLink = matches === 0 ? [] : (together() ?? all.map((wanted) => readProbes(parse, each((index) => (index === wanted ? probe : undefined)), [probe])[0] === true));
-  return { links: isLink, rewrite: (replacement) => each((index, target, rewritten) => (isLink[index] === true ? replacement(target, rewritten) : undefined)) };
+  return { rewrite: (replacement) => each((index, target, rewritten) => (isLink[index] === true ? replacement(target, rewritten) : undefined)) };
 }
 
 /**

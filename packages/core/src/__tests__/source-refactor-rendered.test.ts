@@ -98,15 +98,25 @@ describe("source refactor rendered text before and after", () => {
     expect(source(await tree(root))).toEqual(source(before));
   });
 
-  test("an extract is refused when a link from a partial would open another file from where the playbook lands", async () => {
+  test.each(["references/table.md", "<references/table.md>"])("an extract is refused when a partial's link to %s would open another file from where the playbook lands", async (destination) => {
     const plan = await extract({
-      [PARTIAL]: "Read the [table](references/table.md).\n",
+      [PARTIAL]: `Read the [table](${destination}).\n`,
       [PLAYBOOK]: "# Cable pull\n\n{{> stand}}\n",
       [`${SKILLS}/tune-gears/references/references/table.md`]: "Gear table.\n",
       [`${SKILLS}/tune-gears/references/cable-pull/references/table.md`]: "Cable table.\n",
     });
     expect(plan.refusals.map(({ code }) => code)).toEqual(["rendered-text", "rendered-text"]);
     expect(of(plan, "rendered-text")[1]).toContain('the path "references/table.md" reads the same but names another file from where the document lands');
+  });
+
+  test("a playbook is counted as it is rendered, with the text its partials bring in", async () => {
+    const steps = "Pull the cable through and hold it.\n".repeat(20);
+    const plan = await extract({ [PARTIAL]: steps, [PLAYBOOK]: "# Cable pull\n\n{{> stand}}\n" });
+    expect(plan.refusals).toEqual([]);
+    for (const { routeCharacters: { after, before } } of plan.context) {
+      expect(after).toBeGreaterThan(steps.trimEnd().length);
+      expect(before).toBeGreaterThan(after ?? Number.POSITIVE_INFINITY);
+    }
   });
 
   test("an unchanged link between files that move together, a link to their directory and text that only looks like a link are the same", async () => {

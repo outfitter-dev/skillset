@@ -111,22 +111,26 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
   const compiled = await compileInIsolation(rootPath, graph, before.render.value, operations);
   // Numbers and grants are reported only for a changed source that rendered. Nothing stands in for a render that failed.
   const after = compiled.failure === undefined && compiled.after?.observation.render.state === "observed" ? compiled.after : undefined;
+  const hostDir = dirname(endpoints.host.sourcePath);
+  const [old, home] = endpoints.operation === "fold" ? [endpoints.skillDir, hostDir] : [hostDir, endpoints.skillDir];
+  const entryOutputs = {
+    after: renderedOutputs(after?.observation, names[endpoints.operation === "fold" ? "host" : "skill"], home, entryFile.to),
+    before: renderedOutputs(before, names[endpoints.operation === "fold" ? "skill" : "host"], old, entryFile.from),
+  };
+  // The playbook is the side a fold makes and an extract takes. A target that does not render it is counted from the other side, then from source.
+  const playbooks = endpoints.operation === "fold" ? [...entryOutputs.after, ...entryOutputs.before] : [...entryOutputs.before, ...entryOutputs.after];
   const views: RouteViews = {
     entry: endpoints.operation === "fold" ? entryBefore : after === undefined ? [] : skillViews(after.graph, after.observation, endpoints.skillSelector),
     hostAfter: after === undefined ? [] : skillViews(after.graph, after.observation, endpoints.hostSelector),
     hostBefore,
     operation: endpoints.operation,
-    playbookCharacters: countCharacters(entry.playbook),
+    playbookCharacters: (target) =>
+      countCharacters(playbooks.find(({ projectUse, readers, text }) => !projectUse && text !== undefined && readers.includes(target))?.text ?? entry.playbook),
   };
   const context = after === undefined ? [] : contextTradeoffs(views);
   const permissions = after === undefined ? [] : permissionChanges(views);
   // Guards on authored text do not see inside a partial, so the entry and each moved file are also read as rendered.
-  const hostDir = dirname(endpoints.host.sourcePath);
-  const [old, home] = endpoints.operation === "fold" ? [endpoints.skillDir, hostDir] : [hostDir, endpoints.skillDir];
-  const expanded = renderedSyntax(rootPath, endpoints, entry, {
-    after: renderedOutputs(after?.observation, names[endpoints.operation === "fold" ? "host" : "skill"], home, entryFile.to),
-    before: renderedOutputs(before, names[endpoints.operation === "fold" ? "skill" : "host"], old, entryFile.from),
-  });
+  const expanded = renderedSyntax(rootPath, endpoints, entry, entryOutputs);
   const rendered = compareRenderedDocuments(rootPath, endpoints, { after: after?.observation, before }, documents.linkRewrites);
   const refusals: SourceRefactorRefusal[] = [
     ...documents.refusals,
