@@ -15,6 +15,7 @@ import type { BuildGraph } from "@skillset/core/internal/types";
 import { renderImportCapabilityAssessments } from "@skillset/core/internal/import-capability-report";
 import type { ImportNormalization, ImportCapabilityAssessment } from "@skillset/schema";
 import { renderImportNormalizations } from "@skillset/core/internal/import-normalization-report";
+import { renderAdoptBehaviorSummary, summarizeAdoptBehavior } from "./adopt-behavior-summary";
 import { cp, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, parse, relative, resolve } from "node:path";
@@ -893,7 +894,14 @@ export function renderAdoptReportMarkdown(
     ""
   );
 
-  lines.push(...renderImportNormalizations([...report.imports.flatMap((entry) => entry.normalizations ?? []), ...(report.marketplace?.normalizations ?? [])]));
+  const normalizations = [...report.imports.flatMap((entry) => entry.normalizations ?? []), ...(report.marketplace?.normalizations ?? [])];
+  lines.push(...renderAdoptBehaviorSummary(summarizeAdoptBehavior({
+    migrationFlags: report.migrationFlags ?? [],
+    normalizations,
+    preservedTokens: report.transformPreviews.reduce((sum, preview) => sum + preview.matches.length, 0),
+    renderResults: report.renderResults,
+  })));
+  lines.push(...renderImportNormalizations(normalizations));
   lines.push(...renderImportCapabilityAssessments(report.imports.flatMap((entry) => entry.capabilityAssessments ?? [])));
   if ((report.pluginCoalescing?.length ?? 0) > 0) {
     lines.push("", "## Verified plugin packages", "");

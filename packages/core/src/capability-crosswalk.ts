@@ -602,8 +602,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed runtime reference and manifest scope findings recorded beside MCP findings after the same isolated build. The identity proof is unchanged.
-      "sha256:6ff9b8bc072f415ef1008020132e5b2f7ab4dd4a2ba95409a4f7cb287f2b760b",
+      // Reviewed the Behavior section added to the adoption report. It only counts records the report already lists; the identity proof is unchanged.
+      "sha256:20e071c772266297fd4b5453918af76c0edcc3a1a561aaa0a791a5e6ea84f149",
     path: "apps/skillset/src/adopt.ts",
   },
   {
@@ -624,8 +624,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the runtime reference, manifest scope and license notice paragraphs. Manifest identity guidance is unchanged.
-      "sha256:6a5ae59589c0897a7057a54f583559646241cd6c357bbb777c189335aa721c79",
+      // Reviewed the adoption report Behavior paragraph. Manifest identity guidance is unchanged.
+      "sha256:6969f5825edc9f37fe3a7a35a3117b10e82cf8dd4e1dc8aba3c1a278377f05b0",
     path: "docs/guides/importing.md",
   },
   {
