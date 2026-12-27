@@ -68,7 +68,7 @@
   "additionalProperties": false,
   "properties": {
     "extends": {
-      "description": "Built-in presets by name, presets of a declared package as <namespace>/<name>, and other policy files as ./ or ../ paths from this file.",
+      "description": "Built-in presets by name, presets of a declared package as <namespace>/<name>, and other .yaml or .json policy files as ./ or ../ paths from this file.",
       "items": {
         "anyOf": [
           {
@@ -83,7 +83,7 @@
             "type": "string"
           },
           {
-            "pattern": "^\\.\\.?/[^\\\\]*$",
+            "pattern": "^\\.\\.?/[^\\\\]*\\.(?:yaml|json)$",
             "type": "string"
           }
         ]

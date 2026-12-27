@@ -54,6 +54,9 @@ describe("lint policy contract", () => {
     expect(Object.keys(policyRules).every((id) => policySchemaAccepts({ rules: { [id]: "off" }, version: 1 }))).toBe(true);
     expect(["acme/short", "skills/short", LINES, "skill/body-line", "short", "acme/a/b"].map(named)).toEqual([true, true, true, false, false, false]);
     expect(policySchemaAccepts({ extends: ["strictest"], version: 1 })).toBe(false);
+    // Lint reads only these two kinds of policy file.
+    for (const file of ["./team.json", "../shared/team.yaml", "./a/../team.yaml"]) expect(policySchemaAccepts({ extends: [file], version: 1 })).toBe(true);
+    for (const file of ["./team.yml", "./team", "./team.yaml/"]) expect(policySchemaAccepts({ extends: [file], version: 1 })).toBe(false);
   });
 
   test.each([

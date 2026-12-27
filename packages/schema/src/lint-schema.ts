@@ -76,8 +76,8 @@ const packagePreset: SchemaJsonRecord = { pattern: PACKAGE_MEMBER, type: "string
 export const lintPolicySchema: SchemaJsonRecord = {
   ...strict({
     extends: {
-      ...list({ anyOf: [presetNames, packagePreset, { pattern: "^\\.\\.?/[^\\\\]*$", type: "string" }] }),
-      description: "Built-in presets by name, presets of a declared package as <namespace>/<name>, and other policy files as ./ or ../ paths from this file.",
+      ...list({ anyOf: [presetNames, packagePreset, { pattern: "^\\.\\.?/[^\\\\]*\\.(?:yaml|json)$", type: "string" }] }),
+      description: "Built-in presets by name, presets of a declared package as <namespace>/<name>, and other .yaml or .json policy files as ./ or ../ paths from this file.",
     },
     overrides,
     packages: {
