@@ -552,6 +552,47 @@ For an entry that replaced an earlier setting, the line says `set <entry> back t
 
 A draft can't have `extends` or `overrides`. Put those in the policy itself.
 
+## Try a Suggested Fix
+
+A change that clears one finding can cause another. `skillset trial fix` tries suggested fixes before anyone edits the source. Each fix is a patch file in the workspace, as `git diff` writes one:
+
+```bash
+skillset trial fix fixes/cut.patch fixes/move.patch
+```
+
+```text
+lint status passed now, with 1 finding
+
+fixes/cut.patch: REGRESSION
+  changed .skillset/skills/guide/SKILL.md
+  removed .skillset/skills/guide/references/detail.md
+  adds error skill/bundle-link-missing .skillset/skills/guide/SKILL.md: ...
+
+fixes/move.patch: works
+  changed .skillset/skills/guide/SKILL.md
+  changed .skillset/skills/guide/references/detail.md
+  removes warning skill/body-characters .skillset/skills/guide/SKILL.md: body is 298 characters; the limit is 200
+
+skillset: fixes/move.patch works; nothing was written, so apply the one you choose yourself
+```
+
+Each patch is applied and rendered alone in a disposable copy, and linted there with the workspace's policy. The command then compares that report with the one you have now. It never writes to the workspace. To use a fix, apply the patch yourself, such as with `git apply`.
+
+| State | Meaning |
+| --- | --- |
+| `works` | It removes at least one problem and adds none, and the changed source renders |
+| `regression` | It adds a problem or makes one worse, whatever else it removes. A body that is over its limit and grows is worse. |
+| `no-effect` | It removes no problem and adds none |
+| `does-not-render` | The changed source doesn't load or render, for a reason that isn't a rule's finding |
+| `incomplete` | Nothing got worse, but a rule couldn't judge everything |
+| `unusable` | The patch can't be read, doesn't apply, or changes something other than authored source |
+
+A patch can add, change, and remove text files in the authored source. It can't change the policy, a lint package, the workspace config, release records, or generated output, because then the two reports would not be about the same rules.
+
+When a rule can't judge everything with the fix, as when the render fails, a finding of that rule that is gone isn't shown as removed. When a rule couldn't judge everything before the fix, a finding of that rule is shown as `now reports` and doesn't count as new.
+
+The command exits `0` when at least one fix works, `2` when none does and one is incomplete, and `1` otherwise.
+
 ## Write a Rule With an Agent
 
 An agent can write a rule with the same steps an author uses. Each step is a command, and each command has a tool of the same name on a local server:
@@ -562,6 +603,7 @@ An agent can write a rule with the same steps an author uses. Each step is a com
 | Check a draft, a package, or the policy, with its examples and [promises](#promise-a-whole-policy) | `skillset trial check <path>` | `trial_check` |
 | Ask for a fact that doesn't exist | `skillset trial brief <subject>/<name> --kind <count|text> --reason <text>` | `trial_brief` |
 | Preview the findings a draft adds and removes | `skillset trial <draft-path> [--adopt <rule>]` | `trial_preview` |
+| [Try a fix](#try-a-suggested-fix) for a finding | `skillset trial fix <patch>...` | `trial_fix` |
 | Adopt the rules you reviewed | `skillset trial <draft-path> --adopt <rule> --reviewed <digest> --yes` | `trial_adopt` |
 
 The work goes in this order:
@@ -590,7 +632,7 @@ The work goes in this order:
 - The server works on one workspace, the one given at start. No tool takes another root, and a path outside the workspace is refused.
 - It is read-only unless you start it with `--write`. Without that flag `trial_adopt` isn't listed, and a call to it is refused with the reason. A person can then run the command that `trial_preview` returns in `data.adoptCommand`.
 - With `--write`, `trial_adopt` still needs the `reviewed` digest of a preview, and refuses when anything the digest covers has changed since. It writes the one policy file that `skillset trial --yes` writes.
-- It opens no network connection, and runs no code from the workspace, a draft, or a package. The only program it can start is Git, with `git check-ignore`, to learn whether Git ignores an output directory. Git reads its own configuration for that, which can be outside the workspace, such as `~/.gitconfig`. Skillset itself reads only the workspace.
+- It opens no network connection, and runs no code from the workspace, a draft, or a package. The only program it can start is Git: `git check-ignore`, to learn whether Git ignores an output directory, and `git apply`, to apply a patch in a disposable copy. Git reads its own configuration for that, which can be outside the workspace, such as `~/.gitconfig`. Skillset itself reads only the workspace.
 
 Each tool returns the JSON that its command prints with `--json`, as `structuredContent` and as text. `isError` is true when the command would exit with a code other than `0`, and the code is in `exitCode`. So a refused adoption, an invalid draft, and an incomplete listing each come back as a result to read, not as a protocol error.
 

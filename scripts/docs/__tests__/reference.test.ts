@@ -31,7 +31,7 @@ describe("documentation reference artifacts", () => {
         (count, command) => count + command.routes.length,
         0
       )
-    ).toBe(59);
+    ).toBe(60);
     expect(model.support.targets).toHaveLength(3);
     expect(model.support.features).toHaveLength(41);
     expect(first).toHaveLength(32);

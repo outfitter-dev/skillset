@@ -1,6 +1,7 @@
 import { previewLintDraft } from "@skillset/core/internal/lint-draft";
 import { briefMissingLintFact } from "@skillset/core/internal/lint-fact-brief";
 import { listLintFacts } from "@skillset/core/internal/lint-fact-list";
+import { previewLintFixes } from "@skillset/core/internal/lint-fix";
 import { validateLintSource } from "@skillset/core/internal/lint-validation";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
 import type {
@@ -8,6 +9,7 @@ import type {
   LintFactBrief,
   LintFactBriefRequest,
   LintFactListing,
+  LintFixReport,
   LintValidationReport,
   SchemaJsonRecord,
   SkillsetCliDiagnostic,
@@ -28,6 +30,11 @@ export type RuleAuthoringOperation =
   | { readonly kind: "check"; readonly path: string }
   | { readonly kind: "facts" }
   | {
+      readonly kind: "fix";
+      /** The patches to try, each on its own. */
+      readonly paths: readonly string[];
+    }
+  | {
       /** Write the named rules, when the digest is the one reviewed. A preview when left out. */
       readonly adopt?: { readonly reviewed: string | undefined };
       readonly draftPath: string;
@@ -40,6 +47,7 @@ export type RuleAuthoringOutcome =
   | { readonly data: LintDraftReport; readonly kind: "trial" }
   | { readonly data: LintFactBrief; readonly kind: "brief" }
   | { readonly data: LintFactListing; readonly kind: "facts" }
+  | { readonly data: LintFixReport; readonly kind: "fix" }
   | { readonly data: LintValidationReport; readonly kind: "check" };
 
 /** The route that names each operation in a result, which is also the command that runs it. */
@@ -47,6 +55,7 @@ export const RULE_AUTHORING_COMMANDS = {
   brief: "trial brief",
   check: "trial check",
   facts: "trial facts",
+  fix: "trial fix",
   trial: "trial",
 } as const satisfies Record<RuleAuthoringOperation["kind"], string>;
 
@@ -61,6 +70,11 @@ function refuseBlank(operation: RuleAuthoringOperation): void {
     case "brief": return need(operation.request.intent, "what the rule should catch, in your own words");
     case "check": return need(operation.path, "the path of a draft or a package");
     case "facts": return;
+    case "fix": {
+      if (operation.paths.length === 0) throw new CliUsageError(`skillset: ${RULE_AUTHORING_COMMANDS.fix} needs at least one patch`);
+      for (const patch of operation.paths) need(patch, "the path of a patch");
+      return;
+    }
     case "trial": {
       need(operation.draftPath, "the path of a draft");
       for (const rule of operation.rules) need(rule, "a rule to adopt, such as skill/body-lines");
@@ -97,6 +111,7 @@ export async function runRuleAuthoring(rootPath: string, operation: RuleAuthorin
     case "brief": return { data: briefMissingLintFact(operation.request), kind: "brief" };
     case "check": return { data: await validateLintSource(rootPath, operation.path), kind: "check" };
     case "facts": return { data: await listLintFacts(await loadBuildGraph(rootPath)), kind: "facts" };
+    case "fix": return { data: await previewLintFixes(rootPath, operation.paths), kind: "fix" };
     case "trial": {
       const { adopt, draftPath, rules } = operation;
       const report = await previewLintDraft(await loadBuildGraph(rootPath), {
@@ -123,6 +138,7 @@ export function ruleAuthoringExitCode(outcome: RuleAuthoringOutcome): number {
     case "brief": return 0;
     case "check": return outcome.data.status === "valid" ? 0 : 1;
     case "facts": return outcome.data.status === "complete" ? 0 : 2;
+    case "fix": return { blocked: 1, incomplete: 2, ready: 0 }[outcome.data.status];
     case "trial": return trialExitCode(outcome.data);
   }
 }
@@ -144,6 +160,10 @@ function diagnosticsOf(outcome: RuleAuthoringOutcome): readonly SkillsetCliDiagn
         `${unread.toLocaleString("en-US")} ${unread === 1 ? "value" : "values"} could not be read${renderFailure === undefined ? "" : `, because the workspace could not be rendered: ${renderFailure.message}`}`
       )];
     }
+    // A fix that doesn't work is a problem of the request only when no other one does.
+    case "fix": return outcome.data.status === "ready" ? [] : outcome.data.candidates.map(({ path, reason, state }) =>
+      error(`lint.fix-${state}`, `${path}: ${reason ?? (state === "regression" ? "it adds a problem or makes one worse" : "it removes no problem")}`)
+    );
     case "trial": {
       const { adoption, blocked } = outcome.data;
       return (adoption?.state === "refused" ? adoption.refusals : blocked).map(({ code, message }) => error(`lint.draft-${code}`, message));

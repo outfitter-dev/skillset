@@ -201,6 +201,37 @@ export async function planSourceMutationGeneratedEffects(
 }
 
 /**
+ * Apply source operations to a disposable copy of the workspace and read it,
+ * without building. `rendered` is what the workspace renders to now, or empty
+ * when it does not render. The copy is removed afterwards, and the workspace
+ * itself is only read.
+ */
+export async function inspectSourceMutation<Result>(
+  rootPath: string,
+  graph: BuildGraph,
+  rendered: readonly RenderedFile[],
+  operations: readonly SourceMutationOperation[],
+  inspect: (shadowRoot: string) => Promise<Result>
+): Promise<Result> {
+  const shadowRoot = await createShadowWorkspace(rootPath, graph.outputRoots);
+  try {
+    await copyExistingRenderedOutputs(rootPath, shadowRoot, rendered);
+    await applyWorkspaceTransaction(
+      shadowRoot,
+      sourceTransactionPlan(shadowRoot, {
+        generatedOperations: [],
+        operations,
+        planHash: "",
+        removeEmptyParents: true,
+      })
+    );
+    return await withIgnorePolicyOf(rootPath, () => inspect(shadowRoot));
+  } finally {
+    await rm(shadowRoot, { force: true, recursive: true });
+  }
+}
+
+/**
  * Reads of the disposable workspace a planner may make before it is removed:
  * once the source mutation is applied there, and once its output is built.
  * `afterSource` returns the graph it loaded, and a planner that has already
