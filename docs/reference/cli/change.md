@@ -203,6 +203,25 @@ skillset change show <@ref> [--ref <ref>] [--json] [--root <path>]
 | `--ref <value>` | Select a change or release record by reference. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
 
+## `skillset change split`
+
+Move some source units of a pending change into a new one.
+
+### Usage
+
+```text
+skillset change split <@ref> <source-unit>... [--ref <ref>] [--yes] [--json] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--ref <value>` | Select a change or release record by reference. |
+| `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
+| `--yes` | Confirm a fully specified plan-first mutation without prompting. |
+
 ## `skillset change status`
 
 Summarize pending source changes.

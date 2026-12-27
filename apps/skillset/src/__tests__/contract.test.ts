@@ -5605,7 +5605,7 @@ test("SET-241: change write flags are scoped to explicit migration", async () =>
   const add = await runSkillsetCli("change", "add", "--yes");
   expect(add.exitCode).toBe(2);
   expect(add.stderr).toContain(
-    "--yes is only supported with change ignore, change migrate, or change refresh"
+    "--yes is only supported with change ignore, change migrate, change refresh, or change split"
   );
 
   const conflicting = await runSkillsetCli("change", "migrate", "--dry-run");

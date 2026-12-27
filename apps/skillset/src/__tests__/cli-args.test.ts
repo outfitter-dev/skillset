@@ -49,6 +49,16 @@ describe("SET-299 CLI request characterization", () => {
       },
     },
     {
+      route: "change split",
+      args: ["change", "split", "@a", "skill:one", "skill:two", "--yes", "--root", ROOT, "--json"],
+      expected: changeRequest({
+        changeRef: "@a",
+        changeScopes: ["skill:one", "skill:two"],
+        changeSubcommand: "split",
+        yes: true,
+      }),
+    },
+    {
       route: "change status",
       args: ["change", "status", "--root", ROOT],
       expected: {
@@ -1365,7 +1375,7 @@ describe("SET-299 parser failure contract", () => {
       },
       {
         args: ["change", "add", "--yes", "plugin:a"],
-        message: "skillset: --yes is only supported with change ignore, change migrate, or change refresh",
+        message: "skillset: --yes is only supported with change ignore, change migrate, change refresh, or change split",
       },
       {
         args: ["change", "refresh", "--updated"],

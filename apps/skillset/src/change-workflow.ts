@@ -3,6 +3,7 @@ import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
 import {
+  hasRecordedChangeIgnore,
   readPendingChangeEntries,
   reasonDirectiveProblem,
   resolvePendingChangeRef,
@@ -12,7 +13,7 @@ import {
   type PendingChangeEntry,
 } from "./change-entries";
 import { readAppliedChangeRecords as readCoreAppliedChangeRecords, type AppliedChangeRecord } from "@skillset/core/internal/change-history";
-import type { ChangeLedgerEventType } from "@skillset/core/internal/change-ledger";
+import { readChangeLedger, type ChangeLedgerEventType } from "@skillset/core/internal/change-ledger";
 import { nextJsonlTimestampForPaths } from "@skillset/core/internal/change-ledger-write";
 import { changeStatus, detectWorkspaceOptions, SOURCE_HASH_SCHEMA, type ChangeStatusOptions, type ChangeStatusReport, type SourceUnit, type SourceUnitChange } from "./change-status";
 import { CliUsageError } from "./cli-output";
@@ -23,6 +24,8 @@ import {
   sourceUnitDisplay,
   sourceUnitSelector,
 } from "@skillset/core/internal/source-unit-selector";
+import { ledgerReasonEvidence } from "@skillset/core/internal/source-identity-mapping";
+import { trackInterruptibleWork } from "@skillset/core/internal/workspace-transaction-interrupt";
 import type { JsonRecord, JsonValue, SkillsetOptions } from "@skillset/core/internal/types";
 import { workspaceChangeFile, workspaceChangesDir } from "@skillset/core";
 import { updateMarkdownSourceDocument } from "@skillset/core/internal/source-document";
@@ -42,6 +45,7 @@ import {
   type ChangeIgnoreOptions,
   type ChangeIgnoreReport,
 } from "./change-ignore";
+import { planChangeSplit, type ChangeSplitOptions, type ChangeSplitReport } from "./change-split";
 
 export type { ChangeLedgerLockOptions } from "./change-ledger-lock";
 export type {
@@ -51,7 +55,7 @@ export type {
   ChangeRefreshScope,
 } from "./change-refresh";
 
-export type ChangeSubcommand = "add" | "amend" | "check" | "history" | "ignore" | "list" | "migrate" | "reason" | "refresh" | "show" | "status";
+export type ChangeSubcommand = "add" | "amend" | "check" | "history" | "ignore" | "list" | "migrate" | "reason" | "refresh" | "show" | "split" | "status";
 
 export type ChangeReasonInput =
   | { readonly kind: "auto" }
@@ -156,6 +160,7 @@ export interface ChangeMigrationReport {
 }
 
 export type { ChangeIgnoreOptions, ChangeIgnoreReport } from "./change-ignore";
+export type { ChangeSplitOptions, ChangeSplitReport } from "./change-split";
 
 const AMENDMENTS_FILE = "amendments.jsonl";
 const MIN_REF_LENGTH = 6;
@@ -173,7 +178,8 @@ export async function addChangeEntry(rootPath: string, options: ChangeAddOptions
     const existing = await readAllChangeEntries(rootPath, statusOptions);
     const id = await generateChangeId(
       rootPath,
-      { ...options, scopes, ...(statusOptions.sourceDir === undefined ? {} : { sourceDir: statusOptions.sourceDir }) },
+      scopes,
+      statusOptions.sourceDir,
       existing.map((entry) => entry.id)
     );
     const { sourceHashes } = knownChangeScopes(scopes, status);
@@ -439,6 +445,103 @@ export async function ignorePendingChange(
   return ignorePendingChangeWithAppend(rootPath, options);
 }
 
+/**
+ * Move some scopes of a pending entry, with their recorded evidence, into a new
+ * entry that has the same reason, bump and group.
+ */
+export async function splitPendingChange(rootPath: string, options: ChangeSplitOptions): Promise<ChangeSplitReport> {
+  const storageOptions = await detectWorkspaceOptions(rootPath, options);
+  const scopes = changeScopes(options.move);
+  const plan = async (): Promise<{ readonly entry: PendingChangeEntry; readonly split: ReturnType<typeof planChangeSplit> }> => {
+    const entry = resolvePendingChangeRef(await readPendingChangeEntries(rootPath, storageOptions), options.ref);
+    const released = (await readChangeLedger(rootPath, storageOptions)).some((event) =>
+      event.type === "release.applied" && entry.id !== undefined && event.payload.changeIds.includes(entry.id));
+    if (released) {
+      throw new Error(`skillset: @${entry.id} was already released by a run that ended before it finished; run \`skillset release apply --yes\` again to finish that release`);
+    }
+    return { entry, split: planChangeSplit(entry, scopes) };
+  };
+  const report = ({ entry, split }: Awaited<ReturnType<typeof plan>>): Omit<ChangeSplitReport, "ledgerPath" | "written"> => {
+    const group = groupRef(entry.group);
+    return {
+      ...(entry.bump === undefined ? {} : { bump: entry.bump }),
+      ...(group === undefined ? {} : { group }),
+      ignored: entry.ignored,
+      moved: { scopes: split.moved },
+      notes: split.notes,
+      original: { path: entry.path, ref: `@${split.id}`, scopes: split.kept },
+    };
+  };
+  if (!options.write) {
+    return { ...report(await plan()), ledgerPath: pendingLedgerEventsDir(storageOptions.sourceDir), written: false };
+  }
+
+  return trackInterruptibleWork(undefined, (checkInterrupt) => withChangeLedgerMutation(rootPath, storageOptions.sourceDir, options.lock, async (mutation) => {
+    const planned = await plan();
+    const { entry, split } = planned;
+    const existing = await readAllChangeEntries(rootPath, storageOptions);
+    const id = await generateChangeId(rootPath, split.moved, storageOptions.sourceDir, existing.map((item) => item.id));
+    const movedPath = join(workspaceChangesDir(storageOptions.sourceDir), `${id}.md`).replaceAll("\\", "/");
+    const movedFile = resolveInside(rootPath, movedPath);
+    const originalFile = resolveInside(rootPath, entry.path);
+    const markdown = (side: readonly string[]): string => reasonOnlyMarkdown(entry.reason, {
+      ...(entry.bump === undefined ? {} : { bump: entry.bump }),
+      ...(entry.group === undefined ? {} : { group: entry.group }),
+      ignored: entry.ignored,
+      scopes: side,
+    });
+    await prepareRepositoryMutationPath(rootPath, movedFile);
+    await prepareRepositoryMutationPath(rootPath, originalFile, { createParents: false });
+    const previous = await readFile(originalFile, "utf8");
+    const sourceUnits = ledgerReasonEvidence(await readChangeLedger(rootPath, storageOptions), split.id)
+      .filter((unit) => unit.sourceHash !== undefined && split.sourceHashes.get(unit.selector)?.includes(unit.sourceHash) === true)
+      .map((unit) => ({ ...unit }));
+    const group = groupRef(entry.group);
+    checkInterrupt();
+    await writeFile(movedFile, markdown(split.moved), { encoding: "utf8", flag: "wx" });
+    try {
+      checkInterrupt();
+      await writeFile(originalFile, markdown(split.kept), "utf8");
+      checkInterrupt();
+      const written = await mutation.appendLedger([
+        {
+          payload: {
+            ...(entry.bump === undefined ? {} : { bump: entry.bump }),
+            ...(group === undefined ? {} : { group, refs: [group] }),
+            path: movedPath,
+            reason: entry.reason,
+            reasonId: id,
+            sourceUnits,
+          },
+          type: "reason.created",
+        },
+        { payload: { reasonId: id, sourceUnits }, type: "change.covered" },
+        ...(hasRecordedChangeIgnore(entry)
+          ? [{ payload: { reasonId: id, sourceUnits }, type: "change.ignored" as const }]
+          : []),
+      ]);
+      const done = report(planned);
+      return {
+        ...done,
+        ledgerPath: written.path,
+        moved: { path: movedPath, ref: `@${id}`, scopes: split.moved },
+        written: true,
+      };
+    } catch (error) {
+      try {
+        await writeFile(originalFile, previous, "utf8");
+        await rm(movedFile, { force: true });
+      } catch (rollbackError) {
+        throw new Error(
+          `skillset: change split failed and rollback failed: ${errorMessage(rollbackError)}; original error: ${errorMessage(error)}`,
+          { cause: error }
+        );
+      }
+      throw error;
+    }
+  }));
+}
+
 export async function readAppliedChangeRecords(
   rootPath: string,
   options: ChangeStatusOptions = {}
@@ -626,14 +729,15 @@ function sourceStatusOptions(options: Omit<ChangeAddOptions, "reason" | "scopes"
 
 async function generateChangeId(
   rootPath: string,
-  options: ChangeAddOptions,
+  scopes: readonly string[],
+  sourceDir: string | undefined,
   existingIds: readonly string[]
 ): Promise<string> {
-  const changesDir = workspaceChangesDir(options.sourceDir);
+  const changesDir = workspaceChangesDir(sourceDir);
   const existing = new Set(existingIds);
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const hash = createHash("sha256");
-    hash.update(options.scopes.join("\0"));
+    hash.update(scopes.join("\0"));
     hash.update("\0");
     hash.update(String(Date.now()));
     hash.update("\0");

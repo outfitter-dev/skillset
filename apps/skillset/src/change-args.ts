@@ -113,7 +113,7 @@ export const parseChangeCommandRequest = (
         readImportProvider(reader.readRequiredOptionValue(option));
         break;
       default:
-        if (changeSubcommand === "add" && !option.raw.startsWith("-")) {
+        if ((changeSubcommand === "add" || changeSubcommand === "split") && !option.raw.startsWith("-")) {
           changeScopes = [...(changeScopes ?? []), ...readChangeScopes(option.raw)];
           break;
         }
@@ -174,6 +174,7 @@ export const isChangeSubcommand = (
   value === "reason" ||
   value === "refresh" ||
   value === "show" ||
+  value === "split" ||
   value === "status";
 
 export const readChangeScopes = (value: string): readonly string[] => {
@@ -211,7 +212,7 @@ export const setChangeReason = (
 const readChangeSubcommand = (value: string | undefined): ChangeSubcommand => {
   if (isChangeSubcommand(value)) return value;
   throw new CliUsageError(
-    "skillset: expected change subcommand add, amend, check, history, ignore, list, migrate, reason, refresh, show, or status"
+    "skillset: expected change subcommand add, amend, check, history, ignore, list, migrate, reason, refresh, show, split, or status"
   );
 };
 
@@ -222,7 +223,8 @@ const supportsPositionalRef = (subcommand: ChangeSubcommand): boolean =>
   subcommand === "ignore" ||
   subcommand === "reason" ||
   subcommand === "refresh" ||
-  subcommand === "show";
+  subcommand === "show" ||
+  subcommand === "split";
 
 const readInlineReason = (value: string): ChangeReasonInput =>
   value === "-" ? { kind: "stdin" } : { kind: "inline", value };
@@ -248,8 +250,11 @@ const validateChangeOptions = (
   if (subcommand === "ignore" && (change.buildMode !== undefined || change.since !== undefined)) {
     throw new CliUsageError("skillset: change ignore only supports @ref, --ref, --yes, --json, and --root");
   }
-  if (change.yes && subcommand !== "ignore" && subcommand !== "migrate" && subcommand !== "refresh") {
-    throw new CliUsageError("skillset: --yes is only supported with change ignore, change migrate, or change refresh");
+  if (subcommand === "split" && (change.buildMode !== undefined || change.since !== undefined)) {
+    throw new CliUsageError("skillset: change split only supports @ref, source units, --ref, --yes, --json, and --root");
+  }
+  if (change.yes && subcommand !== "ignore" && subcommand !== "migrate" && subcommand !== "refresh" && subcommand !== "split") {
+    throw new CliUsageError("skillset: --yes is only supported with change ignore, change migrate, change refresh, or change split");
   }
   if (change.append && subcommand !== "reason") {
     throw new CliUsageError("skillset: --append is only supported with change reason");
@@ -278,12 +283,12 @@ const validateChangeOptions = (
   }
   if (change.ref !== undefined && !supportsPositionalRef(subcommand)) {
     throw new CliUsageError(
-      "skillset: --ref is only supported with change amend, change check, change history, change ignore, change reason, change refresh, or change show"
+      "skillset: --ref is only supported with change amend, change check, change history, change ignore, change reason, change refresh, change show, or change split"
     );
   }
-  if (change.scopes !== undefined && subcommand !== "add") {
+  if (change.scopes !== undefined && subcommand !== "add" && subcommand !== "split") {
     throw new CliUsageError(
-      "skillset: source units are only supported with change add"
+      "skillset: source units are only supported with change add or change split"
     );
   }
   if (change.staged && subcommand !== "check" && subcommand !== "status") {
@@ -313,9 +318,13 @@ const validateRequiredChangeInputs = (
     (subcommand === "amend" ||
       subcommand === "ignore" ||
       subcommand === "reason" ||
-      subcommand === "show") &&
+      subcommand === "show" ||
+      subcommand === "split") &&
     change.ref === undefined
   ) {
     throw new CliUsageError(`skillset: change ${subcommand} requires @ref`);
+  }
+  if (subcommand === "split" && change.scopes === undefined) {
+    throw new CliUsageError("skillset: change split requires at least one source unit to move");
   }
 };

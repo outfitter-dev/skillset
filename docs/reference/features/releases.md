@@ -45,7 +45,7 @@ The plan sorts pending reasons into three groups, in text and in the `selection`
 | Stays pending | No scope is in the selection | Its file, evidence, version, and baseline stay as they are |
 | Spans the selection | Some scopes are in and some are out, or the release would change a version or baseline the reason builds on | Apply refuses, writes nothing, and exits nonzero |
 
-For a reason with scopes on both sides, add the other units to the selection, or record each side with its own `skillset change add` and delete the original pending Markdown file. The second case arises when a pending unit inherits the root version and you release only `config:root`, or when a pending reason moved a skill out of a plugin you release. Add its units to the selection, or release everything together.
+For a reason with scopes on both sides, add the other units to the selection, or [split the reason](changes.md#split-a-reason) with `skillset change split`; the plan prints the exact command. The other case arises when a pending unit inherits the root version and you release only `config:root`, or when a pending reason moved a skill out of a plugin you release. Add its units to the selection, or release everything together.
 
 Problems outside the selection, such as stale evidence or a source change without a reason, are warnings and do not block. The same problems inside the selection still do. Releasing the remaining reasons later gives the versions and changelog entries that one full release would have given.
 

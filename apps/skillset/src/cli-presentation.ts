@@ -102,6 +102,11 @@ const PRESENTATION = {
     summary: "Show one pending change.",
     synopses: ["change show <@ref> [--ref <ref>] [--json] [--root <path>]"],
   },
+  "change split": {
+    group: "Changes",
+    summary: "Move some source units of a pending change into a new one.",
+    synopses: ["change split <@ref> <source-unit>... [--ref <ref>] [--yes] [--json] [--root <path>]"],
+  },
   "change status": {
     group: "Changes",
     summary: "Summarize pending source changes.",

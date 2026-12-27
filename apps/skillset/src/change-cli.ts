@@ -18,6 +18,7 @@ import {
   readChangeHistory,
   refreshChangeEvidence,
   showChangeEntry,
+  splitPendingChange,
   updateChangeReason,
 } from "./change-workflow";
 import type {
@@ -26,6 +27,7 @@ import type {
   ChangeMigrationReport,
   ChangeRefreshReport,
   ChangeReasonInput,
+  ChangeSplitReport,
   ChangeSubcommand,
 } from "./change-workflow";
 import { printCliJsonData } from "./cli-output";
@@ -226,6 +228,31 @@ export async function runChangeCommand({
     }
     return;
   }
+  if (changeSubcommand === "split") {
+    if (changeRef === undefined || changeScopes === undefined) {
+      throw new Error("skillset: change split requires @ref and source units");
+    }
+    const report = await splitPendingChange(rootPath, {
+      ...changeOptions,
+      move: changeScopes,
+      ref: changeRef,
+      write: yes,
+    });
+    if (jsonOutput) {
+      const writes = report.written
+        ? [report.original.path, report.moved.path, report.ledgerPath].filter((path) => path !== undefined).toSorted()
+        : [];
+      printCliJsonData("change.split", {
+        report,
+        state: writes.length > 0 ? "written" : "planned",
+        writes,
+      });
+    } else {
+      printChangeSplit(report);
+      if (!yes) console.log("skillset: rerun change split with --yes to write both entries");
+    }
+    return;
+  }
   if (changeSubcommand === "history") {
     const report = await readChangeHistory(rootPath, {
       ...changeOptions,
@@ -296,7 +323,7 @@ export async function runChangeCommand({
     return;
   }
   throw new Error(
-    "skillset: expected change subcommand add, amend, check, history, ignore, list, migrate, reason, refresh, show, or status"
+    "skillset: expected change subcommand add, amend, check, history, ignore, list, migrate, reason, refresh, show, split, or status"
   );
 }
 
@@ -367,6 +394,21 @@ function printChangeIgnore(report: ChangeIgnoreReport): void {
     return;
   }
   console.log(`${report.written ? "ignored" : "would ignore"}: ${report.entry.ref} ${report.entry.path}`);
+  if (report.written) console.log(`  ledger: ${report.ledgerPath}`);
+}
+
+function printChangeSplit(report: ChangeSplitReport): void {
+  console.log(`${report.written ? "split" : "would split"}: ${report.original.ref ?? ""} ${report.original.path ?? ""}`);
+  console.log(`  keeps: ${sourceUnitDisplays(report.original.scopes)}`);
+  console.log(`  moves to ${report.moved.ref ?? "a new entry"}: ${sourceUnitDisplays(report.moved.scopes)}`);
+  const shared = [
+    "reason",
+    ...(report.bump === undefined ? [] : [`bump ${report.bump}`]),
+    ...(report.group === undefined ? [] : [`group ${report.group}`]),
+    ...(report.ignored ? ["ignored state"] : []),
+  ];
+  console.log(`  both have the same ${shared.join(", ")}`);
+  for (const note of report.notes) console.log(`  note: ${note}`);
   if (report.written) console.log(`  ledger: ${report.ledgerPath}`);
 }
 

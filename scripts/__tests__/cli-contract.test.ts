@@ -123,6 +123,7 @@ describe("SET-275 final CLI contract", () => {
       "change reason": "skillset change reason ",
       "change refresh": "skillset change refresh ",
       "change show": "skillset change show ",
+      "change split": "skillset change split ",
       "change status": "skillset change status ",
       check: "skillset check ",
       create: "skillset create ",

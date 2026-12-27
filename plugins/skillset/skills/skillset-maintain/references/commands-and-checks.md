@@ -12,8 +12,8 @@
 | Write a lint rule | `skillset trial facts`, `skillset trial check <path>`, `skillset trial brief <subject>/<name> --kind <count\|text> --reason <text>`, `skillset trial <draft-path>`, `skillset trial serve [--write]` |
 | Inspect | `skillset diff`, `skillset explain <path>`, `skillset list`, `skillset status`, `skillset lookup [features\|hooks\|...]` |
 | Repair output | `skillset build --repair`, `skillset resolve`, `skillset restore --list`, `skillset restore <backup-id>`, `skillset reconcile` |
-| Record changes | `skillset change add\|list\|show\|status\|check\|refresh` |
-| Release | `skillset release plan\|apply\|audit` |
+| Record changes | `skillset change add\|list\|show\|status\|check\|refresh\|split` |
+| Release | `skillset release plan\|apply [<source-unit>...]`, `release audit` |
 | Distribute | `skillset distribute plan`, `skillset marketplace check\|update` |
 | Hooks | `skillset hooks print\|run\|context` |
 

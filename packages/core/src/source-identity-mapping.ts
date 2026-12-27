@@ -1,4 +1,4 @@
-import type { ChangeLedgerEvent } from "./change-ledger";
+import type { ChangeLedgerEvent, ChangeLedgerSourceUnit } from "./change-ledger";
 import { compareStrings } from "./path";
 import { sourceUnitSelector } from "./source-unit-selector";
 
@@ -117,5 +117,28 @@ export function ledgerReasonsNaming(
     }
   }
   return reasons;
+}
+
+/**
+ * The source evidence the ledger records for one reason, under the selectors
+ * its units have now. Each digest keeps the hash schema it was recorded with,
+ * or its absence, so a copy never claims a digest is newer than it is.
+ */
+export function ledgerReasonEvidence(
+  events: readonly ChangeLedgerEvent[],
+  reasonId: string
+): readonly ChangeLedgerSourceUnit[] {
+  const mappings = sourceIdentityMappings(events);
+  const units = new Map<string, ChangeLedgerSourceUnit>();
+  for (const [index, event] of events.entries()) {
+    if (ledgerReasonId(event) !== reasonId) continue;
+    const laterMoves = sourceMappingsAfterEvent(mappings, index);
+    for (const unit of event.sourceUnits) {
+      if (unit.sourceHash === undefined) continue;
+      const selector = currentSourceIdentity(unit.selector, laterMoves);
+      units.set([selector, unit.sourceHash, unit.hashSchema ?? ""].join("\0"), { ...unit, selector });
+    }
+  }
+  return [...units].toSorted(([left], [right]) => compareStrings(left, right)).map(([, unit]) => unit);
 }
 /* eslint-disable func-style -- Exported identity fold helpers are named for callers. */
