@@ -28,21 +28,30 @@ type Problem = LintFinding | LintUnrecognized;
  * and after when everything it says is the same, wherever in its file it now
  * is. Of the rest, two that the same rule reports for the same units and file
  * are one that changed, such as a body that was too long and is longer now.
+ * The same targets are matched first, because some rules report each target on
+ * its own. What is left is matched when one side's targets include the other's,
+ * as when a skill was over a limit on one target and is now over it on two.
  */
 export function compareRefactorLint(before: LintReport, after: LintReport): SourceRefactorLint {
   const [old, now] = [before, after].map(({ findings, unrecognized }): readonly Problem[] => [...findings, ...unrecognized]);
   const same = pair(old ?? [], now ?? [], contentOf);
-  const near = pair(same.removed, same.added, subjectOf);
+  const near = pair(same.removed, same.added, (problem) => JSON.stringify([subjectOf(problem), targetsOf(problem)]));
+  const spread = pair(near.removed, near.added, subjectOf, (earlier, later) => includesEvery(targetsOf(earlier), targetsOf(later)) || includesEvery(targetsOf(later), targetsOf(earlier)));
   return {
-    added: near.added,
-    changed: near.pairs,
+    added: spread.added,
+    changed: [...near.pairs, ...spread.pairs],
     incomplete: [...new Set([before, after].flatMap(({ coverage }) => coverage.flatMap(({ ruleId, state }) => (state === "incomplete" ? [ruleId] : []))))].toSorted(),
-    removed: near.removed,
+    removed: spread.removed,
     state: "compared",
   };
 }
 
-function pair(before: readonly Problem[], after: readonly Problem[], keyOf: (problem: Problem) => string) {
+function pair(
+  before: readonly Problem[],
+  after: readonly Problem[],
+  keyOf: (problem: Problem) => string,
+  matches: (earlier: Problem, later: Problem) => boolean = () => true
+) {
   const waiting = new Map<string, Problem[]>();
   for (const problem of before) {
     const key = keyOf(problem);
@@ -53,7 +62,9 @@ function pair(before: readonly Problem[], after: readonly Problem[], keyOf: (pro
   const added: Problem[] = [];
   const pairs: { readonly after: Problem; readonly before: Problem }[] = [];
   for (const problem of after) {
-    const earlier = waiting.get(keyOf(problem))?.shift();
+    const others = waiting.get(keyOf(problem)) ?? [];
+    const index = others.findIndex((other) => matches(other, problem));
+    const [earlier] = index === -1 ? [] : others.splice(index, 1);
     if (earlier === undefined) added.push(problem);
     else pairs.push({ after: problem, before: earlier });
   }
@@ -66,5 +77,10 @@ const contentOf = (problem: Problem): string =>
 
 const subjectOf = (problem: Problem): string =>
   JSON.stringify("ruleId" in problem
-    ? [problem.ruleId, problem.code, problem.owners, problem.featureId, problem.range?.path, problem.targets]
+    ? [problem.ruleId, problem.code, problem.owners, problem.featureId, problem.range?.path]
     : [problem.code, problem.featureId, problem.path]);
+
+const targetsOf = (problem: Problem): readonly string[] => ("ruleId" in problem ? problem.targets ?? [] : []);
+
+/** No targets means the finding is about the source, so it is not a smaller set of targets. */
+const includesEvery = (all: readonly string[], some: readonly string[]): boolean => some.length > 0 && some.every((target) => all.includes(target));

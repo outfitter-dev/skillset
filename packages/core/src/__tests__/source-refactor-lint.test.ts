@@ -9,6 +9,7 @@ import { loadLintPolicy } from "../lint-policy-files";
 import { loadBuildGraph } from "../resolver";
 import { applySourceRefactor, planSourceRefactor } from "../source-refactor";
 import type { SourceRefactorLint, SourceRefactorLintProblem } from "../source-refactor";
+import { compareRefactorLint } from "../source-refactor-lint";
 import { sourcePlanHash } from "../source-plan-hash";
 import { EXTRACT, FOLD, GEARS_BODY, GEARS_DESCRIPTION, SKILLS, WHEEL_BODY, WHEEL_DESCRIPTION, skill, workshop, write } from "./source-refactor-fixture";
 
@@ -74,6 +75,14 @@ describe("lint findings in a refactor plan", () => {
     expect(plan.context).not.toEqual([]);
   });
 
+  test("a file in the way of the output refuses the write and keeps the comparison", async () => {
+    const root = await workshop({ [POLICY]: "version: 1\nrules:\n  skill/description-budget: { max: 10 }\n" });
+    await write(root, { ".claude/skills/tune-gears/references/true-wheel.md": "Written by hand.\n" });
+    const plan = await planSourceRefactor({ ...FOLD, rootPath: root });
+    expect(plan.refusals.map(({ code }) => code)).toContain("isolated-compile");
+    expect(compared(plan.lint).removed.map(named)).toContain(`skill/description-budget ${WHEEL}`);
+  });
+
   test("the digest covers the findings, is the same on every run, and names no temporary path", async () => {
     const root = await workshop({ [POLICY]: "version: 1\nrules:\n  skill/description-budget: { max: 10 }\n" });
     const first = await planSourceRefactor({ ...FOLD, rootPath: root });
@@ -83,6 +92,37 @@ describe("lint findings in a refactor plan", () => {
     expect((await planSourceRefactor({ ...FOLD, rootPath: root })).digest).not.toBe(first.digest);
     await rm(join(root, POLICY));
     expect(compared((await planSourceRefactor({ ...FOLD, rootPath: root })).lint).removed).toEqual([]);
+  });
+});
+
+describe("matching findings before and after", () => {
+  async function reported() {
+    const report = await lintNow(await workshop({ [POLICY]: "version: 1\nrules:\n  skill/description-budget: { max: 10 }\n" }));
+    const finding = report.findings.find(({ range, ruleId }) => ruleId === "skill/description-budget" && range?.path === GEARS);
+    if (finding === undefined) throw new Error("the fixture has no finding to match");
+    const on = (...sets: readonly (typeof finding.targets)[]) => ({
+      ...report,
+      findings: sets.map((targets) => ({ ...finding, ...(targets === undefined ? {} : { targets }) })),
+      unrecognized: [],
+    });
+    return { on };
+  }
+  const targets = (problem: SourceRefactorLintProblem) => ("ruleId" in problem ? problem.targets : undefined);
+
+  test("a finding that reaches more targets, or fewer, is one that changed", async () => {
+    const { on } = await reported();
+    const wider = compared(compareRefactorLint(on(["codex"]), on(["claude", "codex"])));
+    expect({ added: wider.added, removed: wider.removed }).toEqual({ added: [], removed: [] });
+    expect(wider.changed.map(({ after, before }) => [targets(before), targets(after)])).toEqual([[["codex"], ["claude", "codex"]]]);
+    expect(compared(compareRefactorLint(on(["claude", "codex"]), on(["codex"]))).changed).toHaveLength(1);
+  });
+
+  test("findings that a rule reports for each target stay apart", async () => {
+    const { on } = await reported();
+    const other = compared(compareRefactorLint(on(["codex"]), on(["claude"])));
+    expect([other.added.map(targets), other.changed, other.removed.map(targets)]).toEqual([[["claude"]], [], [["codex"]]]);
+    const both = compared(compareRefactorLint(on(["codex"]), on(["claude"], ["codex"])));
+    expect([both.added.map(targets), both.changed, both.removed]).toEqual([[["claude"]], [], []]);
   });
 });
 

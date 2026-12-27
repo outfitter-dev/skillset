@@ -88,11 +88,18 @@ const problemLine = (problem: SourceRefactorLintProblem): string => {
   return `${problem.severity} ${name}${path === undefined ? "" : ` in ${path}`}: ${problem.message}`;
 };
 
+const targetsLabel = (problem: SourceRefactorLintProblem): string =>
+  "ruleId" in problem && problem.targets !== undefined ? ` (${problem.targets.join(", ")})` : "";
+
 function lintLines({ lint }: SourceRefactorPlan): readonly string[] {
   if (lint.state === "unavailable") return [`not compared: ${lint.reason}`];
   const lines = [
     ...lint.added.map((problem) => `added: ${problemLine(problem)}`),
-    ...lint.changed.map(({ after, before }) => `changed: ${problemLine(after)}; before: ${before.severity}: ${before.message}`),
+    ...lint.changed.map(({ after, before }) => {
+      const [now, earlier] = [after, before].map(targetsLabel);
+      const [nowOn, earlierOn] = now === earlier ? ["", ""] : [now, earlier];
+      return `changed: ${problemLine(after)}${nowOn}; before: ${before.severity}: ${before.message}${earlierOn}`;
+    }),
     ...lint.removed.map((problem) => `removed: ${problemLine(problem)}`),
   ];
   return [

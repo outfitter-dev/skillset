@@ -115,11 +115,13 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
   const compiled = await compileInIsolation(rootPath, graph, before.render.value, operations, lintPolicy);
   // Numbers and grants are reported only for a changed source that rendered. Nothing stands in for a render that failed.
   const after = compiled.failure === undefined && compiled.after?.observation.render.state === "observed" ? compiled.after : undefined;
+  // Lint judges the changed source, so a later step that fails, such as a file in the way of the output, does not hide what it found.
+  const lintAfter = compiled.after?.observation.render.state === "observed" ? compiled.after.lint : undefined;
   const lint: SourceRefactorLint = lintPolicy.state === "unavailable"
     ? lintPolicy
-    : lintBefore === undefined || after?.lint === undefined
+    : lintBefore === undefined || lintAfter === undefined
       ? { reason: "the changed source did not render", state: "unavailable" }
-      : compareRefactorLint(lintBefore, after.lint);
+      : compareRefactorLint(lintBefore, lintAfter);
   const hostDir = dirname(endpoints.host.sourcePath);
   const [old, home] = endpoints.operation === "fold" ? [endpoints.skillDir, hostDir] : [hostDir, endpoints.skillDir];
   const entryOutputs = {

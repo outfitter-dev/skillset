@@ -49,10 +49,10 @@ A fold makes the menu shorter and the route longer. Whether that is a better col
 The plan runs [lint](../../development/features/lint.md) on the current source and on the changed source, with the same [policy](../../configuration/lint-policy.md) on both sides, and lists the difference:
 
 - **Added** and **removed** findings are on one side only. A finding about a file the plan moves is removed at the old path and added at the new one, because overrides and exceptions go by path.
-- **Changed** findings come from the same rule, for the same skills and file, and say something else than before, such as another measured value or severity. A finding whose line alone changed is not listed.
+- **Changed** findings come from the same rule, for the same skills and file, and say something else than before, such as another measured value or severity, or the same thing on more or fewer targets. A finding whose line alone changed is not listed.
 - **Rules that could not judge everything**, before or after, are named, because a finding of theirs can be missing from the list.
 
-The plan says why it has no comparison when the policy can't be used or the changed source does not render. A lint finding never refuses a plan, even an error, so read this part before you write. `workspace/grant-widened` compares against a Git commit and is not judged here; the permissions part shows tool grants.
+The plan says why it has no comparison when the policy can't be used or the changed source does not render. A file in the way of the generated output refuses the plan, and the comparison is still there. A lint finding never refuses a plan, even an error, so read this part before you write. `workspace/grant-widened` compares against a Git commit and is not judged here; the permissions part shows tool grants.
 
 The digest covers the findings. A policy edit that changes them makes a reviewed digest stale.
 

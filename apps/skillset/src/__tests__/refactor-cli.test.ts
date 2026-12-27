@@ -15,12 +15,13 @@ const FROM = `${SKILLS}/true-wheel`;
 const TO = `${SKILLS}/tune-gears/references/true-wheel.md`;
 const SECRET = "Quarter turns, opposite pairs.";
 
-async function workshop(wheelFrontmatter = ""): Promise<string> {
+async function workshop(wheelFrontmatter = "", more: Readonly<Record<string, string>> = {}): Promise<string> {
   const root = await createTestFixtureRoot("skillset-refactor-cli-");
   const files = {
     [`${FROM}/SKILL.md`]: `---\nname: true-wheel\ndescription: True a wobbling wheel.\n${wheelFrontmatter}---\n\n# True a wheel\n\n${SECRET}\n`,
     [`${SKILLS}/tune-gears/SKILL.md`]: "---\nname: tune-gears\ndescription: Index the rear derailleur.\n---\n\n# Tune gears\n\nTurn the cranks.\n",
     "skillset.yaml": "skillset:\n  name: workshop\ncompile:\n  targets: [claude]\n",
+    ...more,
   };
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -98,6 +99,29 @@ describe("SET-983 refactor command", () => {
 
     await writeFile(join(root, "skillset.lint.yaml"), "version: 2\n");
     expect(lines(await text(request(root)))).toContain("not compared: lint policy: skillset.lint.yaml");
+  });
+
+  test("a finding that spreads to another target is one changed line that names the targets", async () => {
+    // Only Codex gets the sidecar, so only its copy is over the limit until the fold adds files to both.
+    const root = await workshop("", {
+      [`${SKILLS}/tune-gears/SKILL.md`]: "---\nname: tune-gears\ndescription: Index the rear derailleur.\nimplicit_invocation:\n  codex: true\n---\n\n# Tune gears\n\nTurn the cranks.\n",
+      "lint/skillset.lint-package.yaml": `version: 1
+namespace: shop
+rules:
+  shop/few-files:
+    subject: skill
+    when: { fact: fileCount, gt: max }
+    max: 1
+    message: A skill should ship few files
+    examples:
+      - { name: at the limit, facts: { fileCount: 1 }, expect: pass }
+      - { name: one over, facts: { fileCount: 2 }, expect: finding }
+`,
+      "skillset.lint.yaml": "version: 1\npackages: { shop: ./lint }\nrules: { shop/few-files: warning }\n",
+      "skillset.yaml": "skillset:\n  name: workshop\ncompile:\n  targets: [claude, codex]\n",
+    });
+    const lines = (await text(request(root))).split("\n").filter((line) => line.includes("shop/few-files"));
+    expect(lines.filter((line) => line.includes("tune-gears"))).toEqual([expect.stringMatching(/^ {4}changed: .+ \(claude, codex\); before: .+ \(codex\)$/u)]);
   });
 
   test("the digest the preview printed writes the plan, and a second run has nothing to do", async () => {
