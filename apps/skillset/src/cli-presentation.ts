@@ -444,9 +444,9 @@ const PRESENTATION = {
     synopses: ["trial brief <subject>/<name> --kind <count|text> --reason <text> [--json]"],
   },
   "trial check": {
-    examples: ["skillset trial check drafts/tighter.yaml", "skillset trial check lint/acme"],
+    examples: ["skillset trial check drafts/tighter.yaml", "skillset trial check lint/acme", "skillset trial check skillset.lint.yaml"],
     group: "Inspect",
-    summary: "Check a draft lint policy or a lint package, and locate each problem.",
+    summary: "Check a draft, a lint package, or the lint policy, and locate each problem.",
     synopses: ["trial check <path> [--json] [--root <path>]"],
   },
   "trial facts": {

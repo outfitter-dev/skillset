@@ -664,7 +664,8 @@ function firstBodyLine(content: string, body: string): number {
   return lines(content) - lines(body) + 1;
 }
 
-function countLines(text: string): number {
+/** How every line count of a lint fact is made. A trailing newline does not start another line. */
+export function countLines(text: string): number {
   if (text === "") return 0;
   return text.replace(/\n$/u, "").split("\n").length;
 }

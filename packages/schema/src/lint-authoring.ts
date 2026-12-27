@@ -1,6 +1,7 @@
 import type { LintDraftFailure } from "./lint-draft";
 import type { LintFactId, LintHeading, LintPhase, LintScope, LintUnit } from "./lint-facts";
 import type { LintPackageExampleOutcome } from "./lint-package";
+import type { LintPromiseOutcome } from "./lint-promise";
 
 export const LINT_FACT_LIST_SCHEMA = "skillset.lint.facts@1";
 export const LINT_VALIDATION_SCHEMA = "skillset.lint.validation@1";
@@ -84,7 +85,7 @@ export interface LintFactListing {
   readonly status: "complete" | "incomplete";
 }
 
-/** One problem in a draft or a package manifest, with where it is when that is known. */
+/** One problem in a draft, a package manifest, or a policy, with where it is when that is known. */
 export interface LintValidationError {
   /** One-based, with `line`. */
   readonly column?: number;
@@ -106,19 +107,27 @@ export interface LintMissingFact {
 }
 
 /**
- * A draft policy or a package manifest, read as data and checked. Reading
- * stops at the first problem in each file, so `errors` has at most one entry
- * for a file besides its wrong examples.
+ * A draft policy, a package manifest, or the workspace's own policy, read as
+ * data and checked. Reading stops at the first problem in each file, so
+ * `errors` has at most one entry for a file besides its wrong examples and
+ * broken promises.
  */
 export interface LintValidationReport {
   readonly errors: readonly LintValidationError[];
   /** Every example of every rule that could be read, with what the rule did with it. */
   readonly examples: readonly LintPackageExampleOutcome[];
-  readonly kind: "draft" | "package";
+  /** `policy` is the workspace's own policy, with everything it extends. */
+  readonly kind: "draft" | "package" | "policy";
   /** Facts that a rule names and that do not exist. Ask for each with a brief. */
   readonly missingFacts: readonly LintMissingFact[];
   readonly path: string;
-  /** The rules a draft sets, or the rules a package defines. Empty when the file can't be read. */
+  /**
+   * Every example that promises to satisfy a whole policy: under each preset of
+   * a package, or its defaults when it has none, or under the workspace's
+   * policy. Empty for a draft, which a trial judges with the policy it joins.
+   */
+  readonly promises: readonly LintPromiseOutcome[];
+  /** The rules a draft or a policy sets, or the rules a package defines. Empty when the file can't be read. */
   readonly rules: readonly string[];
   readonly schema: typeof LINT_VALIDATION_SCHEMA;
   readonly status: "invalid" | "valid";

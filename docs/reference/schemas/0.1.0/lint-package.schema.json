@@ -1030,6 +1030,47 @@
                   "description": "Cases the rule must judge as stated: at least one finding and one pass.",
                   "items": {
                     "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "path"
+                              ]
+                            }
+                          },
+                          {
+                            "required": [
+                              "promise"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "promise"
+                              ]
+                            }
+                          },
+                          {
+                            "not": {
+                              "required": [
+                                "options"
+                              ]
+                            },
+                            "properties": {
+                              "expect": {
+                                "const": "pass"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "properties": {
                       "expect": {
                         "enum": [
@@ -1067,6 +1108,15 @@
                           }
                         },
                         "type": "object"
+                      },
+                      "path": {
+                        "description": "Where the unit would be, from the workspace root. Only with promise.",
+                        "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\]+(/(?!\\.{1,2}(/|$))[^/\\\\]+)*$",
+                        "type": "string"
+                      },
+                      "promise": {
+                        "const": "policy",
+                        "description": "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it."
                       }
                     },
                     "required": [
@@ -1149,6 +1199,47 @@
                   "description": "Cases the rule must judge as stated: at least one finding and one pass.",
                   "items": {
                     "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "path"
+                              ]
+                            }
+                          },
+                          {
+                            "required": [
+                              "promise"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "promise"
+                              ]
+                            }
+                          },
+                          {
+                            "not": {
+                              "required": [
+                                "options"
+                              ]
+                            },
+                            "properties": {
+                              "expect": {
+                                "const": "pass"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "properties": {
                       "expect": {
                         "enum": [
@@ -1236,6 +1327,15 @@
                           }
                         },
                         "type": "object"
+                      },
+                      "path": {
+                        "description": "Where the unit would be, from the workspace root. Only with promise.",
+                        "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\]+(/(?!\\.{1,2}(/|$))[^/\\\\]+)*$",
+                        "type": "string"
+                      },
+                      "promise": {
+                        "const": "policy",
+                        "description": "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it."
                       },
                       "properties": {
                         "additionalProperties": false,
@@ -1335,6 +1435,47 @@
                   "description": "Cases the rule must judge as stated: at least one finding and one pass.",
                   "items": {
                     "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "path"
+                              ]
+                            }
+                          },
+                          {
+                            "required": [
+                              "promise"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "promise"
+                              ]
+                            }
+                          },
+                          {
+                            "not": {
+                              "required": [
+                                "options"
+                              ]
+                            },
+                            "properties": {
+                              "expect": {
+                                "const": "pass"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "properties": {
                       "expect": {
                         "enum": [
@@ -1387,6 +1528,15 @@
                           }
                         },
                         "type": "object"
+                      },
+                      "path": {
+                        "description": "Where the unit would be, from the workspace root. Only with promise.",
+                        "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\]+(/(?!\\.{1,2}(/|$))[^/\\\\]+)*$",
+                        "type": "string"
+                      },
+                      "promise": {
+                        "const": "policy",
+                        "description": "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it."
                       }
                     },
                     "required": [
@@ -1469,6 +1619,47 @@
                   "description": "Cases the rule must judge as stated: at least one finding and one pass.",
                   "items": {
                     "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "path"
+                              ]
+                            }
+                          },
+                          {
+                            "required": [
+                              "promise"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "promise"
+                              ]
+                            }
+                          },
+                          {
+                            "not": {
+                              "required": [
+                                "options"
+                              ]
+                            },
+                            "properties": {
+                              "expect": {
+                                "const": "pass"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "properties": {
                       "body": {
                         "anyOf": [
@@ -1719,6 +1910,15 @@
                         },
                         "type": "object"
                       },
+                      "path": {
+                        "description": "Where the unit would be, from the workspace root. Only with promise.",
+                        "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\]+(/(?!\\.{1,2}(/|$))[^/\\\\]+)*$",
+                        "type": "string"
+                      },
+                      "promise": {
+                        "const": "policy",
+                        "description": "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it."
+                      },
                       "properties": {
                         "additionalProperties": false,
                         "properties": {
@@ -1895,6 +2095,47 @@
                   "description": "Cases the rule must judge as stated: at least one finding and one pass.",
                   "items": {
                     "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "path"
+                              ]
+                            }
+                          },
+                          {
+                            "required": [
+                              "promise"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "promise"
+                              ]
+                            }
+                          },
+                          {
+                            "not": {
+                              "required": [
+                                "options"
+                              ]
+                            },
+                            "properties": {
+                              "expect": {
+                                "const": "pass"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "properties": {
                       "expect": {
                         "enum": [
@@ -1942,6 +2183,15 @@
                           }
                         },
                         "type": "object"
+                      },
+                      "path": {
+                        "description": "Where the unit would be, from the workspace root. Only with promise.",
+                        "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\]+(/(?!\\.{1,2}(/|$))[^/\\\\]+)*$",
+                        "type": "string"
+                      },
+                      "promise": {
+                        "const": "policy",
+                        "description": "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it."
                       }
                     },
                     "required": [
@@ -2024,6 +2274,47 @@
                   "description": "Cases the rule must judge as stated: at least one finding and one pass.",
                   "items": {
                     "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "path"
+                              ]
+                            }
+                          },
+                          {
+                            "required": [
+                              "promise"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "promise"
+                              ]
+                            }
+                          },
+                          {
+                            "not": {
+                              "required": [
+                                "options"
+                              ]
+                            },
+                            "properties": {
+                              "expect": {
+                                "const": "pass"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "properties": {
                       "expect": {
                         "enum": [
@@ -2171,6 +2462,15 @@
                           }
                         },
                         "type": "object"
+                      },
+                      "path": {
+                        "description": "Where the unit would be, from the workspace root. Only with promise.",
+                        "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\]+(/(?!\\.{1,2}(/|$))[^/\\\\]+)*$",
+                        "type": "string"
+                      },
+                      "promise": {
+                        "const": "policy",
+                        "description": "Promise that this passes every rule of a policy that has the rule on. skillset trial checks it."
                       },
                       "properties": {
                         "additionalProperties": false,

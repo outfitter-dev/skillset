@@ -1,5 +1,6 @@
 import type { LintPackageExampleOutcome } from "./lint-package";
 import type { LintPackageRef, LintRuleOptions } from "./lint-policy";
+import type { LintPromiseOutcome } from "./lint-promise";
 import type {
   LintFinding,
   LintPackageIdentity,
@@ -128,11 +129,12 @@ export interface LintDraftUndo {
 export interface LintDraftRefusal {
   /**
    * `wrong-example`: a rule doesn't do what one of its examples says.
+   * `broken-promise`: with the draft, a rule reports an example that promises to satisfy the whole policy.
    * `incomplete`: a side could not judge everything, so the difference is partial.
    * `stale`: something reviewed has changed since the digest was printed.
    * `not-reviewed`: no digest was given.
    */
-  readonly code: "incomplete" | "not-reviewed" | "stale" | "wrong-example";
+  readonly code: "broken-promise" | "incomplete" | "not-reviewed" | "stale" | "wrong-example";
   readonly message: string;
 }
 
@@ -194,6 +196,11 @@ export interface LintDraftReport {
     readonly exists: boolean;
     readonly path: string;
   };
+  /**
+   * Every example that promises to satisfy a whole policy, judged by the policy
+   * with the draft. Only a conflict that the policy doesn't have already blocks adoption.
+   */
+  readonly promises: readonly LintPromiseOutcome[];
   readonly schema: typeof LINT_DRAFT_SCHEMA;
   /** `incomplete` wins over `blocked`. `ready` says only that adoption is possible, not that the draft is right. */
   readonly status: "blocked" | "incomplete" | "ready";

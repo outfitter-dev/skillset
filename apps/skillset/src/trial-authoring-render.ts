@@ -1,8 +1,8 @@
 import { isLintFactName } from "@skillset/core/internal/lint-fact-brief";
-import type { LintFactBrief, LintFactEntry, LintFactListing, LintFactPresence, LintValidationReport } from "@skillset/schema";
+import type { LintFactBrief, LintFactEntry, LintFactListing, LintFactPresence, LintPromiseOutcome, LintValidationReport } from "@skillset/schema";
 
 import { printable, printableLine } from "./printable";
-import { createTerminalRenderer, type TerminalRenderOptions } from "./terminal-renderer";
+import { createTerminalRenderer, type TerminalRenderer, type TerminalRenderOptions } from "./terminal-renderer";
 
 const count = (value: number, noun: string): string => `${value.toLocaleString("en-US")} ${noun}${value === 1 ? "" : "s"}`;
 
@@ -52,10 +52,28 @@ export function renderFacts({ facts, renderFailure, status }: LintFactListing, o
 const said = (outcome: "finding" | "left-out" | "pass"): string =>
   outcome === "left-out" ? "the rule left it out" : outcome === "finding" ? "a finding" : "a pass";
 
+const PROMISE = { conflict: "BROKEN ", holds: "holds  ", inconclusive: "unknown" } as const;
+
+/**
+ * Each example that promises to satisfy a whole policy, and what is not known
+ * about it. What breaks a promise is an error, printed with the others.
+ */
+export function renderPromises(renderer: TerminalRenderer, promises: readonly LintPromiseOutcome[]): readonly string[] {
+  if (promises.length === 0) return [];
+  return [[
+    renderer.bold("promises"),
+    ...promises.flatMap(({ conflicts, index, name, outside, path, policy, ruleId, state, unknown }) => [
+      renderer.wrap(`${PROMISE[state]} ${ruleId} ${name ?? `[${index}]`} under ${policy}${path === undefined ? "" : ` at ${path}`}${conflicts.length === 0 ? "" : `: reported by ${conflicts.map((conflict) => conflict.ruleId).join(", ")}`}`, 2),
+      ...unknown.map((one) => renderer.wrap(`${one.ruleId}: ${one.reason}`, 4)),
+      ...(outside.length === 0 ? [] : [renderer.wrap(`one example can't show: ${outside.join(", ")}`, 4)]),
+    ]),
+  ].join("\n")];
+}
+
 /** Each problem with its file and line, each example, and each fact that is missing. */
 export function renderCheck(report: LintValidationReport, options: TerminalRenderOptions = {}): string {
   const renderer = createTerminalRenderer(options);
-  const { errors, examples, kind, path, rules, status } = printable(report);
+  const { errors, examples, kind, path, promises, rules, status } = printable(report);
   return [
     `${renderer.bold(kind)} ${path}${rules.length === 0 ? "" : `: ${rules.join(", ")}`}`,
     ...(examples.length === 0 ? [] : [[
@@ -64,6 +82,7 @@ export function renderCheck(report: LintValidationReport, options: TerminalRende
         renderer.wrap(`${problem === undefined ? "ok   " : "WRONG"} ${ruleId} ${name ?? `[${index}]`}: expected ${said(expect)}, got ${said(actual)}`, 2)
       ),
     ].join("\n")]),
+    ...renderPromises(renderer, promises),
     ...errors.map(({ column, file, line, message }) =>
       renderer.wrap(`${renderer.bold("error")} ${file}${line === undefined ? "" : `:${line}${column === undefined ? "" : `:${column}`}`}: ${message}`)
     ),

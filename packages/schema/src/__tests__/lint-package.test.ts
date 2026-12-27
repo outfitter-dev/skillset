@@ -160,6 +160,28 @@ describe("example outcomes", () => {
   });
 });
 
+describe("an example with a promise", () => {
+  const promised = (extra: object) => withExamples(RULE.examples[1] ?? {}, { expect: "pass", facts: { bodyCharacters: 10 }, ...extra });
+
+  test.each([{ promise: "policy" }, { path: ".skillset/skills/a/SKILL.md", promise: "policy" }, { path: "a/..b/.c", promise: "policy" }])("%j is read as written", (extra) => {
+    const manifest = promised(extra);
+    expect(parseLintPackage(manifest).rules["acme/short"]?.examples[1]).toMatchObject(extra);
+    expect(packageSchemaAccepts(manifest)).toBe(true);
+  });
+
+  test.each([
+    [{ promise: "preset" }, "promise must be policy"],
+    [{ path: "a.md" }, "path is read only with promise: policy"],
+    [{ expect: "finding", promise: "policy" }, "promise needs expect: pass"],
+    [{ options: { max: 12 }, promise: "policy" }, "options can't be set with a promise"],
+    ...["", "/a", "a//b", "a/", "./a", "a/../b", "..", "a\\b"].map((path) => [{ path, promise: "policy" }, "path must be a file from the workspace root"] as const),
+  ] as const)("%j is refused by the reader and the editor schema", (extra, message) => {
+    const manifest = promised(extra);
+    expect(() => parseLintPackage(manifest)).toThrow(message);
+    expect(packageSchemaAccepts(manifest)).toBe(false);
+  });
+});
+
 describe("a rule with a condition", () => {
   test("is kept as written, and only one that reads max takes a limit", () => {
     const manifest = pack({ rules: { "acme/licensed": LICENSED, "acme/short": WHEN, "acme/titled": TITLED } });

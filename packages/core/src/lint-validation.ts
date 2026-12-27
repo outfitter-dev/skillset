@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 
+import { packageRules, type ResolvedLintPolicy } from "@skillset/lint";
 import {
   LINT_PACKAGE_SUBJECTS,
   LINT_VALIDATION_SCHEMA,
@@ -10,6 +11,7 @@ import {
   type LintMissingFact,
   type LintPackageExampleOutcome,
   type LintPackageRef,
+  type LintPromiseOutcome,
   type LintScope,
   type LintValidationError,
   type LintValidationReport,
@@ -20,7 +22,8 @@ import { InputValidationError } from "./input-validation-error";
 import { readLintDraft } from "./lint-draft";
 import { loadLintPackage, locateLintPackage, PACKAGE_MANIFESTS, type LintPackageDeclaration } from "./lint-package-files";
 import { LintJsonSyntaxError, parseData, readFromWorkspace, type ReadPolicyFile } from "./lint-policy-data";
-import { followPreset, POLICY_FILES } from "./lint-policy-files";
+import { followPreset, loadLintPolicy, POLICY_FILES } from "./lint-policy-files";
+import { brokenPromise, judgeLintPromises } from "./lint-promises";
 import { findLink } from "./lint-source-links";
 import { isRelativePathInside } from "./path";
 
@@ -31,17 +34,19 @@ const isRecord = (value: unknown): value is Data => typeof value === "object" &&
 const isManifest = (file: string): boolean => PACKAGE_MANIFESTS.some((name) => path.posix.basename(file) === name);
 
 /**
- * Read a draft policy or a package manifest as data and say what is wrong
- * with it, with the file and the setting. `given` is a draft file, a package
- * directory, or a package manifest, as a path from the workspace root, which
- * can itself be a package. A manifest that is named has to be there: the other
+ * Read a draft policy, a package manifest, or the workspace's own policy as
+ * data and say what is wrong with it, with the file and the setting. `given` is
+ * a draft file, a package directory, a package manifest, or the policy file, as
+ * a path from the workspace root, which can itself be a package. A manifest that is named has to be there: the other
  * kind beside it is not read in its place. Nothing
  * is rendered, written, run, or fetched, so this works on a workspace that
  * can't be built.
  *
  * Reading a file stops at its first problem, as every command that reads a
  * policy does. Every example that could be judged is reported, and a wrong one
- * is an error of its own.
+ * is an error of its own. So is an example that promises to satisfy a whole
+ * policy and breaks another rule of it: a package is judged under each of its
+ * presets, and the policy with everything it extends.
  */
 export async function validateLintSource(rootPath: string, given: string): Promise<LintValidationReport> {
   const file = path.posix.normalize((path.isAbsolute(given) ? path.relative(rootPath, given) : given).replaceAll(path.sep, "/")).replace(/\/$/u, "");
@@ -58,10 +63,23 @@ export async function validateLintSource(rootPath: string, given: string): Promi
   const errors: LintValidationError[] = [];
   const manifests = new Set<string>();
   const outcomes = new Map<string, LintPackageExampleOutcome & { readonly file: string }>();
+  const promises: LintPromiseOutcome[] = [];
   const fail = (error: unknown, fallback: string) => {
     if (!(error instanceof LintPolicyError)) throw error;
     const located = locate(error, fallback, texts);
     if (!errors.some((one) => one.file === located.file && one.message === located.message)) errors.push(located);
+  };
+  /** Judge what the examples promise under one policy. A broken promise is an error at the example, in its own manifest. */
+  const judgePromises = async (policy: ResolvedLintPolicy, label: string) => {
+    for (const promise of judgeLintPromises(policy, label)) {
+      promises.push(promise);
+      const identity = packageRules(policy).get(promise.ruleId)?.package;
+      const manifest = identity === undefined ? undefined : await manifestOf(remember, identity.path);
+      const where = `rules.${promise.ruleId}.examples[${promise.index}]`;
+      for (const message of brokenPromise(promise)) {
+        errors.push({ file: manifest ?? file, message, where, ...position(manifest === undefined ? undefined : texts.get(manifest), where) });
+      }
+    }
   };
   /**
    * Check one package as `file` declares it, by path or by pin, with the presets a policy would check. Until its
@@ -86,9 +104,14 @@ export async function validateLintSource(rootPath: string, given: string): Promi
         { ...declared, namespace: namespace ?? namespaceOf(about, texts.get(about)) },
         (outcome) => void outcomes.set(`${outcome.ruleId} ${outcome.index}`, { ...outcome, file: about })
       );
-      for (const preset of Object.keys(source.manifest.presets)) {
+      const presets = Object.keys(source.manifest.presets);
+      if (kind === "package" && presets.length === 0) {
+        await judgePromises([{ origin: { ...source.identity, kind: "package" }, packages: [source], policy: { overrides: [], rules: {} } }], `the defaults of ${source.identity.namespace}`);
+      }
+      for (const preset of presets) {
         try {
-          await followPreset(source, preset);
+          const policy = await followPreset(source, preset);
+          if (kind === "package") await judgePromises(policy, preset);
         } catch (error) {
           if (!(error instanceof LintPolicyError)) throw error;
           const where = `presets.${preset}.extends`;
@@ -107,7 +130,7 @@ export async function validateLintSource(rootPath: string, given: string): Promi
   // A link is refused before anything behind it is looked at, so that the answer doesn't say what is there.
   // The root is the workspace itself, so a link to it is not one inside it.
   const isDirectory = !isManifest(file) && (file === "." || !hasLink(rootPath, file)) && await stat(path.join(rootPath, file)).then((entry) => entry.isDirectory(), () => false);
-  const kind = isDirectory || isManifest(file) ? "package" : "draft";
+  const kind = isDirectory || isManifest(file) ? "package" : POLICY_FILES.includes(file) ? "policy" : "draft";
   let rules: readonly string[] = [];
   if (kind === "package") {
     const directory = isDirectory ? file : path.posix.dirname(file);
@@ -117,6 +140,31 @@ export async function validateLintSource(rootPath: string, given: string): Promi
       rules = await checkPackage({ file: POLICY_FILES[0] ?? "skillset.lint.yaml", reference: `./${directory}` }, directory);
     } catch (error) {
       fail(error, file);
+    }
+  } else if (kind === "policy") {
+    let problem: unknown;
+    try {
+      if (await remember(file) === undefined) throw new LintPolicyError(`${file} does not exist`);
+      const found: LintPackageExampleOutcome[] = [];
+      const policy = await loadLintPolicy(rootPath, remember, (outcome) => void found.push(outcome)) ?? [];
+      for (const outcome of found) {
+        const identity = packageRules(policy).get(outcome.ruleId)?.package;
+        const manifest = identity === undefined ? undefined : await manifestOf(remember, identity.path);
+        if (manifest !== undefined) outcomes.set(`${outcome.ruleId} ${outcome.index}`, { ...outcome, file: manifest });
+      }
+      rules = Object.keys(policy.at(-1)?.policy.rules ?? {}).toSorted();
+      await judgePromises(policy, file);
+    } catch (error) {
+      problem = error instanceof InputValidationError ? error.cause : error;
+    }
+    // A problem inside a package is found again on its own, so that it is reported at the package's manifest.
+    if (problem !== undefined) {
+      for (const [namespace, reference] of draftPackages(file, texts.get(file))) await checkPackage({ file, namespace, reference }, file);
+      // A preset that can't be followed is listed there already.
+      const { message } = problem instanceof Error ? problem : { message: "" };
+      if (!errors.some((one) => message.includes(one.message))) fail(problem, file);
+      // A policy it extends can declare packages of its own, and their manifests were read on the way.
+      for (const name of texts.keys()) if (isManifest(name)) manifests.add(name);
     }
   } else {
     let problem: unknown;
@@ -144,6 +192,7 @@ export async function validateLintSource(rootPath: string, given: string): Promi
     kind,
     missingFacts: [...manifests].flatMap((name) => missingFactsOf(name, texts.get(name))),
     path: file,
+    promises,
     rules,
     schema: LINT_VALIDATION_SCHEMA,
     status: errors.length === 0 ? "valid" : "invalid",

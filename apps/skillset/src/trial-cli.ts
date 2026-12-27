@@ -17,7 +17,7 @@ import { onClosedOutput } from "./closed-output";
 import { printable, printableLine } from "./printable";
 import { ruleAuthoringExitCode, ruleAuthoringResult, runRuleAuthoring, trialExitCode, type RuleAuthoringOperation } from "./rule-authoring";
 import { createTerminalRenderer, type TerminalRenderer, type TerminalRenderOptions } from "./terminal-renderer";
-import { renderBrief, renderCheck, renderFacts } from "./trial-authoring-render";
+import { renderBrief, renderCheck, renderFacts, renderPromises } from "./trial-authoring-render";
 
 interface TrialPreviewRequest {
   readonly draftPath: string;
@@ -117,6 +117,7 @@ export function renderTrial(given: LintDraftReport, options: TerminalRenderOptio
       ...draft.rules.map((rule) => renderer.wrap(describeRule(rule, policy.activates), 2)),
     ].join("\n"),
     ...renderExamples(renderer, report),
+    ...renderPromises(renderer, report.promises),
     ...selected.map((rule) => {
       const { ruleId } = rule;
       const of = (matches: readonly LintDraftMatch[]) => matches.filter(({ finding }) => finding.ruleId === ruleId);
