@@ -1,0 +1,20 @@
+{
+  "schema": "catalog-route-mapping@1",
+  "from": "kitchen-v1",
+  "to": ["kitchen-v2", "kitchen-v2-terse"],
+  "skills": {
+    "allergen-check": { "kind": "kept" },
+    "close-down": { "kind": "kept" },
+    "front-desk": { "kind": "split", "to": [{ "skill": "bookings" }, { "skill": "complaints" }] },
+    "prep-list": { "kind": "merged", "to": "run-service", "reference": "references/prep-list.md" },
+    "relabel-sweep": { "kind": "merged", "to": "run-service", "reference": "references/relabel-sweep.md" },
+    "run-service": { "kind": "kept" },
+    "stock-count": { "kind": "renamed", "to": "pantry" },
+    "supplier-order": { "kind": "merged", "to": "pantry" },
+    "tasting-notes": { "kind": "removed" }
+  },
+  "requests": {
+    "shared-7c318af4e8c2": { "skill": "complaints" },
+    "shared-6cd52c872293": { "skill": "bookings" }
+  }
+}

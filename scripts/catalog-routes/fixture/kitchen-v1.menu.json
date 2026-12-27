@@ -1,0 +1,18 @@
+{
+  "schema": "catalog-route-menu@1",
+  "id": "kitchen-v1",
+  "label": "Invented kitchen catalog, nine skills",
+  "kind": "pinned",
+  "source": { "commit": "invented-commit-v1", "contentHash": "invented-fixture-v1", "target": "claude" },
+  "skills": [
+    { "id": "allergen-check", "description": "Check a dish against the allergen sheet before it goes on the menu.", "bodyCharacters": 900 },
+    { "id": "close-down", "description": "Shut the kitchen down for the night. Only on the head chef's direct instruction.", "bodyCharacters": 700, "explicitOnly": true },
+    { "id": "front-desk", "description": "Handle the front desk: take a booking, or answer a guest complaint.", "bodyCharacters": 1500 },
+    { "id": "prep-list", "description": "Write the prep list for a service from the menu and the bookings. Use when asked what to chop, portion or defrost.", "bodyCharacters": 1200 },
+    { "id": "relabel-sweep", "description": "Rename an ingredient or dish everywhere it appears: tub labels, recipe cards, the allergen sheet and the till.", "bodyCharacters": 1100 },
+    { "id": "run-service", "description": "Run a service from the first ticket to close, calling for each station as it is needed.", "bodyCharacters": 2000 },
+    { "id": "stock-count", "description": "Count the walk-in fridge and the dry store and report what is short.", "bodyCharacters": 800 },
+    { "id": "supplier-order", "description": "Place or amend a supplier order from the shortfall list.", "bodyCharacters": 850 },
+    { "id": "tasting-notes", "description": "Write tasting notes for a new dish.", "bodyCharacters": 600 }
+  ]
+}

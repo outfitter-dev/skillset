@@ -1,0 +1,32 @@
+{
+  "schema": "catalog-route-menu@1",
+  "id": "kitchen-v2-terse",
+  "label": "Candidate: the consolidated kitchen catalog with one-line descriptions",
+  "kind": "candidate",
+  "skills": [
+    { "id": "allergen-check", "description": "Check allergens.", "bodyCharacters": 950, "namedIds": ["run-service", "tasting-notes"] },
+    { "id": "bookings", "description": "Table bookings.", "bodyCharacters": 700 },
+    { "id": "close-down", "description": "Shut the kitchen down for the night.", "bodyCharacters": 700, "explicitOnly": true },
+    { "id": "complaints", "description": "Guest complaints.", "bodyCharacters": 800 },
+    { "id": "pantry", "description": "Keep the pantry stocked.", "bodyCharacters": 1400 },
+    {
+      "id": "run-service",
+      "description": "Run a service end to end.",
+      "bodyCharacters": 2100,
+      "namedIds": ["allergen-check", "pantry"],
+      "references": [
+        {
+          "path": "references/prep-list.md",
+          "characters": 1300,
+          "cue": "- [prep playbook](references/prep-list.md) when the prep list for a service is not written yet.",
+          "namedIds": ["stock-count"]
+        },
+        {
+          "path": "references/relabel-sweep.md",
+          "characters": 1250,
+          "cue": "- [relabel playbook](references/relabel-sweep.md) when a dish or ingredient was renamed and every label, card and sheet must follow."
+        }
+      ]
+    }
+  ]
+}

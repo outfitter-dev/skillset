@@ -1,0 +1,9 @@
+{
+  "schema": "catalog-route-requests@1",
+  "baseline": "kitchen-v1",
+  "requests": [
+    { "id": "near-01", "origin": "near-miss", "prompt": "How long does a sourdough starter take to wake up?", "expect": "none" },
+    { "id": "near-02", "origin": "near-miss", "prompt": "The fridge is out of blank labels and recipe cards. Get more from the supplier.", "expect": { "skill": "supplier-order" } },
+    { "id": "near-03", "origin": "near-miss", "prompt": "Anything on allergens today?", "expect": { "skill": "allergen-check" } }
+  ]
+}

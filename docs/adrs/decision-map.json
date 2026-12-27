@@ -1969,6 +1969,11 @@
           "context": "- [Ungraded Cross-Provider Eval Runs](0042-ungraded-cross-provider-eval-runs.md) - current provider runtime evidence.",
           "from": "0027",
           "fromPath": "docs/adrs/0027-runtime-activation-readiness-is-observational.md"
+        },
+        {
+          "context": "Provider trials stay in the [ungraded eval runs](../reference/features/tests-and-evals.md) that `skillset eval run` retains ([ADR-0042](../adrs/0042-ungraded-cross-provider-eval-runs.md)). A trial rep",
+          "from": "catalog-routes",
+          "fromPath": "docs/development/catalog-routes.md"
         }
       ],
       "number": "0042",
