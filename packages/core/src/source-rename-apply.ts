@@ -1,7 +1,7 @@
 /* eslint-disable func-style, no-await-in-loop, no-use-before-define, require-await -- Transaction phases are intentionally ordered and helper-first. */
 /* eslint-disable unicorn/import-style, unicorn/no-await-expression-member -- Named path helpers keep the transaction paths explicit. */
 
-import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -28,7 +28,7 @@ import type {
   SourceRenameRequest,
   SourceRenameUpdateOperation,
 } from "./source-rename-types";
-import type { RenderedFile } from "./types";
+import type { BuildGraph, RenderedFile } from "./types";
 import { applyWorkspaceTransaction } from "./workspace-transaction";
 import type { WorkspaceTransactionPlan } from "./workspace-transaction";
 
@@ -147,8 +147,9 @@ export async function planSourceMutationGeneratedEffects(
   inspect: ShadowWorkspaceInspection = {}
 ): Promise<readonly SourceRenameGeneratedOperation[]> {
   const rootPath = await workspaceRoot(request.rootPath);
-  const currentGraph = await loadBuildGraph(rootPath);
-  const currentRendered = await renderBuildGraph(currentGraph);
+  const currentGraph = inspect.current?.graph ?? (await loadBuildGraph(rootPath));
+  const currentRendered =
+    inspect.current?.rendered ?? (await renderBuildGraph(currentGraph));
   const shadowRoot = await createShadowWorkspace(
     rootPath,
     currentGraph.outputRoots
@@ -164,11 +165,11 @@ export async function planSourceMutationGeneratedEffects(
       currentRendered,
       sourcePlan.operations
     );
-    await withIgnorePolicyOf(rootPath, async () => inspect.afterSource?.(shadowRoot));
+    const shadowGraph = await withIgnorePolicyOf(rootPath, async () => inspect.afterSource?.(shadowRoot));
     if (sourcePlan.operations.some((operation) => operation.kind === "move")) {
       assertSourceHookBindingsPreserved(
         currentGraph,
-        await loadBuildGraph(shadowRoot),
+        shadowGraph ?? (await loadBuildGraph(shadowRoot)),
         sourcePlan.operations,
         planError
       );
@@ -202,10 +203,17 @@ export async function planSourceMutationGeneratedEffects(
 /**
  * Reads of the disposable workspace a planner may make before it is removed:
  * once the source mutation is applied there, and once its output is built.
+ * `afterSource` returns the graph it loaded, and a planner that has already
+ * loaded and rendered the workspace gives that as `current`, so neither is
+ * read again.
  */
 export interface ShadowWorkspaceInspection {
   readonly afterBuild?: (shadowRoot: string) => Promise<void>;
-  readonly afterSource?: (shadowRoot: string) => Promise<void>;
+  readonly afterSource?: (shadowRoot: string) => Promise<BuildGraph>;
+  readonly current?: {
+    readonly graph: BuildGraph;
+    readonly rendered: readonly RenderedFile[];
+  };
 }
 
 async function removeCarriedGeneratedOutputs(
@@ -548,14 +556,21 @@ async function copyExistingRenderedOutputs(
   shadowRoot: string,
   rendered: readonly RenderedFile[]
 ): Promise<void> {
+  const made = new Set<string>();
   for (const file of rendered) {
     const source = resolveInside(rootPath, file.path);
     if (!(await pathExists(source))) {
       continue;
     }
     const target = resolveInside(shadowRoot, file.path);
-    await mkdir(dirname(target), { recursive: true });
-    await cp(source, target);
+    const directory = dirname(target);
+    if (!made.has(directory)) {
+      await mkdir(directory, { recursive: true });
+      made.add(directory);
+    }
+    // `cp` looks at every parent directory again for each file, which adds up over a thousand outputs.
+    // It still copies whatever is not a plain file, such as a symbolic link.
+    await ((await lstat(source)).isFile() ? copyFile(source, target) : cp(source, target));
   }
 }
 

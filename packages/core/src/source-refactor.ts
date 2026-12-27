@@ -1,7 +1,6 @@
 /* eslint-disable func-style, no-use-before-define -- The planner reads top down: endpoints, rewrites, isolated compile, then what a person reads. */
 /* eslint-disable unicorn/import-style -- Named path helpers keep plan construction concise. */
 
-import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 
 import { verifySkillsetResult } from "./build";
@@ -14,7 +13,8 @@ import { planRefactorDocuments } from "./source-refactor-documents";
 import { refactorAlreadyApplied, resolveRefactorEndpoints } from "./source-refactor-endpoints";
 import { readRefactorEntry } from "./source-refactor-entry";
 import { retainedHistoryPath } from "./source-refactor-holds";
-import { compileInIsolation } from "./source-refactor-isolation";
+import { compileInIsolation, lintUnder } from "./source-refactor-isolation";
+import { compareRefactorLint, loadRefactorLintPolicy } from "./source-refactor-lint";
 import { contextTradeoffs, directEntryLosses, skillViews, type RouteViews } from "./source-refactor-observe";
 import { disabledPreprocessingRefusals } from "./source-refactor-preprocess";
 import { renderedOutputs } from "./source-refactor-outputs";
@@ -23,11 +23,13 @@ import { refactorTasks } from "./source-refactor-tasks";
 import { SourceRefactorPlanError } from "./source-refactor-types";
 import type {
   SourceRefactorApplyRequest,
+  SourceRefactorLint,
   SourceRefactorPlan,
   SourceRefactorRefusal,
   SourceRefactorReport,
   SourceRefactorRequest,
 } from "./source-refactor-types";
+import { sourcePlanHash } from "./source-plan-hash";
 import { applySourceMutation } from "./source-rename-apply";
 import { display, workspaceRoot } from "./source-rename-paths";
 import { SourceRenamePlanError } from "./source-rename-types";
@@ -108,9 +110,18 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
   const entryBefore = skillViews(graph, before, endpoints.skillSelector);
   const hostBefore = skillViews(graph, before, endpoints.hostSelector);
   const current = await verifySkillsetResult(rootPath);
-  const compiled = await compileInIsolation(rootPath, graph, before.render.value, operations);
+  const lintPolicy = await loadRefactorLintPolicy(rootPath);
+  const lintBefore = await lintUnder(lintPolicy, graph, before);
+  const compiled = await compileInIsolation(rootPath, graph, before.render.value, operations, lintPolicy);
   // Numbers and grants are reported only for a changed source that rendered. Nothing stands in for a render that failed.
   const after = compiled.failure === undefined && compiled.after?.observation.render.state === "observed" ? compiled.after : undefined;
+  // Lint judges the changed source, so a later step that fails, such as a file in the way of the output, does not hide what it found.
+  const lintAfter = compiled.after?.observation.render.state === "observed" ? compiled.after.lint : undefined;
+  const lint: SourceRefactorLint = lintPolicy.state === "unavailable"
+    ? lintPolicy
+    : lintBefore === undefined || lintAfter === undefined
+      ? { reason: "the changed source did not render", state: "unavailable" }
+      : compareRefactorLint(lintBefore, lintAfter);
   const hostDir = dirname(endpoints.host.sourcePath);
   const [old, home] = endpoints.operation === "fold" ? [endpoints.skillDir, hostDir] : [hostDir, endpoints.skillDir];
   const entryOutputs = {
@@ -162,6 +173,7 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
     inputs: documents.inputs,
     ...(compiled.isolation === undefined ? {} : { isolation: compiled.isolation }),
     linkRewrites: documents.linkRewrites,
+    lint,
     mapping: endpoints.files.map(({ from, role, to }) => ({ from: display(rootPath, from), role, to: display(rootPath, to) })),
     observed: after !== undefined,
     operation: endpoints.operation,
@@ -213,6 +225,7 @@ function appliedPlan(rootPath: string, request: SourceRefactorRequest): SourceRe
     generatedOperations: [],
     inputs: [],
     linkRewrites: [],
+    lint: { reason: "there is nothing to do", state: "unavailable" },
     mapping: [],
     observed: false,
     operation: request.operation,
@@ -232,6 +245,6 @@ function appliedPlan(rootPath: string, request: SourceRefactorRequest): SourceRe
 }
 
 function finalize(plan: Omit<SourceRefactorPlan, "digest" | "planHash">): SourceRefactorPlan {
-  const planHash = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
+  const planHash = sourcePlanHash(plan);
   return { ...plan, digest: `sha256:${planHash}`, planHash };
 }

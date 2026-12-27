@@ -69,7 +69,7 @@ describe("source refactor holds a reference cannot carry", () => {
     // The disposable compile finds the same break on its own, without the planner's help.
     expect(codes(plan)).toEqual(["agent-reference", "isolated-compile"]);
     expect(plan.isolation).toBeUndefined();
-    // The changed source did not render, so nothing is reported about it: no count, no grant and no task that rests on one.
+    // The change did not compile, so nothing is reported about it: no count, no grant and no task that rests on one.
     expect([plan.observed, plan.context, plan.permissions]).toEqual([false, [], []]);
     expect(plan.tasks.filter((task) => task.startsWith("on "))).toEqual([]);
     expect(codes(await ready({ ".skillset/subagents/mechanic.md": agent("patch-tube") }))).toEqual([]);

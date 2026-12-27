@@ -1,7 +1,6 @@
 /* eslint-disable complexity, func-style, no-await-in-loop, no-use-before-define -- Ordered reads make the complete mutation plan explicit. */
 /* eslint-disable unicorn/import-style -- Named path helpers keep source-plan construction concise. */
 
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -20,6 +19,7 @@ import type {
   SourceMoveReport,
   SourceMoveRequest,
 } from "./source-move-types";
+import { sourcePlanHash } from "./source-plan-hash";
 import {
   applySourceMutation,
   planSourceMutationGeneratedEffects,
@@ -292,16 +292,12 @@ function finalizePlan(
   };
   return {
     ...value,
-    planHash: createHash("sha256")
-      .update(
-        JSON.stringify({
-          generatedOperations,
-          kind: value.kind,
-          notices: value.notices,
-          operations: value.operations,
-          warnings: value.warnings,
-        })
-      )
-      .digest("hex"),
+    planHash: sourcePlanHash({
+      generatedOperations,
+      kind: value.kind,
+      notices: value.notices,
+      operations: value.operations,
+      warnings: value.warnings,
+    }),
   };
 }

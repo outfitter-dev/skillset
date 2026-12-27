@@ -1,7 +1,6 @@
 /* eslint-disable complexity, func-style, no-await-in-loop, no-nested-ternary, no-use-before-define -- Ordered source reads and hoisted helpers expose the planner phases. */
 /* eslint-disable unicorn/import-style -- Named path helpers keep source-plan construction concise. */
 
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -11,6 +10,7 @@ import { pendingLedgerEventsDir } from "./pending-ledger-events";
 import { loadBuildGraph } from "./resolver";
 import { planPendingChangeRewrites } from "./source-move-pending";
 import { rewriteSourceMoveConfig } from "./source-move-rewrite";
+import { sourcePlanHash } from "./source-plan-hash";
 import { assertSourceReferenceContract } from "./source-reference-contract";
 import {
   applySourceRename,
@@ -95,7 +95,7 @@ export async function planSourceRename(
   return {
     ...sourcePlan,
     generatedOperations,
-    planHash: hashPlan({
+    planHash: sourcePlanHash({
       generatedOperations,
       kind: sourcePlan.kind,
       notices: sourcePlan.notices,
@@ -351,7 +351,7 @@ async function planAuthoredSourceRename(
     kind: classification.kind,
     notices: normalizedNotices,
     operations,
-    planHash: hashPlan({
+    planHash: sourcePlanHash({
       kind: classification.kind,
       notices: normalizedNotices,
       operations,
@@ -382,8 +382,4 @@ export function renameSource(
   request: SourceRenameApplyRequest
 ): Promise<SourceRenameReport> {
   return applySourceRename(request, planSourceRename);
-}
-
-function hashPlan(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }

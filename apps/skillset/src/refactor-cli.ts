@@ -1,5 +1,5 @@
 import { applySourceRefactor, planSourceRefactor } from "@skillset/core";
-import type { SourceRefactorPlan, SourceRefactorReport } from "@skillset/core";
+import type { SourceRefactorLintProblem, SourceRefactorPlan, SourceRefactorReport } from "@skillset/core";
 import type { SkillsetCliChange, SkillsetCliDiagnostic } from "@skillset/schema";
 
 import { printCliJsonData } from "./cli-output";
@@ -83,6 +83,35 @@ function comparedLines({ renderedComparisons }: SourceRefactorPlan): readonly st
   return [...files].map(([targets, moved]) => `${targets}: ${moved.size} moved file(s)`);
 }
 
+const problemLine = (problem: SourceRefactorLintProblem): string => {
+  const [name, path] = "ruleId" in problem ? [problem.ruleId, problem.range?.path ?? problem.artifacts?.[0]] : [problem.code, problem.path];
+  return `${problem.severity} ${name}${path === undefined ? "" : ` in ${path}`}: ${problem.message}`;
+};
+
+const targetsLabel = (problem: SourceRefactorLintProblem): string =>
+  "ruleId" in problem && problem.targets !== undefined ? ` (${problem.targets.join(", ")})` : "";
+
+function lintLines({ lint }: SourceRefactorPlan): readonly string[] {
+  if (lint.state === "unavailable") return [`not compared: ${lint.reason}`];
+  // One rule can be on both lists for one file. The targets then tell the two lines apart.
+  const place = (problem: SourceRefactorLintProblem) => JSON.stringify("ruleId" in problem ? [problem.ruleId, problem.range?.path] : [problem.code, problem.path]);
+  const oneSided = (problem: SourceRefactorLintProblem, others: readonly SourceRefactorLintProblem[]) =>
+    `${problemLine(problem)}${others.some((other) => place(other) === place(problem)) ? targetsLabel(problem) : ""}`;
+  const lines = [
+    ...lint.added.map((problem) => `added: ${oneSided(problem, lint.removed)}`),
+    ...lint.changed.map(({ after, before }) => {
+      const [now, earlier] = [after, before].map(targetsLabel);
+      const [nowOn, earlierOn] = now === earlier ? ["", ""] : [now, earlier];
+      return `changed: ${problemLine(after)}${nowOn}; before: ${before.severity}: ${before.message}${earlierOn}`;
+    }),
+    ...lint.removed.map((problem) => `removed: ${oneSided(problem, lint.added)}`),
+  ];
+  return [
+    ...(lines.length === 0 ? ["no finding is added, changed or removed"] : lines),
+    ...(lint.incomplete.length === 0 ? [] : [`some findings can be missing, because these rules could not judge everything: ${lint.incomplete.join(", ")}`]),
+  ];
+}
+
 function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, written: readonly string[] | undefined): string {
   const would = written === undefined ? "would" : "did";
   const lines = [
@@ -102,7 +131,7 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
       `${target}: ${skill} can no longer be ${loss === "auto-selection" ? "chosen by a model from the menu" : "invoked by name"}`
     )),
     ...(plan.observed ? [] : plan.state === "applied" ? [] : section("context and permissions", [
-      "not observed: the changed source did not render, so no number or grant is reported for it",
+      "not observed: the change did not compile, so no number or grant is reported for it",
     ])),
     ...section("context, in characters as lint facts count them", plan.context.map(({ menuCharacters, routeCharacters, target }) =>
       `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after}; text loaded to reach the moved content ${characters(routeCharacters.before)} -> ${characters(routeCharacters.after)}`
@@ -114,6 +143,7 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
       `rebuild identical: ${plan.isolation.rebuildIdentical ? "yes" : "no"} (this proves reproduction only, not behavior)`,
     ])),
     ...section("rendered text compared before and after", comparedLines(plan)),
+    ...(plan.state === "applied" ? [] : section("lint findings, before and after", lintLines(plan))),
     ...section("tasks for a person", plan.tasks),
     ...section("refused", plan.refusals.map(({ code, message }) => `${code}: ${message}`)),
     `  plan: ${plan.digest}`,

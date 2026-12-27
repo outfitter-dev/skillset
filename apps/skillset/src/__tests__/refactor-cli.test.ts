@@ -15,12 +15,13 @@ const FROM = `${SKILLS}/true-wheel`;
 const TO = `${SKILLS}/tune-gears/references/true-wheel.md`;
 const SECRET = "Quarter turns, opposite pairs.";
 
-async function workshop(wheelFrontmatter = ""): Promise<string> {
+async function workshop(wheelFrontmatter = "", more: Readonly<Record<string, string>> = {}): Promise<string> {
   const root = await createTestFixtureRoot("skillset-refactor-cli-");
   const files = {
     [`${FROM}/SKILL.md`]: `---\nname: true-wheel\ndescription: True a wobbling wheel.\n${wheelFrontmatter}---\n\n# True a wheel\n\n${SECRET}\n`,
     [`${SKILLS}/tune-gears/SKILL.md`]: "---\nname: tune-gears\ndescription: Index the rear derailleur.\n---\n\n# Tune gears\n\nTurn the cranks.\n",
     "skillset.yaml": "skillset:\n  name: workshop\ncompile:\n  targets: [claude]\n",
+    ...more,
   };
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -86,6 +87,41 @@ describe("SET-983 refactor command", () => {
     expect(await readFile(join(root, FROM, "SKILL.md"), "utf8")).toContain(SECRET);
     await expect(access(join(root, TO))).rejects.toThrow();
     expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("a preview lists the lint findings the change adds and removes, or why it can't", async () => {
+    const root = await workshop();
+    const lines = (output: string) => /  lint findings, before and after:\n((?: {4}.*\n)+)/u.exec(output)?.[1];
+    expect(lines(await text(request(root)))).toBe("    no finding is added, changed or removed\n");
+
+    await writeFile(join(root, "skillset.lint.yaml"), "version: 1\nrules:\n  skill/description-budget: { max: 10 }\n");
+    expect(lines(await text(request(root)))).toBe(`    removed: warning skill/description-budget in ${FROM}/SKILL.md: description is 22 characters; the limit is 10\n`);
+
+    await writeFile(join(root, "skillset.lint.yaml"), "version: 2\n");
+    expect(lines(await text(request(root)))).toContain("not compared: lint policy: skillset.lint.yaml");
+  });
+
+  test("a finding that spreads to another target is one changed line that names the targets", async () => {
+    // Only Codex gets the sidecar, so only its copy is over the limit until the fold adds files to both.
+    const root = await workshop("", {
+      [`${SKILLS}/tune-gears/SKILL.md`]: "---\nname: tune-gears\ndescription: Index the rear derailleur.\nimplicit_invocation:\n  codex: true\n---\n\n# Tune gears\n\nTurn the cranks.\n",
+      "lint/skillset.lint-package.yaml": `version: 1
+namespace: shop
+rules:
+  shop/few-files:
+    subject: skill
+    when: { fact: fileCount, gt: max }
+    max: 1
+    message: A skill should ship few files
+    examples:
+      - { name: at the limit, facts: { fileCount: 1 }, expect: pass }
+      - { name: one over, facts: { fileCount: 2 }, expect: finding }
+`,
+      "skillset.lint.yaml": "version: 1\npackages: { shop: ./lint }\nrules: { shop/few-files: warning }\n",
+      "skillset.yaml": "skillset:\n  name: workshop\ncompile:\n  targets: [claude, codex]\n",
+    });
+    const lines = (await text(request(root))).split("\n").filter((line) => line.includes("shop/few-files"));
+    expect(lines.filter((line) => line.includes("tune-gears"))).toEqual([expect.stringMatching(/^ {4}changed: .+ \(claude, codex\); before: .+ \(codex\)$/u)]);
   });
 
   test("the digest the preview printed writes the plan, and a second run has nothing to do", async () => {
@@ -172,7 +208,7 @@ describe("SET-983 refactor command", () => {
     expect(output).not.toContain("\u001B");
   });
 
-  test("permissions and context print what was observed and no stand-in: no \"none\", and nothing for a change that did not render", async () => {
+  test("permissions and context print what was observed and no stand-in: no \"none\", and nothing for a change that did not compile", async () => {
     const root = await workshop();
     const ready = await text(request(root));
     expect(ready).toContain("  permissions:\n    claude: only a person can invoke it no -> no\n");
@@ -183,7 +219,7 @@ describe("SET-983 refactor command", () => {
     await writeFile(agent, "---\nname: mechanic\ndescription: Fix bikes.\nskills: [true-wheel]\n---\n\nFix.\n");
     await buildSkillset(root);
     const refused = await text(request(root));
-    expect(refused).toContain("  context and permissions:\n    not observed: the changed source did not render, so no number or grant is reported for it\n");
+    expect(refused).toContain("  context and permissions:\n    not observed: the change did not compile, so no number or grant is reported for it\n");
     expect(refused).not.toContain("  permissions:\n");
     expect(refused).not.toContain("context, in characters");
     expect(refused).toContain("isolated-compile:");

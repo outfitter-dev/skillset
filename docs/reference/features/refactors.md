@@ -33,15 +33,28 @@ Both run as a preview unless a reviewed digest is given. The preview uses no mod
 | Other placements | Each sibling skill of the destination that could hold the playbook, leaving the skill as it is, and leaving it as a skill only a person can invoke, each with its cost. Only the selected placement is compiled. |
 | Isolated compile | The three states described below. |
 | Rendered text compared | For each reader of an output, how many moved files were compared as rendered before the change and after it. The JSON result lists each pair of rendered files under `renderedComparisons`. See [Rendered Text](#rendered-text). |
+| Lint findings | What the change adds to, changes in and removes from `skillset check --only lint` under the workspace's own policy. See [Lint Findings](#lint-findings). |
 | Tasks | Work the plan leaves to a person. None of it is written. |
 | Refused | Why the plan cannot be written, when it cannot. |
 | Plan digest | What `--reviewed` takes. It covers every part above, and the SHA-256 and permission bits of each file the plan moves and of the destination's `SKILL.md`, which the JSON result lists under `inputs`. |
 
 `--json` prints the same plan as one result document, without file contents.
 
-Context and permissions are read from a render of the changed source. When that source does not render, the plan prints `not observed` in their place and reports no number, no grant and no task that rests on one. The plan's `observed` field is then `false`.
+Context and permissions are read from a render of the changed source. When the change does not compile, because that source does not render or a file is in the way of its output, the plan prints `not observed` in their place and reports no number, no grant and no task that rests on one. The plan's `observed` field is then `false`.
 
 A fold makes the menu shorter and the route longer. Whether that is a better collection is a judgment the numbers don't make: a fold removes a description that requests were matched against, and nothing sends a reader to the new playbook until someone writes that sentence. The plan lists both as tasks.
+
+## Lint Findings
+
+The plan runs [lint](../../development/features/lint.md) on the current source and on the changed source, with the same [policy](../../configuration/lint-policy.md) on both sides, and lists the difference:
+
+- **Added** and **removed** findings are on one side only. A finding about a file the plan moves is removed at the old path and added at the new one, because overrides and exceptions go by path.
+- **Changed** findings come from the same rule, for the same skills and file, and say something else than before, such as another measured value or severity, or the same thing on more or fewer targets. When neither side's targets include the other's, or only one side names targets, the finding is listed as added and removed instead. A finding whose line alone changed is not listed.
+- **Rules that could not judge everything**, before or after, are named, because a finding of theirs can be missing from the list.
+
+The plan says why it has no comparison when the policy can't be used or the changed source does not render. A file in the way of the generated output refuses the plan, and the comparison is still there. A lint finding never refuses a plan, even an error, so read this part before you write. `workspace/grant-widened` compares against a Git commit and is not judged here; the permissions part shows tool grants.
+
+The digest covers the findings. A policy edit that changes them makes a reviewed digest stale.
 
 ## What Stays a Task
 
@@ -58,7 +71,7 @@ The planner rewrites what the [move and rename machinery](skills.md) already rew
 - A positional placeholder past the first argument, such as `$2`, which is as likely an amount of money.
 - A fence line such as `` ```! `` that the Markdown parser reads as the text of another code block. The plan does not refuse it, and says so.
 - The same two cases where only the rendered entry shows them, because a partial or a variable brings the text in. The task names the rendered file and who reads it.
-- A moved file whose rendered text could not be compared before and after: a reader that gets the file on one side only, or a changed source that did not render. The plan says what was not compared and never reports it as compared.
+- A moved file whose rendered text could not be compared before and after: a reader that gets the file on one side only, or a change that did not compile. The plan says what was not compared and never reports it as compared.
 - Activation probes that expect the folded skill.
 - Frontmatter of the folded skill other than `name` and `description`, which a reference file cannot carry and the fold drops. Comments in that frontmatter are dropped with it, and each is quoted.
 - A file the plan rewrites whose permission bits are neither `644` nor `755`. A rewritten file keeps whether it can be executed and no other bit. A file that is only moved keeps its mode.

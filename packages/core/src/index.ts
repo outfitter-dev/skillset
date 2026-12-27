@@ -331,6 +331,8 @@ export {
   type SourceRefactorIsolation,
   type SourceRefactorIsolationState,
   type SourceRefactorKind,
+  type SourceRefactorLint,
+  type SourceRefactorLintProblem,
   type SourceRefactorMapping,
   type SourceRefactorPermission,
   type SourceRefactorPlan,
