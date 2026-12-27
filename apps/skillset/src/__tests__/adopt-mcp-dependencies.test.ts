@@ -67,10 +67,10 @@ test("a missing original is a review warning, not an omitted-file claim", async 
   expect(report.migrationFlags?.map((flag) => flag.code)).toEqual(["adopt.mcp-local-candidate-unverified"]);
 });
 
-test("an import blocked by license ambiguity creates no fabricated MCP finding", async () => {
+test("an import refused over its license creates no fabricated MCP finding", async () => {
   const { root } = await fixture();
   await Bun.write(join(root, "LICENSE"), "Original notice.");
-  await Bun.write(join(root, ".cursor-plugin/plugin.json"), JSON.stringify({ name: "demo", description: "Fixture.", version: "1.0.0", license: "MIT" }));
+  await Bun.write(join(root, ".cursor-plugin/plugin.json"), JSON.stringify({ name: "demo", description: "Fixture.", version: "1.0.0", license: "none" }));
   const report = await adoptSkillset(root, { write: true, targets: ["cursor"] });
   expect(report.ok).toBe(false);
   expect(report.imports.some((entry) => !entry.ok)).toBe(true);
