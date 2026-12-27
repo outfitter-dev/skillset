@@ -40,7 +40,7 @@ export function compareRefactorLint(before: LintReport, after: LintReport): Sour
   const [old, now] = [before, after].map(({ findings, unrecognized }): readonly Problem[] => [...findings, ...unrecognized]);
   const same = pair(old ?? [], now ?? [], contentOf);
   const near = pair(same.removed, same.added, (problem) => JSON.stringify([subjectOf(problem), targetsOf(problem)]));
-  const said = pair(near.removed, near.added, (problem) => JSON.stringify([subjectOf(problem), problem.message]), overlap);
+  const said = pair(near.removed, near.added, (problem) => JSON.stringify([subjectOf(problem), messageOf(problem)]), overlap);
   const spread = pair(said.removed, said.added, subjectOf, overlap);
   const shrunk = pair(spread.removed, spread.added, ruleOf, (earlier, later) => hasFewerOwners(earlier, later) && overlap(earlier, later));
   return {
@@ -79,7 +79,10 @@ function pair(
 }
 
 const contentOf = (problem: Problem): string =>
-  JSON.stringify("ruleId" in problem ? { ...problem, range: problem.range?.path } : problem);
+  JSON.stringify("ruleId" in problem ? { ...problem, message: messageOf(problem), range: problem.range?.path } : problem);
+
+/** What a problem says, without the line that a heading is on. The quote before it closes the heading's own text. */
+const messageOf = ({ message }: Problem): string => message.replaceAll(/(?<=(?<!\\)") on line \d+/gu, "");
 
 const subjectOf = (problem: Problem): string =>
   JSON.stringify("ruleId" in problem

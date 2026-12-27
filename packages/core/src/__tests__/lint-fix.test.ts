@@ -21,6 +21,22 @@ async function previewFixes(patches: Readonly<Record<string, string>>, files: Re
 
 const only = async (patch: string, files?: Readonly<Record<string, string>>) => (await previewFixes({ "fix.patch": patch }, files)).candidates[0];
 
+/** A package whose one rule reports a heading, and says the line it is on. */
+const NO_NOTES = `version: 1
+namespace: team
+rules:
+  team/no-notes:
+    subject: skill
+    when: { phase: source, heading: Notes }
+    severity: warning
+    message: Move notes out of the skill
+    examples:
+      - { name: without, body: "# Guide", expect: pass }
+      - { name: with, body: "## Notes", expect: finding }
+presets:
+  team/base: { rules: { team/no-notes: warning } }
+`;
+
 describe("a suggested fix", () => {
   test("that shortens a skill and breaks its link is a regression, beside one that works", async () => {
     const report = await previewFixes({
@@ -95,6 +111,17 @@ describe("a suggested fix", () => {
     // Where the guidance is authored in the source directory, the root file is output.
     const generated = { ...FIX_WORKSPACE, ".skillset/RULES.md": "Read the guide.\n" };
     expect(await only(await patchOf(generated, change), generated)).toMatchObject({ reason: "the patch changes AGENTS.md, which is not authored source", state: "unusable" });
+  });
+
+  test("works when a heading that a rule already reports only moves to another line", async () => {
+    const files = {
+      ...FIX_WORKSPACE,
+      [GUIDE]: `${FIX_WORKSPACE[GUIDE]}\n## Notes\n\nA note.\n`,
+      "lint/team/skillset.lint-package.yaml": NO_NOTES,
+      "skillset.lint.yaml": "version: 1\npackages: { team: ./lint/team }\nextends: [team/base]\nrules:\n  skill/body-characters: { max: 200 }\n",
+    };
+    const candidate = await only(await patchOf(files, { ...MOVING, [GUIDE]: `${MOVING[GUIDE]}\n## Notes\n\nA note.\n` }), files);
+    expect(candidate).toMatchObject({ comparison: { added: [], changed: [], removed: [{ ruleId: "skill/body-characters" }] }, state: "works" });
   });
 
   test("can add a file and keep its mode", async () => {
