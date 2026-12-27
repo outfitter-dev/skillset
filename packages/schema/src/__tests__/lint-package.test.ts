@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { describeLintRule, parseLintPackage, policyRuleOf } from "../lint-package";
 import { parseLintPackageRefs, parseLintPolicy, policyRules } from "../lint-policy";
+import { packageSchemaAccepts, policySchemaAccepts } from "./lint-schema-fixture";
 
 const RULE = {
   count: "bodyCharacters",
@@ -49,14 +50,49 @@ const readHeadings = (markdown: string) => {
   });
 };
 
+// The editor schema refuses the same input, except what depends on another part of the file.
+const PARSER_ONLY = [
+  "a rule under another namespace",
+  "a preset named as a rule",
+  "a preset that sets an unknown rule",
+  "a preset that extends another package's",
+  "a limit that nothing reads",
+  "no limit for a condition that reads one",
+  // Whether an example fits its rule is judged, not described.
+  "an example that should fail and passes",
+  "an example that should pass and fails",
+  "an example judged by its own limit",
+  "an example without the rule's count",
+  "an example without a fact the rule reads",
+  "an example without one phase the rule reads",
+  "an example without the property the rule reads",
+  "an example without the body the rule reads",
+  "an example with an empty description",
+  "an example with a limit the rule lacks",
+  "an example that should pass and is reported",
+  "an example that should be reported and passes",
+  "an example the rule leaves out",
+];
+/** Gives a rule's examples both kinds, so that the schema can't refuse a case for a missing one. */
+const withBothKinds = (manifest: ReturnType<typeof pack>) => {
+  const rule = (manifest.rules as Record<string, { examples?: unknown }>)["acme/short"];
+  if (!Array.isArray(rule?.examples)) return manifest;
+  const examples = [...rule.examples, { expect: "finding", facts: {} }, { expect: "pass", facts: {} }];
+  return { ...manifest, rules: { "acme/short": { ...rule, examples } } };
+};
+const schemaAccepts = (name: string, manifest: object) =>
+  packageSchemaAccepts(name.startsWith("only ") || !("rules" in manifest) ? manifest : withBothKinds(manifest as ReturnType<typeof pack>));
+
 describe("lint package manifest", () => {
   test("a rule gets its default severity, and a preset is a parsed policy", () => {
-    const parsed = parseLintPackage(pack({
+    const manifest = pack({
       presets: {
         "acme/base": { rules: { "acme/short": "error", "skill/body-lines": { max: 5 } } },
         "acme/team": { extends: ["strict", "acme/base"], overrides: [{ files: ["drafts/"], rules: { "acme/short": "off" } }] },
       },
-    }));
+    });
+    const parsed = parseLintPackage(manifest);
+    expect([packageSchemaAccepts(manifest), packageSchemaAccepts(parsed)]).toEqual([true, true]);
     expect(parsed.rules["acme/short"]).toEqual({ ...RULE, severity: "warning" } as never);
     expect(parsed.presets["acme/team"]).toEqual({
       extends: ["strict", "acme/base"],
@@ -101,8 +137,9 @@ describe("lint package manifest", () => {
     ["a preset that extends a file", pack({ presets: { "acme/base": { extends: ["./team.yaml"] } } }), "presets.acme/base: extends ./team.yaml; a preset can extend only lean, portable, strict"],
     ["a preset that extends another package's", pack({ presets: { "acme/base": { extends: ["team/base"] }, "acme/more": {} } }), "presets.acme/base: extends team/base; a preset can extend only lean, portable, strict, acme/more"],
     ["a preset with packages of its own", pack({ presets: { "acme/base": { packages: {} } } }), `presets.acme/base has an unknown key "packages"`],
-  ])("%s is an error", (_name, manifest, message) => {
+  ])("%s is an error", (name, manifest, message) => {
     expect(() => parseLintPackage(manifest)).toThrow(message);
+    expect(schemaAccepts(name, manifest)).toBe(PARSER_ONLY.includes(name));
   });
 });
 
@@ -125,7 +162,9 @@ describe("example outcomes", () => {
 
 describe("a rule with a condition", () => {
   test("is kept as written, and only one that reads max takes a limit", () => {
-    const { rules } = parseLintPackage(pack({ rules: { "acme/licensed": LICENSED, "acme/short": WHEN, "acme/titled": TITLED } }), readHeadings);
+    const manifest = pack({ rules: { "acme/licensed": LICENSED, "acme/short": WHEN, "acme/titled": TITLED } });
+    const { rules } = parseLintPackage(manifest, readHeadings);
+    expect([packageSchemaAccepts(manifest), packageSchemaAccepts({ ...manifest, rules })]).toEqual([true, true]);
     expect(rules["acme/short"]).toEqual({ ...WHEN, severity: "warning" } as never);
     expect(rules["acme/licensed"]).toEqual({ ...LICENSED, severity: "warning" } as never);
     expect([policyRuleOf(rules["acme/short"]!), policyRuleOf(rules["acme/licensed"]!)]).toEqual([{ fact: "bodyCharacters", subject: "skill" }, { subject: "skill" }] as never);
@@ -139,7 +178,9 @@ describe("a rule with a condition", () => {
 
   test("an example is judged with the limit a policy might set", () => {
     const raised = { expect: "pass", facts: { bodyCharacters: { rendered: 11, source: 4 } }, options: { max: 11 } };
-    expect(() => parseLintPackage(withWhen({ examples: [...WHEN.examples, raised] }))).not.toThrow();
+    const manifest = withWhen({ examples: [...WHEN.examples, raised] });
+    expect(() => parseLintPackage(manifest)).not.toThrow();
+    expect(packageSchemaAccepts(manifest)).toBe(true);
   });
 
   test.each([
@@ -164,8 +205,9 @@ describe("a rule with a condition", () => {
     ["an example that should be reported and passes", withWhen({ examples: [{ expect: "finding", properties: { license: "MIT" } }] }, LICENSED), "examples[0] expects a finding, but license (source) is not set is false"],
     ["an example the rule leaves out", withWhen({ examples: [{ expect: "pass", facts: { bodyCharacters: { rendered: null, source: 4 } } }] }), "examples[0] expects a pass, but the rule leaves this unit out, which is neither: the example says it does not exist"],
     ["only passing examples", withWhen({ examples: [LICENSED.examples[0]] }, LICENSED), "must have an example that expects a finding"],
-  ])("%s is an error", (_name, manifest, message) => {
+  ])("%s is an error", (name, manifest, message) => {
     expect(() => parseLintPackage(manifest, readHeadings)).toThrow(message);
+    expect(schemaAccepts(name, manifest)).toBe(PARSER_ONLY.includes(name));
   });
 
   test("a heading example needs the reader, and reads its body as Markdown", () => {
@@ -182,6 +224,7 @@ describe("packages in a policy", () => {
     const packages = { acme: "./lint/acme", team: { name: "@team/lint-rules", version: "1.2.0-rc.1" } };
     const parsed = parseLintPolicy({ packages, version: 1 }, policyRules);
     expect(parsed.packages).toEqual(packages);
+    expect(policySchemaAccepts({ packages, version: 1 })).toBe(true);
     expect(parseLintPolicy(parsed, policyRules)).toEqual(parsed);
   });
 
@@ -197,5 +240,6 @@ describe("packages in a policy", () => {
     ["an unknown key", { acme: { name: "acme-rules", url: "https://example.com", version: "1.0.0" } }, `packages.acme has an unknown key "url"`],
   ])("%s is an error", (_name, packages, message) => {
     expect(() => parseLintPackageRefs({ packages })).toThrow(message);
+    expect(policySchemaAccepts({ packages, version: 1 })).toBe(false);
   });
 });

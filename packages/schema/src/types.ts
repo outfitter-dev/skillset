@@ -21,6 +21,8 @@ export type SkillsetSchemaContractId =
   | "cli-event"
   | "cli-result"
   | "hook"
+  | "lint-package"
+  | "lint-policy"
   | "rule-frontmatter"
   | "plugin-config"
   | "migration-state"

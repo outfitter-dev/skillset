@@ -6,7 +6,7 @@ Current schema artifact version: `0.1.0`. These files are generated from `@skill
 
 ## Schemas
 
-The combined schema is [`skillset.schema.json`](./0.1.0/skillset.schema.json). Use the document-specific schemas below for editor file associations.
+The combined schema is [`skillset.schema.json`](./0.1.0/skillset.schema.json). It leaves out the two lint files, which aren't skill source. Use the document-specific schemas below for editor file associations.
 
 | Contract | Artifact | Purpose |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ The combined schema is [`skillset.schema.json`](./0.1.0/skillset.schema.json). U
 | `change-entry` | [`change-entry.schema.json`](./0.1.0/change-entry.schema.json) | Compatibility-only legacy pending change-entry frontmatter contract. |
 | `test-declaration` | [`test-declaration.schema.json`](./0.1.0/test-declaration.schema.json) | A deterministic Skillset test with optional explicit live-runtime activation assertions. |
 | `skill-eval` | [`skill-eval.schema.json`](./0.1.0/skill-eval.schema.json) | Portable skill-local eval cases compatible with Anthropic skill-creator. |
+| `lint-policy` | [`lint-policy.schema.json`](./0.1.0/lint-policy.schema.json) | Lint policy in `skillset.lint.yaml` or `skillset.lint.json`, or a policy file that one extends. |
+| `lint-package` | [`lint-package.schema.json`](./0.1.0/lint-package.schema.json) | Package of lint rules and presets in `skillset.lint-package.yaml` or `skillset.lint-package.json`. |
 
 ## Examples
 
@@ -47,5 +49,7 @@ The examples are generated from typed fixtures and checked against the same sche
 ## Editor Integration
 
 Workspace manifests can use the YAML language-server comment `# yaml-language-server: $schema=https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/workspace-config.schema.json`. Skillset scaffolds this comment because the manifest schema is strict and should not need an extra `$schema` key in authored YAML.
+
+Lint policies and lint packages can use the same comment with `https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/lint-policy.schema.json` and `https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/lint-package.schema.json`. See [Lint Policy](../../configuration/lint-policy.md#complete-names-in-an-editor).
 
 Rule frontmatter is published as [`rule-frontmatter.schema.json`](./0.1.0/rule-frontmatter.schema.json) with no alias at its previous file name. Editor associations that still point at the file retired by [ADR-0039](../../adrs/0039-rules-name-authored-guidance-source.md) must switch to `https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/rule-frontmatter.schema.json`.

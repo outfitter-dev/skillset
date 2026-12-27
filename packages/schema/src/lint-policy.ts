@@ -207,6 +207,7 @@ const parseRules = <R extends PolicyRules>(value: unknown, where: string, regist
 };
 
 const SCOPES = { eval: true, plugin: true, rules: true, skill: true, workspace: true } as const satisfies Record<LintScope, true>;
+export const LINT_SCOPES: readonly string[] = Object.keys(SCOPES);
 
 /** A namespace is never a scope, so a package rule cannot take a built-in rule's name. */
 export const parseNamespace = (namespace: unknown, where: string): string => {
@@ -219,8 +220,8 @@ export const parseNamespace = (namespace: unknown, where: string): string => {
   return namespace;
 };
 
-const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
-const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+export const PACKAGE_NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
+export const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
 
 /**
  * The packages a policy declares. They are read on their own, because the
@@ -241,10 +242,10 @@ export const parseLintPackageRefs = (input: unknown): ParsedLintPolicy["packages
       return [namespace, value];
     }
     const { name, version } = checkKeys(value, where, ["name", "version"]);
-    if (typeof name !== "string" || !PACKAGE_NAME.test(name)) {
+    if (typeof name !== "string" || !PACKAGE_NAME_PATTERN.test(name)) {
       throw new LintPolicyError(`${where}.name must be a package name, such as team-lint-rules or @team/lint-rules`);
     }
-    if (typeof version !== "string" || !EXACT_VERSION.test(version)) {
+    if (typeof version !== "string" || !EXACT_VERSION_PATTERN.test(version)) {
       throw new LintPolicyError(`${where}.version must be one exact version, such as 1.2.0; a range or tag does not say which rules apply`);
     }
     return [namespace, { name, version }];

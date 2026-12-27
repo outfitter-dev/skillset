@@ -23,6 +23,20 @@ overrides:
 
 A policy is data. Skillset doesn't run, download, or install anything to read one, or to read a [package](#packages) it declares. It doesn't read TypeScript or JavaScript policies, or the `.yml` spelling, and says so when it finds one at the root.
 
+### Complete Names in an Editor
+
+An editor that uses the YAML language server, such as VS Code with the YAML extension, can complete rule names, options, and presets, and mark a mistyped one. Put this comment on the first line of a policy:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/outfitter-dev/skillset/main/docs/reference/schemas/0.1.0/lint-policy.schema.json
+version: 1
+extends: [strict]
+```
+
+For a [package](#write-a-package), use `lint-package.schema.json` at the same address. Skillset ignores the comment. A JSON file has no place for it, and a `$schema` key is an error, so associate `skillset.lint.json` with the schema in your editor's settings, such as `json.schemas` in VS Code.
+
+The schema accepts any `<namespace>/<name>` that isn't a built-in scope, because it can't see which packages you declare. Skillset itself still decides what is valid, so run `skillset check --only lint` too. The [schema reference](../reference/schemas/README.md) links both files.
+
 To go from a first rule to a shared policy step by step, follow [Adopt Lint Rules](../guides/lint-adoption.md). This page is the reference.
 
 ## Rules

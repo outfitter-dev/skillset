@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { LintHeading, LintObservation } from "../lint-facts";
 import { describeLintWhen, evaluateLintWhen, LINT_WHEN_LIMITS, parseLintWhen, usesMax } from "../lint-when";
 import type { LintWhen, LintWhenLeaf } from "../lint-when";
+import { whenSchemaAccepts } from "./lint-schema-fixture";
 
 type Seen = LintObservation<number | string | readonly LintHeading[]>;
 
@@ -25,6 +26,9 @@ const state = (...input: Parameters<typeof judge>) => judge(...input).state;
 const nest = (depth: number): unknown => depth === 1 ? LONG : { not: nest(depth - 1) };
 const parse = (when: unknown, subject: "plugin" | "skill" | "workspace" = "skill") => parseLintWhen(when, "when", subject);
 
+// The editor schema refuses the same input, except what depends on another part of the file.
+const PARSER_ONLY = ["max below a not", "max deep below a not", "more than four levels", "more than sixteen conditions"];
+
 describe("a when condition", () => {
   test("keeps what is written, and says it in words", () => {
     const when: unknown = {
@@ -35,6 +39,7 @@ describe("a when condition", () => {
       ],
     };
     expect<unknown>(parse(when)).toEqual(when);
+    expect(whenSchemaAccepts.skill(when)).toBe(true);
     expect(describeLintWhen(parse(when))).toBe(
       `bodyCharacters (rendered) > max and (not heading "Usage" at level 2 (source) or license (rendered) is not set) and license (source) = "MIT"`
     );
@@ -42,12 +47,16 @@ describe("a when condition", () => {
     expect(usesMax(parse(LONG))).toBe(false);
     // A fact with one phase needs none, and a workspace has its own facts.
     expect(parse({ fact: "sharedReaderCount", gte: 5 }, "workspace")).toEqual({ fact: "sharedReaderCount", gte: 5, phase: "rendered" });
+    expect(whenSchemaAccepts.workspace({ fact: "sharedReaderCount", gte: 5 })).toBe(true);
   });
 
   test("two ways to write one condition are the same condition", () => {
     const long = parse({ ...LONG, phase: "rendered" });
     expect(parse(LONG)).toEqual(long);
-    for (const when of [{ all: [LONG] }, { any: [LONG] }, { all: [{ any: [LONG] }] }]) expect(parse(when)).toEqual(long);
+    for (const when of [{ all: [LONG] }, { any: [LONG] }, { all: [{ any: [LONG] }] }]) {
+      expect(parse(when)).toEqual(long);
+      expect(whenSchemaAccepts.skill(when)).toBe(true);
+    }
     expect(parse({ not: { all: [LONG] } })).toEqual({ not: long });
   });
 
@@ -99,8 +108,9 @@ describe("a when condition", () => {
     ["an error inside a part", { any: [LONG, { not: { fact: "words", gt: 1 } }] }, `when.any[1].not.fact names "words"`],
     ["more than four levels", nest(LINT_WHEN_LIMITS.depth + 1), "when.not.not.not.not is nested more than 4 deep; split the rule"],
     ["more than sixteen conditions", { all: Array.from({ length: LINT_WHEN_LIMITS.nodes }, () => LONG) }, "when has more than 16 parts, counting each all, any and not; split the rule"],
-  ])("%s is an error", (_name, when, message, subject = "skill") => {
+  ])("%s is an error", (name, when, message, subject = "skill") => {
     expect(() => parse(when, subject)).toThrow(message);
+    expect(whenSchemaAccepts[subject](when)).toBe(PARSER_ONLY.includes(name));
   });
 
   test("the largest condition allowed is accepted", () => {
