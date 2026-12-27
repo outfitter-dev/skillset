@@ -22,15 +22,40 @@ skillset release apply
 skillset release apply --yes
 ```
 
-`plan` and an unconfirmed `apply` write nothing. The plan shows selected pending reasons, ignored audit entries, release scopes, version changes, and source hashes. Confirmed apply consumes all eligible pending reasons; release commands reject output-kind `--only` because scoped release selection does not exist.
+`plan` and an unconfirmed `apply` write nothing. The plan shows selected pending reasons, ignored audit entries, release scopes, version changes, and source hashes. Without source units, confirmed apply consumes all eligible pending reasons. Release commands reject `--only`, which selects output kinds, not source units.
 
 The [publishing guide](../../guides/publishing.md) owns the end-to-end workflow. The generated [`release` reference](../cli/release.md) owns exact command syntax.
+
+## Release Selected Source Units
+
+Name one or more source units to release only their pending reasons:
+
+```bash
+skillset release plan plugin:tools
+skillset release apply plugin:tools skill:demo --yes
+```
+
+A selected plugin covers its members. A selected member releases its whole plugin, because every member change also bumps the plugin version. An unknown source unit fails as it does in `change add`.
+
+The plan sorts pending reasons into three groups, in text and in the `selection` object of `--json`:
+
+| Group | Rule | At apply |
+| --- | --- | --- |
+| Consumed | Every scope is in the selection | Released |
+| Stays pending | No scope is in the selection | Its file, evidence, version, and baseline stay as they are |
+| Spans the selection | Some scopes are in and some are out, or the release would change a version or baseline the reason builds on | Apply refuses, writes nothing, and exits nonzero |
+
+For a reason with scopes on both sides, add the other units to the selection, or record each side with its own `skillset change add` and delete the original pending Markdown file. The second case arises when a pending unit inherits the root version and you release only `config:root`, or when a pending reason moved a skill out of a plugin you release. Add its units to the selection, or release everything together.
+
+Problems outside the selection, such as stale evidence or a source change without a reason, are warnings and do not block. The same problems inside the selection still do. Releasing the remaining reasons later gives the versions and changelog entries that one full release would have given.
+
+The release record in `releases.jsonl` and the `release.applied` ledger event store the released units as `selection`. A full release has no `selection`. `skillset release amend` prints it.
 
 ## What Apply Writes
 
 A confirmed release with at least one entry to apply:
 
-- folds pending event files from `.skillset/changes/events/` into `.skillset/changes/ledger.jsonl` and removes them;
+- folds pending event files from `.skillset/changes/events/` into `.skillset/changes/ledger.jsonl` and removes them, including the events of reasons that stay pending;
 - appends `release.applied` evidence to `.skillset/changes/ledger.jsonl`;
 - moves applied reasons into append-only history and appends release records;
 - advances source-unit version authority and records deletion tombstones;
@@ -59,7 +84,8 @@ Amendments append evidence and leave original history auditable. Rebuild after t
 | Stale source evidence | Apply refuses | Run `change check` and review `change refresh` |
 | Invalid or corrupt release state | Validation fails before output writes | Repair source-side state from trusted ledger/history evidence |
 | Generated changelog was edited | Output checks refuse to treat it as source | Use the correction table above |
-| `--only` is supplied | Command rejects it | Apply the complete release or defer it |
+| A pending reason spans the selected source units | Apply refuses before any write | Add the units the plan names, or split the reason |
+| `--only` is supplied | Command rejects it | Name [source units](#release-selected-source-units) instead |
 | Output collision or target-side edit | Build safety creates a backup or refuses | Follow [Output Safety](output-safety.md) |
 
 An ignored change stays auditable but contributes no version bump or changelog entry. Its source hash is still recorded at apply so status does not repeatedly report the dispositioned edit.

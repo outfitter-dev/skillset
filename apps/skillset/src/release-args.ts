@@ -1,6 +1,6 @@
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 
-import { readChangeBump, setChangeReason } from "./change-args";
+import { readChangeBump, readChangeScopes, setChangeReason } from "./change-args";
 import type { ChangeReasonInput } from "./change-workflow";
 import { assertBooleanOption, CliArgReader } from "./cli-arg-reader";
 import {
@@ -41,11 +41,19 @@ export const parseReleaseCommandRequest = (
   let jsonOutput = false;
   let reconcileChoice: "output" | "source" | undefined;
   let releaseReason: ChangeReasonInput | undefined;
+  let releaseUnits: readonly string[] | undefined;
   let rootPath: string | undefined;
   let scopes: SkillsetOptions["scopes"];
   let yes = false;
   const reader = new CliArgReader(args, index);
+  const selectsUnits =
+    releaseSubcommand === "apply" || releaseSubcommand === "plan";
   while (!reader.done) {
+    const unit = selectsUnits ? reader.readOptionalPositional() : undefined;
+    if (unit !== undefined) {
+      releaseUnits = [...(releaseUnits ?? []), ...readChangeScopes(unit)];
+      continue;
+    }
     const option = reader.readOption();
     if (option === undefined) break;
     switch (option.flag) {
@@ -191,6 +199,7 @@ export const parseReleaseCommandRequest = (
     releaseReason,
     releaseRef,
     releaseSubcommand,
+    releaseUnits,
     rootPath: resolveCliRoot(context, rootPath),
     yes,
   };

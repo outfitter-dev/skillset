@@ -173,6 +173,7 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
       releaseReason: { kind: "stdin" },
       releaseRef: "second",
       releaseSubcommand: "amend",
+      releaseUnits: undefined,
       rootPath: "/workspace/repo/nested",
       yes: false,
     });
@@ -187,6 +188,24 @@ describe("SET-303 lifecycle and recovery route parsers", () => {
       releaseSubcommand: "apply",
       yes: true,
     });
+  });
+
+  test("SET-929: release plan and apply take source units anywhere among options", () => {
+    expect(
+      parseReleaseCommandRequest(
+        ["release", "apply", "plugin:a,skill:b", "--yes", "rule:c"],
+        CONTEXT
+      )
+    ).toMatchObject({
+      releaseUnits: ["plugin:a", "skill:b", "rule:c"],
+      yes: true,
+    });
+    expect(
+      parseReleaseCommandRequest(["release", "plan"], CONTEXT).releaseUnits
+    ).toBeUndefined();
+    expect(() =>
+      parseReleaseCommandRequest(["release", "audit", "plugin:a"], CONTEXT)
+    ).toThrow("unknown option plugin:a");
   });
 
   test("recovery routes own required paths, choices, and confirmation", () => {

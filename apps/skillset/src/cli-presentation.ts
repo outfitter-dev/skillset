@@ -360,7 +360,7 @@ const PRESENTATION = {
   "release apply": {
     group: "Changes",
     summary: "Apply a planned release.",
-    synopses: ["release apply [--yes] [--json] [--root <path>]"],
+    synopses: ["release apply [<source-unit>...] [--yes] [--json] [--root <path>]"],
   },
   "release audit": {
     group: "Changes",
@@ -370,7 +370,7 @@ const PRESENTATION = {
   "release plan": {
     group: "Changes",
     summary: "Plan versions and changelog updates.",
-    synopses: ["release plan [--json] [--root <path>]"],
+    synopses: ["release plan [<source-unit>...] [--json] [--root <path>]"],
   },
   "report show": {
     commandSummary: "Inspect immutable operational reports.",

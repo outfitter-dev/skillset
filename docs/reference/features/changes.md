@@ -27,7 +27,7 @@ skillset change add \
 
 The Markdown body is the authored reason. Readable directives such as `Bump:`, `Group:`, and `Scope:` preserve the chosen release impact and selection. A line that starts with `Bump:`, `Group:`, `Ignored:`, `Scope:`, or `Scopes:` is always read as a directive, so `change add`, `change reason`, and `change migrate` refuse a reason that contains one. Skillset derives ids, source hashes, and coverage into the change ledger instead of requiring hand-authored frontmatter. Each command that records ledger events writes them to one new pending file under `.skillset/changes/events/`; `skillset release apply` folds pending files into `.skillset/changes/ledger.jsonl`.
 
-Ids are twelve lowercase hexadecimal characters. CLI references use `@<prefix>` with a minimum of six characters and must be unambiguous. A group is a filtering/reporting aid, not a release boundary.
+Ids are twelve lowercase hexadecimal characters. CLI references use `@<prefix>` with a minimum of six characters and must be unambiguous. A group is a filtering/reporting aid, not a release boundary; to release part of the pending work, [select source units](releases.md#release-selected-source-units).
 
 The generated [`change` reference](../cli/change.md) owns exact options. The [publishing guide](../../guides/publishing.md) shows the normal change-to-release workflow.
 
@@ -62,7 +62,7 @@ Refresh previews by default and appends coverage events only with `--yes`. It do
 | Correct applied change wording | `skillset change amend @a1b2c3 --reason "…"` | Appends an amendment; original history remains |
 | Correct release-event notes | `skillset release amend @a1b2c3 --reason "…"` | Appends release amendment evidence |
 
-An ignored reason remains visible but contributes no bump or changelog entry. Applying a release records its current source hash so status does not repeatedly report the intentionally ignored edit.
+An ignored reason remains visible but contributes no bump or changelog entry. Applying a release that covers it records its current source hash so status does not repeatedly report the intentionally ignored edit.
 
 ## Legacy Pending Entries
 

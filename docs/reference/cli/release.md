@@ -36,7 +36,7 @@ Apply a planned release.
 ### Usage
 
 ```text
-skillset release apply [--yes] [--json] [--root <path>]
+skillset release apply [<source-unit>...] [--yes] [--json] [--root <path>]
 ```
 
 ### Options
@@ -71,7 +71,7 @@ Plan versions and changelog updates.
 ### Usage
 
 ```text
-skillset release plan [--json] [--root <path>]
+skillset release plan [<source-unit>...] [--json] [--root <path>]
 ```
 
 ### Options
