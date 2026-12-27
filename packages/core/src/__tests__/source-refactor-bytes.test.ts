@@ -125,11 +125,7 @@ describe("source refactor placeholders only an entry fills in", () => {
     const plan = await planSourceRefactor({ ...FOLD, rootPath: await workshop({ [WHEEL]: wheel(steps) }) });
     expect(plan.refusals.map(({ code }) => code)).toEqual(["skill-syntax"]);
     expect(plan.refusals[0]?.message).toBe(
-      `${WHEEL} has $ARGUMENTS on line 8, $1 on line 8, !\`git status\` on line 10, \${CLAUDE_SKILL_DIR} on line 12; Claude fills these in only in a skill's own SKILL.md, so in a reference file they would stay as written. Reword those steps so they need no placeholder first`
-    );
-    // Not at the start of a line, so the recognizer does not classify it: a person is told, and nothing is assumed.
-    expect(plan.tasks).toContain(
-      `${WHEEL} has !\`git log\` on line 12, inside a line; it is not established whether Claude runs a command written there, so check that the step reads the same in a reference file`
+      `${WHEEL} has $ARGUMENTS on line 8, $1 on line 8, !\`git status\` on line 10, !\`git log\` on line 12, \${CLAUDE_SKILL_DIR} on line 12; Claude fills these in or runs them only in a skill's own SKILL.md, so in a reference file they would stay as written. Reword those steps so they need no placeholder and no command first`
     );
   });
 

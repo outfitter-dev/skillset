@@ -2093,16 +2093,24 @@ async function removeEmptyOperationAncestors(
     ...prepared.moves.map((move) => nodePath.dirname(move.from.absolute)),
     ...prepared.deletes.map((entry) => nodePath.dirname(entry.path.absolute)),
   ].toSorted((left, right) => right.length - left.length);
-  const visited = new Set<string>();
+  // Only a directory that is gone is settled. One that still held a sibling
+  // is tried again once that sibling's own files have left, so a directory
+  // emptied through several children is removed with the last of them.
+  // `rmdir` removes an empty directory and nothing else.
+  const gone = new Set<string>();
   for (const candidate of candidates) {
     let current = candidate;
     while (isPathInside(state.workspaceRoot, current)) {
-      if (visited.has(current)) break;
-      visited.add(current);
+      if (gone.has(current)) {
+        current = nodePath.dirname(current);
+        continue;
+      }
       try {
         await rmdir(current);
+        gone.add(current);
       } catch (error) {
         if (isMissing(error)) {
+          gone.add(current);
           current = nodePath.dirname(current);
           continue;
         }

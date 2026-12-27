@@ -44,17 +44,18 @@ A fold makes the menu shorter and the route longer. Whether that is a better col
 
 ## What Stays a Task
 
-The planner rewrites what the [move and rename machinery](skills.md) already rewrites: marked path references and structured fields. It also rewrites a Markdown link destination, in a file the plan moves, when the build's Markdown parser reads it as a link that resolves exactly to a file the plan moves. An inline link, an image and a reference definition are rewritten, and a query or fragment is kept. The same text in a code span, a code fence or plain prose is not a link and is left as written. It never edits prose. These are listed as tasks instead:
+The planner rewrites what the [move and rename machinery](skills.md) already rewrites: marked path references and structured fields. It also rewrites a Markdown link destination, in a file the plan moves, when the build's Markdown parser reads it as a link that resolves exactly to a file the plan moves. An inline link, an image and a reference definition are rewritten, a query or fragment is kept, and a destination written with a leading `./` keeps it. The same text in a code span, a code fence, an escaped bracket such as `\[text](path)`, an HTML comment, an HTML block or plain prose is not a link and is left as written. A fold moves no declared [resource](resources.md): a link to a resource that both skills declare from the same file to the same place is rewritten to the destination's own copy. It never edits prose. These are listed as tasks instead:
 
 - Text in the destination that says when to read the playbook. The description the fold removes is quoted, so its wording is not lost.
 - Whether the destination's description should name what the folded skill handled.
 - A plain mention of the folded skill in another document.
 - A plain mention of a moved file by its old path, or of a moved directory such as `references/` or `cd scripts`, in the entry or in any companion. Each task names the document that holds the mention.
-- For an extract, a mention in the playbook or its companions of a file that stays in the host skill, and a mention in the host's remaining documents of a file that leaves.
+- For an extract, a mention in the playbook or its companions of a file that stays in the host skill, of a file the host gets from its `resources`, or of the host's entry as `../SKILL.md`, and a mention in the host's remaining documents of a file that leaves. A bare `SKILL.md` is not listed, because it is as likely the new skill's own.
 - Tool grants the destination lacks. The plan adds none.
 - Tool grants the destination has and the moved text did not. Its steps run with them after the change.
 - A target that renders the destination and not the folded skill, where the moved text becomes reachable for the first time, and a target that renders the folded skill and not the destination, where the moved text becomes unreachable.
-- A command placeholder such as ``!`git log` `` inside a line. Only a placeholder at the start of a line is recognized, so this one is listed for a person to judge.
+- A positional placeholder past the first argument, such as `$2`, which is as likely an amount of money.
+- A fence line such as `` ```! `` that the Markdown parser reads as the text of another code block. The plan does not refuse it, and says so.
 - Activation probes that expect the folded skill.
 - Frontmatter of the folded skill other than `name` and `description`, which a reference file cannot carry and the fold drops. Comments in that frontmatter are dropped with it, and each is quoted.
 - A file the plan rewrites whose permission bits are neither `644` nor `755`. A rewritten file keeps whether it can be executed and no other bit. A file that is only moved keeps its mode.
@@ -63,7 +64,7 @@ The planner rewrites what the [move and rename machinery](skills.md) already rew
 
 ## What Is Refused
 
-A refused plan still shows every part it could work out, exits with status 1, and cannot be written by any digest. Clear the cause and plan again.
+A refused plan still shows every part it could work out, exits with status 1, and cannot be written by any digest. A write given the digest of a refused plan stops with `plan is refused` and lists each cause. Clear the cause and plan again.
 
 | Code | Cause |
 | --- | --- |
@@ -71,16 +72,18 @@ A refused plan still shows every part it could work out, exits with status 1, an
 | `evaluations` | The folded skill owns eval cases. Move them to the destination or retire them first. |
 | `resources` | The folded skill declares a resource the destination does not declare from the same source file to the same place. Two skills that declare the same file to the same place fold without a refusal. |
 | `plugin-reference` | A file that moves to another plugin, or out of every plugin, holds a `plugin:` reference or partial. The same name would be read from another plugin, or from none. |
-| `link` | A Markdown link the move would break and the planner does not rewrite: a link to a moved file in a form it cannot rewrite, a link to a directory of moved files, an extracted playbook's link to a file that stays in the host, or a remaining host document's link to a file that leaves. |
-| `skill-syntax` | The entry has `$ARGUMENTS`, a positional `$1`, a `${CLAUDE_*}` substitution or a line that starts with ``!`command` ``. Claude fills these in only in a skill's own `SKILL.md`, so a fold would leave them as plain text and an extract would start to fill them in. The match is lexical, as in the import report, and includes code fences. |
+| `link` | A Markdown link the move would break and the planner does not rewrite: a link to a moved file in a form it cannot rewrite, a link to a directory of moved files, a link to a resource the folded skill declares and the destination does not declare from the same file to the same place, an extracted playbook's link to a file that stays in the host, or a remaining host document's link to a file that leaves. |
+| `skill-syntax` | The entry has `$ARGUMENTS`, a positional `$0` or `$1`, a `$name` that its `arguments` field declares, a `${CLAUDE_*}` substitution, a command written as ``!`command` `` anywhere in a line, or a fenced code block whose info string starts with `!`. Claude fills these in or runs them only in a skill's own `SKILL.md`, so a fold would leave them as plain text and an extract would start to fill them in or run them. The fenced block is found by the Markdown parser, so a tilde fence, a longer fence and an indented fence count. The rest is matched lexically, as in the import report, and includes code fences. |
+| `preprocessing` | The folded skill sets `skillset.preprocess: false` and its body has a [preprocessing](../source/preprocessing.md) token: a partial, a marked link, a Skillset variable, or a triple-brace escape of one. A reference file has no frontmatter, so the build would expand what is literal text today. A companion keeps its own frontmatter and is not affected, and a host that turns preprocessing off does not govern its playbooks, so an extract has no such hold. |
+| `location-variable` | A Markdown document the plan moves has `{{parent.dir}}`, `{{parent.tree}}`, `{{skillset.source_path}}` or `{{skillset.source_dir}}`, or `{{parent.name}}` when the name of its directory changes. The build fills these in from where the file is, so the same text would render differently after the move. It is refused instead of listed, because a task would let a write change rendered text that no part of the plan shows. An escaped `{{{...}}}`, `{{skillset.source_root}}` and a document with preprocessing off are not matched. |
 | `live-reference` | The folded body has a live reference token. A playbook is not known to expand it the same way. |
 | `agent-reference` | An agent lists the folded skill. A reference cannot be listed. |
 | `config-reference` | Workspace or plugin config names the folded skill's selector, such as a distribution source or a `plugins.internal_use` selection. |
 | `pending-change` | A pending change entry names the folded skill. |
 | `explicit-only` | The change would let a model reach text a person held back. A fold is refused when, on any target, only a person can invoke the folded skill and a model is offered the destination. It is also refused when only a person can invoke the folded skill somewhere and a model is offered the destination on a target that does not render the folded skill. An extract out of a skill only a person can invoke is refused. |
-| `denied-tools` | The old home of the content denies a tool that its new home does not. Denials are compared as written. An extract out of a skill with a denial is refused, because the plan writes a skill with none. |
+| `denied-tools` | The old home of the content denies a tool that its new home does not. Denials are compared as written. An extract out of a skill with a denial is refused, because the plan writes a skill with none. Where Claude does not render the old home, its denial is read from source, `tools.claude.deny` and portable keys such as `shell: false` alike, and the plan is refused when Claude renders the new home without it. |
 | `generated-output` | Generated output is not current, so the plan cannot tell its own effects from a pending rebuild. Run `skillset build` first. |
-| `isolated-compile` | The change did not compile in the disposable workspace. |
+| `isolated-compile` | The change did not compile in the disposable workspace. A path in the message is shown from the workspace root, so the same failure gives the same digest every time. |
 
 Some requests have no plan at all and fail with a message: a source or destination outside the source tree or the workspace, a path that crosses a symbolic link, a link inside the folded skill, a destination that already exists, a fold whose destination skill already has a `references/<name>/` directory, a draft or a skill with a paired draft, a fold of a skill into itself, a playbook that opens with a frontmatter fence, an entry that starts with a byte order mark or is not valid UTF-8, a text document that is not valid UTF-8 and would have to be rewritten, an extract without a one-line description, and an extract to a name whose release history belongs to an earlier skill.
 
@@ -120,7 +123,7 @@ Running the same command again after a write does nothing: when the source is ab
 
 ## Fold Then Extract
 
-An extract after a fold, with the original description, returns the same directory layout, the same companion files byte for byte, and the same `SKILL.md` body. It does not restore:
+An extract after a fold, with the original description, returns the same directory layout, the same companion files byte for byte, and the same `SKILL.md` body, with each rewritten link destination as it was written, a leading `./` included. A fold removes every directory it empties, in source and in generated output, so the same fold run again is a no-op. It does not restore:
 
 - Any frontmatter field other than `name` and `description`: tool grants, invocation limits, resources, and so on.
 - The description itself, unless you pass the same text.
@@ -156,6 +159,7 @@ Each of these should keep the rules the two existing refactors follow: authored 
 - One refactor per plan. Two folds are two previews and two writes.
 - The folded skill's body is moved as written, byte for byte, with the line endings it has. An extract writes its frontmatter with the playbook's line endings. Headings are not renumbered, and no text is rewritten other than marked references and the Markdown link destinations described above.
 - Denials are compared as written. A destination that denies the same tool under another spelling is still refused.
+- A `{{this.*}}` variable in a folded body reads frontmatter the fold drops. The build then fails on the missing field, and the plan is refused as `isolated-compile` with that message.
 - A link is followed only inside the files the plan moves and the host skill. A link from an unrelated document to a moved file is not found by the planner; the build refuses a bundle link that resolves to a missing file.
 - The replay mapping names skills by id, as the route comparison does. Two plugins with a skill of the same id cannot be told apart in it.
 - Two edits made after the plan inside the write are not detected, in the time between that plan and the end of the transaction, which is one verification of generated output and the file operations. A source file the plan neither moves nor writes, other than the destination's `SKILL.md`, is left as edited, and the generated files written then describe the source as it was planned, so the next `skillset check` reports them stale. A generated file edited by hand in that time is overwritten, as any build would overwrite it.

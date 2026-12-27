@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { verifySkillsetResult } from "./build";
 import { countCharacters, observeWorkspace } from "./lint-facts";
 import { loadBuildGraph } from "./resolver";
-import { deniedToolRefusals, explicitOnlyRefusals, permissionChanges, permissionTasks } from "./source-refactor-access";
+import { deniedToolRefusals, explicitOnlyRefusals, permissionChanges, permissionTasks, sourceDenialRefusals } from "./source-refactor-access";
 import { foldedSkillRefusals, skillSyntaxRefusals, skillSyntaxTasks } from "./source-refactor-carried";
 import { refactorAlternatives, refactorEvaluations, refactorRationale, refactorReplay } from "./source-refactor-describe";
 import { planRefactorDocuments } from "./source-refactor-documents";
@@ -16,6 +16,7 @@ import { readRefactorEntry } from "./source-refactor-entry";
 import { retainedHistoryPath } from "./source-refactor-holds";
 import { compileInIsolation } from "./source-refactor-isolation";
 import { contextTradeoffs, directEntryLosses, skillViews, type RouteViews } from "./source-refactor-observe";
+import { disabledPreprocessingRefusals } from "./source-refactor-preprocess";
 import { refactorTasks } from "./source-refactor-tasks";
 import { SourceRefactorPlanError } from "./source-refactor-types";
 import type {
@@ -121,8 +122,10 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
     ...documents.refusals,
     ...(await foldedSkillRefusals(rootPath, graph, endpoints)),
     ...skillSyntaxRefusals(rootPath, endpoints, entry),
+    ...disabledPreprocessingRefusals(rootPath, endpoints, entry),
     ...explicitOnlyRefusals(names, entryBefore, hostBefore),
     ...deniedToolRefusals(names, permissions),
+    ...sourceDenialRefusals(names, endpoints.skill ?? endpoints.host, views),
     ...(current.ok ? [] : [{
       code: "generated-output" as const,
       message: `generated output is not current, so the plan cannot tell its own effects from a pending rebuild; run \`skillset build\` first:\n${current.data.failures.join("\n")}`,

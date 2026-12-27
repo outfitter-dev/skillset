@@ -3,6 +3,8 @@
 import { compareStrings } from "./path";
 import { byTarget, targetsOf, type RouteViews, type SkillView } from "./source-refactor-observe";
 import type { SourceRefactorKind, SourceRefactorPermission, SourceRefactorRefusal } from "./source-refactor-types";
+import { readClaudeNativeToolRules } from "./skill-policy";
+import type { SourceSkill } from "./types";
 
 const lacking = (wanted: readonly string[], held: readonly string[]): readonly string[] => {
   const have = new Set(held);
@@ -82,6 +84,31 @@ export function deniedToolRefusals({ host, operation, skill }: AccessNames, perm
       ? `on ${target}, ${skill} denies ${lostDenials.join(", ")} and ${host} does not; the fold would let the moved steps use tools a person denied, so add the same denial to ${host} first`
       : `on ${target}, ${host} denies ${lostDenials.join(", ")}, and the plan writes an extracted skill with no denial; create the skill by hand with the denial, or remove it from ${host} first`,
   }));
+}
+
+/**
+ * A denial the old home declares for a target that does not render it. The
+ * comparison of rendered output never sees it, so it is read from source:
+ * `tools.claude.deny` and the portable keys that lower to a Claude denial,
+ * such as `shell: false`. Claude is the only target that removes a tool.
+ * The plan is refused when the new home renders there without the denial.
+ */
+export function sourceDenialRefusals(
+  { host, operation, skill }: AccessNames,
+  old: SourceSkill,
+  views: Pick<RouteViews, "entry" | "hostBefore">
+): readonly SourceRefactorRefusal[] {
+  const [before, after] = operation === "fold" ? [views.entry, views.hostBefore] : [views.hostBefore, views.entry];
+  const home = byTarget(after, "claude");
+  if (byTarget(before, "claude") !== undefined || home === undefined) return [];
+  const declared = readClaudeNativeToolRules(old.frontmatter, old.targets.claude.options, old.sourcePath).deny;
+  const lost = [...new Set(declared)].filter((denial) => !home.denials.includes(denial)).toSorted(compareStrings);
+  if (lost.length === 0) return [];
+  const [from, to] = operation === "fold" ? [skill, host] : [host, skill];
+  return [{
+    code: "denied-tools",
+    message: `${from} is not rendered on claude, and its source denies ${lost.join(", ")} there; ${to} is rendered on claude without that denial, so the ${operation} would let the moved steps use tools a person denied. ${operation === "fold" ? `Add the same denial to ${to}` : "Create the skill by hand with the denial"}, or remove it from ${from} first`,
+  }];
 }
 
 /** What a change in reach or in tools leaves a person to check. */

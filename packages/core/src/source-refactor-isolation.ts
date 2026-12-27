@@ -41,6 +41,7 @@ export async function compileInIsolation(
   testHooks: { readonly afterBuild?: (shadowRoot: string) => Promise<void> } = {}
 ): Promise<IsolatedCompile> {
   let after: IsolatedCompile["after"];
+  let shadow: string | undefined;
   let isolation: SourceRefactorIsolation | undefined;
   try {
     const generatedOperations = await planSourceMutationGeneratedEffects(
@@ -62,6 +63,7 @@ export async function compileInIsolation(
           };
         },
         afterSource: async (shadowRoot) => {
+          shadow = shadowRoot;
           const shadowGraph = await loadBuildGraph(shadowRoot);
           after = { graph: shadowGraph, observation: await observeWorkspace(shadowGraph) };
         },
@@ -71,8 +73,22 @@ export async function compileInIsolation(
   } catch (error) {
     return {
       ...(after === undefined ? {} : { after }),
-      failure: `the change did not compile in a disposable workspace: ${error instanceof Error ? error.message : String(error)}`,
+      failure: `the change did not compile in a disposable workspace: ${withoutShadowRoot(error instanceof Error ? error.message : String(error), shadow)}`,
       generatedOperations: [],
     };
   }
+}
+
+/**
+ * The disposable workspace has a random name. A message that carried it would
+ * give every plan of the same workspace another digest, so a path inside it
+ * is shown from the workspace root, as every other path of a plan is.
+ */
+const SHADOW_NAME = String.raw`(?:[^\s"'\x60]*[\\/])?skillset-source-rename-[\w-]+`;
+const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+
+function withoutShadowRoot(message: string, shadowRoot: string | undefined): string {
+  const strip = (text: string, root: string): string =>
+    text.replaceAll(new RegExp(String.raw`${root}(?:[\\/]+(?=\S))?`, "gu"), (found) => (/[\\/]$/u.test(found) ? "" : "the disposable workspace"));
+  return strip(shadowRoot === undefined ? message : strip(message, escaped(shadowRoot)), SHADOW_NAME);
 }

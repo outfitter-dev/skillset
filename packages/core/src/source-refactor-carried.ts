@@ -3,7 +3,7 @@
 import { compareStrings } from "./path";
 import { rewritePreprocessReferences } from "./preprocess";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
-import { skillOnlySyntax, unclassifiedCommandText, type RefactorEntry } from "./source-refactor-entry";
+import { skillOnlySyntax, unsettledSyntax, type RefactorEntry } from "./source-refactor-entry";
 import type { SourceRefactorRefusal } from "./source-refactor-types";
 import { display, pluginForPath } from "./source-rename-paths";
 import type { BuildGraph, JsonRecord, SourceResource } from "./types";
@@ -91,7 +91,7 @@ export async function pluginReferenceRefusals(
   return refusals;
 }
 
-function safeMarkdown(text: string, path: string): { readonly body: string; readonly frontmatter: JsonRecord } {
+export function safeMarkdown(text: string, path: string): { readonly body: string; readonly frontmatter: JsonRecord } {
   try {
     return parseMarkdown(text, path);
   } catch {
@@ -99,7 +99,7 @@ function safeMarkdown(text: string, path: string): { readonly body: string; read
   }
 }
 
-/** Placeholders a target fills in only where the text is a skill's own entry. */
+/** Placeholders and commands a target fills in or runs only where the text is a skill's own entry. */
 export function skillSyntaxRefusals(rootPath: string, endpoints: RefactorEndpoints, entry: RefactorEntry): readonly SourceRefactorRefusal[] {
   const found = skillOnlySyntax(entry);
   if (found.length === 0) return [];
@@ -108,15 +108,17 @@ export function skillSyntaxRefusals(rootPath: string, endpoints: RefactorEndpoin
   return [{
     code: "skill-syntax",
     message: endpoints.operation === "fold"
-      ? `${shown} has ${listed}; Claude fills these in only in a skill's own SKILL.md, so in a reference file they would stay as written. Reword those steps so they need no placeholder first`
+      ? `${shown} has ${listed}; Claude fills these in or runs them only in a skill's own SKILL.md, so in a reference file they would stay as written. Reword those steps so they need no placeholder and no command first`
       : `${shown} has ${listed}; in a reference file these are plain text, and Claude would fill them in or run them once the file is a SKILL.md. Reword them first`,
   }];
 }
 
-/** Command text the recognizer leaves unclassified, for a person to judge. */
+/** Text nothing establishes a reading for, listed for a person to judge. */
 export function skillSyntaxTasks(rootPath: string, endpoints: RefactorEndpoints, entry: RefactorEntry): readonly string[] {
   const shown = display(rootPath, endpoints.files.find(({ role }) => role === "entry")?.from ?? endpoints.playbookPath);
-  return unclassifiedCommandText(entry).map(({ line, text }) =>
-    `${shown} has ${text} on line ${line}, inside a line; it is not established whether Claude runs a command written there, so check that the step reads the same ${endpoints.operation === "fold" ? "in a reference file" : "in a SKILL.md"}`
+  const home = endpoints.operation === "fold" ? "a reference file, where Claude fills nothing in" : "a SKILL.md, where Claude fills in a positional argument";
+  return unsettledSyntax(entry).map(({ kind, line, text }) => kind === "positional"
+    ? `${shown} has ${text} on line ${line}, which is a positional argument or an amount of money; check that the step reads the same in ${home}`
+    : `${shown} has ${text} on line ${line}, inside another code block; the Markdown parser reads it as that block's text, so the plan does not refuse it. Check that Claude does not run it ${endpoints.operation === "fold" ? "today" : "once the file is a SKILL.md"}`
   );
 }

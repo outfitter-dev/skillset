@@ -12,6 +12,7 @@ import { inputOf, readSourceText, type RefactorEntry, type SourceText } from "./
 import { planRefactorRewrites } from "./source-refactor-holds";
 import { planRefactorLinks, type RefactorLinkDocument } from "./source-refactor-links";
 import { droppedTasks, mentionTasks, modeTasks } from "./source-refactor-mentions";
+import { locationVariableRefusals } from "./source-refactor-preprocess";
 import type { SourceRefactorInput, SourceRefactorLinkRewrite, SourceRefactorRefusal } from "./source-refactor-types";
 import { display } from "./source-rename-paths";
 import type { SourceMutationOperation } from "./source-rename-types";
@@ -114,6 +115,8 @@ export async function planRefactorDocuments(
   const hostPath = display(rootPath, endpoints.host.sourcePath);
   const hostWritten = updates.some((operation) => "path" in operation && operation.path === hostPath);
 
+  // The body of a folded entry is read under the frontmatter it had.
+  const preprocessed = movedMarkdown.map(({ from, text, to }) => ({ from, ...(from === entryFile.from ? { frontmatter: entry.frontmatter } : {}), text, to }));
   const mentionDocument = (from: string, text: string) => ({ from, text: links.residues.get(from) ?? text });
   return {
     inputs,
@@ -126,12 +129,8 @@ export async function planRefactorDocuments(
     refusals: [
       ...rewrites.refusals,
       ...links.refusals,
-      ...(await pluginReferenceRefusals(rootPath, graph, endpoints, movedMarkdown.map(({ from, text }) => ({
-        from,
-        // The body of a folded entry is read under the frontmatter it had.
-        ...(from === entryFile.from ? { frontmatter: entry.frontmatter } : {}),
-        text,
-      })))),
+      ...(await pluginReferenceRefusals(rootPath, graph, endpoints, preprocessed)),
+      ...locationVariableRefusals(rootPath, preprocessed),
     ],
     sourceTreeIdentities,
     tasks: [

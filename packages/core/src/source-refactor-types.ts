@@ -37,8 +37,10 @@ export interface SourceRefactorRefusal {
     | "isolated-compile"
     | "link"
     | "live-reference"
+    | "location-variable"
     | "pending-change"
     | "plugin-reference"
+    | "preprocessing"
     | "resources"
     | "skill-syntax";
   readonly message: string;

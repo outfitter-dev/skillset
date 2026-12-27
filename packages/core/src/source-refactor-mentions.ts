@@ -1,7 +1,7 @@
 /* eslint-disable func-style, no-use-before-define -- Mentions are collected per document in a stable order so the plan is deterministic. */
 /* eslint-disable unicorn/import-style -- Named path helpers keep mention paths concise. */
 
-import { dirname, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { compareStrings, isPathInside } from "./path";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
@@ -76,7 +76,13 @@ export function mentionTasks(
       for (const file of stayingFiles) {
         if (file !== endpoints.host.sourcePath) add(seenFrom(directory, file), false, `which stays in ${endpoints.hostSelector}; the extracted skill does not carry it, so update the mention or copy the file by hand`);
       }
+      // A declared resource is rendered into the host and is no file of its directory, so it is named by where it lands.
+      for (const { kind, targetPath } of endpoints.host.resources) {
+        add(seenFrom(directory, join(hostDir, targetPath)), kind === "directory", `which ${endpoints.hostSelector} gets from its resources; the extracted skill declares none, so declare the resource on it or update the mention by hand`);
+      }
     }
+    // The host's entry is named only by the path that climbs to it. A bare `SKILL.md` is as likely the new skill's own.
+    if (withStaying) add(toPosix(relative(referencesDir, endpoints.host.sourcePath)), false, `which is the entry of ${endpoints.hostSelector} and stays; the extracted skill cannot reach it, so update the mention by hand`);
     // The longest path is looked for first and taken out, so a path is not also counted as its own tail or its own directory.
     return [...mentions.values()].toSorted((left, right) =>
       Number(left.isDirectory) - Number(right.isDirectory) || right.text.length - left.text.length || compareStrings(left.text, right.text)

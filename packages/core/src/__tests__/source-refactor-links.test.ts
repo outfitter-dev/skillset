@@ -36,24 +36,26 @@ describe("source refactor Markdown links", () => {
     expect(plan.refusals).toEqual([]);
     expect(plan.linkRewrites).toEqual([
       { from: "references/spoke-tension.md", path: FOLD.to, to: "true-wheel/references/spoke-tension.md" },
-      { from: "./references/spoke-tension.md", path: FOLD.to, to: "true-wheel/references/spoke-tension.md" },
+      // A destination written with `./` keeps it.
+      { from: "./references/spoke-tension.md", path: FOLD.to, to: "./true-wheel/references/spoke-tension.md" },
       { from: "../SKILL.md#first-turn", path: companion, to: "../../true-wheel.md#first-turn" },
     ]);
     // A destination the plan rewrote is not also listed as a mention to fix by hand.
     expect(plan.tasks.filter((task) => task.includes("mentions"))).toEqual([]);
 
     await applySourceRefactor({ ...FOLD, reviewed: plan.digest, rootPath: root });
-    expect(await read(root, FOLD.to)).toBe("# True a wheel\n\nRead [the chart](true-wheel/references/spoke-tension.md) first.\n\n[chart]: true-wheel/references/spoke-tension.md\n");
+    expect(await read(root, FOLD.to)).toBe("# True a wheel\n\nRead [the chart](true-wheel/references/spoke-tension.md) first.\n\n[chart]: ./true-wheel/references/spoke-tension.md\n");
     expect(await read(root, companion)).toBe("# Spoke tension\n\nBack to [the steps](../../true-wheel.md#first-turn).\n");
     expect(await read(root, `.claude/skills/tune-gears/references/true-wheel/references/spoke-tension.md`)).toContain("(../../true-wheel.md#first-turn)");
     await expect(verifySkillsetResult(root)).resolves.toMatchObject({ ok: true });
 
     const back = await planSourceRefactor({ ...EXTRACT, rootPath: root });
     expect(back.refusals).toEqual([]);
-    expect(back.linkRewrites.map(({ to }) => to)).toEqual(["references/spoke-tension.md", "references/spoke-tension.md", "../SKILL.md#first-turn"]);
+    expect(back.linkRewrites.map(({ to }) => to)).toEqual(["references/spoke-tension.md", "./references/spoke-tension.md", "../SKILL.md#first-turn"]);
     await applySourceRefactor({ ...EXTRACT, reviewed: back.digest, rootPath: root });
     expect(await read(root, SPOKE)).toBe(LINKED[SPOKE]);
-    expect(await read(root, WHEEL)).toContain("Read [the chart](references/spoke-tension.md) first.\n\n[chart]: references/spoke-tension.md\n");
+    // The extract gives back each destination as the fold was given it, prefix included.
+    expect((await read(root, WHEEL)).endsWith(`\n${LINKED[WHEEL].split("---\n\n")[1]}`)).toBe(true);
     await expect(verifySkillsetResult(root)).resolves.toMatchObject({ ok: true });
   });
 

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 
 import { recognizeTransforms } from "@skillset/transforms";
+import { Parser } from "commonmark";
 import { Lexer } from "yaml";
 
 import { normalizeGeneratedFileMode } from "./generated-file-mode";
@@ -127,26 +128,80 @@ export interface SkillOnlySyntax {
   readonly text: string;
 }
 
-/**
- * Argument, environment and command placeholders, found by the recognizers
- * the import report already uses. They are lexical: a match is evidence that
- * the text changes meaning when it stops or starts being an entry, not proof
- * of what its author meant.
- */
-export function skillOnlySyntax({ firstLine, playbook }: Pick<RefactorEntry, "firstLine" | "playbook">): readonly SkillOnlySyntax[] {
-  return recognizeTransforms(playbook, "claude")
-    .filter(({ intent }) => intent.startsWith("dynamic."))
-    .map(({ index, text }) => ({ line: firstLine + lineEndings(playbook.slice(0, index)), text }));
+type Entry = Pick<RefactorEntry, "firstLine" | "playbook"> & { readonly frontmatter?: JsonRecord };
+
+const INLINE_COMMAND = /!`[^`\n]+`/gu;
+/** A fence line whose info string starts with `!`, wherever it is written. */
+const SHELL_FENCE_LINE = /^[ \t>]*(?:[-*+]|\d+[.)])?[ \t>]*(?:`{3,}|~{3,})[ \t]*!/u;
+const HIGHER_POSITIONAL = /(?<![\w$])\$(?:[2-9]|[1-9]\d+)\b/gu;
+const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+
+/** Names the entry declares in `arguments`, which Claude fills in as `$name`. A list or one space-separated string. */
+function declaredArguments(frontmatter: JsonRecord | undefined): readonly string[] {
+  const declared = frontmatter?.arguments;
+  const names = typeof declared === "string" ? declared.split(/\s+/u) : Array.isArray(declared) ? declared : [];
+  return [...new Set(names.filter((name): name is string => typeof name === "string" && /^\w+$/u.test(name)))];
+}
+
+/** One-based lines of the playbook where the Markdown parser opens a fenced code block whose info string starts with `!`. */
+function shellFenceLines(playbook: string): ReadonlySet<number> {
+  const lines = new Set<number>();
+  const walker = new Parser().parse(playbook).walker();
+  for (let event = walker.next(); event !== null; event = walker.next()) {
+    const { info, sourcepos, type } = event.node;
+    if (event.entering && type === "code_block" && typeof info === "string" && info.startsWith("!")) lines.add(sourcepos[0][0]);
+  }
+  return lines;
 }
 
 /**
- * A command placeholder the recognizer does not classify because it is not at
- * the start of a line. Whether a target runs it there is not established, so
- * it is listed for a person and never refused or rewritten.
+ * Text Claude fills in or runs only where it is a skill's own entry: the
+ * argument and environment placeholders the import report recognizes, a name
+ * the entry declares in `arguments`, a command written as !`...` anywhere in
+ * a line, and a fenced block opened with an info string that starts with `!`.
+ * The fence is found by the Markdown parser, so a tilde fence, a longer fence
+ * and an indented one are found, and a fence line quoted inside another code
+ * block is not. The rest is lexical: a match is evidence that the text changes
+ * meaning when it stops or starts being an entry, not proof of intent.
  */
-export function unclassifiedCommandText(entry: Pick<RefactorEntry, "firstLine" | "playbook">): readonly SkillOnlySyntax[] {
-  const classified = new Set(recognizeTransforms(entry.playbook, "claude").map(({ index }) => index));
-  return [...entry.playbook.matchAll(/!`[^`\n]+`/gu)]
-    .filter(({ index }) => !classified.has(index))
-    .map(({ 0: text, index }) => ({ line: entry.firstLine + lineEndings(entry.playbook.slice(0, index)), text }));
+export function skillOnlySyntax({ firstLine, frontmatter, playbook }: Entry): readonly SkillOnlySyntax[] {
+  const lineAt = (index: number): number => firstLine + lineEndings(playbook.slice(0, index));
+  const found = new Map<number, string>();
+  for (const { index, intent, text } of recognizeTransforms(playbook, "claude")) {
+    if (intent.startsWith("dynamic.")) found.set(index, text);
+  }
+  for (const { 0: text, index } of playbook.matchAll(INLINE_COMMAND)) found.set(index, text);
+  for (const name of declaredArguments(frontmatter)) {
+    for (const { 0: text, index } of playbook.matchAll(new RegExp(String.raw`(?<![\w$])\$${escaped(name)}(?!\w)`, "gu"))) found.set(index, text);
+  }
+  // Even entries are lines and odd entries are the line endings between them.
+  const parts = playbook.split(NEWLINE);
+  for (const line of shellFenceLines(playbook)) {
+    found.set(parts.slice(0, (line - 1) * 2).join("").length, (parts[(line - 1) * 2] ?? "").trim());
+  }
+  return [...found].toSorted(([left], [right]) => left - right).map(([index, text]) => ({ line: lineAt(index), text }));
+}
+
+/** Text a person has to judge, because nothing establishes how a target reads it. */
+export interface UnsettledSyntax extends SkillOnlySyntax {
+  readonly kind: "fence-mention" | "positional";
+}
+
+/**
+ * A positional placeholder past the first argument, which is as likely a
+ * price, and a shell fence line the Markdown parser reads as the text of
+ * another code block. Both are listed for a person and never refused or
+ * rewritten.
+ */
+export function unsettledSyntax({ firstLine, playbook }: Entry): readonly UnsettledSyntax[] {
+  const fences = shellFenceLines(playbook);
+  const lines = playbook.split(NEWLINE).filter((_, index) => index % 2 === 0);
+  return [
+    ...[...playbook.matchAll(HIGHER_POSITIONAL)].map(({ 0: text, index }) => ({
+      kind: "positional" as const,
+      line: firstLine + lineEndings(playbook.slice(0, index)),
+      text,
+    })),
+    ...lines.flatMap((text, index) => (SHELL_FENCE_LINE.test(text) && !fences.has(index + 1) ? [{ kind: "fence-mention" as const, line: firstLine + index, text: text.trim() }] : [])),
+  ].toSorted((left, right) => left.line - right.line);
 }
