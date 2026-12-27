@@ -56,6 +56,12 @@ for (const file of ["LICENSE", "LICENSE.txt"]) {
       expect(JSON.parse(await readFile(join(root, "plugins/demo/.cursor-plugin/plugin.json"), "utf8")).license).toBe(license);
     });
   }
+  test(`rejects an unsupported native license id plus ${file} before claim`, async () => {
+    const { root, sourcePath, manifest } = await fixture("GPL-3.0-only");
+    await Bun.write(join(sourcePath, file), notice);
+    await rejected(root, sourcePath, 'license "GPL-3.0-only" cannot be mapped');
+    expect(await readFile(join(sourcePath, ".cursor-plugin/plugin.json"), "utf8")).toBe(manifest);
+  });
   test(`rejects native none plus ${file} before claim`, async () => {
     const { root, sourcePath, manifest } = await fixture("none");
     await Bun.write(join(sourcePath, file), notice);

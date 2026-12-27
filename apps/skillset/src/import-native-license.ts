@@ -1,7 +1,7 @@
 import { lstat, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { JsonRecord, TargetName } from "@skillset/core/internal/types";
-import { SOURCE_LICENSE_NONE, validateImportNormalizations, type ImportNormalization } from "@skillset/schema";
+import { SOURCE_LICENSE_IDS, SOURCE_LICENSE_NONE, validateImportNormalizations, type ImportNormalization } from "@skillset/schema";
 
 /** Preserve notice content only where native import is synthesizing canonical source. */
 export async function normalizeNativePluginLicense(args: {
@@ -31,6 +31,12 @@ export async function normalizeNativePluginLicense(args: {
   // the same-scope text. Only an explicit opt-out contradicts a bundled notice.
   if ([...args.manifests.values()].some((manifest) => manifest.license === SOURCE_LICENSE_NONE)) {
     throw new Error(`skillset: native plugin license metadata says none but the plugin bundles license text (${notices[0]}); remove one before importing`);
+  }
+  // Refuse before the plugin is claimed: an unsupported id would otherwise land in
+  // the synthesized `skillset.license` and fail only after import writes it.
+  const unsupported = [...args.manifests.values()].map((manifest) => manifest.license).find((license) => license !== undefined && !SOURCE_LICENSE_IDS.some((id) => id === license));
+  if (unsupported !== undefined) {
+    throw new Error(`skillset: native plugin license ${JSON.stringify(unsupported)} cannot be mapped to canonical source beside its bundled license text (${notices[0]}); supported values are ${SOURCE_LICENSE_IDS.join(", ")}`);
   }
   if (notices[0] === "LICENSE.txt") return [];
   const entries: ImportNormalization[] = [...args.manifests.keys()].map((dialect) => ({
