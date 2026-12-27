@@ -14,7 +14,7 @@
     "tasting-notes": { "kind": "removed" }
   },
   "requests": {
-    "shared-06": { "skill": "complaints" },
-    "shared-07": { "skill": "bookings" }
+    "shared-7c318af4e8c2": { "skill": "complaints" },
+    "shared-6cd52c872293": { "skill": "bookings" }
   }
 }

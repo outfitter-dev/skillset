@@ -54,6 +54,25 @@ describe("catalog-routes command", () => {
     await expect(runCatalogRoutes(["snapshot", "--id", "x", "--label", "X", "--repo", repo, "--commit", "no-such-rev", "--menu-out", "a", "--probes-out", "b"])).rejects.toThrow(/git rev-parse/u);
   });
 
+  test("a snapshot that a later command would refuse writes neither file", async () => {
+    const out = await createTestFixtureRoot("catalog-routes-refused-");
+    const root = await workspace(GARDEN);
+    const files = ["--menu-out", path.join(out, "menu.json"), "--probes-out", path.join(out, "probes.json")];
+    const run = (id: string, label: string, from: string, outputs: readonly string[] = files) => runCatalogRoutes(["snapshot", "--id", id, "--label", label, "--root", from, ...outputs]);
+    // The flags are read before the workspace is, so a workspace that does not exist is never reached.
+    const missing = path.join(out, "missing");
+    for (const id of ["Garden", "garden_v1", "garden v1", "none"]) await expect(run(id, "Garden", missing)).rejects.toThrow(/`--id` `.+` (?:must be lowercase words|is an answer word)/u);
+    await expect(run("", "Garden", missing)).rejects.toThrow(/`--id` must be a non-empty string/u);
+    await expect(run("garden", " ", missing)).rejects.toThrow(/`--label` must be a non-empty string/u);
+    await expect(run("garden", "Garden", missing, files.slice(0, 2))).rejects.toThrow(/give `--probes-out` once/u);
+    // A skill the workspace may have and a menu may not.
+    const answerWord = await workspace({ ...GARDEN, [`${PLUGIN}/skills/none/SKILL.md`]: skill("none", "Do nothing.", "# None") });
+    await expect(run("garden", "Garden", answerWord)).rejects.toThrow(/`none` is an answer word/u);
+    expect(await readdir(out)).toEqual([]);
+    await run("garden", "Garden", root);
+    expect((await readdir(out)).sort()).toEqual(["menu.json", "probes.json"]);
+  });
+
   test("a pinned menu has every file of the commit, with the bytes Git stores", async () => {
     const out = await createTestFixtureRoot("catalog-routes-tree-");
     const attributes = `${PLUGIN}/skills/plant-out/references export-ignore\n*.md text eol=crlf\n`;
@@ -123,14 +142,14 @@ describe("catalog-routes command", () => {
     };
     const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
     const skills = await save("skills.json", first);
-    const files = await save("files.json", answer(referencePacketFor(input, "kitchen-v2", first), { "shared-02": "none" }));
+    const files = await save("files.json", answer(referencePacketFor(input, "kitchen-v2", first), { "shared-04744b767b1f": "none" }));
     const stale = await save("stale.json", { ...first, packet: "0".repeat(64), reviewer: "reviewer-b" });
     await expect(runCatalogRoutes(["packet", ...inputs, ...skills, ...stale, ...flags])).rejects.toThrow(/choices from `reviewer-b` answer packet 000000000000, which these menus and requests do not produce/u);
     await expect(runCatalogRoutes(["packet", ...inputs, ...files, ...flags])).rejects.toThrow(/no skill-stage file from the same reviewer/u);
     // A refused run writes nothing.
     await expect(readdir(packets)).rejects.toThrow();
     for (const given of [skills, [...skills, ...files]]) {
-      expect(await runCatalogRoutes(["packet", ...inputs, ...given, ...flags])).toContain("packet-3d9498e703f3.reference.json: menu kitchen-v2, reference stage, 3 requests");
+      expect(await runCatalogRoutes(["packet", ...inputs, ...given, ...flags])).toContain("packet-4503496bc685.reference.json: menu kitchen-v2, reference stage, 3 requests");
     }
   });
 
@@ -142,8 +161,8 @@ describe("catalog-routes command", () => {
     await writeFile(twin, JSON.stringify({ ...menu, id: "kitchen-v2-terse", label: "A twin of the second menu" }));
     const given = inputs.map((value) => (value.endsWith("kitchen-v2-terse.menu.json") ? twin : value));
     const listed = await runCatalogRoutes(["packet", ...given, "--out-dir", path.join(out, "packets"), "--key-dir", path.join(out, "keys")]);
-    expect(listed).toContain("packet-ba95c1b8692e.skill.json: menu kitchen-v2, kitchen-v2-terse, skill stage");
-    const key = await readJson(path.join(out, "keys", "packet-ba95c1b8692e.skill.key.json"));
+    expect(listed).toContain("packet-ae1f9608b9fe.skill.json: menu kitchen-v2, kitchen-v2-terse, skill stage");
+    const key = await readJson(path.join(out, "keys", "packet-ae1f9608b9fe.skill.key.json"));
     expect(key).toMatchObject({ menus: [{ id: "kitchen-v2" }, { id: "kitchen-v2-terse", label: "A twin of the second menu" }], schema: "catalog-route-key@2" });
   });
 

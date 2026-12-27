@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { CatalogRouteError, REQUESTS_SCHEMA, type ProbeSet, type RequestSet } from "./contract";
 
 export interface SharedRequests {
@@ -9,6 +11,15 @@ export interface SharedRequests {
     readonly shared: number;
   };
   readonly requests: RequestSet;
+}
+
+/**
+ * The id of a shared request, taken from its exact prompt and nothing else. A
+ * mapping names requests by id, so an id that followed the order of the probes
+ * would move a request's own destination to another prompt.
+ */
+export function sharedRequestId(prompt: string): string {
+  return `shared-${createHash("sha256").update(prompt).digest("hex").slice(0, 12)}`;
 }
 
 function distinct({ menu, probes }: ProbeSet): ReadonlyMap<string, string> {
@@ -34,11 +45,17 @@ export function sharedRequests(baseline: ProbeSet, others: readonly ProbeSet[]):
   const first = distinct(baseline);
   const rest = others.map((set) => ({ menu: set.menu, prompts: distinct(set) }));
   const shared = [...first].filter(([prompt]) => rest.every(({ prompts }) => prompts.has(prompt)));
-  const width = Math.max(2, String(shared.length).length);
-  const requests = shared.map(([prompt, skill], index) => ({
+  const byId = new Map<string, string>();
+  for (const [prompt] of shared) {
+    const id = sharedRequestId(prompt);
+    const earlier = byId.get(id);
+    if (earlier !== undefined) throw new CatalogRouteError(`catalog-routes: the prompts ${JSON.stringify(earlier)} and ${JSON.stringify(prompt)} both get the id \`${id}\`, so a mapping could not tell them apart. Reword one of them`);
+    byId.set(id, prompt);
+  }
+  const requests = shared.map(([prompt, skill]) => ({
     authored: Object.fromEntries(rest.map(({ menu, prompts }) => [menu, { kind: "skill" as const, skill: prompts.get(prompt) ?? skill }])),
     expect: { kind: "skill" as const, skill },
-    id: `shared-${String(index + 1).padStart(width, "0")}`,
+    id: sharedRequestId(prompt),
     origin: "shared" as const,
     prompt,
   }));

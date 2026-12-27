@@ -60,6 +60,10 @@ function cue(body: string, file: string): string {
  * Measure the menu one target sees, from the facts and the render the compiler
  * already produces for lint. Also lists the activation probes the workspace
  * declares, which are the requests its authors expect each skill to take.
+ *
+ * It measures the live catalog. A workspace can render a draft beside the skill
+ * it would replace, under the same source id, so drafts are left out by the
+ * status the compiler resolved, never by a name.
  */
 export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snapshot> {
   const target = targetNames().find((name) => name === (options.target ?? "claude"));
@@ -75,7 +79,9 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
   const read = (file: string) => new TextDecoder().decode(files.get(file)?.content);
   const hash = createHash("sha256");
   const skills = new Map<string, MenuSkill>();
+  const isDraft = ({ units }: (typeof rendered)[number]) => units.some(({ unit }) => unit.draft);
   const seen = rendered
+    .filter((artifact) => !isDraft(artifact))
     .filter(({ artifact }) => artifact.consumers.some((consumer) => consumer.phase === "delta" && consumer.target === target))
     // A plugin skill copied for this workspace's own use repeats the packaged one.
     .sort((left, right) => Number(left.projectUse) - Number(right.projectUse) || compareText(left.artifact.path, right.artifact.path));
@@ -112,7 +118,7 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
       references,
     });
   }
-  if (skills.size === 0) throw new CatalogRouteError(`catalog-routes: the workspace builds no skill for ${target}, so there is no menu to measure`);
+  if (skills.size === 0) throw new CatalogRouteError(`catalog-routes: the workspace builds no live skill for ${target}, so there is no menu to measure`);
 
   const declarations = await loadSkillsetTestDeclarationsFromGraph(graph);
   const declared = declarations.flatMap((declaration) =>
@@ -120,7 +126,14 @@ export async function snapshotWorkspace(options: SnapshotOptions): Promise<Snaps
       .filter(({ targets }) => targets.includes(target))
       .map((probe) => ({ expect: probe.expect, name: probe.name, prompt: probe.prompt, test: declaration.name }))
   );
-  const probes = declared.flatMap(({ expect, name, prompt, test }) => (expect.kind === "skill" ? [{ name, prompt, skill: expect.name, test }] : []));
+  // A probe names a draft by its source id, or by the name it renders under. A live skill of that id comes first.
+  const drafts = new Set([
+    ...[graph, ...graph.plugins].flatMap(({ discoveredSkills }) => discoveredSkills ?? []).filter(({ status }) => status === "draft").map(({ id }) => id),
+    ...rendered.filter(isDraft).map(({ frontmatter }) => frontmatter.name),
+  ]);
+  const probes = declared.flatMap(({ expect, name, prompt, test }) =>
+    expect.kind === "skill" && (skills.has(expect.name) || !drafts.has(expect.name)) ? [{ name, prompt, skill: expect.name, test }] : []
+  );
   return {
     menu: {
       id: options.id,

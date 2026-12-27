@@ -28,11 +28,15 @@ A menu is `pinned` when `snapshot` measured it from a commit, `working-tree` whe
 
 The report also names every file it read, with the SHA-256 of the file's bytes, so its numbers can be traced to exact inputs.
 
-`snapshot` doesn't walk source files. It reads the render and the skill facts the compiler already produces for [lint facts](features/lint-facts.md), and the probes come from the workspace's test declarations. A skill's files are the Markdown files in its rendered directory. The `cue` of a file is the lines of the skill body that name it, which is all a reader has before opening it. `snapshot` fails when the workspace builds no skill for the target, because an empty menu would read as a measured one.
+`snapshot` doesn't walk source files. It reads the render and the skill facts the compiler already produces for [lint facts](features/lint-facts.md), and the probes come from the workspace's test declarations. A skill's files are the Markdown files in its rendered directory. The `cue` of a file is the lines of the skill body that name it, which is all a reader has before opening it. `snapshot` fails when the workspace builds no live skill for the target, because an empty menu would read as a measured one.
+
+A menu is the live catalog. A workspace can render a draft beside the skill it would replace, under the same source id, so `snapshot` leaves out every skill the compiler resolved as a draft. It goes by that status and not by the name, so a live skill called `draft-plan` stays. A probe that names a skill which is only a draft is counted in `skipped`, as are probes for agents and plugins. When a live skill has the same id, the probe is for the live one. Two live skills with one id are still refused.
+
+`snapshot` checks `--id` and `--label` before it reads the workspace, and reads the measured menu and probes back through the parsers of the other commands before it writes either file. A value those commands would refuse therefore leaves no output.
 
 Each request is in one of two groups, and the groups are never counted together:
 
-- `shared` requests exist word for word in every catalog given. `shared` finds them from the probe files and keeps the expectation each side wrote. It needs at least one other probe file, and no two may come from the same menu.
+- `shared` requests exist word for word in every catalog given. `shared` finds them from the probe files and keeps the expectation each side wrote. It needs at least one other probe file, and no two may come from the same menu. The id of a shared request is `shared-` and the first twelve hex digits of the SHA-256 of its exact prompt, so it doesn't change when probes are reordered, added, or removed. Two prompts that get the same id are refused.
 - `near-miss` requests are new. Write them to sit close to a boundary between skills, and don't reuse a prompt the catalog's authors have tuned against.
 
 ## Mapping
@@ -53,6 +57,8 @@ A split skill whose id is still in the menu has to be one of its own parts. Othe
 
 When a kept or renamed skill moved the file a request expects, give the request its own destination under `requests`: the same skill, with the file's new path or with no file. A kept, renamed, or merged skill can't send a request to any other skill this way, and a request whose skill was removed can't have its own destination.
 
+A mapping names requests by id. When a prompt is reworded or leaves the shared set, its id goes with it, and a destination under `requests` that still names the old id is refused for every menu the mapping places in that run. It can't pass to another prompt. Look up the new id in the requests file and check that the destination still fits the prompt.
+
 A request that expects a file of a merged skill needs its own destination, because the merge would otherwise drop that file or replace it with the skill's `reference`. A request that expects `none` can't have a destination of its own.
 
 A destination of its own may leave out the file that the request expects of the baseline skill. The comparison accepts that and lists the request under `droppedFiles` for the menu, in the report and the summary, because the request then no longer counts under next reference.
@@ -67,13 +73,13 @@ The report gives five measures for each menu, judge, and request group. They are
 2. **Next reference** applies when the expected route needs a file. `reached` is the right file. `skipped` is the right skill opened without it, which is a failure of its own: a rename request that reaches the merged skill but not its rename playbook counts here. `wrong` is another file, and `blocked` means the expected skill was never opened. Ties between files are counted only for the requests that need one.
 3. **Unavailable handoffs** counts requests whose loaded text names, in a code span, a skill that another compared menu has and this one lacks. A name counts when it is the bare id or a qualified form of it: `/skill`, `$skill`, `plugin:skill`, or `/plugin:skill`. Paths, package scopes, and environment variables don't count. Requests whose loaded text is unknown are counted beside the total, because a handoff in that text would go unseen. The menu also lists every such name in its text.
 4. **Explicit-only exclusions** lists skills only a person can invoke. A menu never offers them. A request that expects one has `none` as its right answer, and a choice that names one is counted as `explicit-only`, not as a match. The report also lists every skill that was explicit-only in the baseline and that this menu offers to a model, whether it was kept, renamed, merged, or split, with the requests that expect it. For those requests, choosing the skill or choosing `none` is `newly-offered` and never a `match`, because each answer is right by one menu and wrong by the other. A deliberate merge is listed too, and the reader decides whether it was intended. The report lists the opposite change the same way: every skill the baseline offers to a model that only a person can invoke in this menu, with the requests that expect it. For those requests, choosing `none` is `newly-hidden` and never a `match`, because the menu lost a route the baseline had. Naming the hidden skill stays `explicit-only`, because the menu never offered it.
-5. **Content loaded** is counted in characters, as [lint facts](features/lint-facts.md#values) count them. The menu is the descriptions of the offered skills, counted once. The entry body and the opened file are summed over the requests of the group, so a file counts once for each request that loads it. `oncePerGroup` gives the size of the same bodies and files with each counted once for the whole group.
+5. **Content loaded** is counted in characters, as [lint facts](features/lint-facts.md#values) count them. The menu is the descriptions of the offered skills, counted once. The entry body and the opened file are summed over the requests of the group, so a file counts once for each request that loads it. Only an offered skill can be opened, so a choice that names an explicit-only skill loads nothing: its body and files count as 0, and it hands nothing off. `oncePerGroup` gives the size of the same bodies and files with each counted once for the whole group.
 
 ### What the Numbers Don't Mean
 
 - A lexical match doesn't mean an agent would choose that skill, and a lexical miss doesn't mean it wouldn't. The lexical judge only shows how much the wording of a request and a description overlap.
 - A reviewer's match is one person's reading of the menu text. Record more than one reviewer when the result matters.
-- `unknown` and `missing` are counted as themselves. Neither is a pass, and neither is zero content: a request with an unknown body or file is left out of the content sums and counted in `unknownRequests`.
+- `unknown` and `missing` are counted as themselves. Neither is a pass, and neither is zero content: a request with an unknown body or file has `null` for it, is left out of the content sums, and is counted in `unknownRequests`. A name the menu or the skill doesn't have is `null` too, because nothing says what the judge meant to open. A `0` means that nothing was opened, as after `none` or an explicit-only choice.
 - An unavailable handoff is a name, not a proven instruction. A file that lists names, such as a registry, raises the count without handing anything off. The comparison doesn't know plugins, so it ignores the plugin in `plugin:skill` and looks only at the skill id.
 - Content loaded describes the route a judge chose. `expectedContent` gives the same sizes for the expected route, whatever any judge chose.
 
@@ -121,7 +127,7 @@ bun scripts/catalog-routes.ts snapshot --id before --label "Before" --repo <repo
 bun scripts/catalog-routes.ts shared --baseline before.probes.json --other after.probes.json --out shared.requests.json
 ```
 
-`snapshot` reads the commit, not the checkout. It writes out every file of the commit with the bytes Git stores, so Git attributes such as `export-ignore` and line-ending settings change nothing. A submodule is left as an empty directory, and a file kept in Git LFS is its pointer. The menu records the commit, its tree, and a hash of every rendered file a field of the menu was read from. Use `--root <dir>` instead of `--repo` and `--commit` to measure a working tree. Keep the inputs and results of a private catalog outside this repository.
+`snapshot` reads the commit, not the checkout. It writes out every file of the commit with the bytes Git stores, so Git attributes such as `export-ignore` and line-ending settings change nothing. A submodule is left as an empty directory, and a file kept in Git LFS is its pointer. Git may not fetch, so a commit with objects that a partial clone never fetched is an error. The menu records the commit, its tree, and a hash of every rendered file a field of the menu was read from. Use `--root <dir>` instead of `--repo` and `--commit` to measure a working tree. Keep the inputs and results of a private catalog outside this repository.
 
 ## Add a Menu
 
@@ -136,4 +142,4 @@ bun scripts/catalog-routes.ts shared --baseline before.probes.json --other after
 bun run test:focused -- scripts/__tests__/catalog-routes
 ```
 
-The tests under `scripts/__tests__/catalog-routes/` cover each measure with a negative control: a wrong skill, the right skill without its file, a handoff to a missing skill, an explicit-only skill chosen, a stale packet, unknown and missing choices, an unplaced expectation, an explicit-only skill that a later menu offers, an offered skill that a later menu hides, a file dropped by a request's own destination, a commit with `export-ignore` paths, and a request that shares words with the wrong skill.
+The tests under `scripts/__tests__/catalog-routes/` cover each measure with a negative control: a wrong skill, the right skill without its file, a handoff to a missing skill, an explicit-only skill chosen, a stale packet, unknown and missing choices, an unplaced expectation, an explicit-only skill that a later menu offers, an offered skill that a later menu hides, a file dropped by a request's own destination, a commit with `export-ignore` paths, a partial clone without the commit's tree, a draft beside its live skill, a snapshot id no parser accepts, and a request that shares words with the wrong skill.

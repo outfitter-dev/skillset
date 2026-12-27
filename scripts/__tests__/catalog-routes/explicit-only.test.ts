@@ -39,7 +39,7 @@ async function renamedAndOffered(): Promise<CompareInput> {
 /** `close-down` became parts of two skills a model may choose. */
 async function splitIntoOffered(): Promise<CompareInput> {
   const part = (skill: string) => ({ kind: "skill" as const, skill });
-  return withoutCloseDown(await mapped({ kind: "split", to: [part("bookings"), part("run-service")] }, { "shared-09": part("run-service") }));
+  return withoutCloseDown(await mapped({ kind: "split", to: [part("bookings"), part("run-service")] }, { "shared-c6be9232d28b": part("run-service") }));
 }
 
 /** The second menu keeps these skills, but only a person can invoke them there. */
@@ -48,8 +48,8 @@ async function hidden(...ids: readonly string[]): Promise<CompareInput> {
 }
 
 function review(input: CompareInput, choice: string) {
-  const report = compareMenus({ ...input, choices: [answer(skillPacketFor(input, "kitchen-v2"), { ...CAREFUL_V2, "shared-09": choice })] });
-  return { measures: judgeOf(report, "kitchen-v2", RECORDED).groups.shared, menu: report.menus[1], report, row: rowOf(report, "kitchen-v2", RECORDED, "shared-09") };
+  const report = compareMenus({ ...input, choices: [answer(skillPacketFor(input, "kitchen-v2"), { ...CAREFUL_V2, "shared-c6be9232d28b": choice })] });
+  return { measures: judgeOf(report, "kitchen-v2", RECORDED).groups.shared, menu: report.menus[1], report, row: rowOf(report, "kitchen-v2", RECORDED, "shared-c6be9232d28b") };
 }
 
 describe("skills that were explicit-only in the baseline", () => {
@@ -61,7 +61,7 @@ describe("skills that were explicit-only in the baseline", () => {
   ] as const)("%s and now offered: listed for the menu and never a plain match", async (_kind, build, to, became) => {
     const input = await build();
     const chosen = review(input, to);
-    expect(chosen.menu?.newlyOffered).toEqual({ requests: ["shared-09"], skills: [{ skill: "close-down", to: [...became] }] });
+    expect(chosen.menu?.newlyOffered).toEqual({ requests: ["shared-c6be9232d28b"], skills: [{ skill: "close-down", to: [...became] }] });
     expect(chosen.menu?.newlyHidden).toEqual({ requests: [], skills: [] });
     expect(chosen.row.selection).toBe("newly-offered");
     expect(chosen.measures.selection).toMatchObject({ match: 9, "newly-offered": 1, wrong: 0 });
@@ -73,17 +73,17 @@ describe("skills that were explicit-only in the baseline", () => {
     // Another skill is wrong by both menus.
     expect(review(input, "pantry").row.selection).toBe("wrong");
     const text = renderReport(chosen.report);
-    expect(text).toContain(`Explicit-only in the baseline and offered here: 1 skills (close-down as ${became.join(", ")}), 1 requests (shared-09).`);
+    expect(text).toContain(`Explicit-only in the baseline and offered here: 1 skills (close-down as ${became.join(", ")}), 1 requests (shared-c6be9232d28b).`);
     expect(text).toContain(`wanted ${to} (explicit-only in the baseline, offered here), chose ${to}: newly-offered`);
   });
 
   test("a skill no request expects is still listed", async () => {
     const input = await keptAndOffered();
-    const report = compareMenus({ ...input, requests: input.requests.filter(({ id }) => id !== "shared-09") });
+    const report = compareMenus({ ...input, requests: input.requests.filter(({ id }) => id !== "shared-c6be9232d28b") });
     expect(report.menus[1]?.newlyOffered).toEqual({ requests: [], skills: [{ skill: "close-down", to: ["close-down"] }] });
     // Leaving the skill out of the mapping does not hide it.
     const unplaced = input.mappings.map((mapping) => ({ ...mapping, skills: Object.fromEntries(Object.entries(mapping.skills).filter(([id]) => id !== "close-down")) }));
-    const silent = compareMenus({ ...input, mappings: unplaced, requests: input.requests.filter(({ id }) => id !== "shared-09") });
+    const silent = compareMenus({ ...input, mappings: unplaced, requests: input.requests.filter(({ id }) => id !== "shared-c6be9232d28b") });
     expect(silent.menus[1]?.newlyOffered.skills).toEqual([{ skill: "close-down", to: ["close-down"] }]);
   });
 
@@ -99,6 +99,27 @@ describe("skills that were explicit-only in the baseline", () => {
   });
 });
 
+describe("naming a skill that only a person can invoke", () => {
+  test("loads neither its body nor its files, and hands nothing off", async () => {
+    const references = [{ characters: 40, cue: "", namedIds: ["prep-list"], path: "references/locks.md" }];
+    const input = withSkills(await kitchen(), "kitchen-v2", (skill) => (skill.id === "close-down" ? { ...skill, namedIds: ["tasting-notes"], references } : skill));
+    const wanted = review(input, "none");
+    const { measures, row } = review(input, "close-down");
+    expect(row).toMatchObject({ content: { entryBodyCharacters: 0, referenceCharacters: 0 }, reference: "not-required", selection: "explicit-only", unavailableHandoffs: [] });
+    expect(row.referenceChoice).toBeUndefined();
+    // Nothing was opened, so the group loads what it would for `none`, and nothing about it is unknown.
+    expect(measures.content).toEqual(wanted.measures.content);
+    expect(measures.handoffs).toEqual(wanted.measures.handoffs);
+  });
+
+  test("blocks the file the expected skill needs", async () => {
+    const input = await kitchen();
+    const id = "shared-e4e9c558c5a3";
+    const report = compareMenus({ ...input, choices: [answer(skillPacketFor(input, "kitchen-v2"), { ...CAREFUL_V2, [id]: "close-down" })] });
+    expect(rowOf(report, "kitchen-v2", RECORDED, id)).toMatchObject({ content: { entryBodyCharacters: 0, referenceCharacters: 0 }, reference: "blocked", selection: "explicit-only" });
+  });
+});
+
 describe("skills the baseline offers that become explicit-only", () => {
   function answered(input: CompareInput, choices: Readonly<Record<string, string>>) {
     const report = compareMenus({ ...input, choices: [answer(skillPacketFor(input, "kitchen-v2"), { ...CAREFUL_V2, ...choices })] });
@@ -106,40 +127,40 @@ describe("skills the baseline offers that become explicit-only", () => {
   }
 
   test("kept and now hidden: listed for the menu, and none is not a plain match", async () => {
-    const { measures, menu, report, row } = answered(await hidden("allergen-check"), { "near-03": "none", "shared-05": "none" });
-    expect(menu?.newlyHidden).toEqual({ requests: ["shared-05", "near-03"], skills: [{ skill: "allergen-check", to: ["allergen-check"] }] });
+    const { measures, menu, report, row } = answered(await hidden("allergen-check"), { "near-03": "none", "shared-069f6e24ff16": "none" });
+    expect(menu?.newlyHidden).toEqual({ requests: ["shared-069f6e24ff16", "near-03"], skills: [{ skill: "allergen-check", to: ["allergen-check"] }] });
     expect(menu?.newlyOffered).toEqual({ requests: [], skills: [] });
-    expect(row("shared-05").selection).toBe("newly-hidden");
+    expect(row("shared-069f6e24ff16").selection).toBe("newly-hidden");
     expect(measures.shared.selection).toMatchObject({ match: 9, "newly-hidden": 1, wrong: 0 });
     // `close-down` was explicit-only all along, so its request is expected but not newly hidden.
     expect(measures.shared.explicitOnly).toEqual({ chosen: 0, expected: 2, newlyHidden: 1, newlyOffered: 0 });
-    expect(row("shared-09").selection).toBe("match");
+    expect(row("shared-c6be9232d28b").selection).toBe("match");
     const text = renderReport(report);
-    expect(text).toContain("Offered in the baseline and explicit-only here: 1 skills (allergen-check as allergen-check), 2 requests (shared-05, near-03).");
+    expect(text).toContain("Offered in the baseline and explicit-only here: 1 skills (allergen-check as allergen-check), 2 requests (shared-069f6e24ff16, near-03).");
     expect(text).toContain("0 newly offered, 1 newly hidden");
-    expect(text).toContain("shared-05: wanted none (allergen-check is explicit-only here, offered in the baseline), chose none: newly-hidden");
+    expect(text).toContain("shared-069f6e24ff16: wanted none (allergen-check is explicit-only here, offered in the baseline), chose none: newly-hidden");
   });
 
   test("another skill is wrong, and naming the hidden skill is naming one the menu never offered", async () => {
-    const { row } = answered(await hidden("allergen-check"), { "near-03": "allergen-check", "shared-05": "pantry" });
-    expect(row("shared-05").selection).toBe("wrong");
+    const { row } = answered(await hidden("allergen-check"), { "near-03": "allergen-check", "shared-069f6e24ff16": "pantry" });
+    expect(row("shared-069f6e24ff16").selection).toBe("wrong");
     expect(row("near-03").selection).toBe("explicit-only");
   });
 
   test("renamed, merged and split skills are followed to what they became", async () => {
-    const { menu, row } = answered(await hidden("pantry", "bookings"), { "near-02": "none", "shared-03": "none", "shared-04": "none", "shared-07": "none" });
+    const { menu, row } = answered(await hidden("pantry", "bookings"), { "near-02": "none", "shared-03e62e05aee0": "none", "shared-9619c818fd0f": "none", "shared-6cd52c872293": "none" });
     expect(menu?.newlyHidden).toEqual({
-      requests: ["shared-03", "shared-04", "shared-07", "near-02"],
+      requests: ["shared-03e62e05aee0", "shared-9619c818fd0f", "shared-6cd52c872293", "near-02"],
       // `front-desk` was split, and only the part that is hidden is named.
       skills: [{ skill: "front-desk", to: ["bookings"] }, { skill: "stock-count", to: ["pantry"] }, { skill: "supplier-order", to: ["pantry"] }],
     });
-    expect(["shared-03", "shared-04", "shared-07", "near-02"].map((id) => row(id).selection)).toEqual(Array(4).fill("newly-hidden"));
-    expect(row("shared-06").selection).toBe("match");
+    expect(["shared-03e62e05aee0", "shared-9619c818fd0f", "shared-6cd52c872293", "near-02"].map((id) => row(id).selection)).toEqual(Array(4).fill("newly-hidden"));
+    expect(row("shared-7c318af4e8c2").selection).toBe("match");
   });
 
   test("a hidden skill no request expects is still listed", async () => {
     const input = await hidden("allergen-check");
-    const requests = input.requests.filter(({ id }) => id !== "shared-05" && id !== "near-03");
+    const requests = input.requests.filter(({ id }) => id !== "shared-069f6e24ff16" && id !== "near-03");
     expect(compareMenus({ ...input, requests }).menus[1]?.newlyHidden).toEqual({ requests: [], skills: [{ skill: "allergen-check", to: ["allergen-check"] }] });
   });
 });

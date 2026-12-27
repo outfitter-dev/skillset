@@ -16,7 +16,7 @@ export type SelectionOutcome = "explicit-only" | "match" | "missing" | "newly-hi
 /** `skipped` is the right skill opened without the file the request needs. */
 export type ReferenceOutcome = "blocked" | "missing" | "not-in-skill" | "not-required" | "reached" | "skipped" | "unknown" | "wrong";
 
-/** Characters a route loads. `null` means the judge left it unknown, which is not zero. */
+/** Characters a route loads. Zero means nothing was opened. `null` means what was opened is unknown, which is not zero. */
 export interface LoadedContent {
   readonly entryBodyCharacters: number | null;
   readonly referenceCharacters: number | null;

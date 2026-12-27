@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { countCharacters } from "../../catalog-routes/contract";
 import { parseMenu } from "../../catalog-routes/parse";
 import { namedIds, snapshotWorkspace } from "../../catalog-routes/snapshot";
-import { GARDEN, PLANT_BODY, PLUGIN, skill, workspace } from "./garden";
+import { GARDEN, PLANT_BODY, PLUGIN, probes, skill, workspace } from "./garden";
 
 describe("menu snapshot", () => {
   test("measures the menu one target sees from the compiler's own render", async () => {
@@ -70,6 +70,51 @@ describe("menu snapshot", () => {
   });
 
   test("a target the workspace does not build is an error, not an empty menu", async () => {
-    await expect(snapshotWorkspace({ id: "a", label: "A", root: await workspace(GARDEN), target: "cursor" })).rejects.toThrow(/builds no skill for cursor/u);
+    await expect(snapshotWorkspace({ id: "a", label: "A", root: await workspace(GARDEN), target: "cursor" })).rejects.toThrow(/builds no live skill for cursor/u);
+  });
+
+  describe("drafts", () => {
+    const draft = (id: string, description: string) => skill(id, description, "# Draft\n\nHand over to `compost-heap`.");
+    const drafted = {
+      ...GARDEN,
+      "skillset.yaml": `${GARDEN["skillset.yaml"]}plugins:\n  internal_use:\n    drafts:\n      garden: true\n`,
+      ".skillset/skills/rake/SKILL.md": skill("rake", "Rake the paths.", "# Rake"),
+      // A live skill whose name only looks like a draft's.
+      ".skillset/skills/draft-plan/SKILL.md": skill("draft-plan", "Draw up the planting plan.", "# Plan"),
+    };
+    const measure = async (files: Readonly<Record<string, string>>) => snapshotWorkspace({ id: "a", label: "A", root: await workspace(files) });
+
+    test("a paired draft leaves the live menu as it was", async () => {
+      const live = await measure(drafted);
+      const paired = await measure({
+        ...drafted,
+        ".skillset/skills/_drafts/rake/SKILL.md": draft("rake", "Rake everything."),
+        [`${PLUGIN}/skills/_drafts/water-beds/SKILL.md`]: draft("water-beds", "Water everything."),
+      });
+      expect(live.menu.skills.map(({ id }) => id)).toEqual(["draft-plan", "plant-out", "prune-hedge", "rake", "water-beds"]);
+      expect(paired).toEqual(live);
+    });
+
+    test("a draft with no live skill is not in the menu, and its probes are skipped", async () => {
+      const { menu, probes: declared } = await measure({
+        ...drafted,
+        ".skillset/skills/_drafts/rake/SKILL.md": draft("rake", "Rake everything."),
+        ".skillset/skills/_drafts/mow/SKILL.md": draft("mow", "Mow the lawn."),
+        ".skillset/tests/drafts.yaml": probes([["Mow it.", "mow"], ["Mow it again.", "draft-mow"], ["Rake it.", "rake"], ["Plan it.", "draft-plan"]]),
+      });
+      expect(menu.skills.map(({ id }) => id)).not.toContain("mow");
+      expect(declared.probes.filter(({ test }) => test === "drafts").map(({ skill: expected }) => expected)).toEqual(["rake", "draft-plan"]);
+      expect(declared.skipped).toBe(2);
+    });
+
+    test("a workspace with nothing but drafts has no menu", async () => {
+      const files = { "skillset.yaml": "compile:\n  targets: [claude]\n", ".skillset/skills/_drafts/mow/SKILL.md": draft("mow", "Mow the lawn.") };
+      await expect(measure(files)).rejects.toThrow(/builds no live skill for claude/u);
+    });
+
+    test("two live skills with one id are still refused", async () => {
+      const files = { ...drafted, ".skillset/skills/water-beds/SKILL.md": skill("water-beds", "Water the beds by hand.", "# Water") };
+      await expect(measure(files)).rejects.toThrow(/two skills are called `water-beds` for claude/u);
+    });
   });
 });

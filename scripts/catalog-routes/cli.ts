@@ -11,7 +11,7 @@ import { CatalogRouteError, type ChoiceFile } from "./contract";
 import { resolveMenus } from "./menus";
 import { mergeSealed, referencePacket, skillPacket } from "./packet";
 import { parseChoices, parseMapping, parseMenu, parseProbes, parseRequests, requestsJson } from "./parse";
-import { parseJson } from "./parse-fields";
+import { id, parseJson, text } from "./parse-fields";
 import { recordedJudges } from "./recorded";
 import { renderReport } from "./render";
 import type { CompareInput, InputFile } from "./report";
@@ -86,7 +86,7 @@ async function snapshotCommit(repo: string, rev: string, options: Omit<SnapshotO
 }
 
 async function measured(flags: Flags): Promise<Snapshot> {
-  const options = { id: one(flags, "id"), label: one(flags, "label"), ...(flags.has("target") ? { target: one(flags, "target") } : {}) };
+  const options = { id: id(one(flags, "id"), "`--id`"), label: text(one(flags, "label"), "`--label`"), ...(flags.has("target") ? { target: one(flags, "target") } : {}) };
   const [commit, repo, root] = [optional(flags, "commit"), optional(flags, "repo"), optional(flags, "root")];
   if (root !== undefined && repo === undefined && commit === undefined) return snapshotWorkspace({ ...options, root });
   if (root === undefined && repo !== undefined && commit !== undefined) return snapshotCommit(repo, commit, options);
@@ -94,9 +94,12 @@ async function measured(flags: Flags): Promise<Snapshot> {
 }
 
 async function snapshot(flags: Flags): Promise<string> {
-  const { menu, probes } = await measured(flags);
-  await write(one(flags, "menu-out"), menu);
-  await write(one(flags, "probes-out"), probes);
+  const [menuOut, probesOut] = [one(flags, "menu-out"), one(flags, "probes-out")];
+  const found = await measured(flags);
+  // Read both back before writing either, so a name from the workspace that no later command would accept stops here.
+  const [menu, probes] = [parseMenu(found.menu), parseProbes(found.probes)];
+  await write(menuOut, menu);
+  await write(probesOut, probes);
   return `menu ${menu.id} (${menu.kind}): ${menu.skills.length} skills, ${probes.probes.length} probes (${probes.skipped} skipped), content ${menu.source?.contentHash.slice(0, 12)}`;
 }
 
@@ -174,10 +177,10 @@ async function packet(flags: Flags): Promise<string> {
 }
 
 async function compare(flags: Flags): Promise<string> {
+  const [out, file] = [one(flags, "out"), optional(flags, "summary")];
   const report = compareMenus(await inputs(flags));
   const summary = renderReport(report);
-  await write(one(flags, "out"), report);
-  const file = optional(flags, "summary");
+  await write(out, report);
   if (file !== undefined) await write(file, summary);
   return summary;
 }

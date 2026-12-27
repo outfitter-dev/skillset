@@ -57,7 +57,8 @@ function judge(menu: Menu, request: RouteRequest, expected: Destination, by: Jud
   const first = by.skill(asked, offeredSkills(menu).map(({ description, id }) => ({ description, id })));
   const choice = first?.choice;
   const selection = selectionOutcome(menu, expected, choice);
-  const opened = choice?.kind === "skill" ? menu.skills.find(({ id }) => id === choice.skill) : undefined;
+  // Only an offered skill can be opened. Naming one that only a person can invoke loads nothing.
+  const opened = choice?.kind === "skill" ? offeredSkills(menu).find(({ id }) => id === choice.skill) : undefined;
   const second = opened === undefined
     ? undefined
     : by.reference(asked, opened.id, opened.references.map(({ cue, path }) => ({ cue, path })));
@@ -74,7 +75,7 @@ function judge(menu: Menu, request: RouteRequest, expected: Destination, by: Jud
     else reference = file.path === expect.reference ? "reached" : "wrong";
   }
 
-  const settled = choice?.kind === "none";
+  const settled = choice?.kind === "none" || selection === "explicit-only";
   const content: LoadedContent = {
     entryBodyCharacters: settled ? 0 : (opened?.bodyCharacters ?? null),
     referenceCharacters: settled || referenceChoice?.kind === "none" ? 0 : (file?.characters ?? null),

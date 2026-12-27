@@ -66,7 +66,7 @@ export interface ProbeSet {
   readonly menu: string;
   readonly probes: readonly Probe[];
   readonly schema: typeof PROBES_SCHEMA;
-  /** Probes that expect an agent or a plugin, which a skill menu cannot route. */
+  /** Probes that expect an agent, a plugin or a draft, which a menu of live skills cannot route. */
   readonly skipped: number;
 }
 

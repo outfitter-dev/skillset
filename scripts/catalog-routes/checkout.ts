@@ -10,7 +10,8 @@ const ISOLATED = { GIT_CONFIG_COUNT: "0", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CO
 
 async function git(directory: string, args: readonly string[], extra: Readonly<Record<string, string>> = {}): Promise<string> {
   const child = Bun.spawn(["git", "--no-replace-objects", "-C", directory, ...args], {
-    env: { ...gitReadOnlyEnv(), ...extra },
+    // Every command is offline, so an object a partial clone never fetched is an error, from the first lookup on.
+    env: { ...gitReadOnlyEnv(), ...extra, GIT_NO_LAZY_FETCH: "1" },
     stderr: "pipe",
     stdin: "ignore",
     stdout: "pipe",
@@ -47,8 +48,6 @@ export async function checkOutCommit(repo: string, rev: string, scratch: string)
   const env = {
     ...ISOLATED,
     GIT_DIR: repository,
-    // Every command is offline, so an object a partial clone never fetched is an error.
-    GIT_NO_LAZY_FETCH: "1",
     GIT_OBJECT_DIRECTORY: path.resolve(repo, objects),
     GIT_WORK_TREE: root,
   };

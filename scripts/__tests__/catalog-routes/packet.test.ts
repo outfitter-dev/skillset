@@ -22,7 +22,7 @@ describe("blinded packets", () => {
     expect(Object.keys(packet).sort()).toEqual(["answer", "hash", "menu", "requests", "schema", "stage", "task"]);
     expect(keyOf(sealed)).toMatchObject({ id: "kitchen-v2", kind: "pinned", label: menuOf(input, "kitchen-v2").label });
     expect(key.packet).toBe(packet.hash);
-    expect(keyOf(sealed).requests.find(({ id }) => id === "shared-02")?.expect).toBe("run-service + references/relabel-sweep.md");
+    expect(keyOf(sealed).requests.find(({ id }) => id === "shared-04744b767b1f")?.expect).toBe("run-service + references/relabel-sweep.md");
   });
 
   test("request names are hidden, stable, and not in the order the requests were written", async () => {
@@ -42,7 +42,7 @@ describe("blinded packets", () => {
     const sealed = referencePacketFor(input, "kitchen-v2", first);
     const { packet } = sealed;
     expect(packet.stage).toBe("reference");
-    expect(keyOf(sealed).requests.map(({ id }) => id).sort()).toEqual(["shared-01", "shared-02", "shared-10"]);
+    expect(keyOf(sealed).requests.map(({ id }) => id).sort()).toEqual(["shared-04744b767b1f", "shared-a4c1e4f6e9d8", "shared-e4e9c558c5a3"]);
     expect(packet.requests.every(({ skill }) => skill === "run-service")).toBe(true);
     expect(packet.requests[0]?.references?.map(({ path }) => path)).toEqual(["references/prep-list.md", "references/relabel-sweep.md"]);
     expect(JSON.stringify(packet)).not.toContain("shared-");
@@ -66,10 +66,10 @@ describe("blinded packets", () => {
   test("a reference-stage file needs the skill-stage file it follows", async () => {
     const input = await kitchen();
     const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
-    const second = answer(referencePacketFor(input, "kitchen-v2", first), { "shared-02": "none" });
+    const second = answer(referencePacketFor(input, "kitchen-v2", first), { "shared-04744b767b1f": "none" });
     expect(() => compareMenus({ ...input, choices: [second] })).toThrow(/no skill-stage file/u);
     // A different first answer gives a different second packet, so the old follow-up is stale.
-    const changed = answer(skillPacketFor(input, "kitchen-v2"), { ...CAREFUL_V2, "shared-10": "pantry" });
+    const changed = answer(skillPacketFor(input, "kitchen-v2"), { ...CAREFUL_V2, "shared-a4c1e4f6e9d8": "pantry" });
     expect(() => compareMenus({ ...input, choices: [changed, second] })).toThrow(CatalogRouteError);
   });
 
@@ -83,7 +83,7 @@ describe("blinded packets", () => {
   test("two reviewers of one menu are reported side by side", async () => {
     const input = await kitchen();
     const packet = skillPacketFor(input, "kitchen-v2");
-    const report = compareMenus({ ...input, choices: [answer(packet, CAREFUL_V2), answer(packet, { ...CAREFUL_V2, "shared-03": "bookings" }, "reviewer-b")] });
+    const report = compareMenus({ ...input, choices: [answer(packet, CAREFUL_V2), answer(packet, { ...CAREFUL_V2, "shared-03e62e05aee0": "bookings" }, "reviewer-b")] });
     expect(report.menus[1]?.judges.map(({ judge }) => judge)).toEqual(["lexical", "recorded:reviewer-a", "recorded:reviewer-b"]);
     expect(judgeOf(report, "kitchen-v2", "recorded:reviewer-b").groups.shared.selection).toMatchObject({ match: 9, wrong: 1 });
     expect(() => compareMenus({ ...input, choices: [answer(packet, CAREFUL_V2), answer(packet, CAREFUL_V2)] })).toThrow(/come from/u);
@@ -108,14 +108,14 @@ describe("blinded packets", () => {
   test("the two stages of one judge come from the same reviewer", async () => {
     const input = await kitchen();
     const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
-    const second = answer(referencePacketFor(input, "kitchen-v2", first), { "shared-02": "none" }, "reviewer-b");
+    const second = answer(referencePacketFor(input, "kitchen-v2", first), { "shared-04744b767b1f": "none" }, "reviewer-b");
     expect(() => compareMenus({ ...input, choices: [first, second] })).toThrow(/choices from `reviewer-b` answer packet .* no skill-stage file from the same reviewer/u);
   });
 
   test("the fixture packets keep the hashes earlier answers were given for", async () => {
     const input = await kitchen();
     const first = answer(skillPacketFor(input, "kitchen-v2"), CAREFUL_V2);
-    expect(["kitchen-v1", "kitchen-v2", "kitchen-v2-terse"].map((id) => skillPacketFor(input, id).packet.hash.slice(0, 12))).toEqual(["f12884fb3857", "ba95c1b8692e", "f10f2d136199"]);
-    expect(referencePacketFor(input, "kitchen-v2", first).packet.hash.slice(0, 12)).toBe("3d9498e703f3");
+    expect(["kitchen-v1", "kitchen-v2", "kitchen-v2-terse"].map((id) => skillPacketFor(input, id).packet.hash.slice(0, 12))).toEqual(["ed5936e13986", "ae1f9608b9fe", "94a183317676"]);
+    expect(referencePacketFor(input, "kitchen-v2", first).packet.hash.slice(0, 12)).toBe("4503496bc685");
   });
 });
