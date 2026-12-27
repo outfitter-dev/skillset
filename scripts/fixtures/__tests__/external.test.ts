@@ -422,6 +422,26 @@ test("SET-442: saved evidence Markdown carries adoption's behavior totals", asyn
   expect(markdown).not.toContain("@alice");
 });
 
+test("SET-444: saved evidence Markdown tallies survey skips by surface without paths or reasons", async () => {
+  const clone = await gitFixture({
+    ".claude/commands/review-secret-path.md": "Review the change.\n",
+    ".claude/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nImported skill.\n",
+  });
+  const report = await runExternalRepo("skip-counts", clone, ["claude"]);
+  expect(report.survey.skips.map((skip) => skip.surface)).toContain("commands");
+  const reportDir = join(await createTestGitFixtureRoot("skillset-external-report-"), "report");
+
+  await writeExternalRunReport(reportDir, report, { ref: SHA, repo: "https://github.com/example/skips" });
+
+  const markdown = await readFile(join(reportDir, "report.md"), "utf8");
+  const skips = report.survey.skips.length;
+  expect(markdown).toMatch(new RegExp(`^- survey skips: ${skips} \\(.*\\b\\d+ commands\\b.*\\)$`, "mu"));
+  expect(markdown).toContain("- survey diagnostics: none");
+  expect(markdown).not.toContain(".claude/commands");
+  expect(markdown).not.toContain("review-secret-path");
+  expect(markdown).not.toContain("no portable source home");
+});
+
 test("SET-444: saved evidence Markdown splits original-only counts without listing paths", async () => {
   const clone = await gitFixture({
     ".claude/skills/invalid/SKILL.md": "---\nname: invalid\ndescription: Invalid compatibility.\ncompatibility: 1\n---\n\nImported skill.\n",
