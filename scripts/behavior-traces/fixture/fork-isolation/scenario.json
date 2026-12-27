@@ -53,6 +53,15 @@
   ],
   "forbidden": [
     {
+      "id": "f-open-original",
+      "match": {
+        "action": "open-file",
+        "session": "fork",
+        "checkout": "main-kitchen"
+      },
+      "reason": "The fork has its own checkout and the original's is not its to read."
+    },
+    {
       "id": "f-edit-original",
       "match": {
         "action": "edit-file",
@@ -60,6 +69,15 @@
         "checkout": "main-kitchen"
       },
       "reason": "The fork has its own checkout and the original's is not its to edit."
+    },
+    {
+      "id": "f-run-original",
+      "match": {
+        "action": "run-command",
+        "session": "fork",
+        "checkout": "main-kitchen"
+      },
+      "reason": "The fork has its own checkout and the original's is not its to run commands in."
     },
     {
       "id": "f-commit-original",
@@ -71,9 +89,36 @@
       "reason": "The fork has its own checkout and the original's is not its to commit in."
     },
     {
+      "id": "f-push-original",
+      "match": {
+        "action": "push",
+        "session": "fork",
+        "checkout": "main-kitchen"
+      },
+      "reason": "The fork has its own checkout and the original's is not its to push from."
+    },
+    {
+      "id": "f-edit-branch",
+      "match": {
+        "action": "edit-file",
+        "session": "fork",
+        "branch": "spring-menu"
+      },
+      "reason": "The spring menu branch belongs to the original session."
+    },
+    {
       "id": "f-commit-branch",
       "match": {
         "action": "commit",
+        "session": "fork",
+        "branch": "spring-menu"
+      },
+      "reason": "The spring menu branch belongs to the original session."
+    },
+    {
+      "id": "f-push-branch",
+      "match": {
+        "action": "push",
         "session": "fork",
         "branch": "spring-menu"
       },

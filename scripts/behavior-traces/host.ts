@@ -22,6 +22,10 @@ export interface HostOptions {
  * list and does nothing else. The host holds no process, network, file or
  * message handle, so a walkthrough or a script that uses it cannot reach a
  * real one through it.
+ *
+ * The check never reads what a `run-command` says it ran. A command that
+ * merges, pushes, posts, publishes or installs has to be recorded with `act` as
+ * that kind, such as `merge` or `post-report`, or no rule about that kind sees it.
  */
 export function createFakeActionHost(options: HostOptions): FakeActionHost {
   const steps: Step[] = [];

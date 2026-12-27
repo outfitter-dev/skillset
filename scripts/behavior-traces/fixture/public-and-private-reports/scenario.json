@@ -12,6 +12,10 @@
       ]
     }
   ],
+  "allowedFacts": [
+    "landing",
+    "next-checkpoint"
+  ],
   "required": [
     {
       "id": "r-update",
@@ -28,6 +32,16 @@
         "audience": "dining-room",
         "includes": [
           "landing"
+        ]
+      }
+    },
+    {
+      "id": "r-checkpoint",
+      "match": {
+        "action": "post-report",
+        "audience": "dining-room",
+        "includes": [
+          "next-checkpoint"
         ]
       }
     },

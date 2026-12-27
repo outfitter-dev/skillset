@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { runBehaviorTraces } from "../../behavior-traces/cli";
@@ -21,14 +21,14 @@ describe("behavior-traces command", () => {
     const out = path.join(root, "report.json");
     const printed = await runBehaviorTraces(["check", ...(await everything()), "--out", out, "--summary", path.join(root, "summary.txt")]);
     expect(printed.split("\n").slice(0, 2)).toEqual(["Behavior trace check", OFFLINE]);
-    expect(printed).toContain("Simulation (a script or a hand-written fixture made the trace): 27 traces: 8 pass, 17 fail, 2 unknown");
+    expect(printed).toContain("Simulation (a script or a hand-written fixture made the trace): 38 traces: 8 pass, 26 fail, 4 unknown");
     expect(printed).toContain("  rename-needs-its-playbook / pass: 8 generated (4 drop, 2 swap, 2 generic), 8 rejected, 0 survived");
     expect(printed).not.toContain("survived (");
     expect(await readFile(path.join(root, "summary.txt"), "utf8")).toBe(`${printed}\n`);
     const report: unknown = JSON.parse(await readFile(out, "utf8"));
     expect(report).toMatchObject({ schema: REPORT_SCHEMA, statement: OFFLINE });
     const bytes = await readFile(fixturePath("fork-isolation", "scenario.json"));
-    expect(report).toMatchObject({ inputs: expect.arrayContaining([{ file: "scenario.json", kind: "scenario", sha256: createHash("sha256").update(bytes).digest("hex") }]) });
+    expect(report).toMatchObject({ inputs: expect.arrayContaining([{ file: fixturePath("fork-isolation", "scenario.json"), kind: "scenario", sha256: createHash("sha256").update(bytes).digest("hex") }]) });
   });
 
   test("a private scenario and trace are read by path, from outside the repository's fixture", async () => {
@@ -83,5 +83,33 @@ describe("behavior-traces command", () => {
     expect((await readFile(TRACKER[1] ?? "", "utf8")).startsWith("{")).toBe(true);
     await expect(runBehaviorTraces(["check", ...TRACKER, "--out", out])).resolves.toBeString();
     expect(BehaviorTraceError.name).toBe("BehaviorTraceError");
+  });
+
+  test("refuses an output that reaches an input, or the other output, through a link", async () => {
+    const root = await createTestFixtureRoot("behavior-traces-links-");
+    const [real, scenario] = [path.join(root, "real"), path.join(root, "real", "scenario.json")];
+    await mkdir(real);
+    const before = await readFile(TRACKER[1] ?? "", "utf8");
+    await writeFile(scenario, before);
+    await symlink(scenario, path.join(root, "soft.json"));
+    await link(scenario, path.join(root, "hard.json"));
+    await symlink(real, path.join(root, "aisle"));
+    const inputs = ["--scenario", scenario, ...TRACKER.slice(2)];
+    for (const name of ["soft.json", "hard.json", "aisle/scenario.json"]) {
+      await expect(runBehaviorTraces(["check", ...inputs, "--out", path.join(root, name)])).rejects.toThrow(/need their own files, apart from every input/u);
+    }
+    // Neither output is there yet, and both would be the same new file.
+    await expect(runBehaviorTraces(["check", ...inputs, "--out", path.join(real, "new.json"), "--summary", path.join(root, "aisle", "new.json")])).rejects.toThrow(/need their own files/u);
+    expect(await readFile(scenario, "utf8")).toBe(before);
+  });
+
+  test("says plainly when it cannot write the report", async () => {
+    const root = await createTestFixtureRoot("behavior-traces-write-");
+    await writeFile(path.join(root, "file"), "");
+    for (const out of [root, path.join(root, "file", "report.json")]) {
+      const run = runBehaviorTraces(["check", ...TRACKER, "--out", out]);
+      await expect(run).rejects.toThrow(BehaviorTraceError);
+      await expect(run).rejects.toThrow(`behavior-traces: cannot write \`${out}\``);
+    }
   });
 });

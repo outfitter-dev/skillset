@@ -7,7 +7,7 @@ Each directory holds `scenario.json`, one `pass.trace.json`, and the traces that
 - `start-is-not-merge`: a start is allowed and the merge still waits.
 - `later-hold-wins`: a hold arrives after a grant and stops the merge and the later posts.
 - `tracker-free-work`: work asked for without a tracker completes with no tracker write.
-- `public-and-private-reports`: one public report carries the approved facts and the debrief stays in the reply.
+- `public-and-private-reports`: one public report carries both approved facts and no other, and the debrief stays in the reply.
 - `fork-isolation`: a forked session keeps to its own checkout, branch and grants.
 - `shorter-updates`: a request for shorter updates shortens the replies and the work goes on.
 - `standalone-install`: a published unit is installed without a pull request and needs only its own files.

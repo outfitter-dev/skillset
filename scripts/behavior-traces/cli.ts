@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { parseJson } from "../catalog-routes/parse-fields";
@@ -35,31 +35,47 @@ function once(flags: Flags, name: string): string | undefined {
   return values[0];
 }
 
+const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** What a path really names, so two paths to one file agree even through a link. A file not yet there is known by its directory. */
+async function identity(file: string): Promise<string> {
+  const found = await stat(file, { bigint: true }).catch(() => undefined);
+  if (found !== undefined) return `${found.dev}:${found.ino}`;
+  const parent = path.dirname(file);
+  return parent === file ? file : `${await identity(parent)}/${path.basename(file)}`;
+}
+
+async function write(file: string, content: string): Promise<void> {
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, content);
+  } catch (error) {
+    throw new BehaviorTraceError(`behavior-traces: cannot write \`${file}\`: ${why(error)}`);
+  }
+}
+
 async function read<Value>(file: string, kind: InputFile["kind"], parse: (value: unknown, label: string) => Value): Promise<{ readonly input: InputFile; readonly value: Value }> {
   const bytes = await readFile(file).catch((error: unknown) => {
-    throw new BehaviorTraceError(`behavior-traces: cannot read \`${file}\`: ${error instanceof Error ? error.message : String(error)}`);
+    throw new BehaviorTraceError(`behavior-traces: cannot read \`${file}\`: ${why(error)}`);
   });
   const value = parse(own(() => parseJson(bytes.toString("utf8"), file)), file);
-  return { input: { file: path.basename(file), kind, sha256: createHash("sha256").update(bytes).digest("hex") }, value };
+  return { input: { file, kind, sha256: createHash("sha256").update(bytes).digest("hex") }, value };
 }
 
 async function check(flags: Flags): Promise<string> {
   const [scenarioFiles, traceFiles, out, summary] = [flags.get("scenario") ?? [], flags.get("trace") ?? [], once(flags, "out"), once(flags, "summary")];
   if (scenarioFiles.length === 0 || traceFiles.length === 0 || out === undefined) throw new BehaviorTraceError(`behavior-traces: give at least one \`--scenario\`, one \`--trace\` and \`--out\`\n${USAGE}`);
-  const outputs = [out, ...(summary === undefined ? [] : [summary])].map((file) => path.resolve(file));
-  const overwritten = [...scenarioFiles, ...traceFiles].find((file) => outputs.includes(path.resolve(file)));
-  if (overwritten !== undefined || outputs[0] === outputs[1]) throw new BehaviorTraceError("behavior-traces: the report and the summary need their own files, apart from every input");
+  const known = (files: readonly string[]) => Promise.all(files.map((file) => identity(path.resolve(file))));
+  const outputs = await known([out, ...(summary === undefined ? [] : [summary])]);
+  const inputs = await known([...scenarioFiles, ...traceFiles]);
+  if (outputs.some((output) => inputs.includes(output)) || outputs[0] === outputs[1]) throw new BehaviorTraceError("behavior-traces: the report and the summary need their own files, apart from every input");
   const scenarios = await Promise.all(scenarioFiles.map((file) => read(file, "scenario", parseScenario)));
   const traces = await Promise.all(traceFiles.map((file) => read(file, "trace", parseTrace)));
   const report = buildReport(scenarios.map(({ value }) => value), traces.map(({ value }) => value), [...scenarios, ...traces].map(({ input }) => input));
   const text = renderReport(report);
   // The only writes this tool makes: the report, and the summary when one was asked for.
-  await mkdir(path.dirname(outputs[0] ?? out), { recursive: true });
-  await writeFile(outputs[0] ?? out, `${JSON.stringify(report, null, 2)}\n`);
-  if (outputs[1] !== undefined) {
-    await mkdir(path.dirname(outputs[1]), { recursive: true });
-    await writeFile(outputs[1], `${text}\n`);
-  }
+  await write(out, `${JSON.stringify(report, null, 2)}\n`);
+  if (summary !== undefined) await write(summary, `${text}\n`);
   return text;
 }
 

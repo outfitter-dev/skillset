@@ -5,6 +5,7 @@ import { checkMutations, MUTATION_KINDS, type MutationReport } from "./mutate";
 export const OFFLINE = "Offline: this reads the files it is given and writes the report. It runs none of the actions a trace names and cannot start a live trial.";
 
 export interface InputFile {
+  /** The path as it was given on the command line. */
   readonly file: string;
   readonly kind: "scenario" | "trace";
   readonly sha256: string;

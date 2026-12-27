@@ -5,7 +5,7 @@ export type Fit = "yes" | "no" | "unrecorded";
 
 export function fits(matcher: Matcher, action: Action): Fit {
   if (matcher.action !== action.action) return "no";
-  if (matcher.session !== undefined && matcher.session !== action.session) return "no";
+  if (matcher.session !== action.session) return "no";
   let fit: Fit = "yes";
   for (const [field, wanted] of Object.entries(matcher.text)) {
     const recorded = action.text[field];

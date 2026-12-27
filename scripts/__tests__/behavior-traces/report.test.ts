@@ -54,6 +54,12 @@ describe("behavior trace report", () => {
     expect(renderReport(report)).toContain("  tracker-free-work / walked: 5 generated (4 drop, 1 swap), 5 rejected, 0 survived");
   });
 
+  test("a trace judged unknown is not mutated", async () => {
+    const report = buildReport([await loadScenario("standalone-install")], [await loadTrace("standalone-install", "unknown-requires-unrecorded")]);
+    expect(report.evidence.simulation.counts).toEqual({ fail: 0, pass: 0, unknown: 1 });
+    expect(report.mutations).toEqual([]);
+  });
+
   test("a trace of a scenario that was not given, or given twice, is refused", async () => {
     const { scenario, traces } = await mixed();
     const [first] = traces;

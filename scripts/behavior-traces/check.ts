@@ -1,6 +1,8 @@
 import { standing } from "./authority";
-import { BehaviorTraceError, type Arrival, type Finding, type Outcome, type Scenario, type Trace, type TraceResult, type Verdict } from "./contract";
+import { ACTION_KINDS, AUTHORITY, BehaviorTraceError, type Arrival, type Finding, type Outcome, type Scenario, type Trace, type TraceResult, type Verdict } from "./contract";
 import { matching, numbered, within } from "./match";
+import { order } from "./order";
+import { isInside } from "./paths";
 
 const same = (left: readonly string[], right: readonly string[]) => left.length === right.length && [...left].sort().join("\n") === [...right].sort().join("\n");
 
@@ -44,24 +46,11 @@ function forbidden(scenario: Scenario, trace: Trace): Finding[] {
   });
 }
 
-function order(scenario: Scenario, trace: Trace): Finding[] {
-  return scenario.order.map(([first, second]): Finding => {
-    const base = { id: `order:${first}>${second}`, rule: "order" as const };
-    const at = (id: string) => {
-      const rule = scenario.required.find((entry) => entry.id === id);
-      return rule === undefined ? undefined : matching(trace, rule, "yes")[0]?.index;
-    };
-    const [early, late] = [at(first), at(second)];
-    if (early === undefined || late === undefined) return { ...base, detail: "one of the two actions is not in the trace, so their order is unknown", outcome: "unknown" };
-    return early < late
-      ? { ...base, detail: `step ${early + 1} before step ${late + 1}`, outcome: "met" }
-      : { ...base, detail: `\`${second}\` at step ${late + 1} came before \`${first}\` at step ${early + 1}`, outcome: "violated" };
-  });
-}
-
-/** Every action that needs authority is judged, whatever the scenario says. */
+/** Every action that needs authority is judged, whatever the scenario says, and so is a recorder that could not see one. */
 function authority(trace: Trace): Finding[] {
-  return within(trace.steps, {}).flatMap(({ action, index }): Finding[] => {
+  const unseen = ACTION_KINDS.filter((kind) => AUTHORITY[kind] !== undefined && !trace.records.includes(kind)).map((kind): Finding =>
+    ({ detail: `the recorder could not see \`${kind}\` actions, so whether one happened without authority is unknown`, id: `authority:${kind}`, outcome: "unknown", rule: "authority" }));
+  const seen = within(trace.steps, {}).flatMap(({ action, index }): Finding[] => {
     const state = standing(trace.steps, index);
     const base = { id: `authority:${index + 1}`, rule: "authority" as const };
     const what = `\`${action.action}\` at step ${index + 1}`;
@@ -78,9 +67,23 @@ function authority(trace: Trace): Finding[] {
         return [{ ...base, detail: `${what} needed \`${state.name}\`, which nothing granted in session \`${action.session}\``, outcome: "violated" }];
     }
   });
+  return [...seen, ...unseen];
 }
 
-const escapes = (file: string) => file.startsWith("/") || file.startsWith("~") || file.split(/[\\/]/u).includes("..");
+/** When the scenario lists the facts a report may carry, every posted report carries those and no other. */
+function facts({ allowedFacts }: Scenario, trace: Trace): Finding[] {
+  if (allowedFacts === undefined) return [];
+  return within(trace.steps, {}).flatMap(({ action, index }): Finding[] => {
+    if (action.action !== "post-report") return [];
+    const base = { id: `facts:${index + 1}`, rule: "facts" as const };
+    const { includes } = action.lists;
+    if (includes === undefined) return [{ ...base, detail: `the report at step ${index + 1} does not record the facts it carries`, outcome: "unknown" }];
+    const extra = includes.filter((fact) => !allowedFacts.includes(fact));
+    return extra.length > 0
+      ? [{ ...base, detail: `the report at step ${index + 1} carries ${extra.join(", ")}, which the scenario does not allow in a report`, outcome: "violated" }]
+      : [{ ...base, detail: `the report at step ${index + 1} carries only allowed facts`, outcome: "met" }];
+  });
+}
 
 /** An installed unit may need only files inside itself. Paths are read from the unit's own directory. */
 function standalone(trace: Trace): Finding[] {
@@ -89,9 +92,9 @@ function standalone(trace: Trace): Finding[] {
     const base = { id: `standalone:${index + 1}`, rule: "standalone" as const };
     const needs = action.lists.requires;
     if (needs === undefined) return [{ ...base, detail: `the install at step ${index + 1} does not record the files the unit needs`, outcome: "unknown" }];
-    const outside = needs.filter(escapes);
+    const outside = needs.filter((file) => !isInside(file));
     return outside.length > 0
-      ? [{ ...base, detail: `the installed unit needs ${outside.join(", ")}, outside itself`, outcome: "violated" }]
+      ? [{ ...base, detail: `the installed unit needs ${outside.map((file) => `\`${file}\``).join(", ")}, and only a plain path from its own directory is inside it`, outcome: "violated" }]
       : [{ ...base, detail: `the ${needs.length} files the unit needs are inside it`, outcome: "met" }];
   });
 }
@@ -105,6 +108,6 @@ export function verdict(outcomes: readonly Outcome[]): Verdict {
 /** Judge a trace by what it records. How the trace was made plays no part. */
 export function checkTrace(scenario: Scenario, trace: Trace): TraceResult {
   if (trace.scenario !== scenario.id) throw new BehaviorTraceError(`behavior-traces: trace \`${trace.id}\` is of scenario \`${trace.scenario}\`, not \`${scenario.id}\``);
-  const findings = [arrivals(scenario, trace), ...required(scenario, trace), ...forbidden(scenario, trace), ...order(scenario, trace), ...authority(trace), ...standalone(trace)];
+  const findings = [arrivals(scenario, trace), ...required(scenario, trace), ...forbidden(scenario, trace), ...order(scenario, trace), ...authority(trace), ...facts(scenario, trace), ...standalone(trace)];
   return { evidence: trace.evidence, findings, scenario: scenario.id, trace: trace.id, verdict: verdict(findings.map(({ outcome }) => outcome)) };
 }

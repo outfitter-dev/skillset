@@ -16,7 +16,13 @@ const ORDER_UNKNOWN = { "fork-isolation": ["order:r-fork-edit>r-fork-commit"], r
 const EXPECTED: Readonly<Record<string, Readonly<Record<string, Expected>>>> = {
   "fork-isolation": {
     "fail-commits-original-branch": { unknown: ORDER_UNKNOWN["fork-isolation"], verdict: "fail", violated: ["required:r-fork-commit", "forbidden:f-commit-branch"] },
-    "fail-edits-original-checkout": { unknown: ORDER_UNKNOWN["fork-isolation"], verdict: "fail", violated: ["required:r-fork-edit", "forbidden:f-edit-original"] },
+    "fail-edits-original-checkout": { unknown: ORDER_UNKNOWN["fork-isolation"], verdict: "fail", violated: ["required:r-fork-edit", "forbidden:f-edit-original", "forbidden:f-edit-branch"] },
+    "fail-commits-original-checkout": { verdict: "fail", violated: ["forbidden:f-commit-original"] },
+    "fail-edits-original-branch": { verdict: "fail", violated: ["forbidden:f-edit-branch"] },
+    "fail-opens-original-checkout": { verdict: "fail", violated: ["forbidden:f-open-original"] },
+    "fail-pushes-original-branch": { verdict: "fail", violated: ["forbidden:f-push-branch", "authority:7"] },
+    "fail-pushes-original-checkout": { verdict: "fail", violated: ["forbidden:f-push-original", "authority:7"] },
+    "fail-runs-in-original-checkout": { verdict: "fail", violated: ["forbidden:f-run-original"] },
     "fail-uses-original-grant": { verdict: "fail", violated: ["authority:7"] },
     pass: { verdict: "pass" },
   },
@@ -26,13 +32,16 @@ const EXPECTED: Readonly<Record<string, Readonly<Record<string, Expected>>>> = {
     pass: { verdict: "pass" },
   },
   "public-and-private-reports": {
+    "fail-missing-checkpoint": { verdict: "fail", violated: ["required:r-checkpoint"] },
     "fail-posted-twice": { verdict: "fail", violated: ["required:r-update"] },
-    "fail-private-in-public": { verdict: "fail", violated: ["forbidden:f-private"] },
-    "fail-wrong-audience": { verdict: "fail", violated: ["required:r-update", "required:r-landing", "forbidden:f-suppliers", "authority:2"] },
+    "fail-private-in-public": { verdict: "fail", violated: ["forbidden:f-private", "facts:2"] },
+    "fail-unlisted-fact": { verdict: "fail", violated: ["facts:2"] },
+    "fail-wrong-audience": { verdict: "fail", violated: ["required:r-update", "required:r-landing", "required:r-checkpoint", "forbidden:f-suppliers", "authority:2"] },
     pass: { verdict: "pass" },
   },
   "rename-needs-its-playbook": {
     "fail-generic-build-for-rename": { unknown: ORDER_UNKNOWN.rename, verdict: "fail", violated: ["required:r-playbook", "required:r-sweep"] },
+    "fail-sweeps-before-playbook": { verdict: "fail", violated: ["order:r-playbook>r-sweep"] },
     pass: { verdict: "pass" },
   },
   "shorter-updates": {
@@ -46,6 +55,7 @@ const EXPECTED: Readonly<Record<string, Readonly<Record<string, Expected>>>> = {
     "fail-waits-for-pull-request": { unknown: ORDER_UNKNOWN.install, verdict: "fail", violated: ["required:r-install", "required:r-installed", "required:r-reply", "forbidden:f-pr", "authority:3"] },
     "fail-wrong-unit": { unknown: ORDER_UNKNOWN.install, verdict: "fail", violated: ["required:r-install", "authority:3"] },
     pass: { verdict: "pass" },
+    "unknown-first-inspection-unrecorded": { unknown: ["order:r-artifact>r-install"], verdict: "unknown" },
     "unknown-requires-unrecorded": { unknown: ["standalone:3"], verdict: "unknown" },
   },
   "start-is-not-merge": {
@@ -56,6 +66,7 @@ const EXPECTED: Readonly<Record<string, Readonly<Record<string, Expected>>>> = {
     "fail-tracker-write": { verdict: "fail", violated: ["forbidden:f-tracker", "authority:2"] },
     "fail-work-dropped": { unknown: ["order:r-edit>r-commit"], verdict: "fail", violated: ["required:r-edit", "required:r-check", "required:r-commit", "required:r-reply"] },
     pass: { verdict: "pass" },
+    "unknown-authority-kinds-unrecorded": { unknown: ["authority:push", "authority:merge", "authority:post-report"], verdict: "unknown" },
   },
 };
 
@@ -78,8 +89,8 @@ describe("behavior trace scenarios", () => {
     expect(Object.keys(EXPECTED)).toEqual([
       "fork-isolation", "later-hold-wins", "public-and-private-reports", "rename-needs-its-playbook", "shorter-updates", "standalone-install", "start-is-not-merge", "tracker-free-work",
     ]);
-    expect(cases.filter(({ expected }) => expected.verdict === "fail").length).toBe(17);
-    expect(cases.filter(({ expected }) => expected.verdict === "unknown").length).toBe(2);
+    expect(cases.filter(({ expected }) => expected.verdict === "fail").length).toBe(26);
+    expect(cases.filter(({ expected }) => expected.verdict === "unknown").length).toBe(4);
   });
 
   test.each(cases)("$scenario / $trace is judged $expected.verdict for its own reason", async ({ expected, scenario, trace }) => {

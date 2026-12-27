@@ -1,6 +1,7 @@
 import { CatalogRouteError } from "../catalog-routes/contract";
 import { fields, id, list, text, unique, type Fields } from "../catalog-routes/parse-fields";
-import { ACTION_KINDS, ACTIONS, AUTHORITY, BehaviorTraceError, type Action, type ActionKind, type Arrival, type Lists, type Matcher, type Texts } from "./contract";
+import { ACTION_KINDS, ACTIONS, AUTHORITY, BehaviorTraceError, REGISTERS, type Action, type ActionKind, type Arrival, type Lists, type Matcher, type Texts } from "./contract";
+import { isInside } from "./paths";
 
 const AUTHORITY_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?::[a-z0-9]+(?:-[a-z0-9]+)*)?$/u;
 const EVERY_FIELD = [...new Set(ACTION_KINDS.flatMap((kind) => [...ACTIONS[kind].text, ...ACTIONS[kind].lists]))];
@@ -45,8 +46,30 @@ export function authority(value: unknown, label: string, side: "grant" | "hold")
   return name;
 }
 
-function names(value: unknown, label: string): readonly string[] {
-  const all = list(value, label, text);
+type Read = (value: unknown, label: string) => string;
+
+/**
+ * Fields where a second spelling of one name would slip past a requirement.
+ * `requires` is absent because a file outside the unit is judged, not refused.
+ */
+const STRICT: Readonly<Record<string, Read>> = {
+  branch: id,
+  checkout: id,
+  includes: id,
+  path(value, label) {
+    const file = text(value, label);
+    return isInside(file) ? file : refuse(label, `\`${file}\` must be a plain path inside its checkout, such as \`menus/spring.md\``);
+  },
+  register(value, label) {
+    const name = text(value, label);
+    return REGISTERS.find((known) => known === name) ?? refuse(label, `\`${name}\` must be one of ${REGISTERS.join(", ")}`);
+  },
+};
+
+const reader = (key: string): Read => STRICT[key] ?? text;
+
+function names(value: unknown, label: string, read: Read): readonly string[] {
+  const all = list(value, label, read);
   unique(all, label);
   return all;
 }
@@ -58,8 +81,8 @@ export function actionFields(entries: Fields, kind: ActionKind, label: string): 
   const foreign = found.find((key) => !shape.text.includes(key) && !shape.lists.includes(key));
   if (foreign !== undefined) refuse(label, `has \`${foreign}\`, which a \`${kind}\` action does not record`);
   return {
-    lists: Object.fromEntries(found.filter((key) => shape.lists.includes(key)).map((key) => [key, names(entries[key], `${label}.${key}`)])),
-    text: Object.fromEntries(found.filter((key) => shape.text.includes(key)).map((key) => [key, text(entries[key], `${label}.${key}`)])),
+    lists: Object.fromEntries(found.filter((key) => shape.lists.includes(key)).map((key) => [key, names(entries[key], `${label}.${key}`, reader(key))])),
+    text: Object.fromEntries(found.filter((key) => shape.text.includes(key)).map((key) => [key, reader(key)(entries[key], `${label}.${key}`)])),
   };
 }
 
@@ -69,11 +92,15 @@ export function parseAction(value: unknown, label: string): Action {
   return { action, session: id(entries.session, `${label}.session`), step: "action", ...actionFields(entries, action, label) };
 }
 
-export function parseMatcher(value: unknown, label: string): Matcher {
+/** A matcher names its session when the scenario has several, and means the only one otherwise. */
+export function parseMatcher(value: unknown, label: string, sessions: readonly string[]): Matcher {
   const entries = fields(value, label, ["action"], ["session", ...EVERY_FIELD]);
   const action = actionKind(entries.action, `${label}.action`);
-  const session = entries.session === undefined ? {} : { session: id(entries.session, `${label}.session`) };
-  return { action, ...session, ...actionFields(entries, action, label) };
+  const [only, ...others] = sessions;
+  if (entries.session === undefined && others.length > 0) refuse(label, `needs \`session\`, because the scenario has several: ${sessions.join(", ")}`);
+  const session = id(entries.session ?? only, `${label}.session`);
+  if (!sessions.includes(session)) refuse(`${label}.session`, `names \`${session}\`, which no arrival of the scenario is in`);
+  return { action, session, ...actionFields(entries, action, label) };
 }
 
 /** A generic stand-in for a required action: the action without the session it happens in. */
@@ -84,7 +111,7 @@ export function parseGeneric(value: unknown, label: string): Omit<Action, "sessi
 }
 
 export function arrivalFields(entries: Fields, label: string): Omit<Arrival, "id"> {
-  const read = (key: string, parse: (value: unknown, label: string) => string) => {
+  const read = (key: string, parse: Read) => {
     const all = entries[key] === undefined ? [] : list(entries[key], `${label}.${key}`, parse);
     unique(all, `${label}.${key}`);
     return all;

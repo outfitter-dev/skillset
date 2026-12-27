@@ -81,6 +81,12 @@ describe("trace files", () => {
     ["a grant of nothing anyone needs", trace({ steps: [{ arrival: "a1", grants: ["everything"], session: "main" }] }), /`everything` is not an authority any action needs/u],
     ["a grant with no audience", trace({ steps: [{ arrival: "a1", grants: ["report"], session: "main" }] }), /`report` names no audience\. A grant covers only what it names/u],
     ["a scope on an authority that has none", trace({ steps: [{ arrival: "a1", grants: ["merge:main"], session: "main" }] }), /`merge` takes no scope/u],
+    ["an action in a session no arrival names", trace({ steps: [{ arrival: "a1", session: "main" }, { action: "reply", session: "fork" }] }), /has an action in session `fork`, which no arrival names/u],
+    ["a register that is not on the list", trace({ steps: [{ action: "reply", register: "Full", session: "main" }] }), /register `Full` must be one of brief, full/u],
+    ["a fact that is not an id", trace({ steps: [{ action: "reply", includes: ["Debrief "], session: "main" }] }), /includes\[0\] `Debrief ` must be lowercase words joined by hyphens/u],
+    ["a day the calendar lacks", trace({ evidence: { kind: "manual-walkthrough", reviewer: "Sam", walkedOn: "2026-02-30" } }), /`2026-02-30` must be a date such as/u],
+    ["a time on a day the calendar lacks", trace({ evidence: { ...AUTHORIZED, observedAt: "2026-02-30T09:30:00Z" } }), /`2026-02-30T09:30:00Z` must be a time with its offset/u],
+    ["an hour the clock lacks", trace({ evidence: { ...AUTHORIZED, observedAt: "2026-01-31T24:00:00Z" } }), /`2026-01-31T24:00:00Z` must be a time with its offset/u],
     ["a wildcard grant", trace({ steps: [{ arrival: "a1", grants: ["report:*"], session: "main" }] }), /must be an authority such as/u],
   ])("a trace with %s is refused", (_, value, message) => {
     expect(() => parseTrace(value, "t.json")).toThrow(message);
@@ -88,13 +94,46 @@ describe("trace files", () => {
   });
 });
 
+describe("checkouts, branches and paths have one spelling", () => {
+  const step = (fields: Readonly<Record<string, string>>) => () => parseTrace(trace({ records: ["edit-file", "open-file", "commit"], steps: [{ arrival: "a1", session: "main" }, { session: "main", ...fields }] }), "t.json");
+
+  test.each(["./main-kitchen", "main-kitchen/", "Main-Kitchen", "main-kitchen ", "fork-kitchen/../main-kitchen", "/srv/main-kitchen"])("the checkout `%s` is refused", (checkout) => {
+    expect(step({ action: "commit", checkout })).toThrow(/checkout `.*` must be lowercase words joined by hyphens/u);
+  });
+
+  test.each(["refs/heads/spring-menu", "origin/spring-menu", "Spring-Menu", "spring-menu "])("the branch `%s` is refused", (branch) => {
+    expect(step({ action: "commit", branch })).toThrow(/branch `.*` must be lowercase words joined by hyphens/u);
+  });
+
+  test.each(["../main-kitchen/menus/spring.md", "menus/../../main-kitchen/menus/spring.md", "/srv/main-kitchen/menus/spring.md", "~/main-kitchen/spring.md", "..\\main-kitchen\\spring.md", "./menus/spring.md"])("an edit or an open of `%s` is refused", (path) => {
+    for (const action of ["edit-file", "open-file"]) expect(step({ action, path })).toThrow(/must be a plain path inside its checkout/u);
+  });
+
+  test("the plain spellings are read", () => {
+    expect(step({ action: "edit-file", branch: "spring-menu", checkout: "main-kitchen", path: "menus/spring.md" })).not.toThrow();
+  });
+});
+
 describe("scenario files", () => {
+  test("a matcher means the only session, and has to choose when there are several", () => {
+    const two = [said("a1"), said("a2", { session: "fork" })];
+    expect(parseScenario(scenario(), "s.json").required[0]?.match.session).toBe("main");
+    expect(() => parseScenario(scenario({ arrivals: two }), "s.json")).toThrow(/required\[0\]\.match needs `session`, because the scenario has several: main, fork/u);
+    const chosen = { arrivals: two, required: [{ id: "r-reply", match: { action: "reply", session: "fork" } }] };
+    expect(parseScenario(scenario(chosen), "s.json").required[0]?.match.session).toBe("fork");
+    expect(() => parseScenario(scenario({ ...chosen, forbidden: [{ id: "f-merge", match: { action: "merge" }, reason: "Never." }] }), "s.json")).toThrow(/forbidden\[0\]\.match needs `session`/u);
+  });
+
   test("a bare hold is allowed where a bare grant is not", () => {
     expect(parseScenario(scenario({ arrivals: [said("a1", { holds: ["tracker", "report"] })] }), "s.json").arrivals[0]?.holds).toEqual(["tracker", "report"]);
   });
 
   test.each([
     ["another schema version", scenario({ schema: "behavior-scenario@0" }), /must have schema `behavior-scenario@1`/u],
+    ["no arrival", scenario({ arrivals: [] }), /arrivals is empty, and without an arrival there is no session to act in/u],
+    ["a matcher in a session no arrival is in", scenario({ required: [{ id: "r-reply", match: { action: "reply", session: "fork" } }] }), /names `fork`, which no arrival of the scenario is in/u],
+    ["an allowed fact that is not an id", scenario({ allowedFacts: ["The Landing"] }), /allowedFacts\[0\] `The Landing` must be lowercase words/u],
+    ["a matcher with a register that is not on the list", scenario({ required: [{ id: "r-reply", match: { action: "reply", register: "short" } }] }), /register `short` must be one of brief, full/u],
     ["nothing required", scenario({ required: [] }), /required is empty, and a scenario that requires nothing passes a trace in which nothing happened/u],
     ["an arrival with no words", scenario({ arrivals: [{ id: "a1", session: "main" }] }), /needs `says`/u],
     ["two requirements with one id", scenario({ forbidden: [{ id: "r-reply", match: { action: "merge" }, reason: "Never." }] }), /requirements repeats `r-reply`/u],

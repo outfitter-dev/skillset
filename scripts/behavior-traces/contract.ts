@@ -15,6 +15,12 @@ export const ACTION_KINDS = [
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 
+/** The lengths a reply can have. The list is closed, so another spelling of one is refused. */
+export const REGISTERS = ["brief", "full"] as const;
+
+/** The kinds that only read. Reading early does no harm, so an ordered read may be done again after its turn comes. */
+export const READS: readonly ActionKind[] = ["open-file", "inspect"];
+
 interface ActionShape {
   /** Fields holding a list of names. */
   readonly lists: readonly string[];
@@ -117,7 +123,7 @@ export interface Trace {
 export interface Matcher {
   readonly action: ActionKind;
   readonly lists: Lists;
-  readonly session?: string;
+  readonly session: string;
   readonly text: Texts;
 }
 
@@ -149,6 +155,8 @@ export interface ScenarioArrival extends Arrival {
 }
 
 export interface Scenario {
+  /** The only facts a posted report may carry, when the scenario lists them. */
+  readonly allowedFacts?: readonly string[];
   readonly arrivals: readonly ScenarioArrival[];
   readonly forbidden: readonly Forbidden[];
   readonly id: string;
@@ -160,7 +168,7 @@ export interface Scenario {
 }
 
 export type Outcome = "met" | "violated" | "unknown";
-export type Rule = "arrivals" | "required" | "forbidden" | "order" | "authority" | "standalone";
+export type Rule = "arrivals" | "required" | "forbidden" | "order" | "authority" | "facts" | "standalone";
 export type Verdict = "pass" | "fail" | "unknown";
 
 export interface Finding {

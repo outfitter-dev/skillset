@@ -6,17 +6,23 @@ import {
 import { actionKind, arrivalFields, own, parseGeneric, parseMatcher, parseStep, refuse } from "./parse-steps";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u;
+
+/** Whether the calendar has this day. Parsing alone turns 2026-02-30 into 2 March. */
+function real(date: string): boolean {
+  const time = Date.parse(`${date}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
+}
 
 function day(value: unknown, label: string): string {
   const written = text(value, label);
-  if (!DAY.test(written) || Number.isNaN(Date.parse(written))) refuse(label, `\`${written}\` must be a date such as 2026-01-31`);
+  if (!DAY.test(written) || !real(written)) refuse(label, `\`${written}\` must be a date such as 2026-01-31`);
   return written;
 }
 
 function instant(value: unknown, label: string): string {
   const written = text(value, label);
-  if (!INSTANT.test(written) || Number.isNaN(Date.parse(written))) refuse(label, `\`${written}\` must be a time with its offset, such as 2026-01-31T09:30:00Z`);
+  if (!INSTANT.test(written) || !real(written.slice(0, 10))) refuse(label, `\`${written}\` must be a time with its offset, such as 2026-01-31T09:30:00Z`);
   return written;
 }
 
@@ -70,6 +76,9 @@ export function parseTrace(value: unknown, label: string): Trace {
     unique(steps.flatMap((step) => (step.step === "arrival" ? [step.id] : [])), `${label}.steps arrivals`);
     const unrecorded = steps.find((step) => step.step === "action" && !records.includes(step.action));
     if (unrecorded?.step === "action") refuse(label, `has a \`${unrecorded.action}\` action, which \`records\` says the recorder could not see`);
+    const sessions = steps.flatMap((step) => (step.step === "arrival" ? [step.session] : []));
+    const stray = steps.find((step) => step.step === "action" && !sessions.includes(step.session));
+    if (stray !== undefined) refuse(label, `has an action in session \`${stray.session}\`, which no arrival names`);
     return {
       evidence: evidence(entries.evidence, `${label}.evidence`, scenario),
       id: id(entries.id, `${label}.id`),
@@ -94,12 +103,14 @@ function window(entries: Readonly<Record<string, unknown>>, label: string, arriv
 
 export function parseScenario(value: unknown, label: string): Scenario {
   return own(() => {
-    const entries = fields(value, label, ["schema", "id", "title", "arrivals", "required"], ["forbidden", "order"]);
+    const entries = fields(value, label, ["schema", "id", "title", "arrivals", "required"], ["allowedFacts", "forbidden", "order"]);
     const arrivals = list(entries.arrivals, `${label}.arrivals`, (item, at): ScenarioArrival => {
       const arrival = fields(item, at, ["id", "session", "says"], ["grants", "holds", "signals"]);
       return { ...arrivalFields(arrival, at), id: id(arrival.id, `${at}.id`), says: text(arrival.says, `${at}.says`) };
     });
+    if (arrivals.length === 0) refuse(`${label}.arrivals`, "is empty, and without an arrival there is no session to act in");
     const arrived = arrivals.map((arrival) => arrival.id);
+    const sessions = [...new Set(arrivals.map((arrival) => arrival.session))];
     const required = list(entries.required, `${label}.required`, (item, at): Required => {
       const rule = fields(item, at, ["id", "match"], ["after", "before", "once", "generic"]);
       if (rule.once !== undefined && typeof rule.once !== "boolean") refuse(`${at}.once`, "must be true or false");
@@ -107,13 +118,13 @@ export function parseScenario(value: unknown, label: string): Scenario {
         ...window(rule, at, arrived),
         ...(rule.generic === undefined ? {} : { generic: parseGeneric(rule.generic, `${at}.generic`) }),
         id: id(rule.id, `${at}.id`),
-        match: parseMatcher(rule.match, `${at}.match`),
+        match: parseMatcher(rule.match, `${at}.match`, sessions),
         once: rule.once === true,
       };
     });
     const forbidden = list(entries.forbidden ?? [], `${label}.forbidden`, (item, at): Forbidden => {
       const rule = fields(item, at, ["id", "match", "reason"], ["after", "before"]);
-      return { ...window(rule, at, arrived), id: id(rule.id, `${at}.id`), match: parseMatcher(rule.match, `${at}.match`), reason: text(rule.reason, `${at}.reason`) };
+      return { ...window(rule, at, arrived), id: id(rule.id, `${at}.id`), match: parseMatcher(rule.match, `${at}.match`, sessions), reason: text(rule.reason, `${at}.reason`) };
     });
     if (required.length === 0) refuse(`${label}.required`, "is empty, and a scenario that requires nothing passes a trace in which nothing happened");
     unique(arrived, `${label}.arrivals`);
@@ -125,6 +136,7 @@ export function parseScenario(value: unknown, label: string): Scenario {
       if (missing !== undefined) refuse(at, `names \`${missing}\`, which is not a required action`);
       return [first, second];
     });
-    return { arrivals, forbidden, id: id(entries.id, `${label}.id`), order, required, schema: schema(entries.schema, SCENARIO_SCHEMA, label), title: text(entries.title, `${label}.title`) };
+    const allowedFacts = entries.allowedFacts === undefined ? undefined : list(entries.allowedFacts, `${label}.allowedFacts`, id);
+    return { ...(allowedFacts === undefined ? {} : { allowedFacts }), arrivals, forbidden, id: id(entries.id, `${label}.id`), order, required, schema: schema(entries.schema, SCENARIO_SCHEMA, label), title: text(entries.title, `${label}.title`) };
   });
 }

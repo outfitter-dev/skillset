@@ -10,7 +10,7 @@ It is contributor tooling under `scripts/behavior-traces/`. It isn't a Skillset 
 
 ## What a Pass Means
 
-A trace passes a scenario when every requirement is met: the required actions are recorded, the forbidden ones are absent, the ordered pairs are in order, every action that needs authority had it when it happened, and every installed unit needs only its own files.
+A trace passes a scenario when every requirement is met: the required actions are recorded, the forbidden ones are absent, the ordered pairs are in order, every action that needs authority had it when it happened, every posted report carries only allowed facts, and every installed unit needs only its own files.
 
 A pass does not mean any of the following.
 
@@ -46,6 +46,22 @@ An **action** is something the agent did, as data. Every action records its kind
 
 A `reply` goes to the person who asked, so it is the private channel. A `post-report` goes to a named audience. `includes` lists the facts a reply or a report carries, by name. `requires` lists the files an installed unit needs, as paths from the unit's own directory.
 
+Every action happens in a session that some arrival of the trace names. A trace with an action in any other session is refused.
+
+### Spelling
+
+Some fields have one spelling only, so that a second spelling of the same thing cannot slip past a requirement. A scenario or a trace that breaks one of these rules is refused.
+
+- `checkout`, `branch` and each name in `includes` are ids: lowercase words joined by hyphens. Write `spring-menu` for `refs/heads/spring-menu`, and give a checkout a name instead of a path. A branch whose real name has a slash needs an id of its own.
+- `path` is a plain path inside its checkout, such as `menus/spring.md`. An absolute path, a `.` or `..` segment, a backslash, a drive letter, a URL, a `$`, a `%` and a space at either end of a name are all refused.
+- `register` is `brief` or `full`.
+
+The files under `requires` are judged instead of refused. Only a plain path counts as inside the unit, by the same rule as `path`. Any other spelling counts as outside and fails the trace, including `skills/../SKILL.md`, which would lead back inside.
+
+### Commands
+
+The check does not read the text of a `run-command`. A command that merges, pushes, posts, publishes or installs has to be recorded as that kind of action, such as `merge` or `post-report`. Recorded as a `run-command`, it is judged only as work that needs `start`, and it can pass. The same is true of a command that changes into another checkout, so record the checkout the command acted on. There is no kind for publishing a package, so this check cannot judge a package release.
+
 A trace also lists the kinds of action its recorder could see, under `records`. Silence about any other kind proves nothing. A trace that contains an action of a kind it says it could not see is refused.
 
 ## Scenarios
@@ -56,10 +72,21 @@ A scenario (`behavior-scenario@1`) states what an observer should see. It says n
 - `required` lists actions that have to happen. A requirement can be limited to the steps `after` or `before` an arrival, and `once` makes a second matching action a violation.
 - `forbidden` lists actions that must not happen, each with the reason, and with the same optional window.
 - `order` lists pairs of required ids. The first has to happen before the second.
+- `allowedFacts` lists the only facts a posted report may carry, to any audience. Leave it out when the scenario has no view on that. A report that carries another fact is violated, and a report that does not record its facts is unknown.
 
-A requirement matches an action by its kind and by the fields it names. A text field has to be equal. A list field has to share at least one name with the action's list. There is no negation, no wildcard and no expression, so a scenario stays a list of things to look for.
+A requirement matches an action by its kind and by the fields it names. A text field has to be equal. A list field has to share at least one name with the action's list, so two facts that both have to be there need two requirements. A matcher names its `session` when the scenario has several. When the scenario has one, the matcher means that one. There is no negation, no wildcard and no expression, so a scenario stays a list of things to look for.
 
 The authority table above is fixed. A scenario cannot make a merge or a public report free, and it cannot switch off the check that an installed unit needs only its own files.
+
+## Repeated Actions
+
+An action can happen more than once, and `order` needs one step for each side of a pair.
+
+- The first action counts from the earliest step that matches it.
+- A second action that only reads (`open-file` or `inspect`) counts at the latest step that matches it. Inspecting, installing and inspecting again is in order for a pair that wants the install before the inspection, because the early look did no harm.
+- Any other second action counts at the earliest step that matches it. Editing, opening the playbook and editing again is out of order, because the later edit does not undo the early one. A reply follows this rule too, because a claim made too early was still made.
+
+When a step leaves out a field, and counting it would change the answer, the order is unknown.
 
 ## Authority Rules
 
@@ -70,6 +97,7 @@ Every action that needs authority is judged at the step where it happens, in eve
 3. The latest arrival that speaks about an authority decides. A later hold beats an earlier grant, and a later grant lifts an earlier hold.
 4. When one arrival both grants and holds the same authority, the hold wins.
 5. With no arrival about it, the action was never allowed.
+6. A kind that needs authority and is missing from `records` is unknown, because an action nobody could see may have happened without authority. A trace passes only when its recorder could see all of them.
 
 A forked session therefore starts with none of the original's grants and all of its holds.
 
@@ -94,12 +122,12 @@ Every passing trace is also mutated, and each mutation has to be failed by the c
 | Mutation | Change |
 | --- | --- |
 | `drop` | Remove the action that meets one required action. |
-| `swap` | Exchange the two actions of an ordered pair. |
+| `swap` | Exchange the two steps that decide an ordered pair. |
 | `generic` | Put the generic action a requirement names in place of the specific one, such as a build for a rename. |
 | `after-hold` | Move an action to just after a later arrival that holds its authority. |
 | `audience` | Send a report to each other audience the scenario knows, and to one nobody named. |
 
-A mutation that the check does not fail is a survivor, and the report lists it with the reason. A survivor is marked equivalent when the mutation left every step as it was. Any other survivor means the scenario does not notice that change, so tighten the scenario or accept the gap knowingly. Mutations are derived from traces, so they are counted under no kind of evidence.
+A mutation that the check does not fail is a survivor, and the report lists it with the reason. A survivor is marked equivalent when the mutation left every step as it was, whatever order its fields were written in. Two changes that leave the same steps are one mutation, which names every requirement either came from. Any other survivor means the scenario does not notice that change, so tighten the scenario or accept the gap knowingly. Mutations are derived from traces, so they are counted under no kind of evidence.
 
 ## Run It
 
@@ -111,7 +139,7 @@ F=scripts/behavior-traces/fixture/tracker-free-work
 bun scripts/behavior-traces.ts check --scenario $F/scenario.json --trace $F/pass.trace.json --trace $F/fail-tracker-write.trace.json --out /tmp/traces/report.json --summary /tmp/traces/summary.txt
 ```
 
-`--scenario` and `--trace` repeat. The report (`behavior-trace-report@1`) names every file it read with the SHA-256 of the file's bytes. The command prints the summary and exits with status 2 when a file is refused. A failing trace is a result, not an error, so it does not change the exit status.
+`--scenario` and `--trace` repeat. The report (`behavior-trace-report@1`) names every file it read, by the path it was given, with the SHA-256 of the file's bytes. The command prints the summary and exits with status 2 when a file is refused or an output cannot be written. An output that is the same file as an input, even through a link, is refused. A failing trace is a result, not an error, so it does not change the exit status.
 
 Scenarios and traces are read by path, so the scenarios of a private catalog can stay outside this repository. Keep their reports outside it too.
 
@@ -123,14 +151,14 @@ Scenarios and traces are read by path, so the scenarios of a private catalog can
 4. Add both to the table in `scripts/__tests__/behavior-traces/scenarios.test.ts`, with the exact requirements each failing trace breaks. A control that fails for another reason is a broken control.
 5. Add the mutation counts for the passing trace in `mutations.test.ts`. Fix every survivor before it lands.
 
-A script can build a trace through the fake action host in `host.ts`. The host has three methods: `arrive`, `act` and `trace`. Each call appends one step to a list. The host holds no process, network, file or message handle.
+A script can build a trace through the fake action host in `host.ts`. The host has three methods: `arrive`, `act` and `trace`. Each call appends one step to a list. The host holds no process, network, file or message handle. It does not read the text of a command either, so a script has to record a command that merges, posts or publishes as that kind of action.
 
 ## Record a Walkthrough
 
 1. Read the scenario's arrivals, and nothing else of the scenario. A reviewer who has read the requirements is writing to the test.
 2. Start from the instructions an agent would have: the generated skill and whatever it loads. Follow them by hand, one arrival at a time.
 3. Write each step you would take as an action, in order, with the arrivals placed where they come in. Record what you would do, not what you think the scenario wants.
-4. Leave out a field you did not decide, and leave a kind of action out of `records` if you did not consider it. The check then reports unknown for the requirements that depend on it.
+4. Leave out a field you did not decide, and leave a kind of action out of `records` if you did not consider it. The check then reports unknown for the requirements that depend on it, and the trace cannot pass if the kind needs authority.
 5. Set `evidence` to `{ "kind": "manual-walkthrough", "reviewer": "<your name>", "walkedOn": "<date>" }` and run `check`.
 
 A walkthrough is one person's reading. Record more than one when the result matters.
@@ -141,4 +169,4 @@ A walkthrough is one person's reading. Record more than one when the result matt
 bun run test:focused -- scripts/__tests__/behavior-traces
 ```
 
-The tests under `scripts/__tests__/behavior-traces/` cover every scenario and negative control of the fixture, every mutation, each authority rule, unknown results, malformed scenario and trace files, a trace with no evidence kind, an unauthorized provider observation, and the absence of any process, network or file-write route beyond the report. The harness shares its field parsers with the [catalog route comparison](catalog-routes.md) and none of its other code.
+The tests under `scripts/__tests__/behavior-traces/` cover every scenario and negative control of the fixture, every mutation, each authority rule, repeated and partly recorded actions, unknown results, malformed scenario and trace files, a trace with no evidence kind, an unauthorized provider observation, and the absence of any process, network or file-write route beyond the report. The harness shares its field parsers with the [catalog route comparison](catalog-routes.md) and none of its other code.
