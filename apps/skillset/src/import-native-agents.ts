@@ -13,6 +13,22 @@ async function lstatOrUndefined(path: string) {
   });
 }
 
+function manifestHookPaths(value: unknown): readonly string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.filter((entry): entry is string => typeof entry === "string");
+  return [];
+}
+
+function declaresHookConfigInAgents(manifests: ReadonlyMap<TargetName, JsonRecord>): boolean {
+  for (const manifest of manifests.values()) {
+    for (const path of manifestHookPaths(manifest.hooks)) {
+      const normalized = path.replaceAll("\\", "/").replace(/^(\.\/)+/, "");
+      if (normalized === NATIVE_AGENTS_DIR || normalized.startsWith(`${NATIVE_AGENTS_DIR}/`)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Move a native plugin's `agents/` directory to canonical `subagents/` source.
  *
@@ -28,6 +44,9 @@ export async function normalizeNativePluginAgents(args: {
   readonly manifests: ReadonlyMap<TargetName, JsonRecord>;
 }): Promise<readonly ImportNormalization[]> {
   if (args.manifests.size === 0) return [];
+  // A hook config declared inside agents/ is judged, and refused, by the native
+  // hook boundary at its declared path, so leave that layout as written.
+  if (declaresHookConfigInAgents(args.manifests)) return [];
   // Copying skips symlinks and empty directories, so judge the original entries.
   const original = await lstatOrUndefined(join(args.sourcePath, NATIVE_AGENTS_DIR));
   if (original === undefined) return [];
