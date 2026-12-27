@@ -1,5 +1,5 @@
 import { mcpDependencyFindings, type McpDependencyFindingSource } from "./adoption-mcp-dependencies";
-import { RUNTIME_REFERENCE_OMITTED_CODE, runtimeReferenceFindings, type RuntimeReferenceFindingSource } from "./adoption-runtime-references";
+import { RUNTIME_REFERENCE_CODES, runtimeReferenceFindings, type RuntimeReferenceFindingSource } from "./adoption-runtime-references";
 import { MANIFEST_SCOPE_CHANGED_CODE, manifestScopeFindings, type ManifestScopeFindingSource } from "./adoption-manifest-scope";
 import { readFile } from "node:fs/promises";
 import type { MigrationFlag, MigrationState } from "@skillset/schema";
@@ -63,7 +63,7 @@ export async function recordImportedFindings(
     // A runtime reference finding is sidecar evidence about other files, so it
     // may join records an earlier adoption phase left on the same source; a
     // repeated adoption still meets the existing runtime reference records.
-    const joinsExisting = (input.kind === "runtime-references" && !existing.some((flag) => flag.code === RUNTIME_REFERENCE_OMITTED_CODE))
+    const joinsExisting = (input.kind === "runtime-references" && !existing.some((flag) => RUNTIME_REFERENCE_CODES.has(flag.code)))
       || (input.kind === "manifest-scope" && !existing.some((flag) => flag.code === MANIFEST_SCOPE_CHANGED_CODE));
     if (existing.length > 0 && !joinsExisting) {
       throw new Error(`skillset: ${path} already has migration records; review them before adding findings for this source.`);

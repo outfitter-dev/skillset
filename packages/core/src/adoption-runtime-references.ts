@@ -10,6 +10,15 @@ import { targetNames } from "./targets";
 import type { BuildGraph, SourceOrigin, TargetName } from "./types";
 
 export const RUNTIME_REFERENCE_OMITTED_CODE = "adopt.runtime-reference-omitted";
+export const RUNTIME_REFERENCE_DYNAMIC_CODE = "adopt.runtime-reference-dynamic";
+
+/** Every code a runtime reference source can record. */
+export const RUNTIME_REFERENCE_CODES: ReadonlySet<string> = new Set([RUNTIME_REFERENCE_OMITTED_CODE, RUNTIME_REFERENCE_DYNAMIC_CODE]);
+
+/** At most this many distinct dynamic paths are reported per file. */
+const DYNAMIC_REFERENCE_CAP = 20;
+/** Longer dynamic path tokens are cut to this many characters in findings. */
+const DYNAMIC_REFERENCE_MAX_LENGTH = 160;
 
 /** Files larger than this are not scanned for references. */
 const REFERENCE_SCAN_MAX_BYTES = 1024 * 1024;
@@ -47,6 +56,12 @@ export interface RuntimeReferenceSource {
    * root and must ship at its package path.
    */
   readonly relativePaths?: readonly string[];
+  /**
+   * Package paths this file builds at run time, such as
+   * `${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js`. Adoption cannot tell which file
+   * such a path names, so it reports them without inventing a dependency.
+   */
+  readonly dynamicReferences?: readonly string[];
 }
 
 export interface RuntimeReferenceFindingSource extends RuntimeReferenceSource {
@@ -96,6 +111,31 @@ function rootVariablePattern(path: string): RegExp {
 /** The token bare or after `./`, as a path relative to the referencing file's directory. */
 function relativePattern(path: string): RegExp {
   return cachedPattern(`${TOKEN_START}(?:\\./)?${escapeRegExp(path)}${TOKEN_END}`);
+}
+
+/**
+ * A path led by a plugin-root variable, up to the first character that ends a
+ * shell word or a quoted string. Only a plugin-root variable is matched, so the
+ * path is certainly inside the package.
+ */
+const ROOT_PATH_TOKEN = new RegExp(String.raw`${ROOT_VARIABLE_PREFIX}[^\s"'\x60;|&<>()]*`, "gu");
+/** Characters that make a path depend on run-time values: variables, globs and brace or %VAR% expansion. */
+const DYNAMIC_PATH_CHARACTER = /[$*?[{%]/u;
+
+/**
+ * Plugin-root paths whose remainder depends on run-time values. Literal paths
+ * are judged by name elsewhere; these are only reported, never resolved.
+ */
+export function dynamicPackageReferences(content: string): readonly string[] {
+  if (!/PLUGIN_ROOT/u.test(content)) return [];
+  const found = new Set<string>();
+  for (const match of content.matchAll(ROOT_PATH_TOKEN)) {
+    const token = match[0];
+    const prefix = /^\$\{?[A-Z_]+\}?\//u.exec(token)?.[0] ?? "";
+    if (!DYNAMIC_PATH_CHARACTER.test(token.slice(prefix.length))) continue;
+    found.add(token.length > DYNAMIC_REFERENCE_MAX_LENGTH ? `${token.slice(0, DYNAMIC_REFERENCE_MAX_LENGTH)}…` : token);
+  }
+  return [...found].sort(compareStrings).slice(0, DYNAMIC_REFERENCE_CAP);
 }
 
 function packageDirectory(path: string): string {
@@ -184,7 +224,8 @@ export async function captureRuntimeReferences(
       referencedPaths.push(path);
       if (kind === "relative") relativePaths.push(path);
     }
-    if (referencedPaths.length === 0) continue;
+    const dynamicReferences = dynamicPackageReferences(content);
+    if (referencedPaths.length === 0 && dynamicReferences.length === 0) continue;
     const origin = source.origin?.(pluginPath);
     sources.push({
       path: source.workspacePath(pluginPath),
@@ -194,6 +235,7 @@ export async function captureRuntimeReferences(
       ...(origin === undefined ? {} : { origin }),
       referencedPaths,
       ...(relativePaths.length === 0 ? {} : { relativePaths }),
+      ...(dynamicReferences.length === 0 ? {} : { dynamicReferences }),
     });
   }
   return sources;
@@ -234,7 +276,7 @@ export function qualifyRuntimeReferenceSources(
       return renderedPaths.some((rendered) => byPath.has(`${packageDirectory(rendered)}${suffix}`));
     };
     const omittedPaths = source.referencedPaths.filter((path) => !shipped(path));
-    return omittedPaths.length === 0 ? [] : [{ ...source, omittedPaths }];
+    return omittedPaths.length === 0 && (source.dynamicReferences ?? []).length === 0 ? [] : [{ ...source, omittedPaths }];
   });
 }
 
@@ -257,7 +299,12 @@ export function runtimeReferenceFindings(source: RuntimeReferenceFindingSource, 
   if (digest(content) !== source.contentHash) {
     throw new Error(`skillset: ${source.path} changed after runtime reference capture; repeat adoption before recording projection findings.`);
   }
-  return source.omittedPaths.map((omitted) => createInitialMigrationFlag({
+  const origin = source.origin;
+  const originEvidence = [
+    ...(origin?.repo === undefined ? [] : [{ summary: "Original repository.", reference: origin.repo }]),
+    ...(origin?.ref === undefined ? [] : [{ summary: `Original revision: ${origin.ref}.` }]),
+  ];
+  const omitted = source.omittedPaths.map((omitted) => createInitialMigrationFlag({
     code: RUNTIME_REFERENCE_OMITTED_CODE,
     severity: "error",
     disposition: "lossy-unsupported",
@@ -269,9 +316,25 @@ export function runtimeReferenceFindings(source: RuntimeReferenceFindingSource, 
     evidence: [
       { summary: `${source.pluginPath} names ${packagePath(omitted)} as a literal path token; dynamic or computed paths are not inventoried.` },
       { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)} but not ${packagePath(omitted)}.` },
-      ...(source.origin?.repo === undefined ? [] : [{ summary: "Original repository.", reference: source.origin.repo }]),
-      ...(source.origin?.ref === undefined ? [] : [{ summary: `Original revision: ${source.origin.ref}.` }]),
+      ...originEvidence,
     ],
     relatedReportIds: [],
   }));
+  const dynamic = (source.dynamicReferences ?? []).map((reference) => createInitialMigrationFlag({
+    code: RUNTIME_REFERENCE_DYNAMIC_CODE,
+    severity: "warning",
+    disposition: "ambiguous",
+    message: `${source.pluginPath} builds the package path ${reference} at run time, so adoption cannot tell which file it needs. Check that every file this path can name ships in the generated package; accept this finding once you have.`,
+    source: { path: source.path },
+    ...(origin === undefined ? {} : { origin: { path: origin.path } }),
+    fingerprints: { content: digest(content), context: digest(`runtime-reference-dynamic:${reference}`) },
+    placement: { kind: "sidecar", reason: "Runtime files must remain byte-identical." },
+    evidence: [
+      { summary: `${source.pluginPath} has a plugin-root path whose remainder holds a variable, glob or expansion; no dependency was inferred from it.` },
+      { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)}.` },
+      ...originEvidence,
+    ],
+    relatedReportIds: [],
+  }));
+  return [...omitted, ...dynamic];
 }
