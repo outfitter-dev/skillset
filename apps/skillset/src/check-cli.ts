@@ -90,11 +90,12 @@ export async function runCheckCommand({
   }
   if (reverse) {
     const report = await reverseCheck(rootPath, options);
+    const commandRoot = rootPath === process.cwd() ? undefined : rootPath;
     if (ciReportPath !== undefined) {
-      await writeReport(rootPath, ciReportPath, options, renderReverseReportMarkdown(report));
+      await writeReport(rootPath, ciReportPath, options, renderReverseReportMarkdown(report, commandRoot));
     }
     if (jsonOutput) printCliJsonData("check", report, report.ok ? 0 : 1);
-    else printReverseReport(report);
+    else printReverseReport(report, commandRoot);
     if (!report.ok) process.exitCode = 1;
     return;
   }

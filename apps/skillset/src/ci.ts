@@ -35,6 +35,8 @@ export interface CiOptions extends SkillsetOptions {
   readonly fix?: boolean;
   /** Change-entry baseline ref, forwarded to `skillset change check`. */
   readonly since?: string;
+  /** Trace each edited output on its own, even though reconcile refuses to write while others differ. */
+  readonly traceEveryEdit?: boolean;
   /** Deterministic fault injection for ordinary output transaction tests. @internal */
   readonly transactionOptions?: WorkspaceTransactionOptions;
 }
@@ -88,7 +90,7 @@ export interface CiReport {
  * warnings are advisory and never fail the run.
  */
 export async function ciSkillset(rootPath: string, options: CiOptions = {}): Promise<CiReport> {
-  const { ci, fix, since, transactionOptions, ...buildOptions } = options;
+  const { ci, fix, since, traceEveryEdit, transactionOptions, ...buildOptions } = options;
 
   const sourceReadiness = await checkSkillsetSourceReadiness(rootPath, buildOptions);
   const lintIssues = sourceReadiness.data.checks.lint.issues;
@@ -140,7 +142,7 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
   const lintErrors = lintIssues.filter((issue) => issue.severity === "error");
   const { reports: sourceSuggestions, scopeBlockers: reconcileScopeBlockers } =
     buildError === undefined && outputState.state === "output-diverged"
-      ? await sourceSuggestionsForDrift(rootPath, drift, buildOptions, new Set(outputEditedPaths))
+      ? await sourceSuggestionsForDrift(rootPath, drift, buildOptions, new Set(outputEditedPaths), traceEveryEdit === true)
       : { reports: [], scopeBlockers: new Map<string, readonly string[]>() };
   const layoutOnlyDriftPathList = buildError === undefined && outputState.state === "output-diverged"
     ? await layoutOnlyDriftPaths(rootPath, drift.changed, buildOptions)
@@ -569,7 +571,8 @@ async function sourceSuggestionsForDrift(
   rootPath: string,
   drift: SkillsetDiff,
   options: SkillsetOptions,
-  editedPaths: ReadonlySet<string>
+  editedPaths: ReadonlySet<string>,
+  traceEveryEdit: boolean
 ): Promise<{
   readonly reports: readonly SourceSuggestionReport[];
   readonly scopeBlockers: ReadonlyMap<string, readonly string[]>;
@@ -579,7 +582,7 @@ async function sourceSuggestionsForDrift(
   const scopeBlockers = new Map<string, readonly string[]>();
   for (const path of paths) {
     try {
-      const preview = await reconcileManagedPath(rootPath, path, options);
+      const preview = await reconcileManagedPath(rootPath, path, { ...options, ignoreOtherDrift: traceEveryEdit });
       const { patch, ...resolution } = preview.outputResolution;
       // Output that only lags its source would patch the source back to its old
       // text, so the patch is reported for edited output alone.

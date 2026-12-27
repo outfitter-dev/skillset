@@ -33,7 +33,7 @@ The report separates source lint, [workspace](../../glossary.md#workspace) chang
 
 When someone edited a generated file whose change can move back to source, the Markdown report shows the source patch in a `diff` block and JSON carries it as `patch` on the matching `sourceSuggestions` entry. Output that only lags a source edit gets no patch, because that patch would undo the source edit. The check applies none of them. A `--fix` run leaves the diff out of its Markdown and points to `check --reverse`.
 
-`skillset check --reverse` answers one question: which source files do the edits in generated output belong in? For each generated file that differs from source it prints the patch that `skillset reconcile <path>` prints, the reason the edit cannot move back, or a note that the file only lags its source. It works in a terminal, in a Markdown `--report`, and in JSON, where `mode` is `reverse`. It leaves lint, change entries and Changesets to `check --ci`.
+`skillset check --reverse` answers one question: which source files do the edits in generated output belong in? For each generated file that differs from source it prints the patch that would move that edit back, the reason the edit cannot move back, or a note that the file only lags its source. `skillset reconcile <path> --use output` writes one file at a time and refuses while others differ, so when several files were edited, apply the patches to source instead. It works in a terminal, in a Markdown `--report`, and in JSON, where `mode` is `reverse`. It leaves lint, change entries and Changesets to `check --ci`.
 
 ## Know What `--fix` Can Write
 

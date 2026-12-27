@@ -1196,6 +1196,28 @@ describe("SET-578: check --reverse", () => {
     expect(await status()).toBe(before);
   });
 
+  test("traces edits in several generated files, which reconcile takes one at a time", async () => {
+    const { edit, root, run, status } = await sectionedWorkspace();
+    await edit("AGENTS.md", "Run focused tests first.", "Run every test.");
+    // The command runs from another directory, so it names the workspace.
+    expect(run().stdout).toContain(`skillset reconcile AGENTS.md --use output --yes --root ${root}`);
+    await edit("docs/AGENTS.md", "Keep documentation concrete.", "Keep it short.");
+    const before = await status();
+    const { stdout } = run();
+    expect(stdout).toContain("    +++ b/.skillset/rules/testing.md");
+    expect(stdout).toContain("    +++ b/.skillset/rules/docs/writing.md");
+    expect(stdout).not.toContain("skillset reconcile");
+    expect(await status()).toBe(before);
+
+    // Reconcile itself still refuses one of them, and a write ignores the preview option.
+    for (const options of [{}, { choice: "output" as const, ignoreOtherDrift: true, write: true }]) {
+      await expect(reconcileManagedPath(root, "AGENTS.md", options)).rejects.toThrow(
+        "unrelated generated drift exists: docs/AGENTS.md"
+      );
+    }
+    expect(await status()).toBe(before);
+  });
+
   test("writes the same patches to a Markdown report", async () => {
     const { edit, root, run } = await sectionedWorkspace();
     await edit("docs/AGENTS.md", "Keep documentation concrete.", "Keep it short.");
@@ -1223,6 +1245,15 @@ describe("SET-578: check --reverse", () => {
     expect(lagging.stdout).not.toContain("+++ b/");
   });
 
+  test("warns before a rebuild removes an edited file whose source is gone", async () => {
+    const { edit, root, run } = await sectionedWorkspace();
+    await edit("docs/AGENTS.md", "Keep documentation concrete.", "Keep it short.");
+    await rm(join(root, ".skillset/rules/docs/writing.md"));
+    const { stdout } = run();
+    expect(stdout).toContain("docs/AGENTS.md: its source no longer produces this file. Copy any text you want to keep");
+    expect(stdout).not.toContain("docs/AGENTS.md: no edit to move back");
+  });
+
   test("rejects the write flags before anything runs", async () => {
     const { edit, run, status } = await sectionedWorkspace();
     await edit(".skillset/rules/testing.md", "Run focused tests first.", "Run every test.");
@@ -1241,6 +1272,7 @@ test("SET-578: the reverse report quotes a path a shell would split", () => {
   const generatedPath = "docs notes/AGENTS.md";
   const markdown = renderReverseReportMarkdown({
     drift: { added: [], changed: [generatedPath], missing: [], removed: [] },
+    editedPaths: [generatedPath],
     mode: "reverse",
     ok: false,
     sourceSuggestions: [{ entries: [], generatedPath, message: "", nextSteps: [], patch: "+ edit\n", sourcePath: "rule.md", status: "suggestible", wouldWrite: true, wrote: false }],

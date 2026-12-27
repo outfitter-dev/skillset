@@ -101,6 +101,29 @@ test("SET-578: a failed rebuild takes back every source it wrote", async () => {
   expect([await read(".skillset/RULES.md"), await read(".skillset/rules/testing.md")]).toEqual(before);
 });
 
+test("SET-578: a rule saved during the rebuild keeps that save, and the other rules are still taken back", async () => {
+  const { edit, read, root } = await authoringFixture();
+  const frontPage = await read(".skillset/RULES.md");
+  const testing = await read(".skillset/rules/testing.md");
+  await edit("AGENTS.md", (content) => content
+    .replace("Keep source ownership explicit.", "Keep source ownership clear.")
+    .replace("Run focused tests first.", "Run every test."));
+  for (const [saved, untouched, original] of [
+    [".skillset/RULES.md", ".skillset/rules/testing.md", testing],
+    [".skillset/rules/testing.md", ".skillset/RULES.md", frontPage],
+  ] as const) {
+    const current = await read(saved);
+    await expect(reconcileManagedPath(root, "AGENTS.md", {
+      choice: "output",
+      testHooks: { afterSourceWrite: () => edit(saved, () => "Saved by someone else.\n") },
+      write: true,
+    })).rejects.toThrow(`write preimage changed since planning: ${saved}`);
+    expect(await read(saved)).toBe("Saved by someone else.\n");
+    expect(await read(untouched)).toBe(original);
+    await edit(saved, () => current);
+  }
+});
+
 test("SET-578: a lone wrapped section leads back to its rule", async () => {
   const { edit, root } = await authoringFixture();
   await edit("docs/AGENTS.md", (content) => content.replace("Keep documentation concrete.", "Keep it short."));
