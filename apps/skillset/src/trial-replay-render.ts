@@ -17,14 +17,14 @@ const STATE = {
 
 const short = (id: string): string => id.slice(0, 12);
 
-function ruleLine({ evaluated, findings, measured = [], ruleId, state }: LintReplayRule): string {
+function ruleLine({ evaluated, findings, measured = [], ruleId, state, unmeasured = [] }: LintReplayRule): string {
   if (state === "disabled") return `${ruleId}: off in the draft`;
   if (state === "not-applicable") return `${ruleId}: nothing to judge`;
   const judged = evaluated === undefined ? "" : `, ${number(evaluated)} judged`;
   const largest = measured.slice(0, SHOWN).map(({ unit, value }) => `${unit} ${number(value)}`).join(", ");
   return `${ruleId}: ${state === "incomplete" ? "incomplete, " : ""}${count(findings.length, "finding")}${judged}${
     largest === "" ? "" : `; ${measured.length > SHOWN ? "largest" : "measured"} ${largest}`
-  }`;
+  }${unmeasured.length === 0 ? "" : `; no value for ${unmeasured.slice(0, SHOWN).map(({ unit }) => unit).join(", ")}${unmeasured.length > SHOWN ? ` and ${number(unmeasured.length - SHOWN)} more` : ""}`}`;
 }
 
 function renderSnapshot(renderer: TerminalRenderer, { digest, input, reason, rules, state, units }: LintReplaySnapshot): string {

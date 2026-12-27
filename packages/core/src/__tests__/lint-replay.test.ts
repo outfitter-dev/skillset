@@ -231,6 +231,30 @@ describe("a draft over pinned revisions", () => {
     expect(either?.measured?.[0]?.value).toBeGreaterThanOrEqual(90);
   });
 
+  test("says which units a lower limit could not judge", async () => {
+    const root = await writeTree({
+      ...WORKSPACE,
+      ".skillset/skills/a/SKILL.md": skillFile("a", "[a](references/none.md)"),
+      [DRAFT]: "version: 1\npackages:\n  team: ../lint/team\nrules:\n  team/both: { max: 500 }\n",
+      "lint/team/skillset.lint-package.yaml": `version: 1
+namespace: team
+rules:
+  team/both:
+    subject: skill
+    when: { all: [{ fact: bodyCharacters, gt: max, phase: source }, { fact: bodyCharacters, gt: max, phase: rendered }] }
+    max: 5
+    message: Too much
+    examples:
+      - { facts: { bodyCharacters: 9 }, expect: finding }
+      - { facts: { bodyCharacters: 1 }, expect: pass }
+`,
+    });
+    const [snapshot] = (await replay(root, { fixtures: ["."] })).snapshots;
+    expect(snapshot).toMatchObject({ renderFailure: {}, state: "judged" });
+    expect(snapshot?.rules).toMatchObject([{ evaluated: 1, findings: [], skipped: [], unmeasured: [{ reason: "unavailable", unit: "skill:a" }] }]);
+    expect(snapshot?.rules[0]).not.toHaveProperty("measured");
+  });
+
   test("uses the ignore files of the snapshot, not those of the checkout or the user", async () => {
     // Skillset places its own hooks when the skill directories are ignored, and it can't add them to settings that already differ from their source.
     const IGNORED = "tools/.claude/skills/\ntools/.agents/skills/\n";

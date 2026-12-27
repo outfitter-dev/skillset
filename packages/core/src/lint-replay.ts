@@ -13,6 +13,7 @@ import {
   type LintReplayRuleComparison,
   type LintReplaySnapshot,
   type LintRuleId,
+  type LintSkip,
 } from "@skillset/schema";
 
 import { InputValidationError } from "./input-validation-error";
@@ -132,11 +133,16 @@ async function judge(draft: LintDraftSource, { digest, omitted, rootPath: copy }
     const measured = [...values.report.findings, ...values.covered].flatMap(({ actual, owners: [unit], ruleId: id }) =>
       id === ruleId && actual !== undefined && unit !== undefined ? [{ unit, value: actual }] : []
     ).toSorted((left, right) => right.value - left.value || (left.unit < right.unit ? -1 : 1));
+    const inWordsOf = (skip: LintSkip): LintSkip => skip.detail === undefined ? skip : { ...skip, detail: inWords(skip.detail) };
+    const unmeasured = (values.report.coverage.find((entry) => entry.ruleId === ruleId)?.skipped ?? []).filter(({ reason, unit }) =>
+      (reason === "unavailable" || reason === "absent") && !coverage.skipped.some((skip) => skip.unit === unit)
+    );
     return [{
       ...coverage,
       findings: [...report.findings, ...covered].filter((finding) => finding.ruleId === ruleId).map((finding) => ({ ...finding, message: inWords(finding.message) })),
       ...(measured.length === 0 ? {} : { measured }),
-      skipped: coverage.skipped.map((skip) => skip.detail === undefined ? skip : { ...skip, detail: inWords(skip.detail) }),
+      skipped: coverage.skipped.map(inWordsOf),
+      ...(unmeasured.length === 0 ? {} : { unmeasured: unmeasured.map(inWordsOf) }),
     }];
   });
   const unjudged = rules.filter(({ state }) => state === "incomplete").map(({ ruleId }) => ruleId);

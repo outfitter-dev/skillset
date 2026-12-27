@@ -1,6 +1,6 @@
 import type { LintDraftFailure } from "./lint-draft";
 import type { LintRuleOptions } from "./lint-policy";
-import type { LintFinding, LintPackageIdentity, LintRuleCoverage, LintRuleId } from "./lint-report";
+import type { LintFinding, LintPackageIdentity, LintRuleCoverage, LintRuleId, LintSkip } from "./lint-report";
 
 export const LINT_REPLAY_SCHEMA = "skillset.lint.replay@1";
 
@@ -24,6 +24,11 @@ export interface LintReplayRule extends LintRuleCoverage {
    * limit from.
    */
   readonly measured?: readonly { readonly unit: string; readonly value: number }[];
+  /**
+   * The units that the draft's limit judges and a lower one could not, because
+   * a value it would then rest on is not there. They have no `measured` value.
+   */
+  readonly unmeasured?: readonly LintSkip[];
 }
 
 export interface LintReplaySnapshot {
