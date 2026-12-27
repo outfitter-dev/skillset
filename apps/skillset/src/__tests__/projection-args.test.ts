@@ -81,6 +81,7 @@ describe("SET-301 projection and readiness route parsers", () => {
       ciReportPath: "report.md",
       jsonOutput: true,
       options: {},
+      reverse: false,
       rootPath: "/workspace/repo",
     });
     expect(

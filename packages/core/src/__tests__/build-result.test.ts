@@ -317,7 +317,7 @@ compile:
       {
         reconciliation: {
           generated: { content: output, path: outputPath },
-          source: { content: source, path: sourcePath },
+          sources: [{ content: source, path: sourcePath }],
         },
       },
       undefined,

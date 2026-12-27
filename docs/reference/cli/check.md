@@ -12,7 +12,7 @@ Validate source, generated outputs, and CI readiness.
 ## Usage
 
 ```text
-skillset check [--write|--only <kind>... [--isolated]|--only lint [--since <ref>]|--ci [--fix] [--since <ref>] [--report <path>]] [--json] [--root <path>]
+skillset check [--write|--only <kind>... [--isolated]|--only lint [--since <ref>]|--ci [--fix] [--since <ref>] [--report <path>]|--reverse [--report <path>]] [--json] [--root <path>]
 ```
 
 ## Options
@@ -25,6 +25,7 @@ skillset check [--write|--only <kind>... [--isolated]|--only lint [--since <ref>
 | `--json` | Emit exactly one versioned finite JSON result document. |
 | `--only <value>...` | Check only output kinds (skills, plugins, or instructions), outputs for all kinds, or lint for the lint report. |
 | `--report <value>` | Write an additional command-owned report artifact without changing source truth. |
+| `--reverse` | Show which source files the edits in generated output belong in, as patches, without writing anything. |
 | `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
 | `--since <value>` | Git ref that --ci and --only lint compare changes against. |
 | `--write` | Enable deterministic ordinary output writes for a route whose default is continuous or comprehensive preview. |
@@ -36,4 +37,5 @@ skillset check
 skillset check --only outputs --isolated
 skillset check --only lint --since main
 skillset check --ci
+skillset check --reverse
 ```

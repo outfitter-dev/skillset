@@ -35,6 +35,8 @@ export interface CiOptions extends SkillsetOptions {
   readonly fix?: boolean;
   /** Change-entry baseline ref, forwarded to `skillset change check`. */
   readonly since?: string;
+  /** Trace each edited output on its own, even though reconcile refuses to write while others differ. */
+  readonly traceEveryEdit?: boolean;
   /** Deterministic fault injection for ordinary output transaction tests. @internal */
   readonly transactionOptions?: WorkspaceTransactionOptions;
 }
@@ -88,7 +90,7 @@ export interface CiReport {
  * warnings are advisory and never fail the run.
  */
 export async function ciSkillset(rootPath: string, options: CiOptions = {}): Promise<CiReport> {
-  const { ci, fix, since, transactionOptions, ...buildOptions } = options;
+  const { ci, fix, since, traceEveryEdit, transactionOptions, ...buildOptions } = options;
 
   const sourceReadiness = await checkSkillsetSourceReadiness(rootPath, buildOptions);
   const lintIssues = sourceReadiness.data.checks.lint.issues;
@@ -140,7 +142,7 @@ export async function ciSkillset(rootPath: string, options: CiOptions = {}): Pro
   const lintErrors = lintIssues.filter((issue) => issue.severity === "error");
   const { reports: sourceSuggestions, scopeBlockers: reconcileScopeBlockers } =
     buildError === undefined && outputState.state === "output-diverged"
-      ? await sourceSuggestionsForDrift(rootPath, drift, buildOptions, new Set(outputEditedPaths))
+      ? await sourceSuggestionsForDrift(rootPath, drift, buildOptions, new Set(outputEditedPaths), traceEveryEdit === true)
       : { reports: [], scopeBlockers: new Map<string, readonly string[]>() };
   const layoutOnlyDriftPathList = buildError === undefined && outputState.state === "output-diverged"
     ? await layoutOnlyDriftPaths(rootPath, drift.changed, buildOptions)
@@ -342,9 +344,13 @@ export const CI_REPORT_MARKER = "<!-- skillset-ci-report -->";
 
 /**
  * Render a CI report as Markdown suitable for a pull-request comment or a
- * GitHub Actions job summary.
+ * GitHub Actions job summary. A `--fix` run rewrites output and never source,
+ * so its report leaves source patches to `check --reverse`.
  */
-export function renderCiReportMarkdown(report: CiReport): string {
+export function renderCiReportMarkdown(
+  report: CiReport,
+  { sourcePatches = true }: { readonly sourcePatches?: boolean } = {}
+): string {
   const lines: string[] = [CI_REPORT_MARKER, "## Skillset CI", ""];
   const lintErrors = report.lintIssues.filter((issue) => issue.severity === "error");
   const lintWarnings = report.lintIssues.filter((issue) => issue.severity === "warn");
@@ -456,7 +462,9 @@ export function renderCiReportMarkdown(report: CiReport): string {
     for (const suggestion of report.sourceSuggestions) {
       const source = suggestion.sourcePath === undefined ? "" : ` source \`${suggestion.sourcePath}\``;
       lines.push(`- ${suggestion.status}: \`${suggestion.generatedPath}\`${source}: ${suggestion.message}`);
-      if (suggestion.patch !== undefined) {
+      if (suggestion.patch !== undefined && !sourcePatches) {
+        lines.push("  - `skillset check --reverse` shows the source patch.");
+      } else if (suggestion.patch !== undefined) {
         lines.push("", fencedBlock(suggestion.patch, "diff"), "");
       }
     }
@@ -545,7 +553,7 @@ function codeBlock(content: string): string {
  * the final newline goes: a patch can end in a blank context line, and
  * `git apply` rejects the patch without it.
  */
-function fencedBlock(content: string, language: string): string {
+export function fencedBlock(content: string, language: string): string {
   const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(Math.max(3, longestRun + 1));
   return [`${fence}${language}`, content.replace(/\n$/u, ""), fence].join("\n");
@@ -563,7 +571,8 @@ async function sourceSuggestionsForDrift(
   rootPath: string,
   drift: SkillsetDiff,
   options: SkillsetOptions,
-  editedPaths: ReadonlySet<string>
+  editedPaths: ReadonlySet<string>,
+  traceEveryEdit: boolean
 ): Promise<{
   readonly reports: readonly SourceSuggestionReport[];
   readonly scopeBlockers: ReadonlyMap<string, readonly string[]>;
@@ -573,7 +582,7 @@ async function sourceSuggestionsForDrift(
   const scopeBlockers = new Map<string, readonly string[]>();
   for (const path of paths) {
     try {
-      const preview = await reconcileManagedPath(rootPath, path, options);
+      const preview = await reconcileManagedPath(rootPath, path, { ...options, ignoreOtherDrift: traceEveryEdit });
       const { patch, ...resolution } = preview.outputResolution;
       // Output that only lags its source would patch the source back to its old
       // text, so the patch is reported for edited output alone.
@@ -621,7 +630,7 @@ export const CI_WORKFLOW_PATH = ".github/workflows/skillset-ci.yml";
  * GitHub Actions workflow scaffolded by `skillset create --include ci` and
  * `skillset init --include ci`. Mechanical drift is rebuilt and pushed back to
  * same-repo pull-request branches; non-mechanical problems become an updated
- * PR comment and a failing check. Fork PRs run read-only because they cannot
+ * PR comment, with the source patch for any edited output, and a failing check. Fork PRs run read-only because they cannot
  * receive pushes or comments with the default token, so they only get the
  * failing check and job summary.
  */
@@ -676,6 +685,13 @@ export function renderCiWorkflow(): string {
     "          bunx @skillset/cli check --ci",
     "          ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && '--fix' || '' }}",
     '          --report "$RUNNER_TEMP/skillset-ci-report.md"',
+    "        continue-on-error: true",
+    "      - name: Add source patches for edited generated output",
+    "        if: steps.skillset.outcome == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+    "        run: |",
+    '          if ! bunx @skillset/cli check --reverse --report "$RUNNER_TEMP/skillset-reverse-report.md"; then',
+    '            { echo; cat "$RUNNER_TEMP/skillset-reverse-report.md"; } >> "$RUNNER_TEMP/skillset-ci-report.md"',
+    "          fi",
     "        continue-on-error: true",
     "      - name: Add report to job summary",
     "        if: always()",

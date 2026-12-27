@@ -9,7 +9,7 @@ import { independentlyObserveOutputBaseline } from "@skillset/core/internal/outp
 import { GeneratedLockReadError } from "@skillset/core/internal/generated-lock-read";
 import { SkillsetRenderResultError } from "@skillset/core/internal/render-result";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
-import { quoteShellArgument } from "./recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import { readPendingChangeEntries, type PendingChangeEntry } from "./change-entries";
 
 interface StatusNextAction {

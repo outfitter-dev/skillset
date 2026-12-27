@@ -2,6 +2,7 @@ import type { SkillsetDiagnostic, SkillsetDiff } from "@skillset/core";
 import type { SourceSuggestionReport } from "@skillset/core/internal/authoring";
 import { DEFAULT_LOCK_PATHS } from "@skillset/core/internal/managed-lock-location";
 import { compareStrings } from "@skillset/core/internal/path";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 
 import type { ChangeCheckIssue, ChangeCheckReport, PendingChangeEntry } from "./change-entries";
 import type { LintIssue } from "@skillset/core/internal/types";
@@ -374,11 +375,6 @@ function classifyProviderRecovery(
 
 function hasDrift(drift: SkillsetDiff): boolean {
   return drift.added.length > 0 || drift.changed.length > 0 || drift.missing.length > 0 || drift.removed.length > 0;
-}
-
-export function quoteShellArgument(value: string): string {
-  if (/^[%+,./:=@A-Z_a-z0-9-]+$/.test(value)) return value;
-  return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
 function dedupeGuidance(guidance: readonly RecoveryGuidance[]): readonly RecoveryGuidance[] {

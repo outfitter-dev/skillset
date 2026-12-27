@@ -76,12 +76,19 @@ export async function reconcileManagedPath(
   managedPath: string,
   options: SkillsetOptions & {
     readonly choice?: ReconcileChoice;
+    /**
+     * Trace this output's edit even when other generated paths also drifted.
+     * Only for a preview: a write still refuses, and `outputScopeBlockers`
+     * still names those paths.
+     */
+    readonly ignoreOtherDrift?: boolean;
     /** Internal deterministic fault and concurrency seams. */
     readonly testHooks?: ReconcileManagedPathTestHooks;
     readonly write?: boolean;
   } = {}
 ): Promise<ReconcileReport> {
-  const { choice, testHooks, write = false, ...skillsetOptions } = options;
+  const { choice, ignoreOtherDrift = false, testHooks, write = false, ...skillsetOptions } = options;
+  const traceOnly = ignoreOtherDrift && choice === undefined && !write;
   // Discovery renders sources before we know which path to guard. Keep the
   // drift check and rebuild outside this boundary so both see current Git ignores.
   const explanation = await withWorkspaceReadBoundary(
@@ -115,14 +122,16 @@ export async function reconcileManagedPath(
     entry.outputPath !== generatedPath &&
     entry.files?.includes(generatedPath) === true
   );
-  await assertReconcileDriftIsScoped(
-    rootPath,
-    generatedPath,
-    sourcePaths,
-    choice !== "output" || !write,
-    skillsetOptions,
-    ownershipEntries
-  );
+  if (!traceOnly) {
+    await assertReconcileDriftIsScoped(
+      rootPath,
+      generatedPath,
+      sourcePaths,
+      choice !== "output" || !write,
+      skillsetOptions,
+      ownershipEntries
+    );
+  }
   const outputScopeError = choice === undefined || (choice === "output" && !write)
     ? await readReconcileScopeError(
         rootPath,
@@ -143,7 +152,7 @@ export async function reconcileManagedPath(
         wouldWrite: false,
         wrote: false,
       }
-    : outputScopeError !== undefined
+    : outputScopeError !== undefined && !(traceOnly && outputScopeError instanceof ReconcileScopeError)
     ? {
         entries: ownershipEntries,
         generatedPath,
@@ -193,7 +202,7 @@ export async function reconcileManagedPath(
         : await buildSkillsetResultWithAuthority(rootPath, skillsetOptions, {
             reconciliation: {
               generated: sourceWrite.generated,
-              source: { content: sourceWrite.after, path: sourceWrite.path },
+              sources: sourceWrite.sources.map(({ after, path }) => ({ content: after, path })),
             },
           });
       if (!built.ok) {
@@ -230,15 +239,25 @@ export async function reconcileManagedPath(
           await applyBuild(sourceWrite);
         } catch (error) {
           if (sourceWrite === undefined) throw error;
-          const { after, before, path } = sourceWrite;
-          try {
-            await runUninterruptedWorkspaceWork(() => applyWorkspaceTransaction(rootPath, {
-              writes: [{ content: before, expectedContent: after, path }],
-            }));
-          } catch (rollbackError) {
+          const { sources } = sourceWrite;
+          // One restore for each source: a file someone saved in the meantime
+          // keeps that save without holding back the others.
+          const failures: unknown[] = [];
+          await runUninterruptedWorkspaceWork(async () => {
+            for (const { after, before, path } of sources) {
+              try {
+                await applyWorkspaceTransaction(rootPath, {
+                  writes: [{ content: before, expectedContent: after, path }],
+                });
+              } catch (rollbackError) {
+                failures.push(rollbackError);
+              }
+            }
+          });
+          if (failures.length > 0) {
             throw new AggregateError(
-              [error, rollbackError],
-              `skillset: reconcile failed and source rollback failed: ${errorMessage(rollbackError)}; original error: ${errorMessage(error)}`,
+              [error, ...failures],
+              `skillset: reconcile failed and source rollback failed: ${failures.map(errorMessage).join("; ")}; original error: ${errorMessage(error)}`,
               { cause: error }
             );
           }
@@ -251,8 +270,8 @@ export async function reconcileManagedPath(
     outputResolution = { ...outputResolution, nextSteps: [] };
   }
 
-  // A lone rule's AGENTS.md is locked to the rules directory; the resolution
-  // names the authored file it found.
+  // A nested AGENTS.md is locked to the rules directory; the resolution names
+  // the authored file it found.
   const reportedSourcePath = outputResolution.sourcePath ?? sourcePath;
   return {
     applied: write && choice !== undefined,
@@ -431,7 +450,7 @@ export function renderReconcileReport(report: ReconcileReport): string {
   ];
   const lines = [
     `skillset: reconcile ${report.generatedPath}`,
-    `  source: ${report.sourcePath ?? "unknown"}`,
+    `  source: ${report.outputResolution.sourcePaths?.join(", ") ?? report.sourcePath ?? "unknown"}`,
     ...(identities.length === 0
       ? []
       : [`  consumers: ${identities.join(", ")}`]),

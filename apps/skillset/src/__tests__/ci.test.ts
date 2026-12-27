@@ -1,11 +1,13 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../../../scripts/test-helpers/skillset-config";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { parseYamlRecord } from "@skillset/core/internal/yaml";
 import { buildSkillset, checkSkillsetSourceReadiness, classifySkillsetOutputState, createOperationalPathContext, resolveOperationalPath } from "@skillset/core";
 import { CI_REPORT_MARKER, CI_WORKFLOW_PATH, ciSkillset, renderCiReportMarkdown, renderCiWorkflow } from "../ci";
+import { renderReverseReportMarkdown } from "../check-reverse";
+import { reconcileManagedPath } from "../reconcile";
 import { createSkillset, initSkillset } from "../setup";
 import {
   createTestGitFixtureRoot,
@@ -1129,6 +1131,164 @@ test("init --include ci scaffolds a valid workflow and keeps user edits", async 
   const replanned = rerun.files.find((file) => file.path === CI_WORKFLOW_PATH);
   expect(replanned?.status).toBe("exists");
   expect(await readFile(workflowPath, "utf8")).toBe(customized);
+});
+
+test("SET-578: the scaffold adds source patches to its one comment on same-repository pull requests", () => {
+  const steps = renderCiWorkflow().split("\n      - ").slice(1);
+  const reverse = steps.filter((step) => step.includes("check --reverse"));
+  expect(reverse).toHaveLength(1);
+  expect(reverse[0]).toContain("steps.skillset.outcome == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository");
+  expect(reverse[0]).toContain('>> "$RUNNER_TEMP/skillset-ci-report.md"');
+  expect(reverse[0]).not.toContain("--fix");
+  const comments = steps.filter((step) => step.includes("gh pr comment"));
+  expect(comments).toHaveLength(1);
+  expect(comments[0]).toContain("head.repo.full_name == github.repository");
+  expect(steps.findIndex((step) => step.includes("check --reverse"))).toBeLessThan(
+    steps.findIndex((step) => step.includes("GITHUB_STEP_SUMMARY"))
+  );
+});
+
+describe("SET-578: check --reverse", () => {
+  const sectionedWorkspace = async () => {
+    const disposableRoot = await createTestGitFixtureRoot("skillset-check-reverse-");
+    const root = join(disposableRoot, "workspace");
+    await cp(join(process.cwd(), "fixtures/authoring-model"), root, { recursive: true });
+    await buildSkillset(root);
+    await initializeTestGitRepository(root, { disposableRoot });
+    return {
+      edit: async (path: string, from: string, to: string) => {
+        const before = await readFile(join(root, path), "utf8");
+        expect(before).toContain(from);
+        await writeFile(join(root, path), before.replace(from, to));
+      },
+      root,
+      run: (...args: readonly string[]) => {
+        const result = Bun.spawnSync({
+          cmd: [...skillsetCliArgv(), "check", "--reverse", ...args, "--root", root],
+          stderr: "pipe",
+          stdout: "pipe",
+        });
+        return { exitCode: result.exitCode, stderr: result.stderr.toString(), stdout: result.stdout.toString() };
+      },
+      status: () => runTestGit(root, "status", "--porcelain"),
+    };
+  };
+
+  test("prints the patch reconcile prints, for every edited file, and writes nothing", async () => {
+    const { edit, root, run, status } = await sectionedWorkspace();
+    expect(run()).toMatchObject({ exitCode: 0 });
+
+    await edit("AGENTS.md", "Run focused tests first.", "Run every test.");
+    const before = await status();
+    const one = run("--json");
+    expect(one.exitCode).toBe(1);
+    const report = JSON.parse(one.stdout).data;
+    expect(report).toMatchObject({ mode: "reverse", ok: false });
+    const { patch } = (await reconcileManagedPath(root, "AGENTS.md")).outputResolution;
+    expect(patch).toContain("+++ b/.skillset/rules/testing.md\n");
+    expect(report.sourceSuggestions.map((entry: { readonly patch?: string }) => entry.patch)).toEqual([patch]);
+
+    await edit("AGENTS.md", "Keep source ownership explicit.", "Keep source ownership clear.");
+    const two = run();
+    expect(two.stdout).toContain("    +++ b/.skillset/RULES.md");
+    expect(two.stdout).toContain("    +++ b/.skillset/rules/testing.md");
+    expect(two.stdout).toContain("nothing was written");
+    expect(await status()).toBe(before);
+  });
+
+  test("traces edits in several generated files, which reconcile takes one at a time", async () => {
+    const { edit, root, run, status } = await sectionedWorkspace();
+    await edit("AGENTS.md", "Run focused tests first.", "Run every test.");
+    // The command runs from another directory, so it names the workspace.
+    expect(run().stdout).toContain(`skillset reconcile AGENTS.md --use output --yes --root ${root}`);
+    await edit("docs/AGENTS.md", "Keep documentation concrete.", "Keep it short.");
+    const before = await status();
+    const { stdout } = run();
+    expect(stdout).toContain("    +++ b/.skillset/rules/testing.md");
+    expect(stdout).toContain("    +++ b/.skillset/rules/docs/writing.md");
+    expect(stdout).not.toContain("skillset reconcile");
+    expect(await status()).toBe(before);
+
+    // Reconcile itself still refuses one of them, and a write ignores the preview option.
+    for (const options of [{}, { choice: "output" as const, ignoreOtherDrift: true, write: true }]) {
+      await expect(reconcileManagedPath(root, "AGENTS.md", options)).rejects.toThrow(
+        "unrelated generated drift exists: docs/AGENTS.md"
+      );
+    }
+    expect(await status()).toBe(before);
+  });
+
+  test("writes the same patches to a Markdown report", async () => {
+    const { edit, root, run } = await sectionedWorkspace();
+    await edit("docs/AGENTS.md", "Keep documentation concrete.", "Keep it short.");
+    const path = join(root, "reverse.md");
+    expect(run("--report", path).exitCode).toBe(1);
+    const report = await readFile(path, "utf8");
+    expect(report).toStartWith("## Edits to move back to source\n");
+    expect(report).toContain("```diff\n--- a/.skillset/rules/docs/writing.md\n");
+    const { patch } = (await reconcileManagedPath(root, "docs/AGENTS.md")).outputResolution;
+    expect(report).toContain(patch?.trimEnd() ?? "missing patch");
+  });
+
+  test("explains refusals and output that only lags its source", async () => {
+    const { edit, run } = await sectionedWorkspace();
+    await edit("docs/AGENTS.md", 'applies_to="', 'applies_to="extra/');
+    const refused = run();
+    expect(refused.stdout).toContain("Edit `paths:` in `.skillset/rules/docs/writing.md` instead.");
+    expect(refused.stdout).not.toContain("+++ b/");
+
+    const stale = await sectionedWorkspace();
+    await stale.edit(".skillset/rules/testing.md", "Run focused tests first.", "Run every test.");
+    const lagging = stale.run();
+    expect(lagging.exitCode).toBe(1);
+    expect(lagging.stdout).toContain("AGENTS.md: no edit to move back");
+    expect(lagging.stdout).not.toContain("+++ b/");
+  });
+
+  test("warns before a rebuild removes an edited file whose source is gone", async () => {
+    const { edit, root, run } = await sectionedWorkspace();
+    await edit("docs/AGENTS.md", "Keep documentation concrete.", "Keep it short.");
+    await rm(join(root, ".skillset/rules/docs/writing.md"));
+    const { stdout } = run();
+    expect(stdout).toContain("docs/AGENTS.md: its source no longer produces this file. Copy any text you want to keep");
+    expect(stdout).not.toContain("docs/AGENTS.md: no edit to move back");
+  });
+
+  test("rejects the write flags before anything runs", async () => {
+    const { edit, run, status } = await sectionedWorkspace();
+    await edit(".skillset/rules/testing.md", "Run focused tests first.", "Run every test.");
+    const before = await status();
+    for (const flags of [["--fix"], ["--ci", "--fix"], ["--write"]]) {
+      const result = run(...flags);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr).toContain(`check --reverse cannot be combined with ${flags.at(-1)}`);
+    }
+    expect(run("--ci").stderr).toContain("only combines with --report, --json, and --root");
+    expect(await status()).toBe(before);
+  });
+});
+
+test("SET-578: the reverse report quotes a path a shell would split", () => {
+  const generatedPath = "docs notes/AGENTS.md";
+  const markdown = renderReverseReportMarkdown({
+    drift: { added: [], changed: [generatedPath], missing: [], removed: [] },
+    editedPaths: [generatedPath],
+    mode: "reverse",
+    ok: false,
+    sourceSuggestions: [{ entries: [], generatedPath, message: "", nextSteps: [], patch: "+ edit\n", sourcePath: "rule.md", status: "suggestible", wouldWrite: true, wrote: false }],
+  });
+  expect(markdown).toContain("skillset reconcile 'docs notes/AGENTS.md' --use output --yes");
+});
+
+test("SET-578: a --fix report leaves the source patch to check --reverse", async () => {
+  const root = await fixture(DEMO_FIXTURE);
+  await buildSkillset(root);
+  await writeFile(join(root, GENERATED_SKILL), (await readFile(join(root, GENERATED_SKILL), "utf8")).replace("Body.", "Edited."));
+  const report = await ciSkillset(root, { fix: true });
+  expect(renderCiReportMarkdown(report)).toContain("```diff");
+  const fixReport = renderCiReportMarkdown(report, { sourcePatches: false });
+  expect(fixReport).not.toContain("```diff");
+  expect(fixReport).toContain("`skillset check --reverse` shows the source patch");
 });
 
 test("SET-692: init --include ci adds the workflow to an existing workspace with edited setup files", async () => {

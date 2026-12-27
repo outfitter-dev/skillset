@@ -26,6 +26,7 @@ export const parseCheckCommandRequest = (
   let ciMode = false;
   let ciReportPath: string | undefined;
   let isolated = false;
+  let reverse = false;
   let jsonOutput = false;
   let jsonlOutput = false;
   let rootPath: string | undefined;
@@ -66,6 +67,10 @@ export const parseCheckCommandRequest = (
       case "--fix":
         assertBooleanOption(option);
         ciFix = true;
+        break;
+      case "--reverse":
+        assertBooleanOption(option);
+        reverse = true;
         break;
       case "--write":
         assertBooleanOption(option);
@@ -110,6 +115,24 @@ export const parseCheckCommandRequest = (
     }
   }
 
+  if (reverse && (ciFix || checkWrite)) {
+    throw new CliUsageError(
+      `skillset: check --reverse cannot be combined with ${ciFix ? "--fix" : "--write"}; --reverse proposes source edits from the changed output, and ${ciFix ? "--fix" : "--write"} would rebuild that output first`
+    );
+  }
+  if (
+    reverse &&
+    (ciMode ||
+      changeSince !== undefined ||
+      checkOnly !== undefined ||
+      lintOnly ||
+      buildMode !== undefined ||
+      isolated)
+  ) {
+    throw new CliUsageError(
+      "skillset: check --reverse only combines with --report, --json, and --root"
+    );
+  }
   if (
     lintOnly &&
     (checkOnly !== undefined ||
@@ -145,9 +168,10 @@ export const parseCheckCommandRequest = (
   if (
     (ciReportPath !== undefined || changeSince !== undefined) &&
     !ciMode &&
-    !lintOnly
+    !lintOnly &&
+    !reverse
   ) {
-    throw new CliUsageError("skillset: --report and --since require check --ci; --since also works with check --only lint");
+    throw new CliUsageError("skillset: --report and --since require check --ci; --since also works with check --only lint, and --report with check --reverse");
   }
   if (
     checkOnly === "outputs" &&
@@ -189,6 +213,7 @@ export const parseCheckCommandRequest = (
       ...(checkOnly === "outputs" && scopes !== undefined ? { scopes } : {}),
       ...(isolated ? { isolated: true } : {}),
     },
+    reverse,
     rootPath: resolveCliRoot(context, rootPath),
   };
 };

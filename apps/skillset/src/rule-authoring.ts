@@ -16,7 +16,7 @@ import type {
 
 import { cliFailureResult, CliUsageError, createCliResult } from "./cli-output";
 import { printableLine } from "./printable";
-import { quoteShellArgument } from "./recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 
 /**
  * One step of writing a lint rule. The command line and the local MCP server
