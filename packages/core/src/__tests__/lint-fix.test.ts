@@ -88,6 +88,15 @@ describe("a suggested fix", () => {
     expect(await only(await patchOf(FIX_WORKSPACE, { ...MOVING, [GUIDE]: wider }))).toMatchObject({ comparison: { added: [] }, state: "works" });
   });
 
+  test("can also change the root guidance that a workspace authors in place", async () => {
+    const native = { ...FIX_WORKSPACE, "AGENTS.md": "# Guide\n\nRead the guide.\n", "skillset.yaml": `${FIX_WORKSPACE["skillset.yaml"]}workspace:\n  nativeAgents: true\n` };
+    const change = { ...MOVING, "AGENTS.md": "# Guide\n\nRead the guide first.\n" };
+    expect(await only(await patchOf(native, change), native)).toMatchObject({ files: [{ path: GUIDE }, { path: DETAIL }, { change: "changed", path: "AGENTS.md" }], state: "works" });
+    // Where the guidance is authored in the source directory, the root file is output.
+    const generated = { ...FIX_WORKSPACE, ".skillset/RULES.md": "Read the guide.\n" };
+    expect(await only(await patchOf(generated, change), generated)).toMatchObject({ reason: "the patch changes AGENTS.md, which is not authored source", state: "unusable" });
+  });
+
   test("can add a file and keep its mode", async () => {
     const script = ".skillset/skills/guide/scripts/run.sh";
     const candidate = await only(await patchOf(FIX_WORKSPACE, { ...MOVING, [script]: "#!/bin/sh\n" }, [script]));

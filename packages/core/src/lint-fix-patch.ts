@@ -52,8 +52,12 @@ const relativeOf = (rootPath: string, given: string): string =>
 
 const atOrBelow = (file: string, directory: string): boolean => file === directory || file.startsWith(`${directory}/`);
 
+/** The root guidance that a workspace with `nativeAgents` authors in place, outside its source directory. */
+const NATIVE_ROOT_RULES = "AGENTS.md";
+
 /** Whether a path is authored source that a fix may change: not output, records, or anything that decides what lint reports. */
 function isAuthored(graph: BuildGraph, file: string, policyPaths: readonly string[]): boolean {
+  if (file === NATIVE_ROOT_RULES && graph.nativeRootRuleSource !== undefined) return true;
   const source = relativeOf(graph.rootPath, graph.sourceRootPath);
   if (source !== "" && !atOrBelow(file, source)) return false;
   const inSource = source === "" ? file : file.slice(source.length + 1);
@@ -81,6 +85,7 @@ async function copySource(graph: BuildGraph, copy: string, policyPaths: readonly
     // Kept as it is, so that a patch can't reach through a link to a file outside the copy.
     verbatimSymlinks: true,
   });
+  if (graph.nativeRootRuleSource !== undefined) await cp(path.join(graph.rootPath, NATIVE_ROOT_RULES), path.join(copy, NATIVE_ROOT_RULES), { force: true, verbatimSymlinks: true });
 }
 
 async function applyPatch(copy: string, patchPath: string, ceiling: string): Promise<void> {
