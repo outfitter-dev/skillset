@@ -38,17 +38,24 @@ export function rebaseRuleLinks(body: string, base: RuleLinkBase): string {
   const outputDir = normalizeDir(base.outputDir);
   if (scopeDir === outputDir) return body;
 
+  return rewriteMarkdownLinkTargets(body, (target) => rebaseTarget(target, scopeDir, outputDir));
+}
+
+/**
+ * Replace link targets the inline and reference-definition grammar above
+ * recognizes, outside code. `rewrite` returns `undefined` to keep a target as
+ * written. Nothing else in the body changes.
+ */
+export function rewriteMarkdownLinkTargets(body: string, rewrite: (target: string) => string | undefined): string {
   const codeRanges = markdownCodeLiteralRanges(body);
   const inCode = (index: number): boolean =>
     codeRanges.some(([start, end]) => index >= start && index < end);
-  const rebase = (target: string): string | undefined =>
-    rebaseTarget(target, scopeDir, outputDir);
 
   const inlineRebased = body.replaceAll(
     INLINE_DESTINATION,
     (match, space: string, target: string, rest: string, offset: number) => {
       if (inCode(offset)) return match;
-      const rebased = rebase(target);
+      const rebased = rewrite(target);
       return rebased === undefined ? match : `](${space}${rebased}${rest}`;
     }
   );
@@ -59,21 +66,21 @@ export function rebaseRuleLinks(body: string, base: RuleLinkBase): string {
     REFERENCE_DEFINITION,
     (match, prefix: string, target: string, offset: number) => {
       if (definitionRanges.some(([start, end]) => offset >= start && offset < end)) return match;
-      const rebased = rebase(target);
+      const rebased = rewrite(target);
       return rebased === undefined ? match : `${prefix}${rebased}`;
     }
   );
 }
 
 function rebaseTarget(target: string, scopeDir: string, outputDir: string): string | undefined {
-  if (!isRelativeTarget(target)) return undefined;
+  if (!isRelativeLinkTarget(target)) return undefined;
   const suffixIndex = target.search(/[?#]/u);
   const path = suffixIndex === -1 ? target : target.slice(0, suffixIndex);
   const suffix = suffixIndex === -1 ? "" : target.slice(suffixIndex);
   if (path.length === 0) return undefined;
   // The author's path is already a valid destination; only the directory
   // names Skillset adds need encoding.
-  const rebased = posix.relative(encodeDir(outputDir), posix.join(encodeDir(scopeDir), path));
+  const rebased = posix.relative(encodeLinkPath(outputDir), posix.join(encodeLinkPath(scopeDir), path));
   return `${rebased.length === 0 ? "." : rebased}${suffix}`;
 }
 
@@ -82,7 +89,7 @@ function rebaseTarget(target: string, scopeDir: string, outputDir: string): stri
  * hold that would break a bare Markdown destination: `%`, whitespace, `#`,
  * `?`, and parentheses that are not balanced within their segment.
  */
-function encodeDir(directory: string): string {
+export function encodeLinkPath(directory: string): string {
   return directory
     .split("/")
     .map((segment) => {
@@ -104,7 +111,7 @@ function hasBalancedParentheses(segment: string): boolean {
   return depth === 0;
 }
 
-function isRelativeTarget(target: string): boolean {
+export function isRelativeLinkTarget(target: string): boolean {
   if (target.startsWith("#") || target.startsWith("/") || target.startsWith("?")) return false;
   if (target.includes("{{")) return false;
   return !/^[a-z][a-z0-9+.-]*:/i.test(target);

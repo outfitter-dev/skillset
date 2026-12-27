@@ -4,6 +4,7 @@ import type { SkillsetCliChange, SkillsetCliDiagnostic } from "@skillset/schema"
 
 import { printCliJsonData } from "./cli-output";
 import { printableLine } from "./printable";
+import { quoteShellArgument } from "./recovery-guidance";
 
 export interface RefactorCommandRequest {
   readonly description?: string;
@@ -11,6 +12,8 @@ export interface RefactorCommandRequest {
   readonly jsonOutput: boolean;
   readonly operation: "extract" | "fold";
   readonly reviewed?: string;
+  /** Whether `--root` was given, so the printed write command names the same workspace. */
+  readonly rootGiven?: boolean;
   readonly rootPath: string;
   readonly to: string;
   readonly yes: boolean;
@@ -21,7 +24,7 @@ export interface RefactorCommandContext {
 }
 
 /** The plan without file contents: paths and kinds are what a reader of the result needs. */
-const publicPlan = (plan: SourceRefactorPlan) => ({
+const publicPlan = ({ readOnlyInputs, ...plan }: SourceRefactorPlan) => ({
   ...plan,
   generatedOperations: plan.generatedOperations.map(({ kind, path }) => ({ kind, path })),
   operations: plan.operations.map((operation) =>
@@ -29,6 +32,7 @@ const publicPlan = (plan: SourceRefactorPlan) => ({
       ? { from: operation.from, kind: operation.kind, to: operation.to }
       : { kind: operation.kind, path: operation.path }
   ),
+  readOnlyInputs: readOnlyInputs.map(({ path }) => path),
 });
 
 const changesOf = (plan: SourceRefactorPlan, state: SkillsetCliChange["state"]): readonly SkillsetCliChange[] => [
@@ -39,8 +43,38 @@ const changesOf = (plan: SourceRefactorPlan, state: SkillsetCliChange["state"]):
 const section = (title: string, lines: readonly string[]): readonly string[] =>
   lines.length === 0 ? [] : [`  ${title}:`, ...lines.map((line) => `    ${printableLine(line)}`)];
 
-const applyCommand = ({ description, from, operation, to }: RefactorCommandRequest, digest: string): string =>
-  `skillset refactor ${operation} ${from} ${to}${description === undefined ? "" : ` --description ${JSON.stringify(description)}`} --reviewed ${digest} --yes`;
+/** A path that starts with a hyphen would be read as an option. */
+const pathArgument = (path: string): string => (path.startsWith("-") ? `./${path}` : path);
+
+/** The arguments that write `digest`, one per element, exactly as a program must pass them. */
+export const applyArgv = ({ description, from, operation, rootGiven, rootPath, to }: RefactorCommandRequest, digest: string): readonly string[] => [
+  "skillset", "refactor", operation, pathArgument(from), pathArgument(to),
+  ...(description === undefined ? [] : [`--description=${description}`]),
+  ...(rootGiven === true ? ["--root", rootPath] : []),
+  "--reviewed", digest, "--yes",
+];
+
+/** How to write the plan: a line for a POSIX shell, or the arguments as a JSON array where a line could not carry them. */
+function applyInstruction(request: RefactorCommandRequest, digest: string): string {
+  const argv = applyArgv(request, digest);
+  return argv.some((one) => printableLine(one) !== one)
+    ? `these arguments, written as a JSON array because one of them cannot be printed on a shell line: ${JSON.stringify(argv)}`
+    : argv.map(quoteShellArgument).join(" ");
+}
+
+const yesNo = (value: boolean | null): string => (value === null ? "not rendered" : value ? "yes" : "no");
+const characters = (value: number | null): string => (value === null ? "unreachable" : String(value));
+
+function permissionLine({ explicitOnly, gainedGrants, lostDenials, missingGrants, reach, target }: SourceRefactorPlan["permissions"][number]): string {
+  const facts = [
+    reach === "kept" ? undefined : reach === "lost" ? "the moved text is no longer rendered here" : "the moved text is newly rendered here",
+    `only a person can invoke it ${yesNo(explicitOnly.before)} -> ${yesNo(explicitOnly.after)}`,
+    missingGrants.length === 0 ? undefined : `grants the new home lacks: ${missingGrants.join(", ")}`,
+    gainedGrants.length === 0 ? undefined : `grants the new home adds: ${gainedGrants.join(", ")}`,
+    lostDenials.length === 0 ? undefined : `denials the new home lacks: ${lostDenials.join(", ")}`,
+  ];
+  return `${target}: ${facts.filter((fact) => fact !== undefined).join("; ")}`;
+}
 
 function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, written: readonly string[] | undefined): string {
   const would = written === undefined ? "would" : "did";
@@ -48,6 +82,7 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
     `skillset: refactor ${plan.operation} ${plan.from} -> ${plan.to}`,
     ...section("mapping", plan.mapping.map(({ from, role, to }) => `${would} move ${role}: ${from} -> ${to}`)),
     ...section("rationale", plan.rationale),
+    ...section("links rewritten", plan.linkRewrites.map(({ from, path, to }) => `${path}: ${from} -> ${to}`)),
     ...section("generated output", [
       ...plan.collateral.added.map((path) => `${would} add: ${path}`),
       ...plan.collateral.changed.map((path) => `${would} change: ${path}`),
@@ -59,12 +94,13 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
     ...section("direct entries lost", plan.directEntryLosses.map(({ loss, skill, target }) =>
       `${target}: ${skill} can no longer be ${loss === "auto-selection" ? "chosen by a model from the menu" : "invoked by name"}`
     )),
+    ...(plan.observed ? [] : plan.state === "applied" ? [] : section("context and permissions", [
+      "not observed: the changed source did not render, so no number or grant is reported for it",
+    ])),
     ...section("context, in characters as lint facts count them", plan.context.map(({ menuCharacters, routeCharacters, target }) =>
-      `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after}; text loaded to reach the moved content ${routeCharacters.before} -> ${routeCharacters.after}`
+      `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after}; text loaded to reach the moved content ${characters(routeCharacters.before)} -> ${characters(routeCharacters.after)}`
     )),
-    ...section("permissions", plan.permissions.map(({ explicitOnly, missingGrants, target }) =>
-      `${target}: only a person can invoke it ${explicitOnly.before ? "yes" : "no"} -> ${explicitOnly.after ? "yes" : "no"}; grants the new home lacks: ${missingGrants.join(", ") || "none"}`
-    )),
+    ...section("permissions", plan.permissions.map(permissionLine)),
     ...section("other placements", plan.alternatives.filter(({ selected }) => !selected).map(({ costs, placement }) => `${placement}: ${costs.join("; ")}`)),
     ...(plan.isolation === undefined ? [] : section("isolated compile", [
       ...plan.isolation.states.map(({ digest, files, skills, state }) => `${state}: ${skills.length} skill(s), ${files} file(s), ${digest}`),
@@ -77,7 +113,7 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
   if (plan.state === "applied") lines.push("skillset: nothing to do; the source is absent and the destination exists");
   else if (written !== undefined) lines.push(`skillset: wrote ${written.length} workspace path${written.length === 1 ? "" : "s"}`);
   else if (plan.state === "refused") lines.push("skillset: this plan cannot be written; clear what it lists under refused and plan again");
-  else lines.push(`skillset: preview only; to write this plan run ${applyCommand(request, plan.digest)}`);
+  else lines.push(`skillset: preview only; to write this plan run ${applyInstruction(request, plan.digest)}`);
   return `${lines.join("\n")}\n`;
 }
 

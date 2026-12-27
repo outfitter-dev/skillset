@@ -34,7 +34,7 @@ export function refactorRationale(rootPath: string, endpoints: RefactorEndpoints
         ? `${plural(companions, "companion file")} move under ${display(rootPath, endpoints.companionRoot)}/, so no name can collide with a file of the destination.`
         : `${plural(companions, "companion file")} move from ${display(rootPath, endpoints.companionRoot)}/ to the root of the new skill.`,
     ]),
-    "Marked references and structured fields are rewritten by the rename machinery. Plain prose is left as written and listed as a task.",
+    "Marked references and structured fields are rewritten by the rename machinery, and a Markdown link that names a moved file is rewritten to follow it. Plain prose is left as written and listed as a task.",
   ];
 }
 
@@ -114,9 +114,11 @@ export function refactorAlternatives(
 ): readonly SourceRefactorAlternative[] {
   const menu = (views: readonly SkillView[]) => views.map(({ menuCharacters, target }) => `${menuCharacters} on ${target}`).join(", ") || "none rendered";
   const selected: SourceRefactorAlternative = {
-    costs: context.map(({ menuCharacters, routeCharacters, target }) =>
-      `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after} characters, route ${routeCharacters.before} -> ${routeCharacters.after} characters`
-    ),
+    costs: context.length === 0
+      ? ["not observed: the change did not render"]
+      : context.map(({ menuCharacters, routeCharacters, target }) =>
+          `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after} characters, route ${routeCharacters.before ?? "unreachable"} -> ${routeCharacters.after ?? "unreachable"} characters`
+        ),
     placement: display(graph.rootPath, endpoints.operation === "fold" ? endpoints.playbookPath : endpoints.skillDir),
     selected: true,
   };

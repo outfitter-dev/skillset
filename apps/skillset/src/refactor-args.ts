@@ -77,6 +77,7 @@ export const parseRefactorCommandRequest = (
     jsonOutput,
     operation,
     ...(reviewed === undefined ? {} : { reviewed }),
+    rootGiven: rootPath !== undefined,
     rootPath: resolveCliRoot(context, rootPath),
     to,
     yes,

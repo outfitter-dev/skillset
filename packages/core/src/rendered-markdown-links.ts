@@ -118,7 +118,8 @@ export function assertSkillMarkdownContainment(
   }
 }
 
-function localDestination(raw: string): string | undefined {
+/** The decoded path of a link destination that names a file beside its document, or nothing for a URL, an anchor or a dynamic path. */
+export function localDestination(raw: string): string | undefined {
   if (raw === "" || raw.startsWith("#") || raw.startsWith("//") || /^[a-z][a-z\d+.-]*:/iu.test(raw)) return undefined;
   // Dynamic paths are not statically verifiable and must not be mistaken for missing files.
   if (/[${}<>`]/u.test(raw)) return undefined;

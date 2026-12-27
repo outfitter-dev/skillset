@@ -29,14 +29,18 @@ export interface SourceRefactorRefusal {
   readonly code:
     | "agent-reference"
     | "config-reference"
+    | "denied-tools"
     | "evaluations"
     | "explicit-only"
     | "generated-output"
     | "hooks"
     | "isolated-compile"
+    | "link"
     | "live-reference"
     | "pending-change"
-    | "resources";
+    | "plugin-reference"
+    | "resources"
+    | "skill-syntax";
   readonly message: string;
 }
 
@@ -66,17 +70,42 @@ export interface SourceRefactorDirectEntryLoss {
 export interface SourceRefactorContext {
   /** Descriptions the target loads up front for the skills this plan touches. */
   readonly menuCharacters: { readonly after: number; readonly before: number };
-  /** Text a reader loads to reach the moved content: the entry body, and the playbook when there is one. */
-  readonly routeCharacters: { readonly after: number; readonly before: number };
+  /**
+   * Text a reader loads to reach the moved content: the entry body, and the
+   * playbook when there is one. `null` where the target renders no skill that
+   * holds the content, so nothing there can reach it.
+   */
+  readonly routeCharacters: { readonly after: number | null; readonly before: number | null };
   readonly target: TargetName;
 }
 
 export interface SourceRefactorPermission {
-  /** Whether only a person can invoke the skill the content lives in, before and after. */
-  readonly explicitOnly: { readonly after: boolean; readonly before: boolean };
+  /** Whether only a person can invoke the skill the content lives in. `null` on a side where the target does not render that skill. */
+  readonly explicitOnly: { readonly after: boolean | null; readonly before: boolean | null };
+  /** Tool grants the new home has that the content did not. Its steps run with them once the plan is written. */
+  readonly gainedGrants: readonly string[];
+  /** Tool denials the content had that its new home lacks. A plan that loses one is refused. */
+  readonly lostDenials: readonly string[];
   /** Tool grants the content had that its new home lacks. The plan never adds them. */
   readonly missingGrants: readonly string[];
+  /** `gained` where the target renders the new home and did not render the old one, `lost` for the reverse. */
+  readonly reach: "gained" | "kept" | "lost";
   readonly target: TargetName;
+}
+
+/** A Markdown link destination the plan rewrites, because it names a file the plan moves. */
+export interface SourceRefactorLinkRewrite {
+  readonly from: string;
+  /** The document that holds the link, at the path it has after the plan. */
+  readonly path: string;
+  readonly to: string;
+}
+
+/** A source file the plan read whole. The digest covers its mode and a hash of its raw bytes. */
+export interface SourceRefactorInput {
+  readonly mode: string;
+  readonly path: string;
+  readonly sha256: string;
 }
 
 /** Another place the content could live, with what it would cost. Only `selected` is planned. */
@@ -131,8 +160,17 @@ export interface SourceRefactorPlan {
   readonly evaluations: readonly SourceRefactorEvaluation[];
   readonly from: string;
   readonly generatedOperations: readonly SourceRenameGeneratedOperation[];
+  /** Every file the plan moves, and the `SKILL.md` of the skill that holds the playbook. */
+  readonly inputs: readonly SourceRefactorInput[];
   readonly isolation?: SourceRefactorIsolation;
+  readonly linkRewrites: readonly SourceRefactorLinkRewrite[];
   readonly mapping: readonly SourceRefactorMapping[];
+  /**
+   * Whether the changed source rendered. When it did not, `context` and
+   * `permissions` are empty: no number or grant is reported that was not
+   * observed.
+   */
+  readonly observed: boolean;
   readonly operation: SourceRefactorKind;
   readonly operations: readonly SourceMutationOperation[];
   readonly permissions: readonly SourceRefactorPermission[];
@@ -141,6 +179,10 @@ export interface SourceRefactorPlan {
   readonly refusals: readonly SourceRefactorRefusal[];
   readonly removeEmptyParents: true;
   readonly replay: SourceRefactorReplay;
+  /** The identity of each file the plan moves. The write checks it again on the file it has secured, before the file lands. */
+  /** The destination's `SKILL.md` as it was read. It is not written, and the write is undone if it changed. */
+  readonly readOnlyInputs: readonly { readonly content: string; readonly path: string }[];
+  readonly sourceTreeIdentities: readonly { readonly hash: string; readonly path: string }[];
   /**
    * `applied` means the source is absent and the destination exists, so there
    * is nothing to do. It does not say which command wrote the destination.
@@ -154,6 +196,8 @@ export interface SourceRefactorPlan {
 export interface SourceRefactorApplyRequest extends SourceRefactorRequest {
   /** The digest of the plan the person reviewed. */
   readonly reviewed: string;
+  /** Runs before the plan is made again inside the write. @internal */
+  readonly beforeReplan?: () => Promise<void>;
   /** Deterministic fault injection for transaction tests. @internal */
   readonly transactionOptions?: WorkspaceTransactionOptions;
 }

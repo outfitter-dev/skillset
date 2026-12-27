@@ -1,7 +1,7 @@
 /* eslint-disable func-style, no-use-before-define -- Small readers over one observation stay together. */
 
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 
 import { accessOf } from "./lint-access";
 import { isExplicitOnly, type WorkspaceObservation } from "./lint-facts";
@@ -11,7 +11,6 @@ import type {
   SourceRefactorContext,
   SourceRefactorDirectEntryLoss,
   SourceRefactorIsolationState,
-  SourceRefactorPermission,
 } from "./source-refactor-types";
 import { allSkills, pluginForSkill } from "./source-rename-paths";
 import type { BuildGraph, RenderedFile, TargetName } from "./types";
@@ -20,6 +19,8 @@ import type { BuildGraph, RenderedFile, TargetName } from "./types";
 export interface SkillView {
   /** Characters of the rendered body, as `skill/bodyCharacters` counts them. */
   readonly bodyCharacters: number;
+  /** Tools the target removes while the skill runs. */
+  readonly denials: readonly string[];
   readonly explicitOnly: boolean;
   readonly grants: readonly string[];
   /** Characters the target loads up front, as `skill/discoveryCharacters` counts them. Zero when only a person can invoke it. */
@@ -49,10 +50,12 @@ export function skillViews(graph: BuildGraph, observation: WorkspaceObservation,
     for (const consumer of item.artifact.consumers) {
       if (consumer.phase !== "delta" || views.has(consumer.target)) continue;
       const { target } = consumer;
+      const allowed = access.state === "observed" ? access.value.get(unitId)?.get(target) : undefined;
       views.set(target, {
         bodyCharacters: number("skill/bodyCharacters", item.artifact.path),
+        denials: allowed?.denials ?? [],
         explicitOnly: isExplicitOnly(item, described.value.files, target),
-        grants: access.state === "observed" ? (access.value.get(unitId)?.get(target)?.grants ?? []) : [],
+        grants: allowed?.grants ?? [],
         menuCharacters: number("skill/discoveryCharacters", item.artifact.path, target),
         target,
       });
@@ -76,45 +79,34 @@ export interface RouteViews {
   readonly playbookCharacters: number;
 }
 
-const byTarget = (views: readonly SkillView[], target: TargetName): SkillView | undefined =>
+export const byTarget = (views: readonly SkillView[], target: TargetName): SkillView | undefined =>
   views.find((view) => view.target === target);
 
-const targetsOf = (...sets: readonly (readonly SkillView[])[]): readonly TargetName[] =>
+export const targetsOf = (...sets: readonly (readonly SkillView[])[]): readonly TargetName[] =>
   [...new Set(sets.flatMap((views) => views.map(({ target }) => target)))].toSorted(compareStrings);
 
-/** Menu text against loaded text, for each target that renders either skill. */
+/**
+ * Menu text against loaded text, for each target that renders either skill.
+ * A route is `null` where the target renders no skill that holds the content.
+ */
 export function contextTradeoffs({ entry, hostAfter, hostBefore, operation, playbookCharacters }: RouteViews): readonly SourceRefactorContext[] {
   return targetsOf(entry, hostBefore, hostAfter).map((target) => {
     const own = byTarget(entry, target);
     const before = byTarget(hostBefore, target);
     const after = byTarget(hostAfter, target);
-    const viaPlaybook = (host: SkillView | undefined) => (host?.bodyCharacters ?? 0) + playbookCharacters;
+    const viaPlaybook = (host: SkillView | undefined) => (host === undefined ? null : host.bodyCharacters + playbookCharacters);
+    const direct = own === undefined ? null : own.bodyCharacters;
     return operation === "fold"
       ? {
           menuCharacters: { after: after?.menuCharacters ?? 0, before: (own?.menuCharacters ?? 0) + (before?.menuCharacters ?? 0) },
-          routeCharacters: { after: viaPlaybook(after), before: own?.bodyCharacters ?? 0 },
+          routeCharacters: { after: viaPlaybook(after), before: direct },
           target,
         }
       : {
           menuCharacters: { after: (own?.menuCharacters ?? 0) + (after?.menuCharacters ?? 0), before: before?.menuCharacters ?? 0 },
-          routeCharacters: { after: own?.bodyCharacters ?? 0, before: viaPlaybook(before) },
+          routeCharacters: { after: direct, before: viaPlaybook(before) },
           target,
         };
-  });
-}
-
-/** Whether a person must invoke the content's home, and which grants the new home lacks. */
-export function permissionChanges({ entry, hostAfter, hostBefore, operation }: RouteViews): readonly SourceRefactorPermission[] {
-  const [before, after] = operation === "fold" ? [entry, hostAfter] : [hostBefore, entry];
-  return targetsOf(before).map((target) => {
-    const home = byTarget(after, target);
-    const had = byTarget(before, target);
-    const granted = new Set(home?.grants ?? []);
-    return {
-      explicitOnly: { after: home?.explicitOnly ?? false, before: had?.explicitOnly ?? false },
-      missingGrants: granted.has("*") ? [] : (had?.grants ?? []).filter((grant) => !granted.has(grant)).toSorted(compareStrings),
-      target,
-    };
   });
 }
 
@@ -135,7 +127,7 @@ export function liveSkillSelectors(graph: BuildGraph): readonly string[] {
 export function isolationState(
   state: SourceRefactorIsolationState["state"],
   graph: BuildGraph,
-  rendered: readonly Pick<RenderedFile, "content" | "mode" | "path">[]
+  rendered: readonly { readonly content: Uint8Array; readonly mode: number; readonly path: string }[]
 ): SourceRefactorIsolationState {
   const hash = createHash("sha256");
   for (const file of rendered.toSorted((left, right) => compareStrings(left.path, right.path))) {
@@ -144,14 +136,17 @@ export function isolationState(
   return { digest: `sha256:${hash.digest("hex")}`, files: rendered.length, skills: liveSkillSelectors(graph), state };
 }
 
-/** The same paths read back from disk. A missing file reads as empty, so the digest differs. */
+/** The same paths read back from disk: bytes and permission bits. A missing file reads as empty with no bits, so the digest differs. */
 export async function writtenFiles(
   rootPath: string,
-  rendered: readonly Pick<RenderedFile, "mode" | "path">[]
-): Promise<readonly Pick<RenderedFile, "content" | "mode" | "path">[]> {
-  return Promise.all(rendered.map(async ({ mode, path }) => ({
-    content: await readFile(resolveInside(rootPath, path)).catch(() => new Uint8Array()),
-    mode,
-    path,
-  })));
+  rendered: readonly Pick<RenderedFile, "path">[]
+): Promise<readonly { readonly content: Uint8Array; readonly mode: number; readonly path: string }[]> {
+  return Promise.all(rendered.map(async ({ path }) => {
+    const file = resolveInside(rootPath, path);
+    return {
+      content: await readFile(file).catch(() => new Uint8Array()),
+      mode: await lstat(file).then(({ mode }) => mode & 0o777, () => 0),
+      path,
+    };
+  }));
 }

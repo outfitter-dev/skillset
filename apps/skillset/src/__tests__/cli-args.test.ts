@@ -728,7 +728,7 @@ describe("SET-299 CLI request characterization", () => {
       args: ["refactor", "extract", "skills/host/references/part.md", "skills/part", "--description", "Do the part.", "--reviewed", "sha256:abc", "--yes", "--root", ROOT, "--json"],
       expected: {
         command: "refactor",
-        request: { description: "Do the part.", from: "skills/host/references/part.md", jsonOutput: true, operation: "extract", reviewed: "sha256:abc", rootPath: ROOT, to: "skills/part", yes: true },
+        request: { description: "Do the part.", from: "skills/host/references/part.md", jsonOutput: true, operation: "extract", reviewed: "sha256:abc", rootGiven: true, rootPath: ROOT, to: "skills/part", yes: true },
       },
     },
     {

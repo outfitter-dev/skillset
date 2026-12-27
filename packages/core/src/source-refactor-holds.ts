@@ -1,27 +1,18 @@
 /* eslint-disable func-style, no-await-in-loop, no-use-before-define -- Each hold is found in a stable order so the plan is deterministic. */
-/* eslint-disable unicorn/import-style -- Named path helpers keep hold messages concise. */
 
-import { readFile } from "node:fs/promises";
-import { dirname, relative } from "node:path";
 
 import { readAppliedChangeRecords } from "./change-history";
 import { compareStrings } from "./path";
-import { rewritePreprocessReferences } from "./preprocess";
 import { planPendingChangeRewrites } from "./source-move-pending";
 import { rewriteSourceMoveConfig } from "./source-move-rewrite";
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
 import { skillSelector } from "./source-refactor-endpoints";
+import type { SourceText } from "./source-refactor-entry";
 import { SourceRefactorPlanError } from "./source-refactor-types";
 import type { SourceRefactorRefusal } from "./source-refactor-types";
-import {
-  display,
-  pluginForPath,
-  sourceMarkdownDocuments,
-  sourceYamlDocuments,
-  toPosix,
-} from "./source-rename-paths";
+import { display, sourceMarkdownDocuments, sourceYamlDocuments } from "./source-rename-paths";
 import { updateMarkdownDocument, updateYamlDocument } from "./source-rename-rewrite";
-import type { BuildGraph, JsonRecord } from "./types";
+import type { BuildGraph } from "./types";
 
 /** A skill id no workspace can hold, used to ask the rename machinery whether a document names a skill. */
 const PROBE = "skillset-refactor-probe";
@@ -29,7 +20,7 @@ const PROBE = "skillset-refactor-probe";
 export interface RefactorRewrites {
   readonly refusals: readonly SourceRefactorRefusal[];
   readonly tasks: readonly string[];
-  /** Replacement content by absolute destination path, for documents other than the entry. */
+  /** Replacement content by the absolute path a document is read from, for documents other than the entry. */
   readonly updates: ReadonlyMap<string, string>;
 }
 
@@ -43,7 +34,8 @@ export interface RefactorRewrites {
 export async function planRefactorRewrites(
   rootPath: string,
   graph: BuildGraph,
-  endpoints: RefactorEndpoints
+  endpoints: RefactorEndpoints,
+  read: (path: string) => Promise<SourceText>
 ): Promise<RefactorRewrites> {
   const moved = new Map(endpoints.files.map(({ from, to }) => [from, to]));
   const renamedPath = (path: string): string => moved.get(path) ?? path;
@@ -55,12 +47,21 @@ export async function planRefactorRewrites(
   const updates = new Map<string, string>();
   const folded = endpoints.skill;
   const shared = { fromPath, graph, hookIdentityRenames, renamedPath };
+  const rewritable = (documentPath: string, { valid }: SourceText): void => {
+    if (!valid) {
+      throw new SourceRefactorPlanError(`${display(rootPath, documentPath)} is not valid UTF-8, and the plan would have to rewrite it; save it as UTF-8 first`);
+    }
+  };
 
   for (const documentPath of await sourceMarkdownDocuments(graph)) {
-    const source = await readFile(documentPath, "utf8");
     if (documentPath === entry) continue;
+    const text = await read(documentPath);
+    const source = text.text;
     const updated = await updateMarkdownDocument({ ...shared, documentPath, source, warnings });
-    if (updated !== source) updates.set(renamedPath(documentPath), updated);
+    if (updated !== source) {
+      rewritable(documentPath, text);
+      updates.set(documentPath, updated);
+    }
     if (folded === undefined) continue;
     const probed = await updateMarkdownDocument({
       ...shared,
@@ -83,9 +84,13 @@ export async function planRefactorRewrites(
   }
 
   for (const documentPath of sourceYamlDocuments(graph)) {
-    const source = await readFile(documentPath, "utf8");
+    const text = await read(documentPath);
+    const source = text.text;
     const updated = updateYamlDocument({ ...shared, documentPath, source, warnings });
-    if (updated !== source) updates.set(documentPath, updated);
+    if (updated !== source) {
+      rewritable(documentPath, text);
+      updates.set(documentPath, updated);
+    }
     if (folded !== undefined && namesSelector(graph, endpoints, documentPath, updated)) {
       refusals.push({
         code: "config-reference",
@@ -116,7 +121,8 @@ function namesSelector(graph: BuildGraph, endpoints: RefactorEndpoints, document
       sourcePluginDocument: documentPath === endpoints.skillPlugin?.configPath,
       toSelector: skillSelector(endpoints.skillPlugin, PROBE),
     });
-    return probed.removedInternalUse || probed.content !== source;
+    // A selection the rewrite removes changes the document, so comparing the text covers it too.
+    return probed.content !== source;
   } catch {
     // The rewrite reached a field that names the selector and could not accept the probe there.
     return true;
@@ -151,76 +157,6 @@ async function pendingChangeRefusals(
     code: "pending-change",
     message: `pending change entries name ${endpoints.skillSelector}${named.length === 0 ? "" : ` (${named.join(", ")})`}; release or remove them first, because the fold leaves no unit for them to describe`,
   }];
-}
-
-/** Holds a folded skill carries that a reference file cannot. */
-export async function foldedSkillRefusals(
-  rootPath: string,
-  graph: BuildGraph,
-  endpoints: RefactorEndpoints
-): Promise<readonly SourceRefactorRefusal[]> {
-  const { host, skill } = endpoints;
-  if (skill === undefined) return [];
-  const refusals: SourceRefactorRefusal[] = [];
-  if (skill.adaptiveHooks.length > 0 || skill.hookAttachments.length > 0) {
-    refusals.push({ code: "hooks", message: `${endpoints.skillSelector} carries hooks; a reference cannot, so move or remove them first` });
-  }
-  const held = new Set(host.resources.map(({ from }) => from));
-  const missing = skill.resources.map(({ from }) => from).filter((from) => !held.has(from)).toSorted(compareStrings);
-  if (missing.length > 0) {
-    refusals.push({
-      code: "resources",
-      message: `${endpoints.skillSelector} declares resources that ${endpoints.hostSelector} does not (${missing.join(", ")}); declare them on the destination first`,
-    });
-  }
-  if (skill.evalDeclaration !== undefined) {
-    refusals.push({
-      code: "evaluations",
-      message: `${endpoints.skillSelector} owns ${skill.evalDeclaration.cases.length} evaluation case(s) in ${skill.evalDeclaration.relativePath}; move them to the destination's evals or retire them first`,
-    });
-  }
-  const live = await liveReferenceCount(graph, skill.sourcePath, skill.frontmatter, skill.body);
-  if (live > 0) {
-    refusals.push({
-      code: "live-reference",
-      message: `${display(rootPath, skill.sourcePath)} has ${live} live reference token(s); a playbook is not known to expand them the same way, so inline or remove them first`,
-    });
-  }
-  return refusals;
-}
-
-async function liveReferenceCount(graph: BuildGraph, sourcePath: string, frontmatter: JsonRecord, body: string): Promise<number> {
-  const plugin = pluginForPath(graph, sourcePath);
-  let count = 0;
-  await rewritePreprocessReferences(
-    body,
-    { frontmatter, ...(plugin === undefined ? {} : { pluginPath: plugin.path }), rootPath: graph.rootPath, sourcePath, sourceRoot: graph.sourceRoot },
-    (reference) => {
-      count += 1;
-      return reference.token;
-    }
-  );
-  return count;
-}
-
-/** Tasks that follow from the files themselves. */
-export function refactorFileTasks(rootPath: string, endpoints: RefactorEndpoints, playbook: string): readonly string[] {
-  const tasks: string[] = [];
-  const base = endpoints.operation === "fold" ? endpoints.skillDir : dirname(endpoints.playbookPath);
-  for (const { from, role, to } of endpoints.files) {
-    if (role !== "companion") continue;
-    const mention = toPosix(relative(base, from));
-    if (playbook.includes(mention)) {
-      tasks.push(`the moved text mentions ${mention}, which the plan moves to ${display(rootPath, to)}; update the mention by hand`);
-    }
-  }
-  if (endpoints.operation === "fold" && endpoints.skill !== undefined) {
-    const dropped = Object.keys(endpoints.skill.frontmatter).filter((key) => key !== "name" && key !== "description").toSorted(compareStrings);
-    if (dropped.length > 0) {
-      tasks.push(`frontmatter of ${endpoints.skillSelector} has no place in a reference file and is dropped: ${dropped.join(", ")}`);
-    }
-  }
-  return tasks;
 }
 
 /** The selector's release history, when the ledger keeps one. */

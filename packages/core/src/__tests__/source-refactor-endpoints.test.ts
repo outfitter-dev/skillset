@@ -55,6 +55,22 @@ describe("source refactor endpoints", () => {
     await refusedEach(taken, [[FOLD, `destination already exists: ${FOLD.to}`]]);
     const companions = await workshop({ [`${SKILLS}/tune-gears/references/true-wheel/notes.md`]: "Notes.\n" });
     await refusedEach(companions, [[FOLD, `destination already exists: ${SKILLS}/tune-gears/references/true-wheel`]]);
+    // An empty directory is taken as well: a later extract of the playbook would take whatever is put there.
+    const empty = await workshop();
+    await mkdir(join(empty, `${SKILLS}/tune-gears/references/true-wheel`), { recursive: true });
+    await refusedEach(empty, [[FOLD, `destination already exists: ${SKILLS}/tune-gears/references/true-wheel; an extract of ${FOLD.to} would take its files`]]);
+  });
+
+  test("a draft that shares the name is refused for a fold of the shipped skill and for an extract to that name", async () => {
+    const root = await workshop({
+      [PLAYBOOK]: cablePull[PLAYBOOK] ?? "",
+      [`${SKILLS}/_drafts/cable-pull/SKILL.md`]: skill("cable-pull", "Take up slack.", "Pull."),
+      [`${SKILLS}/_drafts/true-wheel/SKILL.md`]: skill("true-wheel", "True a wheel, next version.", "True."),
+    });
+    await refusedEach(root, [
+      [FOLD, `paired draft ${SKILLS}/_drafts/true-wheel must be promoted or discarded before folding its shipped skill`],
+      [{ description: "Take up cable slack.", from: PLAYBOOK, operation: "extract", to: `${SKILLS}/cable-pull` }, `paired draft ${SKILLS}/_drafts/cable-pull must be promoted or discarded before extracting a skill with its name`],
+    ]);
   });
 
   test("a link inside the folded skill is refused, whatever it names", async () => {
@@ -156,7 +172,9 @@ describe("source refactor extract", () => {
     const history = { ".skillset/changes/history.jsonl": `${JSON.stringify({ id: "old-wheel", reason: "Released.", scope: "skill:true-wheel" })}\n` };
     const root = await workshop(history);
     const fold = await planSourceRefactor({ ...FOLD, rootPath: root });
-    expect(fold.tasks.some((task) => task.includes("an extract back to the same name will be refused"))).toBe(true);
+    expect(fold.tasks).toContain(
+      "the name is given up: skill:true-wheel has release history in .skillset/changes/history.jsonl:1, and an extract to a name with release history is refused, so a later extract needs a new name"
+    );
     await applySourceRefactor({ ...FOLD, reviewed: fold.digest, rootPath: root });
     await refusedEach(root, [[EXTRACT, "destination selector skill:true-wheel retains release history"]]);
     const renamed = await planSourceRefactor({ ...EXTRACT, rootPath: root, to: `${SKILLS}/true-wheel-two` });

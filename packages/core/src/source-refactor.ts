@@ -2,19 +2,20 @@
 /* eslint-disable unicorn/import-style -- Named path helpers keep plan construction concise. */
 
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { verifySkillsetResult } from "./build";
 import { countCharacters, observeWorkspace } from "./lint-facts";
-import { compareStrings } from "./path";
 import { loadBuildGraph } from "./resolver";
-import { stringifyYamlSourceDocument } from "./source-document";
+import { deniedToolRefusals, explicitOnlyRefusals, permissionChanges, permissionTasks } from "./source-refactor-access";
+import { foldedSkillRefusals, skillSyntaxRefusals, skillSyntaxTasks } from "./source-refactor-carried";
 import { refactorAlternatives, refactorEvaluations, refactorRationale, refactorReplay } from "./source-refactor-describe";
-import { refactorAlreadyApplied, resolveRefactorEndpoints, type RefactorEndpoints } from "./source-refactor-endpoints";
-import { foldedSkillRefusals, planRefactorRewrites, refactorFileTasks, retainedHistoryPath } from "./source-refactor-holds";
+import { planRefactorDocuments } from "./source-refactor-documents";
+import { refactorAlreadyApplied, resolveRefactorEndpoints } from "./source-refactor-endpoints";
+import { readRefactorEntry } from "./source-refactor-entry";
+import { retainedHistoryPath } from "./source-refactor-holds";
 import { compileInIsolation } from "./source-refactor-isolation";
-import { contextTradeoffs, directEntryLosses, permissionChanges, skillViews, type RouteViews } from "./source-refactor-observe";
+import { contextTradeoffs, directEntryLosses, skillViews, type RouteViews } from "./source-refactor-observe";
 import { refactorTasks } from "./source-refactor-tasks";
 import { SourceRefactorPlanError } from "./source-refactor-types";
 import type {
@@ -27,8 +28,7 @@ import type {
 import { applySourceMutation } from "./source-rename-apply";
 import { display, workspaceRoot } from "./source-rename-paths";
 import { SourceRenamePlanError } from "./source-rename-types";
-import type { SourceMutationOperation, SourceRenameGeneratedOperation } from "./source-rename-types";
-import { parseMarkdown } from "./yaml";
+import type { SourceRenameGeneratedOperation } from "./source-rename-types";
 
 export { SourceRefactorPlanError } from "./source-refactor-types";
 export type * from "./source-refactor-types";
@@ -70,7 +70,10 @@ export async function applySourceRefactor(request: SourceRefactorApplyRequest): 
   }
   return applySourceMutation(
     { expectedPlanHash: current.planHash, rootPath: request.rootPath, ...(request.transactionOptions === undefined ? {} : { transactionOptions: request.transactionOptions }) },
-    () => planSourceRefactor(request),
+    async () => {
+      await request.beforeReplan?.();
+      return planSourceRefactor(request);
+    },
     (message) => new SourceRefactorPlanError(message),
     "refactoring"
   );
@@ -86,19 +89,9 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
     throw new SourceRefactorPlanError(`cannot compare a workspace that does not render: ${before.render.reason}`);
   }
   const endpoints = await resolveRefactorEndpoints(rootPath, graph, request, new Set(before.render.value.map(({ path }) => path)));
-  const entry = endpoints.files.find(({ role }) => role === "entry");
-  if (entry === undefined) throw new SourceRefactorPlanError(`${display(rootPath, endpoints.skillDir)} has no SKILL.md`);
-  const entrySource = await readFile(entry.from, "utf8");
-  const parsed = parseMarkdown(entrySource, entry.from);
-  if (endpoints.operation === "extract" && (entrySource.startsWith("---") || Object.keys(parsed.frontmatter).length > 0)) {
-    throw new SourceRefactorPlanError(
-      `${display(rootPath, entry.from)} has frontmatter of its own, so it is ambiguous which fields the skill should take; remove it first`
-    );
-  }
-  const playbook = endpoints.operation === "fold" ? parsed.body.replace(/^\n+/u, "") : entrySource;
-  const entryContent = endpoints.operation === "fold"
-    ? playbook
-    : `---\n${stringifyYamlSourceDocument({ name: endpoints.skillId, description: description ?? "" })}---\n\n${playbook}`;
+  const entryFile = endpoints.files.find(({ role }) => role === "entry");
+  if (entryFile === undefined) throw new SourceRefactorPlanError(`${display(rootPath, endpoints.skillDir)} has no SKILL.md`);
+  const entry = await readRefactorEntry(rootPath, entryFile.from, endpoints.operation);
   const history = await retainedHistoryPath(rootPath, graph, endpoints.skillSelector);
   if (endpoints.operation === "extract" && history !== undefined) {
     throw new SourceRefactorPlanError(
@@ -106,41 +99,36 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
     );
   }
 
-  const rewrites = await planRefactorRewrites(rootPath, graph, endpoints);
-  const entryViews = skillViews(graph, before, endpoints.skillSelector);
+  const documents = await planRefactorDocuments(rootPath, graph, endpoints, entry, description);
+  const { operations } = documents;
+  const names = { host: endpoints.hostSelector, operation: endpoints.operation, skill: endpoints.skillSelector };
+  const entryBefore = skillViews(graph, before, endpoints.skillSelector);
   const hostBefore = skillViews(graph, before, endpoints.hostSelector);
-  const refusals: SourceRefactorRefusal[] = [
-    ...rewrites.refusals,
-    ...(await foldedSkillRefusals(rootPath, graph, endpoints)),
-    ...explicitOnlyRefusals(endpoints, entryViews, hostBefore),
-  ];
-  const operations: readonly SourceMutationOperation[] = [
-    ...endpoints.files.map(({ from, to }) => ({ from: display(rootPath, from), kind: "move" as const, to: display(rootPath, to) })),
-    { content: entryContent, kind: "update", path: display(rootPath, entry.to) },
-    ...[...rewrites.updates.entries()]
-      .toSorted(([left], [right]) => compareStrings(left, right))
-      .map(([path, content]) => ({ content, kind: "update" as const, path: display(rootPath, path) })),
-  ];
-
   const current = await verifySkillsetResult(rootPath);
-  if (!current.ok) {
-    refusals.push({
-      code: "generated-output",
-      message: `generated output is not current, so the plan cannot tell its own effects from a pending rebuild; run \`skillset build\` first:\n${current.data.failures.join("\n")}`,
-    });
-  }
   const compiled = await compileInIsolation(rootPath, graph, before.render.value, operations);
-  if (compiled.failure !== undefined) refusals.push({ code: "isolated-compile", message: compiled.failure });
-  const after = compiled.after;
+  // Numbers and grants are reported only for a changed source that rendered. Nothing stands in for a render that failed.
+  const after = compiled.failure === undefined && compiled.after?.observation.render.state === "observed" ? compiled.after : undefined;
   const views: RouteViews = {
-    entry: endpoints.operation === "fold" ? entryViews : after === undefined ? [] : skillViews(after.graph, after.observation, endpoints.skillSelector),
-    hostAfter: after === undefined ? hostBefore : skillViews(after.graph, after.observation, endpoints.hostSelector),
+    entry: endpoints.operation === "fold" ? entryBefore : after === undefined ? [] : skillViews(after.graph, after.observation, endpoints.skillSelector),
+    hostAfter: after === undefined ? [] : skillViews(after.graph, after.observation, endpoints.hostSelector),
     hostBefore,
     operation: endpoints.operation,
-    playbookCharacters: countCharacters(playbook),
+    playbookCharacters: countCharacters(entry.playbook),
   };
-  const context = contextTradeoffs(views);
-  const permissions = permissionChanges(views);
+  const context = after === undefined ? [] : contextTradeoffs(views);
+  const permissions = after === undefined ? [] : permissionChanges(views);
+  const refusals: SourceRefactorRefusal[] = [
+    ...documents.refusals,
+    ...(await foldedSkillRefusals(rootPath, graph, endpoints)),
+    ...skillSyntaxRefusals(rootPath, endpoints, entry),
+    ...explicitOnlyRefusals(names, entryBefore, hostBefore),
+    ...deniedToolRefusals(names, permissions),
+    ...(current.ok ? [] : [{
+      code: "generated-output" as const,
+      message: `generated output is not current, so the plan cannot tell its own effects from a pending rebuild; run \`skillset build\` first:\n${current.data.failures.join("\n")}`,
+    }]),
+    ...(compiled.failure === undefined ? [] : [{ code: "isolated-compile" as const, message: compiled.failure }]),
+  ];
   const evaluations = refactorEvaluations(rootPath, endpoints, before);
   const generated = compiled.generatedOperations;
   const pathsOf = (kind: SourceRenameGeneratedOperation["kind"]) => generated.filter((operation) => operation.kind === kind).map(({ path }) => path);
@@ -152,20 +140,26 @@ async function plan(request: SourceRefactorRequest): Promise<SourceRefactorPlan>
     evaluations,
     from: display(rootPath, endpoints.operation === "fold" ? endpoints.skillDir : endpoints.playbookPath),
     generatedOperations: generated,
+    inputs: documents.inputs,
     ...(compiled.isolation === undefined ? {} : { isolation: compiled.isolation }),
+    linkRewrites: documents.linkRewrites,
     mapping: endpoints.files.map(({ from, role, to }) => ({ from: display(rootPath, from), role, to: display(rootPath, to) })),
+    observed: after !== undefined,
     operation: endpoints.operation,
     operations,
     permissions,
     rationale: refactorRationale(rootPath, endpoints),
+    readOnlyInputs: documents.readOnlyInputs,
     refusals,
     removeEmptyParents: true,
     replay: refactorReplay(graph, endpoints, permissions),
+    sourceTreeIdentities: documents.sourceTreeIdentities,
     state: refusals.length > 0 ? "refused" : "ready",
     tasks: [
-      ...refactorTasks({ description: readString(parsed.frontmatter.description), endpoints, evaluations, history, permissions, rootPath }),
-      ...rewrites.tasks,
-      ...refactorFileTasks(rootPath, endpoints, playbook),
+      ...refactorTasks({ description: readString(entry.frontmatter.description), endpoints, evaluations, history, rootPath }),
+      ...permissionTasks(names, permissions),
+      ...documents.tasks,
+      ...skillSyntaxTasks(rootPath, endpoints, entry),
     ],
     to: display(rootPath, endpoints.operation === "fold" ? endpoints.playbookPath : endpoints.skillDir),
   });
@@ -185,20 +179,6 @@ function readDescription({ description, operation }: SourceRefactorRequest): str
   return text;
 }
 
-function explicitOnlyRefusals(endpoints: RefactorEndpoints, entry: RouteViews["entry"], host: RouteViews["hostBefore"]): readonly SourceRefactorRefusal[] {
-  const widened = endpoints.operation === "fold"
-    ? entry.filter(({ explicitOnly, target }) => explicitOnly && host.some((view) => view.target === target && !view.explicitOnly))
-    : host.filter(({ explicitOnly }) => explicitOnly);
-  if (widened.length === 0) return [];
-  const targets = widened.map(({ target }) => target).join(", ");
-  return [{
-    code: "explicit-only",
-    message: endpoints.operation === "fold"
-      ? `only a person can invoke ${endpoints.skillSelector} on ${targets}, and ${endpoints.hostSelector} is offered to a model there; the fold would let a model reach text a person held back`
-      : `only a person can invoke ${endpoints.hostSelector} on ${targets}, and an extracted skill is offered to a model; the extract would let a model reach text a person held back`,
-  }];
-}
-
 function appliedPlan(rootPath: string, request: SourceRefactorRequest): SourceRefactorPlan {
   const shown = (path: string) => display(rootPath, resolve(rootPath, path));
   return finalize({
@@ -209,7 +189,10 @@ function appliedPlan(rootPath: string, request: SourceRefactorRequest): SourceRe
     evaluations: [],
     from: shown(request.from),
     generatedOperations: [],
+    inputs: [],
+    linkRewrites: [],
     mapping: [],
+    observed: false,
     operation: request.operation,
     operations: [],
     permissions: [],
@@ -217,6 +200,8 @@ function appliedPlan(rootPath: string, request: SourceRefactorRequest): SourceRe
     refusals: [],
     removeEmptyParents: true,
     replay: { mapping: { from: "before", requests: {}, schema: "catalog-route-mapping@1", skills: {}, to: ["after"] }, permissions: [], references: [] },
+    readOnlyInputs: [],
+    sourceTreeIdentities: [],
     state: "applied",
     tasks: [],
     to: shown(request.to),

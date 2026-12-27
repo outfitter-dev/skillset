@@ -124,7 +124,7 @@ describe("source refactor plan", () => {
     const tube = `${SKILLS}/patch-tube/SKILL.md`;
 
     expect(plan.tasks).toContain(`unmarked source mention may need manual update in ${tube}; plain prose is never rewritten`);
-    expect(plan.tasks.some((task) => task.startsWith("the moved text mentions references/spoke-tension.md"))).toBe(true);
+    expect(plan.tasks.some((task) => task.startsWith(`${SKILLS}/true-wheel/SKILL.md mentions references/spoke-tension.md, which the plan moves to `))).toBe(true);
     expect(plan.tasks.some((task) => task.includes('The description the fold removes was: "True a wobbling wheel."'))).toBe(true);
     expect(plan.operations.some((operation) => "path" in operation && operation.path === tube)).toBe(false);
 

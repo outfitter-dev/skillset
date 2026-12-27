@@ -30,7 +30,11 @@ export interface SourceMutationDeleteOperation {
 /** A source-document replacement to apply after its enclosing move, if any. */
 export interface SourceRenameUpdateOperation {
   readonly content: string;
+  /** The bytes the planner read at `path`. The write is refused when the file no longer holds them. */
+  readonly expectedContent?: string;
   readonly kind: "update";
+  /** The mode to write, for a file whose enclosing move would otherwise lose it. */
+  readonly mode?: GeneratedFileMode;
   readonly path: string;
 }
 

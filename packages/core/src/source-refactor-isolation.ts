@@ -28,14 +28,17 @@ const owned = (files: readonly RenderedFile[]): readonly RenderedFile[] =>
 
 /**
  * Apply the source operations to a disposable copy of the workspace, observe
- * it before anything is rebuilt, build it, and read the build back. The copy
- * is removed afterwards. The workspace itself is only read.
+ * it before anything is rebuilt, build it, and read the build back: the
+ * bytes and the permission bits of each file, from disk. The copy is removed
+ * afterwards. The workspace itself is only read. `testHooks` is for
+ * deterministic fault injection in tests.
  */
 export async function compileInIsolation(
   rootPath: string,
   graph: BuildGraph,
   rendered: readonly RenderedFile[],
-  operations: readonly SourceMutationOperation[]
+  operations: readonly SourceMutationOperation[],
+  testHooks: { readonly afterBuild?: (shadowRoot: string) => Promise<void> } = {}
 ): Promise<IsolatedCompile> {
   let after: IsolatedCompile["after"];
   let isolation: SourceRefactorIsolation | undefined;
@@ -49,6 +52,7 @@ export async function compileInIsolation(
         afterBuild: async (shadowRoot) => {
           if (after === undefined || after.observation.render.state !== "observed") return;
           const derived = owned(after.observation.render.value);
+          await testHooks.afterBuild?.(shadowRoot);
           const intermediate = isolationState("intermediate", after.graph, derived);
           const final = isolationState("final", after.graph, await writtenFiles(shadowRoot, derived));
           isolation = {

@@ -69,6 +69,9 @@ describe("source refactor holds a reference cannot carry", () => {
     // The disposable compile finds the same break on its own, without the planner's help.
     expect(codes(plan)).toEqual(["agent-reference", "isolated-compile"]);
     expect(plan.isolation).toBeUndefined();
+    // The changed source did not render, so nothing is reported about it: no count, no grant and no task that rests on one.
+    expect([plan.observed, plan.context, plan.permissions]).toEqual([false, [], []]);
+    expect(plan.tasks.filter((task) => task.startsWith("on "))).toEqual([]);
     expect(codes(await ready({ ".skillset/subagents/mechanic.md": agent("patch-tube") }))).toEqual([]);
   });
 
@@ -101,8 +104,17 @@ describe("source refactor shared files", () => {
     const plan = await refused({ ...TORQUE, [WHEEL]: wheel(RESOURCE) });
     expect(plan.refusals).toEqual([{
       code: "resources",
-      message: "skill:true-wheel declares resources that skill:tune-gears does not (shared:references/torque.txt); declare them on the destination first",
+      message: "skill:true-wheel declares resources that skill:tune-gears does not declare from the same file to the same place: shared:references/torque.txt (.skillset/shared/references/torque.txt) to torque.txt; declare each on the destination first",
     }]);
+  });
+
+  test("a destination that declares the same name from another file, or the same file to another place, does not cover the resource", async () => {
+    const other = { ...TORQUE, ".skillset/shared/references/torque-carbon.txt": "4 Nm\n" };
+    const elsewhere = await refused({ ...TORQUE, [WHEEL]: wheel(RESOURCE), [GEARS]: gears(RESOURCE.replace("to: torque.txt", "to: specs/torque.txt")) });
+    expect(codes(elsewhere)).toEqual(["resources"]);
+    expect(elsewhere.refusals[0]?.message).toContain("shared:references/torque.txt (.skillset/shared/references/torque.txt) to torque.txt");
+    const swapped = await refused({ ...other, [WHEEL]: wheel(RESOURCE), [GEARS]: gears(RESOURCE.replace("torque.txt\n    to", "torque-carbon.txt\n    to")) });
+    expect(codes(swapped)).toEqual(["resources"]);
   });
 
   test("two skills that name the same shared file fold without a refusal, and the destination keeps its copy", async () => {

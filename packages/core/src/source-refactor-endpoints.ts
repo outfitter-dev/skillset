@@ -111,8 +111,11 @@ async function foldEndpoints(
   const files = await mappedFiles(rootPath, fromPath, generatedPaths, (file) =>
     file === ENTRY_FILE ? toPath : join(companionRoot, file)
   );
-  if (files.some(({ role }) => role === "companion") && (await pathExists(companionRoot))) {
-    throw new SourceRefactorPlanError(`destination already exists: ${display(rootPath, companionRoot)}`);
+  // Taken even by a fold with no companion: a later extract of the playbook takes every file under this directory.
+  if (await pathExists(companionRoot)) {
+    throw new SourceRefactorPlanError(
+      `destination already exists: ${display(rootPath, companionRoot)}; an extract of ${display(rootPath, toPath)} would take its files, so choose another playbook name or move that directory first`
+    );
   }
   const hostPlugin = pluginForSkill(graph, host);
   return {

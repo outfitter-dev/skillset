@@ -79,11 +79,14 @@ export async function applySourceMutation<
   );
   const generatedTransaction = generatedTransactionPlan(plan);
   const fullPlan: WorkspaceTransactionPlan = {
-    ...(nativeSource === undefined
+    ...(nativeSource === undefined && (plan.readOnlyInputs ?? []).length === 0
       ? {}
       : {
           readOnlyInputs: [
-            { content: nativeSource.sourceContent, path: "AGENTS.md" },
+            ...(nativeSource === undefined
+              ? []
+              : [{ content: nativeSource.sourceContent, path: "AGENTS.md" }]),
+            ...(plan.readOnlyInputs ?? []),
           ],
         }),
     ...(sourceTransaction.appends === undefined
@@ -238,6 +241,11 @@ interface SourceMutationPlan {
   readonly generatedOperations: readonly SourceRenameGeneratedOperation[];
   readonly operations: readonly SourceMutationOperation[];
   readonly planHash: string;
+  /** Source files the plan read and does not write. The write is undone if one of them changed. */
+  readonly readOnlyInputs?: readonly {
+    readonly content: string;
+    readonly path: string;
+  }[];
   readonly removeEmptyParents?: boolean;
   readonly sourceTreeIdentities?: readonly {
     readonly hash: string;
@@ -313,6 +321,10 @@ function sourceTransactionPlan(
       )
       .map((operation) => ({
         content: operation.content,
+        ...(operation.expectedContent === undefined
+          ? {}
+          : { expectedContent: operation.expectedContent }),
+        ...(operation.mode === undefined ? {} : { mode: operation.mode }),
         path: operation.path,
       })),
   };

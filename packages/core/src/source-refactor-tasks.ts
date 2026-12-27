@@ -4,7 +4,7 @@
 import { dirname, relative } from "node:path";
 
 import type { RefactorEndpoints } from "./source-refactor-endpoints";
-import type { SourceRefactorEvaluation, SourceRefactorPermission } from "./source-refactor-types";
+import type { SourceRefactorEvaluation } from "./source-refactor-types";
 import { display, toPosix } from "./source-rename-paths";
 
 export interface RefactorTaskInputs {
@@ -14,14 +14,13 @@ export interface RefactorTaskInputs {
   readonly evaluations: readonly SourceRefactorEvaluation[];
   /** Where the ledger keeps release history for the folded skill's selector. */
   readonly history: string | undefined;
-  readonly permissions: readonly SourceRefactorPermission[];
   readonly rootPath: string;
 }
 
 const RECORD = "record the change: `skillset check --ci` names each uncovered scope and prints the command for it";
 
 /** Work only a person can do, because it needs intent the source does not state. */
-export function refactorTasks({ description, endpoints, evaluations, history, permissions, rootPath }: RefactorTaskInputs): readonly string[] {
+export function refactorTasks({ description, endpoints, evaluations, history, rootPath }: RefactorTaskInputs): readonly string[] {
   const host = display(rootPath, endpoints.host.sourcePath);
   const playbook = toPosix(relative(dirname(endpoints.host.sourcePath), endpoints.playbookPath));
   if (endpoints.operation === "extract") {
@@ -35,13 +34,10 @@ export function refactorTasks({ description, endpoints, evaluations, history, pe
   return [
     `add text to ${host} that says when to read ${playbook}; nothing points a reader at the playbook until then${description === undefined ? "" : `. The description the fold removes was: ${JSON.stringify(description)}`}`,
     `decide whether the description in ${host} should name what the folded skill handled; a request that chose ${endpoints.skillSelector} can now only arrive through ${endpoints.hostSelector}`,
-    ...permissions
-      .filter(({ missingGrants }) => missingGrants.length > 0)
-      .map(({ missingGrants, target }) =>
-        `on ${target}, ${endpoints.hostSelector} lacks tool grants the folded skill had (${missingGrants.join(", ")}); the plan adds none, so steps that need them will ask or fail`
-      ),
     ...probes.map(({ count }) => `repoint or retire ${count} activation probe(s) that expect ${endpoints.skillSelector}`),
-    ...(history === undefined ? [] : [`${endpoints.skillSelector} has release history in ${history}; an extract back to the same name will be refused, so a later extract needs a new name`]),
+    history === undefined
+      ? `the name is given up: recording this fold as a change and releasing that entry gives ${endpoints.skillSelector} release history, and an extract to a name with release history is refused, so a later extract needs a new name`
+      : `the name is given up: ${endpoints.skillSelector} has release history in ${history}, and an extract to a name with release history is refused, so a later extract needs a new name`,
     RECORD,
   ];
 }

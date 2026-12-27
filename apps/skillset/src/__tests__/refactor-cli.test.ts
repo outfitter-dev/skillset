@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { buildSkillset } from "@skillset/core";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
-import { runRefactorCommand } from "../refactor-cli";
+import { parseRefactorCommandRequest } from "../refactor-args";
+import { applyArgv, runRefactorCommand } from "../refactor-cli";
 
 const SKILLS = ".skillset/skills";
 const FROM = `${SKILLS}/true-wheel`;
@@ -18,7 +19,7 @@ async function workshop(wheelFrontmatter = ""): Promise<string> {
   const root = await createTestFixtureRoot("skillset-refactor-cli-");
   const files = {
     [`${FROM}/SKILL.md`]: `---\nname: true-wheel\ndescription: True a wobbling wheel.\n${wheelFrontmatter}---\n\n# True a wheel\n\n${SECRET}\n`,
-    [`${SKILLS}/tune-gears/SKILL.md`]: "---\nname: tune-gears\ndescription: Index the rear derailleur.\n---\n\n# Tune gears\n\nTurn.\n",
+    [`${SKILLS}/tune-gears/SKILL.md`]: "---\nname: tune-gears\ndescription: Index the rear derailleur.\n---\n\n# Tune gears\n\nTurn the cranks.\n",
     "skillset.yaml": "skillset:\n  name: workshop\ncompile:\n  targets: [claude]\n",
   };
   for (const [path, content] of Object.entries(files)) {
@@ -27,6 +28,16 @@ async function workshop(wheelFrontmatter = ""): Promise<string> {
   }
   await buildSkillset(root);
   return root;
+}
+
+/** A workshop with a playbook that an extract can take. */
+async function withPlaybook(): Promise<{ readonly playbook: string; readonly root: string }> {
+  const root = await workshop();
+  const playbook = `${SKILLS}/tune-gears/references/cable-pull.md`;
+  await mkdir(dirname(join(root, playbook)), { recursive: true });
+  await writeFile(join(root, playbook), "# Cable pull\n\nPull.\n");
+  await buildSkillset(root);
+  return { playbook, root };
 }
 
 const request = (rootPath: string) => ({ from: FROM, jsonOutput: false, operation: "fold", rootPath, to: TO, yes: false }) as const;
@@ -129,7 +140,53 @@ describe("SET-983 refactor command", () => {
       ok: true,
     });
     expect(output).not.toContain(SECRET);
+    expect(result).toMatchObject({ data: { plan: { observed: true, readOnlyInputs: [`${SKILLS}/tune-gears/SKILL.md`] } } });
+    expect(output).not.toContain("Turn the cranks");
     expect(output.trim().split("\n")).toHaveLength(1);
+  });
+
+  test("the write command names the workspace it was given and survives a shell, whatever the description holds", async () => {
+    const { playbook, root } = await withPlaybook();
+    const description = `It's "quick": $(touch pwned) \`id\` --yes`;
+    const extract = { description, from: playbook, jsonOutput: false, operation: "extract", rootGiven: true, rootPath: root, to: `${SKILLS}/cable-pull`, yes: false } as const;
+    const output = await text(extract);
+    const line = /to write this plan run (.*)\n$/u.exec(output)?.[1] ?? "";
+    const argv = applyArgv(extract, digestOf(output));
+
+    expect(line).toContain(` --root ${root} `);
+    expect(line).toContain(`'--description=It'"'"'s "quick": $(touch pwned) \`id\` --yes'`);
+    // A POSIX shell splits the printed line into exactly the arguments the command needs, and runs nothing in it.
+    const split = Bun.spawnSync(["/bin/sh", "-c", `printf '%s\\0' ${line}`], { cwd: root });
+    expect(split.stdout.toString().split("\0").slice(0, -1)).toEqual([...argv]);
+    await expect(access(join(root, "pwned"))).rejects.toThrow();
+    expect(parseRefactorCommandRequest(argv.slice(1), { cwd: "/elsewhere" })).toEqual({ ...extract, reviewed: digestOf(output), yes: true });
+    // Without --root the command is for the directory the preview ran in, and says nothing of another.
+    expect(await text({ ...extract, rootGiven: false })).not.toContain("--root");
+  });
+
+  test("a description that cannot be printed on one line is given as arguments, never as a line to paste", async () => {
+    const { playbook, root } = await withPlaybook();
+    const output = await text({ description: "Pull \u001B[31mslack", from: playbook, jsonOutput: false, operation: "extract", rootPath: root, to: `${SKILLS}/cable-pull`, yes: false });
+    expect(output).toContain("to write this plan run these arguments, written as a JSON array because one of them cannot be printed on a shell line: [\"skillset\",\"refactor\",\"extract\"");
+    expect(output).toContain(String.raw`--description=Pull \u001b[31mslack`);
+    expect(output).not.toContain("\u001B");
+  });
+
+  test("permissions and context print what was observed and no stand-in: no \"none\", and nothing for a change that did not render", async () => {
+    const root = await workshop();
+    const ready = await text(request(root));
+    expect(ready).toContain("  permissions:\n    claude: only a person can invoke it no -> no\n");
+    expect(ready).not.toContain("none");
+
+    const agent = join(root, ".skillset/subagents/mechanic.md");
+    await mkdir(dirname(agent), { recursive: true });
+    await writeFile(agent, "---\nname: mechanic\ndescription: Fix bikes.\nskills: [true-wheel]\n---\n\nFix.\n");
+    await buildSkillset(root);
+    const refused = await text(request(root));
+    expect(refused).toContain("  context and permissions:\n    not observed: the changed source did not render, so no number or grant is reported for it\n");
+    expect(refused).not.toContain("  permissions:\n");
+    expect(refused).not.toContain("context, in characters");
+    expect(refused).toContain("isolated-compile:");
   });
 
   test("a refused plan in JSON is not ok and lists each refusal as a diagnostic", async () => {
