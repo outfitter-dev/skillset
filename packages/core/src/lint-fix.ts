@@ -15,10 +15,11 @@ import { InputValidationError } from "./input-validation-error";
 import { observeWorkspace } from "./lint-facts";
 import { LintFixPatchError, readLintFixPatch } from "./lint-fix-patch";
 import { readFromWorkspace } from "./lint-policy-data";
+import { policyFiles } from "./lint-policy-files";
 import { isRelativePathInside } from "./path";
 import { loadBuildGraph } from "./resolver";
 import { lintInIsolation, lintUnder } from "./source-refactor-isolation";
-import { compareRefactorLint, loadRefactorLintPolicy } from "./source-refactor-lint";
+import { compareRefactorLint, hasFewerOwners, loadRefactorLintPolicy } from "./source-refactor-lint";
 import { workspaceRoot } from "./source-rename-paths";
 
 /**
@@ -42,12 +43,13 @@ export async function previewLintFixes(givenRoot: string, paths: readonly string
   if (before === undefined) throw new TypeError("a loaded policy gave no lint report");
 
   const read = readFromWorkspace(rootPath);
+  const policyPaths = policyFiles(lintPolicy.policy ?? []);
   const judgePatch = async (file: string): Promise<LintFixCandidate> => {
     let files: LintFixCandidate["files"] = [];
     try {
       const text = await read(file);
       if (text === undefined) throw new LintFixPatchError(`${file} does not exist`);
-      const patch = await readLintFixPatch(graph, text);
+      const patch = await readLintFixPatch(graph, text, policyPaths);
       ({ files } = patch);
       const { failure, lint } = await lintInIsolation(rootPath, graph, rendered, patch.operations, lintPolicy);
       const comparison = lint === undefined ? undefined : compare(before, lint);
@@ -101,6 +103,7 @@ function isWorse({ after, before }: Omit<LintFixChangedProblem, "worse">): boole
   if (before.severity === "warning" && after.severity === "error") return true;
   const [old, now] = [targetsOf(before), targetsOf(after)];
   if (now.some((target) => !old.includes(target))) return true;
+  if (hasFewerOwners(before, after)) return false;
   const [was, is] = [measureOf(before), measureOf(after)];
   return was === undefined || is === undefined ? before.message !== after.message : is > was;
 }

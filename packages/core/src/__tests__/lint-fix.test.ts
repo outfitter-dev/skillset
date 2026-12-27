@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { previewLintFixes } from "../lint-fix";
@@ -62,6 +62,23 @@ describe("a suggested fix", () => {
     expect(candidate).toMatchObject({ comparison: { changed: [{ worse: true }] }, state: "regression" });
   });
 
+  const twin = (name: string, description = "Use it for the twins.") => `---\nname: ${name}\ndescription: ${description}\n---\n\nBody.\n`;
+  const TWINS = { ...FIX_WORKSPACE, ...Object.fromEntries(["one", "three", "two"].map((name) => [`.skillset/skills/${name}/SKILL.md`, twin(name)])) };
+
+  test("works when it also takes one skill out of three that share a description", async () => {
+    const candidate = await only(await patchOf(TWINS, { ...MOVING, ".skillset/skills/one/SKILL.md": twin("one", "Use it for one thing.") }), TWINS);
+    expect(candidate).toMatchObject({
+      comparison: { added: [], changed: [{ after: { owners: [expect.stringContaining("three"), expect.stringContaining("two")] }, worse: false }], removed: [{ ruleId: "skill/body-characters" }] },
+      state: "works",
+    });
+  });
+
+  test("is a regression when a skill joins those that share a description", async () => {
+    const files = { ...TWINS, ".skillset/skills/one/SKILL.md": twin("one", "Use it for one thing.") };
+    const candidate = await only(await patchOf(files, { ...MOVING, ".skillset/skills/one/SKILL.md": twin("one") }), files);
+    expect(candidate).toMatchObject({ comparison: { added: [{ ruleId: "skill/duplicate-description" }] }, state: "regression" });
+  });
+
   test("can add a file and keep its mode", async () => {
     const script = ".skillset/skills/guide/scripts/run.sh";
     const candidate = await only(await patchOf(FIX_WORKSPACE, { ...MOVING, [script]: "#!/bin/sh\n" }, [script]));
@@ -95,6 +112,25 @@ describe("a patch that can't be tried", () => {
     expect(report).toMatchObject({ candidates: [{ state: "unusable" }], status: "blocked", works: [] });
     expect(report.candidates[0]?.reason).toContain(reason);
     expect(report.candidates[0]?.reason).not.toContain("skillset-lint-fix-");
+  });
+
+  test("a policy kept beside the source is part of the policy, though the patch also fixes a skill", async () => {
+    const shared = ".skillset/policies/team.yaml";
+    const files = { ...FIX_WORKSPACE, "skillset.lint.yaml": `version: 1\nextends: [./${shared}]\n`, [shared]: "version: 1\nrules:\n  skill/body-characters: { max: 200 }\n" };
+    expect(await only(await patchOf(files, MOVING), files)).toMatchObject({ state: "works" });
+    for (const text of [undefined, "version: 1\nrules: { skill/body-characters: loud }\n"]) {
+      expect(await only(await patchOf(files, { ...MOVING, [shared]: text }), files)).toMatchObject({ reason: expect.stringContaining(shared), state: "unusable" });
+    }
+  });
+
+  test("a symbolic link that points elsewhere is a change, though the patch also fixes a skill", async () => {
+    const link = ".skillset/skills/guide/link.md";
+    const root = await writeTree({ ...FIX_WORKSPACE, "fix.patch": `${await patchOf(FIX_WORKSPACE, MOVING)}diff --git a/${link} b/${link}\nindex 1111111..2222222 120000\n--- a/${link}\n+++ b/${link}\n@@ -1 +1 @@\n-references/detail.md\n\\ No newline at end of file\n+SKILL.md\n\\ No newline at end of file\n`, "fine.patch": await patchOf(FIX_WORKSPACE, MOVING) });
+    await symlink("references/detail.md", join(root, link));
+    const [fix, fine] = (await previewLintFixes(root, ["fix.patch", "fine.patch"])).candidates;
+    expect(fix).toMatchObject({ reason: `the patch changes ${link}, which is not a regular file`, state: "unusable" });
+    // A link the patch leaves alone doesn't stop it from being tried.
+    expect(fine?.state).not.toBe("unusable");
   });
 
   test("a patch for text the source no longer has does not apply, and the others are still tried", async () => {

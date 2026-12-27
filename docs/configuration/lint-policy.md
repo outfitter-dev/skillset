@@ -587,7 +587,7 @@ Each patch is applied and rendered alone in a disposable copy, and linted there 
 | `incomplete` | Nothing got worse, but a rule couldn't judge everything |
 | `unusable` | The patch can't be read, doesn't apply, or changes something other than authored source |
 
-A patch can add, change, and remove text files in the authored source. It can't change the policy, a lint package, the workspace config, release records, or generated output, because then the two reports would not be about the same rules.
+A patch can add, change, and remove text files in the authored source. It can't change the policy, a file the policy extends, a lint package, the workspace config, release records, or generated output, because then the two reports would not be about the same rules.
 
 When a rule can't judge everything with the fix, as when the render fails, a finding of that rule that is gone isn't shown as removed. When a rule couldn't judge everything before the fix, a finding of that rule is shown as `now reports` and doesn't count as new.
 
