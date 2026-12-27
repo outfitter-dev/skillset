@@ -139,7 +139,8 @@ export async function planSourceMutationGeneratedEffects(
   request: { readonly rootPath: string },
   sourcePlan: SourceMutationPlan,
   planError: (message: string) => Error,
-  action: string
+  action: string,
+  inspect: ShadowWorkspaceInspection = {}
 ): Promise<readonly SourceRenameGeneratedOperation[]> {
   const rootPath = await workspaceRoot(request.rootPath);
   const currentGraph = await loadBuildGraph(rootPath);
@@ -159,6 +160,7 @@ export async function planSourceMutationGeneratedEffects(
       currentRendered,
       sourcePlan.operations
     );
+    await inspect.afterSource?.(shadowRoot);
     if (sourcePlan.operations.some((operation) => operation.kind === "move")) {
       assertSourceHookBindingsPreserved(
         currentGraph,
@@ -174,6 +176,7 @@ export async function planSourceMutationGeneratedEffects(
       );
     }
     const nextRendered = shadowBuild.data;
+    await inspect.afterBuild?.(shadowRoot);
     await assertNoUnmanagedOutputCollisions(
       rootPath,
       currentRendered,
@@ -190,6 +193,15 @@ export async function planSourceMutationGeneratedEffects(
   } finally {
     await rm(shadowRoot, { force: true, recursive: true });
   }
+}
+
+/**
+ * Reads of the disposable workspace a planner may make before it is removed:
+ * once the source mutation is applied there, and once its output is built.
+ */
+export interface ShadowWorkspaceInspection {
+  readonly afterBuild?: (shadowRoot: string) => Promise<void>;
+  readonly afterSource?: (shadowRoot: string) => Promise<void>;
 }
 
 async function removeCarriedGeneratedOutputs(
