@@ -1,3 +1,4 @@
+import type { MigrationFlag } from "@skillset/schema";
 import * as adoptionFindings from "../../../packages/core/src/adoption-findings";
 import { expect, spyOn, test } from "bun:test";
 import { normalizeSkillsetFixtureFiles } from "../../test-helpers/skillset-config";
@@ -10,7 +11,7 @@ import {
   readReportBundle,
 } from "@skillset/core/internal/report-store";
 
-import { brokenReferences, checkClonePurity, classifyOriginalOnly, compareTrees, findReferencedOmissions, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
+import { blockingAdoptionFindings, brokenReferences, checkClonePurity, compareStage, classifyOriginalOnly, compareTrees, findReferencedOmissions, parseExternalManifest, renderExternalManifest, renderRunReportMarkdown, runExternalRepo, runSelectedExternalFixtures } from '../external';
 import type { ExternalRepoEntry, ExternalRunReport } from '../external';
 import {
   persistExternalFixtureReport,
@@ -1020,4 +1021,70 @@ test("brokenReferences fails only on dropped files that non-documentation files 
   expect(
     brokenReferences([roundTrip([{ path: "run\u001b[2J.sh", referencedBy: ["hooks/\u001b]0;x\u0007go.sh"] }])])
   ).toEqual(["demo (claude): run\\u{1b}[2J.sh (named in hooks/\\u{1b}]0;x\\u{7}go.sh)"]);
+});
+
+test("external adoption fails compare on the product's own dropped-runtime finding", async () => {
+  const clone = await gitFixture({
+    ...marketplaceFiles(),
+    "plugins/demo/hooks/hooks.json": JSON.stringify({
+      hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node ${CLAUDE_PLUGIN_ROOT}/index.js" }] }] },
+    }),
+    "plugins/demo/index.js": "console.log(1);\n",
+  });
+  const report = await runExternalRepo("dropped-runtime", clone, ["claude"]);
+  expect(report.ok).toBe(false);
+  const compare = report.stages.find((stage) => stage.stage === "compare");
+  expect(compare).toMatchObject({ ok: false });
+  expect(compare?.detail).toContain("1 open adoption finding(s) need review: adopt.runtime-reference-omitted at .skillset/plugins/demo/_claude/hooks/hooks.json");
+  expect(compare?.detail).toContain("harness cross-check: 1 dropped file(s)");
+  expect(report.stages.filter((stage) => stage.stage !== "compare").every((stage) => stage.ok)).toBe(true);
+});
+
+function blockingFlag(
+  code: string,
+  path: string,
+  severity: MigrationFlag["severity"] = "error"
+): MigrationFlag {
+  return {
+    code,
+    disposition: "lossy-unsupported",
+    evidence: [],
+    fingerprints: { content: "c", context: "x" },
+    history: [],
+    id: `${code}:${path}`,
+    message: "Review.",
+    placement: { kind: "sidecar", reason: "Test." },
+    relatedReportIds: [],
+    severity,
+    source: { path },
+    state: "open",
+  };
+}
+
+test("blockingAdoptionFindings keeps open errors only, sorted by code then path", () => {
+  const flags = [
+    blockingFlag("adopt.runtime-reference-omitted", "b/hooks.json"),
+    blockingFlag("adopt.manifest-scope-changed", "z/plugin.json"),
+    blockingFlag("adopt.runtime-reference-omitted", "a/hooks.json"),
+    blockingFlag("adopt.body-dialect", "c/SKILL.md", "warning"),
+    { ...blockingFlag("adopt.runtime-reference-omitted", "d/hooks.json"), resolution: { at: "2026-12-27T00:00:00Z", reason: "Kept." }, state: "accepted" },
+  ];
+  expect(blockingAdoptionFindings(flags).map((flag) => `${flag.code} ${flag.source.path}`)).toEqual([
+    "adopt.manifest-scope-changed z/plugin.json",
+    "adopt.runtime-reference-omitted a/hooks.json",
+    "adopt.runtime-reference-omitted b/hooks.json",
+  ]);
+});
+
+test("compareStage judges with product findings and keeps the harness scan as a visible cross-check", () => {
+  expect(compareStage(2, [], [])).toEqual({ detail: "2 target projection comparison(s) completed", ok: true, stage: "compare" });
+  const crossCheckOnly = compareStage(1, [], ["demo (claude): index.js (named in run.sh)"]);
+  expect(crossCheckOnly.ok).toBe(true);
+  expect(crossCheckOnly.detail).toBe("1 target projection comparison(s) completed; harness cross-check: 1 dropped file(s) still named by generated files: demo (claude): index.js (named in run.sh)");
+  const many = Array.from({ length: 12 }, (_, index) => blockingFlag("adopt.manifest-scope-changed", `p${String(index).padStart(2, "0")}/plugin.json\u001b[2J`));
+  const failed = compareStage(1, many, []);
+  expect(failed.ok).toBe(false);
+  expect(failed.detail).toContain("12 open adoption finding(s) need review: ");
+  expect(failed.detail).toContain("(and 2 more)");
+  expect(failed.detail).not.toContain("\u001b");
 });

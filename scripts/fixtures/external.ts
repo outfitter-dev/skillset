@@ -30,7 +30,7 @@ import { lstat, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promis
 import { join, relative, resolve } from "node:path";
 
 import type { SkillsetRenderResult } from "@skillset/core";
-import type { SkillsetReportRenderResultCounts } from "@skillset/schema";
+import type { MigrationFlag, SkillsetReportRenderResultCounts } from "@skillset/schema";
 
 import { adoptSkillset, type AdoptReport } from "../../apps/skillset/src/adopt";
 import { gitSafeEnv } from "../../apps/skillset/src/git-env";
@@ -394,6 +394,56 @@ export function brokenReferences(
   return broken;
 }
 
+/** How many blocking adoption findings a compare stage names before truncating. */
+const FINDING_DETAIL_CAP = 10;
+
+/**
+ * Open error findings that adoption recorded. These are the product's own
+ * verdict on the adopted source, so the fixture lane judges with them instead
+ * of a fixture-only heuristic.
+ */
+export function blockingAdoptionFindings(
+  flags: readonly MigrationFlag[]
+): readonly MigrationFlag[] {
+  return flags
+    .filter((flag) => flag.severity === "error" && flag.state === "open")
+    .toSorted(
+      (left, right) =>
+        compareStrings(left.code, right.code) ||
+        compareStrings(left.source.path, right.source.path)
+    );
+}
+
+/**
+ * The compare verdict comes from adoption's blocking findings. The harness's
+ * name-based reference scan stays in the detail as a cross-check, so a case
+ * the product misses is still visible, but it no longer decides the result.
+ */
+export function compareStage(
+  comparisons: number,
+  findings: readonly MigrationFlag[],
+  broken: readonly string[]
+): ExternalStageResult {
+  const parts: string[] = [];
+  if (findings.length === 0) {
+    parts.push(`${comparisons} target projection comparison(s) completed`);
+  } else {
+    const listed = findings
+      .slice(0, FINDING_DETAIL_CAP)
+      .map((flag) => escapeTerminalText(`${flag.code} at ${flag.source.path}`));
+    const overflow = findings.length - listed.length;
+    parts.push(
+      `${findings.length} open adoption finding(s) need review: ${listed.join("; ")}${overflow > 0 ? ` (and ${overflow} more)` : ""}`
+    );
+  }
+  if (broken.length > 0) {
+    parts.push(
+      `harness cross-check: ${broken.length} dropped file(s) still named by generated files: ${broken.join("; ")}`
+    );
+  }
+  return { detail: parts.join("; "), ok: findings.length === 0, stage: "compare" };
+}
+
 export interface ExternalStageResult {
   readonly detail: string;
   readonly ok: boolean;
@@ -658,19 +708,12 @@ export async function runExternalRepo(
         });
       }
     }
-    const broken = brokenReferences(roundTrips);
     stages.push(
-      broken.length === 0
-        ? {
-            detail: `${roundTrips.length} target projection comparison(s) completed`,
-            ok: true,
-            stage: "compare",
-          }
-        : {
-            detail: `${broken.length} dropped file(s) still named by generated files: ${broken.join("; ")}`,
-            ok: false,
-            stage: "compare",
-          }
+      compareStage(
+        roundTrips.length,
+        blockingAdoptionFindings(adopt.migrationFlags ?? []),
+        brokenReferences(roundTrips)
+      )
     );
   } catch (error) {
     stages.push({ detail: errorMessage(error), ok: false, stage: "compare" });
