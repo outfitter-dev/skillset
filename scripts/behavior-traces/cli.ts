@@ -37,11 +37,19 @@ function once(flags: Flags, name: string): string | undefined {
 
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** What a path really names, so two paths to one file agree even through a link. A file not yet there is known by its directory. */
+/**
+ * What a path really names, so two paths to one file agree even through a link.
+ * A file not yet there is known by its directory. The path is used as it was
+ * given, because resolving `link/..` as text names another directory than the
+ * one the read or the write reaches.
+ */
 async function identity(file: string): Promise<string> {
   const found = await stat(file, { bigint: true }).catch(() => undefined);
   if (found !== undefined) return `${found.dev}:${found.ino}`;
   const parent = path.dirname(file);
+  // Creating the missing directory would change what the rest of the path names.
+  if (path.basename(file) === "..") throw new BehaviorTraceError(`behavior-traces: \`${file}\` goes up from a directory that does not exist; give the path without \`..\``);
+  if (path.basename(file) === ".") return identity(parent);
   return parent === file ? file : `${await identity(parent)}/${path.basename(file)}`;
 }
 
@@ -65,7 +73,7 @@ async function read<Value>(file: string, kind: InputFile["kind"], parse: (value:
 async function check(flags: Flags): Promise<string> {
   const [scenarioFiles, traceFiles, out, summary] = [flags.get("scenario") ?? [], flags.get("trace") ?? [], once(flags, "out"), once(flags, "summary")];
   if (scenarioFiles.length === 0 || traceFiles.length === 0 || out === undefined) throw new BehaviorTraceError(`behavior-traces: give at least one \`--scenario\`, one \`--trace\` and \`--out\`\n${USAGE}`);
-  const known = (files: readonly string[]) => Promise.all(files.map((file) => identity(path.resolve(file))));
+  const known = (files: readonly string[]) => Promise.all(files.map((file) => identity(file)));
   const outputs = await known([out, ...(summary === undefined ? [] : [summary])]);
   const inputs = await known([...scenarioFiles, ...traceFiles]);
   if (outputs.some((output) => inputs.includes(output)) || outputs[0] === outputs[1]) throw new BehaviorTraceError("behavior-traces: the report and the summary need their own files, apart from every input");

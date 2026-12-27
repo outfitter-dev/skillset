@@ -47,9 +47,16 @@ export function schema<Name extends string>(value: unknown, expected: Name, labe
   return expected;
 }
 
-export function id(value: unknown, label: string): string {
+/** Lowercase words joined by hyphens. Any such word is allowed, including the ones `id` reserves. */
+export function slug(value: unknown, label: string): string {
   const name = text(value, label);
   if (!ID.test(name)) fail(label, `\`${name}\` must be lowercase words joined by hyphens`);
+  return name;
+}
+
+/** An id a route choice can name, so it can't be one of the words a choice answers with. */
+export function id(value: unknown, label: string): string {
+  const name = slug(value, label);
   if (RESERVED_ANSWERS.some((reserved) => reserved === name)) fail(label, `\`${name}\` is an answer word, not an id`);
   return name;
 }

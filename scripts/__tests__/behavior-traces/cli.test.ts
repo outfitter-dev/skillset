@@ -103,6 +103,25 @@ describe("behavior-traces command", () => {
     expect(await readFile(scenario, "utf8")).toBe(before);
   });
 
+  test("follows a link before going up from it, as the write does", async () => {
+    const root = await createTestFixtureRoot("behavior-traces-up-");
+    const scenario = path.join(root, "archive", "scenario.json");
+    await mkdir(path.join(root, "archive", "run"), { recursive: true });
+    const before = await readFile(TRACKER[1] ?? "", "utf8");
+    await writeFile(scenario, before);
+    await symlink(path.join(root, "archive", "run"), path.join(root, "current"));
+    // `path.join` would drop the `..` as text, so these paths are written out.
+    const up = `${root}/current/..`;
+    const inputs = ["--scenario", scenario, ...TRACKER.slice(2)];
+    await expect(runBehaviorTraces(["check", ...inputs, "--out", `${up}/scenario.json`])).rejects.toThrow(/need their own files, apart from every input/u);
+    await expect(runBehaviorTraces(["check", ...inputs, "--out", `${up}/new.json`, "--summary", path.join(root, "archive", "new.json")])).rejects.toThrow(/need their own files/u);
+    // Making `absent` would turn this path into the scenario's own.
+    await expect(runBehaviorTraces(["check", ...inputs, "--out", `${root}/archive/absent/../scenario.json`])).rejects.toThrow(/goes up from a directory that does not exist/u);
+    expect(await readFile(scenario, "utf8")).toBe(before);
+    await expect(runBehaviorTraces(["check", ...inputs, "--out", `${up}/report.json`])).resolves.toBeString();
+    expect(await Bun.file(path.join(root, "archive", "report.json")).exists()).toBe(true);
+  });
+
   test("says plainly when it cannot write the report", async () => {
     const root = await createTestFixtureRoot("behavior-traces-write-");
     await writeFile(path.join(root, "file"), "");

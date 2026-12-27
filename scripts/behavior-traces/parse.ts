@@ -1,4 +1,4 @@
-import { fields, id, list, schema, text, unique } from "../catalog-routes/parse-fields";
+import { fields, list, schema, slug as id, text, unique } from "../catalog-routes/parse-fields";
 import {
   EVIDENCE_KINDS, SCENARIO_SCHEMA, TRACE_SCHEMA,
   type Authorization, type Evidence, type Forbidden, type Required, type Scenario, type ScenarioArrival, type Trace, type Window,

@@ -34,6 +34,14 @@ describe("trace files", () => {
     ]);
   });
 
+  test("a word that answers a route choice is still a name a trace can record", () => {
+    const steps = [{ arrival: "none", session: "main" }, { action: "edit-file", branch: "unknown", checkout: "none", path: "menus/spring.md", session: "main" }];
+    const read = parseTrace(trace({ id: "unknown", records: ["edit-file"], steps }), "t.json");
+    expect(read.id).toBe("unknown");
+    expect(read.steps[1]).toMatchObject({ text: { branch: "unknown", checkout: "none" } });
+    expect(() => parseTrace(trace({ id: "Unknown" }), "t.json")).toThrow(/must be lowercase words/u);
+  });
+
   test("a trace without an evidence kind is refused", () => {
     const { evidence: _, ...bare } = trace();
     expect(() => parseTrace(bare, "t.json")).toThrow("behavior-traces: t.json.evidence is missing. Every trace says whether it is a simulation, manual-walkthrough, provider-observation");

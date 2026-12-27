@@ -1,5 +1,5 @@
 import { CatalogRouteError } from "../catalog-routes/contract";
-import { fields, id, list, text, unique, type Fields } from "../catalog-routes/parse-fields";
+import { fields, list, slug as id, text, unique, type Fields } from "../catalog-routes/parse-fields";
 import { ACTION_KINDS, ACTIONS, AUTHORITY, BehaviorTraceError, REGISTERS, type Action, type ActionKind, type Arrival, type Lists, type Matcher, type Texts } from "./contract";
 import { isInside } from "./paths";
 
