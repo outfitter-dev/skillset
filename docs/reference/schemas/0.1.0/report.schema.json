@@ -390,6 +390,7 @@
                   "code": {
                     "enum": [
                       "native.license-path",
+                      "native.agents-path",
                       "agent-plugins.allowed-tools",
                       "agent-plugins.license-metadata",
                       "agent-plugins.license-file",
@@ -1125,6 +1126,7 @@
                   "code": {
                     "enum": [
                       "native.license-path",
+                      "native.agents-path",
                       "agent-plugins.allowed-tools",
                       "agent-plugins.license-metadata",
                       "agent-plugins.license-file",
