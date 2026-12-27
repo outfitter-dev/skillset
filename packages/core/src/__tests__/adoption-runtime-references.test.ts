@@ -238,3 +238,41 @@ test("a dynamic path in a documentation file is not reported", async () => {
   const { sources } = await plugin({ "README.md": "Run ${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js.\n" });
   expect(sources).toEqual([]);
 });
+
+test("a reference to a name import renamed is omitted and says what it became", async () => {
+  const root = await createTestFixtureRoot("runtime-references-renamed-");
+  const files = { "LICENSE.txt": "Terms.\n", "hooks/notice.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE\n", "hooks/ok.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE.txt\n" };
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
+    await Bun.write(join(root, pluginDir, path), content);
+  }
+  const sources = await captureRuntimeReferences(join(root, pluginDir), Object.keys(files), {
+    workspacePath: (path) => `${pluginDir}/${path}`,
+    configPath,
+    renamedFiles: new Map([["LICENSE", "LICENSE.txt"]]),
+  });
+  expect(referenced(sources)).toEqual({ "hooks/notice.sh": ["LICENSE"], "hooks/ok.sh": ["LICENSE.txt"] });
+  expect(sources.find((source) => source.pluginPath === "hooks/notice.sh")?.renamedPaths).toEqual({ LICENSE: "LICENSE.txt" });
+  const qualified = qualifyRuntimeReferenceSources(sources, graph(root), emitted("LICENSE.txt", "hooks/notice.sh", "hooks/ok.sh"));
+  expect(qualified.map((source) => [source.pluginPath, source.omittedPaths])).toEqual([["hooks/notice.sh", ["LICENSE"]]]);
+  const flags = runtimeReferenceFindings(qualified[0]!, files["hooks/notice.sh"]);
+  expect(flags.map((flag) => [flag.code, flag.severity])).toEqual([[RUNTIME_REFERENCE_OMITTED_CODE, "error"]]);
+  expect(flags[0]?.message).toContain("import renamed that file to LICENSE.txt");
+  expect(flags[0]?.evidence.map((item) => item.summary)).toContain("Import renamed LICENSE to LICENSE.txt.");
+});
+
+test("a renamed original that is still imported under its own name is judged as that file", async () => {
+  const root = await createTestFixtureRoot("runtime-references-renamed-kept-");
+  const files = { LICENSE: "Terms.\n", "hooks/notice.sh": "cat ${CLAUDE_PLUGIN_ROOT}/LICENSE\n" };
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, pluginDir, path)), { recursive: true });
+    await Bun.write(join(root, pluginDir, path), content);
+  }
+  const sources = await captureRuntimeReferences(join(root, pluginDir), Object.keys(files), {
+    workspacePath: (path) => `${pluginDir}/${path}`,
+    configPath,
+    renamedFiles: new Map([["LICENSE", "LICENSE.txt"]]),
+  });
+  expect(sources[0]?.renamedPaths).toBeUndefined();
+  expect(referenced(sources)).toEqual({ "hooks/notice.sh": ["LICENSE"] });
+});

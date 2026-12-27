@@ -62,6 +62,12 @@ export interface RuntimeReferenceSource {
    * such a path names, so it reports them without inventing a dependency.
    */
   readonly dynamicReferences?: readonly string[];
+  /**
+   * Referenced names that import renamed, keyed by the original plugin-relative
+   * path, such as `LICENSE` copied as `LICENSE.txt`. The original name is never
+   * shipped, so a reference to it cannot resolve.
+   */
+  readonly renamedPaths?: Readonly<Record<string, string>>;
 }
 
 export interface RuntimeReferenceFindingSource extends RuntimeReferenceSource {
@@ -205,10 +211,16 @@ export async function captureRuntimeReferences(
     readonly workspacePath: (pluginPath: string) => string;
     readonly configPath: string;
     readonly origin?: (pluginPath: string) => SourceOrigin | undefined;
+    /** Files import renamed, original plugin-relative path to imported path. */
+    readonly renamedFiles?: ReadonlyMap<string, string>;
   }
 ): Promise<readonly RuntimeReferenceSource[]> {
   const candidates = [...new Set(files)].filter((path) => path !== "skillset.yaml").sort(compareStrings);
   const packagePaths = new Set(candidates.map(packagePath));
+  // An original name that is also an imported file still names that file.
+  const renamed = [...(source.renamedFiles ?? new Map<string, string>())]
+    .filter(([original]) => !packagePaths.has(packagePath(original)))
+    .sort(([left], [right]) => compareStrings(left, right));
   const sources: RuntimeReferenceSource[] = [];
   for (const pluginPath of candidates) {
     if (isDocumentationPath(pluginPath)) continue;
@@ -224,6 +236,13 @@ export async function captureRuntimeReferences(
       referencedPaths.push(path);
       if (kind === "relative") relativePaths.push(path);
     }
+    const renamedPaths: Record<string, string> = {};
+    for (const [original, imported] of renamed) {
+      if (imported === pluginPath) continue;
+      if (namesPackageFile(content, referencing, packagePath(original), packagePaths) === undefined) continue;
+      referencedPaths.push(original);
+      renamedPaths[original] = imported;
+    }
     const dynamicReferences = dynamicPackageReferences(content);
     if (referencedPaths.length === 0 && dynamicReferences.length === 0) continue;
     const origin = source.origin?.(pluginPath);
@@ -236,6 +255,7 @@ export async function captureRuntimeReferences(
       referencedPaths,
       ...(relativePaths.length === 0 ? {} : { relativePaths }),
       ...(dynamicReferences.length === 0 ? {} : { dynamicReferences }),
+      ...(Object.keys(renamedPaths).length === 0 ? {} : { renamedPaths }),
     });
   }
   return sources;
@@ -304,22 +324,28 @@ export function runtimeReferenceFindings(source: RuntimeReferenceFindingSource, 
     ...(origin?.repo === undefined ? [] : [{ summary: "Original repository.", reference: origin.repo }]),
     ...(origin?.ref === undefined ? [] : [{ summary: `Original revision: ${origin.ref}.` }]),
   ];
-  const omitted = source.omittedPaths.map((omitted) => createInitialMigrationFlag({
+  const omitted = source.omittedPaths.map((omitted) => {
+    const renamedTo = source.renamedPaths?.[omitted];
+    return createInitialMigrationFlag({
     code: RUNTIME_REFERENCE_OMITTED_CODE,
     severity: "error",
     disposition: "lossy-unsupported",
-    message: `${source.pluginPath} names ${packagePath(omitted)}, but the generated package leaves that file out, so the reference will not resolve. Move ${omitted} into a directory the package ships, such as scripts/ or src/, and update the reference, or remove the reference; then verify the command still runs.`,
+    message: renamedTo === undefined
+      ? `${source.pluginPath} names ${packagePath(omitted)}, but the generated package leaves that file out, so the reference will not resolve. Move ${omitted} into a directory the package ships, such as scripts/ or src/, and update the reference, or remove the reference; then verify the command still runs.`
+      : `${source.pluginPath} names ${packagePath(omitted)}, but import renamed that file to ${packagePath(renamedTo)}, so the reference will not resolve. Update the reference to ${packagePath(renamedTo)}, then verify the command still runs.`,
     source: { path: source.path },
     ...(source.origin === undefined ? {} : { origin: { path: source.origin.path } }),
     fingerprints: { content: digest(content), context: digest(`runtime-reference:${omitted}`) },
     placement: { kind: "sidecar", reason: "Runtime files must remain byte-identical." },
     evidence: [
       { summary: `${source.pluginPath} names ${packagePath(omitted)} as a literal path token; dynamic or computed paths are not inventoried.` },
+      ...(renamedTo === undefined ? [] : [{ summary: `Import renamed ${omitted} to ${renamedTo}.` }]),
       { summary: `Complete successful isolated render shipped ${packagePath(source.pluginPath)} but not ${packagePath(omitted)}.` },
       ...originEvidence,
     ],
     relatedReportIds: [],
-  }));
+    });
+  });
   const dynamic = (source.dynamicReferences ?? []).map((reference) => createInitialMigrationFlag({
     code: RUNTIME_REFERENCE_DYNAMIC_CODE,
     severity: "warning",

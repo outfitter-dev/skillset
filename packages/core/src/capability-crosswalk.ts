@@ -591,8 +591,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed runtime reference and manifest scope capture after the hook boundary. Both read staged files only; Claude name and description qualification is unchanged.
-      "sha256:cd307f9c17f70737a6d0f945448e99b278d7aaeb719995d23e340cb0080fdcc4",
+      // Reviewed runtime reference capture (now told which notices import renamed) and manifest scope capture after the hook boundary. Both read staged files only; Claude name and description qualification is unchanged.
+      "sha256:3ea72c9efd45d7cc6075abdea31f43fed5fb17c1a7c9c513be2542d957413786",
     path: "apps/skillset/src/import.ts",
   },
   {
@@ -624,8 +624,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the runtime reference (including dynamic paths) and manifest scope paragraphs. Manifest identity guidance is unchanged.
-      "sha256:b1e1a5199cbe314ae48056b54236b7e2b0253b81f311d7d7193ffd205930b985",
+      // Reviewed the runtime reference (dynamic paths and renamed notices) and manifest scope paragraphs. Manifest identity guidance is unchanged.
+      "sha256:8dfd93352270965fea214a64aece7645a05cad4cefd08d6215d203a811e3278f",
     path: "docs/guides/importing.md",
   },
   {
