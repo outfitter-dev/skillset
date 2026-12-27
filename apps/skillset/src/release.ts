@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { buildSkillsetResult, SkillsetBuildBlockedError } from "@skillset/core";
 import { nextJsonlTimestampForPaths } from "@skillset/core/internal/change-ledger-write";
-import { changeCheck, movedAwaySourceMoves, readPendingChangeEntries, type ChangeBump, type PendingChangeEntry } from "./change-entries";
+import { changeCheck, movedAwaySourceMoves, readPendingChangeEntries, type ChangeBump, type ChangeCheckIssue, type PendingChangeEntry } from "./change-entries";
 import {
   withChangeLedgerMutation,
   type ChangeLedgerLockOptions,
@@ -14,8 +14,17 @@ import {
   markUnfinishedReleaseBuild,
   releaseBuildIsUnfinished,
 } from "./release-build-marker";
-import { resolveChangeReason, type ChangeReasonInput } from "./change-workflow";
-import { detectWorkspaceOptions, SOURCE_HASH_SCHEMA } from "./change-status";
+import {
+  deferredEntry,
+  describeSpanningEntry,
+  releaseSelection,
+  selectionCovers,
+  spanningEntry,
+  splitPendingEntries,
+  type ReleaseSelectionReport,
+} from "./release-selection";
+import { changeScopes, knownChangeScopes, resolveChangeReason, type ChangeReasonInput } from "./change-workflow";
+import { changeStatus, collectSourceInventory, detectWorkspaceOptions, SOURCE_HASH_SCHEMA } from "./change-status";
 import { CliUsageError } from "./cli-output";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
@@ -64,6 +73,13 @@ export interface ReleasePlanReport {
   readonly ignoredEntries: readonly ReleaseEntryPlan[];
   readonly releaseId?: string;
   readonly scopes: readonly ReleaseScopePlan[];
+  /** Present only when the release was given source units to release. */
+  readonly selection?: ReleaseSelectionReport;
+}
+
+export interface ReleasePlanOptions extends SkillsetOptions {
+  /** Source units to release; every eligible pending entry when absent. */
+  readonly select?: readonly string[];
 }
 
 export interface ReleaseApplyReport {
@@ -72,7 +88,7 @@ export interface ReleaseApplyReport {
   readonly renderedFiles: number;
 }
 
-export interface ReleaseApplyOptions extends SkillsetOptions {
+export interface ReleaseApplyOptions extends ReleasePlanOptions {
   /** @internal Test seam after owned JSONL records are appended. */
   readonly afterAppend?: () => Promise<void>;
   /** @internal Test seam immediately before generated-output build. */
@@ -103,6 +119,8 @@ export interface ReleaseRecordView {
   readonly path: string;
   readonly ref: string;
   readonly scopes: readonly ReleaseRecordScope[];
+  /** The released source units, when the release was scoped. */
+  readonly selection?: readonly string[];
 }
 
 export interface ReleaseAmendReport {
@@ -146,14 +164,28 @@ const BUMP_WEIGHT: Readonly<Record<ChangeBump, number>> = {
 
 export async function planRelease(
   rootPath: string,
-  options: SkillsetOptions = {}
+  options: ReleasePlanOptions = {}
 ): Promise<ReleasePlanReport> {
   const releaseOptions = await detectWorkspaceOptions(rootPath, options);
   const graph = await loadBuildGraph(rootPath, releaseOptions);
   const pending = await readPendingChangeEntries(rootPath, releaseOptions);
-  if (pending.length === 0) return { baselineScopes: [], entries: [], ignoredEntries: [], scopes: [] };
+  if (pending.length === 0) {
+    const selection = options.select === undefined
+      ? undefined
+      : releaseSelection(await knownScopesWithoutEntries(rootPath, options.select, releaseOptions, graph));
+    return {
+      baselineScopes: [],
+      entries: [],
+      ignoredEntries: [],
+      scopes: [],
+      ...(selection === undefined ? {} : { selection: { ...selection, deferred: [], spanning: [], warnings: [] } }),
+    };
+  }
 
   const check = await changeCheck(rootPath, releaseOptions);
+  const selection = options.select === undefined
+    ? undefined
+    : releaseSelection(knownReleaseScopes(options.select, check.status, graph, pending));
   const events = await readChangeLedger(rootPath, releaseOptions);
   // A pending file whose id a recorded release already names was applied by
   // a run that ended before it could remove the file. It is not released a
@@ -161,7 +193,18 @@ export async function planRelease(
   // `applyRelease` only finishes that run's remaining steps.
   const released = releasedChangeIds(events);
   const releasedPaths = new Set(check.entries.flatMap((entry) => entry.id !== undefined && released.has(entry.id) ? [entry.path] : []));
-  const errors = check.issues.filter((issue) => issue.severity === "error" && !(issue.path !== undefined && releasedPaths.has(issue.path)));
+  const unreleased = check.entries.filter((entry) => !releasedPaths.has(entry.path));
+  const split = selection === undefined
+    ? { consumed: unreleased, deferred: [], spanning: [] }
+    : splitPendingEntries(unreleased, selection);
+  const deferredPaths = new Set(split.deferred.map((entry) => entry.path));
+  const outsideSelection = (issue: ChangeCheckIssue): boolean =>
+    selection !== undefined &&
+    (issue.path === undefined
+      ? issue.scope !== undefined && !selectionCovers(selection, issue.scope)
+      : deferredPaths.has(issue.path));
+  const allErrors = check.issues.filter((issue) => issue.severity === "error" && !(issue.path !== undefined && releasedPaths.has(issue.path)));
+  const errors = allErrors.filter((issue) => !outsideSelection(issue));
   if (errors.length > 0) {
     throw new Error(
       `skillset: release plan requires valid pending change entries\n` +
@@ -171,7 +214,7 @@ export async function planRelease(
 
   const sourceUnits = new Map(check.status.sourceUnits.map((unit) => [unit.id, unit]));
   const sourceChanges = new Map(check.status.sourceChanges.map((change) => [change.id, change]));
-  const entries = check.entries.flatMap((entry) => releaseEntryPlan(entry)).filter((entry) => !released.has(entry.id));
+  const entries = split.consumed.flatMap((entry) => releaseEntryPlan(entry));
   const activeEntries = entries.filter((entry) => !entry.ignored);
   const ignoredEntries = entries.filter((entry) => entry.ignored);
   const scopes = releaseScopePlans(graph, sourceUnits, sourceChanges, activeEntries, { bumpEntries: true, events });
@@ -179,13 +222,104 @@ export async function planRelease(
     releaseScopePlans(graph, sourceUnits, sourceChanges, ignoredEntries, { bumpEntries: false, events }),
     scopes
   );
-  return {
+  const plan = {
     baselineScopes,
     entries,
     ignoredEntries,
     ...(scopes.length === 0 ? {} : { releaseId: releaseIdFor(scopes) }),
     scopes,
   };
+  if (selection === undefined) return plan;
+
+  const shared = new Map(split.deferred.map((entry) => [
+    entry.path,
+    scopesSharedWithRelease(graph, entry.scopes, baselineScopes, [...sourceChanges.values()], events),
+  ]));
+  const isShared = (entry: PendingChangeEntry): boolean => (shared.get(entry.path) ?? []).length > 0;
+  return {
+    ...plan,
+    selection: {
+      ...selection,
+      deferred: split.deferred.filter((entry) => !isShared(entry)).map(deferredEntry),
+      spanning: [
+        ...split.spanning,
+        ...split.deferred.filter(isShared).map((entry) =>
+          spanningEntry(entry, "shared-version", shared.get(entry.path) ?? [], entry.scopes)
+        ),
+      ].sort((left, right) => compareStrings(left.path, right.path)),
+      warnings: allErrors.filter(outsideSelection).map((issue) => ({ ...issue, severity: "warning" as const })),
+    },
+  };
+}
+
+/**
+ * The selected units. A unit that a release already removed is no longer in the
+ * source, but the run that removed it may still have to be finished with the
+ * same command, so release state and pending entries make a unit known too.
+ */
+function knownReleaseScopes(
+  select: readonly string[],
+  status: Parameters<typeof knownChangeScopes>[1],
+  graph: BuildGraph,
+  pending: readonly PendingChangeEntry[]
+): readonly string[] {
+  const recorded = new Set([
+    ...Object.keys(graph.releaseState.scopes),
+    ...pending.flatMap((entry) => entry.scopes.flatMap((scope) => [scope, aggregateScope(scope) ?? scope])),
+  ]);
+  const scopes = changeScopes(select);
+  knownChangeScopes(scopes.filter((scope) => !recorded.has(scope)), status);
+  return scopes;
+}
+
+/**
+ * The selected units when nothing is pending. Units in the source or in release
+ * state are known without a baseline, which a repository with no commit or lock
+ * cannot give. Only a selector neither one has, such as a unit removed without
+ * an entry, needs the baseline, and without one it is unknown.
+ */
+async function knownScopesWithoutEntries(
+  rootPath: string,
+  select: readonly string[],
+  options: ReleasePlanOptions,
+  graph: BuildGraph
+): Promise<readonly string[]> {
+  const { units } = await collectSourceInventory(rootPath, options);
+  const current = new Set([...units.map((unit) => unit.id), ...Object.keys(graph.releaseState.scopes)]);
+  const scopes = changeScopes(select);
+  if (scopes.every((scope) => current.has(scope))) return scopes;
+  const status = await changeStatus(rootPath, options).catch(() => ({ sourceChanges: [], sourceUnits: units }));
+  return knownReleaseScopes(select, status, graph, []);
+}
+
+/**
+ * What a release would change under an entry it leaves pending: a scope the
+ * entry also releases, such as the plugin a skill moved out of, or a version
+ * its units inherit, such as the root version. Releasing first would then give
+ * the entry a different version later than releasing both together.
+ */
+function scopesSharedWithRelease(
+  graph: BuildGraph,
+  scopes: readonly string[],
+  released: readonly ReleaseScopePlan[],
+  sourceChanges: readonly { readonly id: string; readonly status: string }[],
+  events: readonly ChangeLedgerEvent[]
+): readonly string[] {
+  const withAggregates = (selectors: readonly string[]): readonly string[] =>
+    selectors.flatMap((scope) => {
+      const aggregate = aggregateScope(scope);
+      return aggregate === undefined || aggregate === scope ? [scope] : [scope, aggregate];
+    });
+  const named = withAggregates(scopes);
+  const movedAway = movedAwaySourceMoves(sourceChanges, scopes, events).map((move) => move.change.id);
+  const touched = new Set([...named, ...withAggregates(movedAway)]);
+  const shared = released.filter((plan) => touched.has(plan.scope)).map((plan) => plan.scope);
+  // Released one at a time, so the scope an inherited version comes from is named.
+  const inherited = released.filter((plan) => {
+    const after = { ...graph, releaseState: nextReleaseState(graph.releaseState, [plan], "") };
+    return named.some((scope) => versionForScope(after, scope) !== versionForScope(graph, scope));
+  }).map((plan) => plan.scope);
+  return [...new Set([...shared, ...inherited])].sort(compareStrings);
 }
 
 export async function applyRelease(
@@ -197,11 +331,18 @@ export async function applyRelease(
   // the `try` below, so it takes the same restore path as any other failure.
   return withChangeLedgerMutation(rootPath, releaseOptions.sourceDir, options.lock, (mutation) => trackInterruptibleWork(undefined, async (checkInterrupt) => {
     const plan = await planRelease(rootPath, releaseOptions);
+    const spanning = plan.selection?.spanning ?? [];
+    if (spanning.length > 0) {
+      throw new Error(
+        `skillset: release apply refused: ${spanning.length} pending entr${spanning.length === 1 ? "y spans" : "ies span"} the selection\n` +
+          spanning.map((entry) => `  ${describeSpanningEntry(entry)}`).join("\n")
+      );
+    }
     // Without a pending change entry there is nothing to release or to
     // finish, and the change check, which needs a baseline, is not run.
     // The one exception is a run that ended during its build: the release is
     // recorded and only the generated output is behind.
-    if ((await readPendingChangeEntries(rootPath, releaseOptions)).length === 0) {
+    const finishBuild = async (): Promise<ReleaseApplyReport> => {
       if (!(await releaseBuildIsUnfinished(rootPath, releaseOptions))) {
         return { files: [], plan, renderedFiles: 0 };
       }
@@ -212,18 +353,21 @@ export async function applyRelease(
       const { backupManifestPath, paths } = build.writes;
       const files = [...paths, ...(backupManifestPath === undefined ? [] : [backupManifestPath])];
       return { files: files.toSorted(compareStrings), plan, renderedFiles: build.data.length };
-    }
-    const pending = (await changeCheck(rootPath, releaseOptions)).entries;
-    // Pending files the plan leaves out were applied by an earlier run that
-    // ended before removing them. Its ledger event is the release; this run
+    };
+    if ((await readPendingChangeEntries(rootPath, releaseOptions)).length === 0) return finishBuild();
+    // Pending files a recorded release already names were applied by an earlier
+    // run that ended before removing them. Its ledger event is the release; this run
     // writes whichever of the other records are missing, removes the files
     // and rebuilds.
     const planned = new Set(plan.entries.map((entry) => entry.id));
+    const events = await readChangeLedger(rootPath, releaseOptions);
+    const released = releasedChangeIds(events);
+    // A scoped release leaves the entries outside its selection where they are.
+    const pending = (await changeCheck(rootPath, releaseOptions)).entries
+      .filter((entry) => entry.id !== undefined && (planned.has(entry.id) || released.has(entry.id)));
     const unapplied = pending.filter((entry) => entry.id !== undefined && planned.has(entry.id));
-    if (pending.length === 0 || (plan.entries.length === 0 && unapplied.length === pending.length)) {
-      return { files: [], plan, renderedFiles: 0 };
-    }
-    const unfinished = unfinishedReleases(await readChangeLedger(rootPath, releaseOptions), pending);
+    if (pending.length === 0) return finishBuild();
+    const unfinished = unfinishedReleases(events, pending);
     const recordedReleases = new Set((await readReleaseRecords(rootPath, releaseOptions)).map((record) => record.id));
     const writesState = plan.baselineScopes.length > 0 || unfinished.length > 0;
 
@@ -277,6 +421,7 @@ export async function applyRelease(
           entries: plan.entries.filter((entry) => !entry.ignored).map((entry) => entry.id).sort(compareStrings),
           id: plan.releaseId,
           scopes: plan.scopes,
+          ...(plan.selection === undefined ? {} : { selection: plan.selection.units }),
         }, files, mutation);
       }
       await options.afterRecord?.("releases");
@@ -411,6 +556,7 @@ function releaseRecordFromEvent({ event, pending }: UnfinishedRelease): NewRelea
         scope: scope.selector,
         ...(scope.sourceHash === undefined ? {} : { sourceHash: scope.sourceHash }),
       })),
+    ...(event.payload.selection === undefined ? {} : { selection: event.payload.selection }),
   };
 }
 
@@ -598,6 +744,7 @@ interface NewReleaseRecord {
   readonly entries: readonly string[];
   readonly id: string | undefined;
   readonly scopes: readonly Omit<ReleaseScopePlan, "removed">[];
+  readonly selection?: readonly string[];
 }
 
 async function appendReleaseRecord(
@@ -622,6 +769,7 @@ async function appendReleaseRecord(
       scope: scope.scope,
       ...(scope.sourceHash === undefined ? {} : { sourceHash: scope.sourceHash }),
     })),
+    ...(release.selection === undefined ? {} : { selection: [...release.selection] }),
   }]);
   files.add(relativePath);
 }
@@ -692,6 +840,7 @@ async function appendReleaseAppliedLedgerEvent(
       changeIds: plan.entries.map((entry) => entry.id).sort(compareStrings),
       releaseId,
       scopes: ledgerReleaseScopes(plan.baselineScopes),
+      ...(plan.selection === undefined ? {} : { selection: [...plan.selection.units] }),
       sourceUnits: ledgerSourceUnits(plan.baselineScopes),
     },
     schemaVersion: 1,
@@ -806,6 +955,7 @@ interface ReleaseRecord {
   readonly id: string;
   readonly path: string;
   readonly scopes: readonly ReleaseRecordScope[];
+  readonly selection?: readonly string[];
 }
 
 interface ReleaseAmendmentRecord {
@@ -835,6 +985,7 @@ async function readReleaseRecords(
       id,
       path,
       scopes,
+      ...(parsed.selection === undefined ? {} : { selection: readStringArrayField(parsed, "selection", `${path}:${index + 1}`) }),
     });
   }
   return records;
@@ -898,6 +1049,7 @@ function releaseView(
     path: record.path,
     ref: refs.get(record.id) ?? `@${record.id}`,
     scopes: record.scopes,
+    ...(record.selection === undefined ? {} : { selection: record.selection }),
   };
 }
 

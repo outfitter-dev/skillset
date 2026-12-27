@@ -8,6 +8,8 @@ import type { SkillsetOptions } from "@skillset/core/internal/types";
 
 import type { ChangeReasonInput } from "./change-workflow";
 import { printCliJsonData } from "./cli-output";
+import { describeSpanningEntry } from "./release-selection";
+import type { ReleaseSelectionReport } from "./release-selection";
 import { amendReleaseRecord, applyRelease, planRelease } from "./release";
 import type {
   ReleaseAmendReport,
@@ -21,6 +23,8 @@ export interface ReleaseCommandRequest {
   readonly releaseReason: ChangeReasonInput | undefined;
   readonly releaseRef: string | undefined;
   readonly releaseSubcommand: ReleaseSubcommand | undefined;
+  /** Source units to release; every eligible pending entry when absent. */
+  readonly releaseUnits: readonly string[] | undefined;
   readonly rootPath: string;
   readonly yes: boolean;
 }
@@ -31,9 +35,14 @@ export async function runReleaseCommand({
   releaseReason,
   releaseRef,
   releaseSubcommand,
+  releaseUnits,
   rootPath,
   yes,
 }: ReleaseCommandRequest): Promise<void> {
+  const planOptions = {
+    ...options,
+    ...(releaseUnits === undefined ? {} : { select: releaseUnits }),
+  };
   if (releaseSubcommand === "audit") {
     const report = await auditVersions(rootPath, options);
     if (jsonOutput) {
@@ -51,7 +60,7 @@ export async function runReleaseCommand({
     return;
   }
   if (releaseSubcommand === "plan") {
-    const report = await planRelease(rootPath, options);
+    const report = await planRelease(rootPath, planOptions);
     if (jsonOutput) {
       printCliJsonData("release.plan", report);
     } else {
@@ -61,22 +70,27 @@ export async function runReleaseCommand({
   }
   if (releaseSubcommand === "apply") {
     if (!yes) {
-      const plan = await planRelease(rootPath, options);
+      const plan = await planRelease(rootPath, planOptions);
+      const refused = (plan.selection?.spanning.length ?? 0) > 0;
       if (jsonOutput) {
-        printCliJsonData("release.apply", {
-          plan,
-          state: "planned",
-          writes: [],
-        });
+        printCliJsonData(
+          "release.apply",
+          { plan, state: "planned", writes: [] },
+          refused ? 1 : 0
+        );
         return;
       }
       printReleasePlan(plan);
+      if (refused) {
+        process.exitCode = 1;
+        return;
+      }
       console.log(
         "skillset: rerun release apply with --yes to write release state"
       );
       return;
     }
-    const result = await applyRelease(rootPath, options);
+    const result = await applyRelease(rootPath, planOptions);
     if (jsonOutput) {
       printCliJsonData("release.apply", {
         result,
@@ -113,9 +127,37 @@ export async function runReleaseCommand({
   );
 }
 
+function printReleaseSelection(selection: ReleaseSelectionReport): void {
+  console.log(
+    `skillset: releasing only ${sourceUnitDisplays(selection.units)}`
+  );
+  for (const entry of selection.deferred) {
+    const status = entry.ignored ? "ignored, stays pending" : "stays pending";
+    console.log(
+      `${entry.ref ?? "(no id)"} ${status} ${sourceUnitDisplays(entry.scopes)} ${entry.path}`
+    );
+  }
+  for (const issue of selection.warnings) {
+    console.log(
+      `warning: ${issue.path ?? "change"}: ${issue.code}: ${issue.message}`
+    );
+  }
+  for (const entry of selection.spanning) {
+    console.log(`spans the selection: ${describeSpanningEntry(entry)}`);
+  }
+  if (selection.spanning.length > 0) {
+    console.log(
+      "skillset: release apply refuses this selection until no entry spans it"
+    );
+  }
+}
+
 function printReleasePlan(report: ReleasePlanReport): void {
+  if (report.selection !== undefined) {
+    printReleaseSelection(report.selection);
+  }
   if (report.entries.length === 0) {
-    console.log("skillset: no pending changes to release");
+    console.log(nothingToRelease(report));
     return;
   }
   for (const entry of report.entries) {
@@ -169,7 +211,7 @@ function printReleaseApply(
   renderedFiles: number
 ): void {
   if (plan.entries.length === 0 && files.length === 0) {
-    console.log("skillset: no pending changes to release");
+    console.log(nothingToRelease(plan));
     return;
   }
   if (plan.entries.length === 0) {
@@ -187,6 +229,18 @@ function printReleaseApply(
   for (const file of files) {
     console.log(`  ${file}`);
   }
+  const deferred = plan.selection?.deferred.length ?? 0;
+  if (deferred > 0) {
+    console.log(
+      `skillset: ${deferred} entr${deferred === 1 ? "y" : "ies"} outside the selection stay${deferred === 1 ? "s" : ""} pending`
+    );
+  }
+}
+
+function nothingToRelease(plan: ReleasePlanReport): string {
+  return plan.selection === undefined
+    ? "skillset: no pending changes to release"
+    : "skillset: no pending changes to release in the selection";
 }
 
 function printReleaseAmend(report: ReleaseAmendReport): void {
@@ -197,6 +251,9 @@ function printReleaseAmend(report: ReleaseAmendReport): void {
   console.log(`  amendment: ${report.amendmentPath}`);
   if (report.release.appliedAt !== undefined) {
     console.log(`  applied: ${report.release.appliedAt}`);
+  }
+  if (report.release.selection !== undefined) {
+    console.log(`  selection: ${sourceUnitDisplays(report.release.selection)}`);
   }
   if (report.release.entries.length > 0) {
     console.log(`  entries: ${report.release.entries.join(",")}`);

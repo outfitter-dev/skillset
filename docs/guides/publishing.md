@@ -45,6 +45,8 @@ skillset release plan
 skillset release apply --yes
 ```
 
+To release some source units and leave the other pending changes for later, name them, as in `skillset release plan plugin:tools`. The plan shows what it consumes, what stays pending, and any change that spans both sides and must be resolved first. See [Release Selected Source Units](../reference/features/releases.md#release-selected-source-units).
+
 The confirmed apply appends release evidence, advances source-unit version authority, refreshes generated changelogs, locks, and configured provider output, and consumes the pending changes included in the plan. It writes repository state; it does not publish over a network, install provider output, or change user-level runtime configuration.
 
 Verify the result:

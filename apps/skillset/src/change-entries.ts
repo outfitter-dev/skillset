@@ -210,11 +210,11 @@ export function uncoveredSourceChanges<Change extends { readonly id: string; rea
 /**
  * Removed source changes that a ledger move turned into one of `scopes`.
  *
- * Only moves after the last applied release count; that release already
- * retired the selectors of earlier moves. The chain starts at the latest move
+ * Only moves no applied release has retired count. A full release retires every
+ * earlier move; a scoped one only those whose destination it released. The chain starts at the latest move
  * of the removed selector, so a reused name follows its own move, and must end
- * at a newly added unit, the other half of the same move, or at a selector an
- * earlier move in the window vacated.
+ * at a newly added unit, the other half of the same move, or at a selector a
+ * move since the last full release vacated.
  */
 export function movedAwaySourceChanges<Change extends { readonly id: string; readonly status: string }>(
   changes: readonly Change[],
@@ -233,8 +233,14 @@ export function movedAwaySourceMoves<Change extends { readonly id: string; reado
   scopes: readonly string[],
   events: readonly ChangeLedgerEvent[]
 ): readonly { readonly change: Change; readonly to: string }[] {
-  const lastRelease = events.findLastIndex((event) => event.type === "release.applied");
-  const moves = sourceMappingsAfterEvent(sourceIdentityMappings(events), lastRelease);
+  const lastFullRelease = events.findLastIndex((event) => event.type === "release.applied" && event.payload.selection === undefined);
+  const unreleased = sourceMappingsAfterEvent(sourceIdentityMappings(events), lastFullRelease);
+  const moves = unreleased.filter((move) => !events.some((event, index) => {
+    if (index < move.eventIndex || event.type !== "release.applied") return false;
+    const led = unreleased.filter((later) => later.eventIndex > move.eventIndex && later.eventIndex < index);
+    const destination = currentSourceIdentity(move.to, led);
+    return event.payload.scopes.some((scope) => scope.selector === destination);
+  }));
   const added = new Set(changes.filter((change) => change.status === "added").map((change) => change.id));
   const targets = new Set(scopes);
   return changes.flatMap((change) => {
@@ -242,9 +248,10 @@ export function movedAwaySourceMoves<Change extends { readonly id: string; reado
     const latest = moves.findLast((mapping) => mapping.from === change.id);
     if (latest === undefined) return [];
     const current = currentSourceIdentity(latest.to, sourceMappingsAfterEvent(moves, latest.eventIndex));
-    // The destination is new, or reuses a selector a move in this window
-    // vacated, which then reports as changed rather than added.
-    const arrived = added.has(current) || moves.some((mapping) => mapping.from === current);
+    // The destination is new, or reuses a selector an earlier move vacated,
+    // which then reports as changed rather than added. A scoped release may
+    // have retired that earlier move; its name was vacated all the same.
+    const arrived = added.has(current) || unreleased.some((mapping) => mapping.from === current);
     return arrived && targets.has(current) ? [{ change, to: current }] : [];
   });
 }

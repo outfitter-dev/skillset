@@ -14,7 +14,7 @@ import {
 import { readAppliedChangeRecords as readCoreAppliedChangeRecords, type AppliedChangeRecord } from "@skillset/core/internal/change-history";
 import type { ChangeLedgerEventType } from "@skillset/core/internal/change-ledger";
 import { nextJsonlTimestampForPaths } from "@skillset/core/internal/change-ledger-write";
-import { changeStatus, detectWorkspaceOptions, SOURCE_HASH_SCHEMA, type ChangeStatusOptions, type SourceUnit, type SourceUnitChange } from "./change-status";
+import { changeStatus, detectWorkspaceOptions, SOURCE_HASH_SCHEMA, type ChangeStatusOptions, type ChangeStatusReport, type SourceUnit, type SourceUnitChange } from "./change-status";
 import { CliUsageError } from "./cli-output";
 import { compareStrings, resolveInside } from "@skillset/core/internal/path";
 import { prepareRepositoryMutationPath } from "@skillset/core/internal/repository-mutation";
@@ -164,11 +164,7 @@ export async function addChangeEntry(rootPath: string, options: ChangeAddOptions
   if (options.scopes.length === 0) throw new Error("skillset: change add requires at least one source unit");
   const bump = options.bump;
   if (bump === undefined) throw new Error("skillset: change add requires --bump major, minor, patch, or none");
-  for (const scope of options.scopes) {
-    const retired = retiredRuleSelectorMessage(scope);
-    if (retired !== undefined) throw new CliUsageError(`skillset: change scope ${retired}`);
-  }
-  const scopes = [...new Set(options.scopes.map(sourceUnitSelector))].sort(compareStrings);
+  const scopes = changeScopes(options.scopes);
   const reason = await resolvePendingReason(rootPath, options.reason);
   const statusOptions = await detectWorkspaceOptions(rootPath, sourceStatusOptions(options));
 
@@ -180,12 +176,7 @@ export async function addChangeEntry(rootPath: string, options: ChangeAddOptions
       { ...options, scopes, ...(statusOptions.sourceDir === undefined ? {} : { sourceDir: statusOptions.sourceDir }) },
       existing.map((entry) => entry.id)
     );
-    const sourceHashes = new Map<string, readonly string[]>();
-    for (const scope of scopes) {
-      const hash = sourceHashForScope(scope, status.sourceUnits, status.sourceChanges);
-      if (hash === undefined) throw new Error(`skillset: unknown change scope ${scope}`);
-      sourceHashes.set(scope, [hash]);
-    }
+    const { sourceHashes } = knownChangeScopes(scopes, status);
 
     const relativePath = join(workspaceChangesDir(statusOptions.sourceDir), `${id}.md`).replaceAll("\\", "/");
     const absolutePath = resolveInside(rootPath, relativePath);
@@ -683,6 +674,30 @@ export async function resolveChangeReason(rootPath: string, input: ChangeReasonI
     throw new Error("skillset: change reason must not be empty");
   }
   return trimmed;
+}
+
+/** Normalizes authored source-unit selectors, refusing retired spellings. */
+export function changeScopes(raw: readonly string[]): readonly string[] {
+  for (const scope of raw) {
+    const retired = retiredRuleSelectorMessage(scope);
+    if (retired !== undefined) throw new CliUsageError(`skillset: change scope ${retired}`);
+  }
+  return [...new Set(raw.map(sourceUnitSelector))].sort(compareStrings);
+}
+
+/** Resolves authored selectors to source units that exist or changed; an unknown one is an error. */
+export function knownChangeScopes(
+  raw: readonly string[],
+  status: Pick<ChangeStatusReport, "sourceChanges" | "sourceUnits">
+): { readonly scopes: readonly string[]; readonly sourceHashes: ReadonlyMap<string, readonly string[]> } {
+  const scopes = changeScopes(raw);
+  const sourceHashes = new Map<string, readonly string[]>();
+  for (const scope of scopes) {
+    const hash = sourceHashForScope(scope, status.sourceUnits, status.sourceChanges);
+    if (hash === undefined) throw new Error(`skillset: unknown change scope ${scope}`);
+    sourceHashes.set(scope, [hash]);
+  }
+  return { scopes, sourceHashes };
 }
 
 function sourceHashForScope(

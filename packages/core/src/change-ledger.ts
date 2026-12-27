@@ -110,6 +110,8 @@ export interface ReleaseAppliedLedgerPayload {
   readonly changeIds: readonly string[];
   readonly releaseId: string;
   readonly scopes: readonly ReleaseAppliedLedgerScope[];
+  /** The source units a scoped release was limited to; absent for a full one. */
+  readonly selection?: readonly string[];
   readonly sourceUnits: readonly ChangeLedgerSourceUnit[];
 }
 
@@ -413,6 +415,9 @@ function readReleaseAppliedPayload(payload: JsonRecord, path: string, lineNumber
     changeIds: readStringArray(payload.changeIds ?? payload.reasonIds),
     releaseId: readRequiredString(payload, "releaseId", path, lineNumber),
     scopes: readReleaseAppliedScopes(payload),
+    ...(payload.selection === undefined
+      ? {}
+      : { selection: readStringArray(payload.selection).map(normalizeLedgerSourceUnitSelector) }),
     sourceUnits: readRequiredSourceUnits(payload, path, lineNumber),
   };
 }
