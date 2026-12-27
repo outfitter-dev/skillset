@@ -22,7 +22,6 @@ import { lintObserved, observeForLint } from "./lint-operation";
 import { readFromWorkspace } from "./lint-policy-data";
 import { LintSnapshotError, resolveLintRevision, withLintFixture, withLintRevision, withoutCopyPath, type LintSnapshotCopy } from "./lint-snapshot";
 import { isRelativePathInside } from "./path";
-import { withIgnorePolicyOf } from "./render-project-hooks";
 import { loadBuildGraph } from "./resolver";
 import { workspaceRoot } from "./source-rename-paths";
 
@@ -51,10 +50,13 @@ export async function replayLintDraft(givenRoot: string, { draftPath, fixtures, 
 
   // One at a time, because each is a whole copy of the workspace.
   const past: LintReplaySnapshot[] = [];
-  for (const revision of new Set(revisions)) past.push(await judgeRevision(rootPath, draft, revision));
+  for (const revision of revisions) {
+    // One that is given again is compared again, and not judged again.
+    past.push(past[revisions.indexOf(revision)] ?? await judgeRevision(rootPath, draft, revision));
+  }
   const others: LintReplaySnapshot[] = [];
   for (const fixture of directories) {
-    others.push(await judged({ kind: "fixture", path: fixture }, () => withLintFixture(rootPath, fixture, (copy) => judge(rootPath, draft, copy))));
+    others.push(await judged({ kind: "fixture", path: fixture }, () => withLintFixture(rootPath, fixture, (copy) => judge(draft, copy))));
   }
   const snapshots = [...past, ...others];
   const ruleIds = Object.keys(draft.rules).toSorted() as LintRuleId[];
@@ -101,7 +103,7 @@ async function judgeRevision(rootPath: string, draft: LintDraftSource, revision:
   const result = await judged({ kind: "revision", revision }, async () => {
     const found = await resolveLintRevision(rootPath, revision);
     ({ commit } = found);
-    return withLintRevision(rootPath, found, (copy) => judge(rootPath, draft, copy));
+    return withLintRevision(rootPath, found, (copy) => judge(draft, copy));
   });
   return commit === undefined ? result : { ...result, input: { commit, kind: "revision", revision } };
 }
@@ -115,46 +117,44 @@ async function judged(input: LintReplayInput, run: () => Promise<Judged>): Promi
   }
 }
 
-async function judge(rootPath: string, draft: LintDraftSource, { digest, omitted, rootPath: copy }: LintSnapshotCopy): Promise<Judged> {
+async function judge(draft: LintDraftSource, { digest, omitted, rootPath: copy }: LintSnapshotCopy): Promise<Judged> {
   const inWords = (text: string): string => withoutCopyPath(text, copy);
   const ruleIds = Object.keys(draft.rules).toSorted() as LintRuleId[];
-  return withIgnorePolicyOf(rootPath, async () => {
-    const graph = await loadBuildGraph(copy).catch((error: unknown) => ({ failure: inWords(error instanceof Error ? error.message : String(error)) }));
-    if ("failure" in graph) return { digest, omitted, reason: graph.failure, rules: [], state: "unusable", units: [] };
-    const observed = await observeForLint(graph);
-    const { facts, renderFailure, report } = await lintObserved(graph, observed, { policy: policyOf(draft) });
-    // The same facts under a limit that everything is over give the value of every unit.
-    const { report: values } = await lintObserved(graph, observed, { policy: policyOf(draft, ruleIds) });
-    const rules = ruleIds.flatMap((ruleId): LintReplayRule[] => {
-      const coverage = report.coverage.find((entry) => entry.ruleId === ruleId);
-      if (coverage === undefined) return [];
-      const measured = values.findings.flatMap(({ actual, owners: [unit], ruleId: id }) =>
-        id === ruleId && actual !== undefined && unit !== undefined ? [{ unit, value: actual }] : []
-      ).toSorted((left, right) => right.value - left.value || (left.unit < right.unit ? -1 : 1));
-      return [{
-        ...coverage,
-        findings: report.findings.filter((finding) => finding.ruleId === ruleId).map((finding) => ({ ...finding, message: inWords(finding.message) })),
-        ...(measured.length === 0 ? {} : { measured }),
-        skipped: coverage.skipped.map((skip) => skip.detail === undefined ? skip : { ...skip, detail: inWords(skip.detail) }),
-      }];
-    });
-    const unjudged = rules.filter(({ state }) => state === "incomplete").map(({ ruleId }) => ruleId);
-    const reasons = [
-      ...(renderFailure === undefined ? [] : [`it does not render: ${inWords(renderFailure.message)}`]),
-      ...(unjudged.length === 0 ? [] : [`${unjudged.join(", ")} could not judge everything`]),
-      ...(omitted.length === 0 ? [] : [`left out ${omitted.join(", ")}`]),
-    ];
-    const isIncomplete = unjudged.length > 0 || omitted.length > 0;
-    return {
-      digest,
-      omitted,
-      ...(isIncomplete ? { reason: reasons.join("; ") } : {}),
-      ...(renderFailure === undefined ? {} : { renderFailure: { ...renderFailure, message: inWords(renderFailure.message) } }),
-      rules,
-      state: isIncomplete ? "incomplete" : "judged",
-      units: facts.units.map(({ id }) => id).toSorted(),
-    };
+  const graph = await loadBuildGraph(copy).catch((error: unknown) => ({ failure: inWords(error instanceof Error ? error.message : String(error)) }));
+  if ("failure" in graph) return { digest, omitted, reason: graph.failure, rules: [], state: "unusable", units: [] };
+  const observed = await observeForLint(graph);
+  const { covered, facts, renderFailure, report } = await lintObserved(graph, observed, { policy: policyOf(draft) });
+  // The same facts under a limit that everything is over give the value of every unit.
+  const values = await lintObserved(graph, observed, { policy: policyOf(draft, ruleIds) });
+  const rules = ruleIds.flatMap((ruleId): LintReplayRule[] => {
+    const coverage = report.coverage.find((entry) => entry.ruleId === ruleId);
+    if (coverage === undefined) return [];
+    const measured = [...values.report.findings, ...values.covered].flatMap(({ actual, owners: [unit], ruleId: id }) =>
+      id === ruleId && actual !== undefined && unit !== undefined ? [{ unit, value: actual }] : []
+    ).toSorted((left, right) => right.value - left.value || (left.unit < right.unit ? -1 : 1));
+    return [{
+      ...coverage,
+      findings: [...report.findings, ...covered].filter((finding) => finding.ruleId === ruleId).map((finding) => ({ ...finding, message: inWords(finding.message) })),
+      ...(measured.length === 0 ? {} : { measured }),
+      skipped: coverage.skipped.map((skip) => skip.detail === undefined ? skip : { ...skip, detail: inWords(skip.detail) }),
+    }];
   });
+  const unjudged = rules.filter(({ state }) => state === "incomplete").map(({ ruleId }) => ruleId);
+  const reasons = [
+    ...(renderFailure === undefined ? [] : [`it does not render: ${inWords(renderFailure.message)}`]),
+    ...(unjudged.length === 0 ? [] : [`${unjudged.join(", ")} could not judge everything`]),
+    ...(omitted.length === 0 ? [] : [`left out ${omitted.join(", ")}`]),
+  ];
+  const isIncomplete = unjudged.length > 0 || omitted.length > 0;
+  return {
+    digest,
+    omitted,
+    ...(isIncomplete ? { reason: reasons.join("; ") } : {}),
+    ...(renderFailure === undefined ? {} : { renderFailure: { ...renderFailure, message: inWords(renderFailure.message) } }),
+    rules,
+    state: isIncomplete ? "incomplete" : "judged",
+    units: facts.units.map(({ id }) => id).toSorted(),
+  };
 }
 
 /** The draft as a whole policy. `measure` gives those rules a limit that every value is over. */

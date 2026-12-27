@@ -621,9 +621,9 @@ main to v0.9.0
   plugin/skill-count: not compared; v0.9.0 is missing
 ```
 
-`--at` takes a Git revision and `--fixture` takes a directory of the workspace that is a workspace itself. Give either one as often as you need. Each revision is compared with the one before it, in the order you give them. Fixtures have no order, so they aren't compared.
+`--at` takes a Git revision and `--fixture` takes a directory of the workspace that is a workspace itself. Give either one as often as you need. Each revision is compared with the one before it, in the order you give them, also when you give one twice. Fixtures have no order, so they aren't compared.
 
-For a rule with a `max`, `measured` shows the value of each unit whatever the limit is. The two values above show that a limit of 30 would have reported the plugin at `v1.0.0`, and a limit of 50 would have reported neither revision. The text lists the five largest values, and `--json` has all of them.
+For a rule with a `max`, `measured` shows the value of each unit whatever the limit is. A package rule can compare more than one value with `max`, and then the one that decides is shown: the smallest under `all`, and the largest under `any`. A unit has no value when no `max` could make it pass. The two values above show that a limit of 30 would have reported the plugin at `v1.0.0`, and a limit of 50 would have reported neither revision. The text lists the five largest values, and `--json` has all of them.
 
 | State | Meaning |
 | --- | --- |
@@ -638,7 +638,7 @@ A snapshot that couldn't be judged stays in the report with its reason, and no c
 
 Only the draft's rules are used, as the draft and its packages are now. The policy a revision had is ignored. The report has a digest of the draft with its packages and one of each snapshot's files, so you can tell whether two replays had the same inputs. The Skillset version also decides what a rule measures, and it isn't part of either digest.
 
-A revision is read from the objects in this clone, without a checkout. Nothing is fetched, no Git filter or hook runs, and no code from the snapshot runs. Skillset copies the files to a temporary directory, reads them there, and removes the copy. A link that leads outside the snapshot, a link to an absolute path, and a submodule are left out and listed. A fixture is copied without `.git` and `node_modules`.
+A revision is read from the objects in this clone, without a checkout. Nothing is fetched, no Git filter or hook runs, and no code from the snapshot runs. Skillset copies the files to a temporary directory, reads them there, and removes the copy. What Git ignores follows from the snapshot's own `.gitignore` files, including the ones above a workspace that isn't at the root of its repository. Your checkout, `.git/info/exclude`, and your global excludes have no part in it. A link that leads outside the snapshot, a link to an absolute path, and a submodule are left out and listed. A fixture is copied without `.git` and `node_modules`.
 
 The command exits `0` when every snapshot was judged, and `2` when one wasn't.
 
@@ -682,7 +682,7 @@ The work goes in this order:
 - The server works on one workspace, the one given at start. No tool takes another root, and a path outside the workspace is refused.
 - It is read-only unless you start it with `--write`. Without that flag `trial_adopt` isn't listed, and a call to it is refused with the reason. A person can then run the command that `trial_preview` returns in `data.adoptCommand`.
 - With `--write`, `trial_adopt` still needs the `reviewed` digest of a preview, and refuses when anything the digest covers has changed since. It writes the one policy file that `skillset trial --yes` writes.
-- It opens no network connection, and runs no code from the workspace, a draft, or a package. The only program it can start is Git: `git check-ignore`, to learn whether Git ignores an output directory, `git apply`, to apply a patch in a disposable copy, and `git rev-parse`, `git ls-tree`, and `git cat-file`, to read a revision. Git reads its own configuration for that, which can be outside the workspace, such as `~/.gitconfig`. Skillset itself reads only the workspace.
+- It opens no network connection, and runs no code from the workspace, a draft, or a package. The only program it can start is Git: `git check-ignore`, to learn whether Git ignores an output directory, `git apply`, to apply a patch in a disposable copy, and `git rev-parse`, `git ls-tree`, `git cat-file`, and `git init`, to read a revision into such a copy. Git reads its own configuration for that, which can be outside the workspace, such as `~/.gitconfig`. Skillset itself reads only the workspace.
 
 Each tool returns the JSON that its command prints with `--json`, as `structuredContent` and as text. `isError` is true when the command would exit with a code other than `0`, and the code is in `exitCode`. So a refused adoption, an invalid draft, and an incomplete listing each come back as a result to read, not as a protocol error.
 

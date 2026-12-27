@@ -183,6 +183,72 @@ describe("a draft over pinned revisions", () => {
     expect(existsSync(ran)).toBe(false);
   });
 
+  test("compares a revision that is given again", async () => {
+    const root = await repository({ ...plugin(3), [DRAFT]: draftOf(`  ${COUNT}: { max: 2 }\n`) });
+    commit(root, "over");
+    await rm(join(root, PLUGIN, "skills/skill-0"), { recursive: true });
+    commit(root, "under");
+    const report = await replay(root, { revisions: ["over", "under", "over"] });
+    expect(report.snapshots.map(({ rules }) => rules[0]?.findings.length)).toEqual([1, 0, 1]);
+    expect(report.comparisons).toMatchObject([{ from: "over", rules: [{ removed: [{}] }], to: "under" }, { from: "under", rules: [{ added: [{}] }], to: "over" }]);
+  });
+
+  test("shows the length of a description past the providers' own maximum", async () => {
+    const described = (length: number) => ({ ".skillset/skills/a/SKILL.md": `---\nname: a\ndescription: ${"d".repeat(length)}\n---\n\nBody.\n` });
+    const root = await repository({ ...WORKSPACE, ...described(600) });
+    commit(root, "long");
+    await write(root, described(1100));
+    commit(root, "longer");
+    await write(root, { [DRAFT]: draftOf("  skill/description-budget: { max: 500 }\n") });
+    const report = await replay(root, { revisions: ["long", "longer"] });
+    expect(report.snapshots.map(({ rules }) => [rules[0]?.findings[0]?.actual, rules[0]?.measured])).toEqual([
+      [600, [{ unit: "skill:a", value: 600 }]],
+      [1100, [{ unit: "skill:a", value: 1100 }]],
+    ]);
+    expect(report.comparisons[0]?.rules).toMatchObject([{ added: [], changed: [{ after: 1100, before: 600 }], removed: [] }]);
+  });
+
+  test("measures the value that decides, when a condition compares more than one with max", async () => {
+    const rule = (id: string, join: string) => `  team/${id}:
+    subject: skill
+    when: { ${join}: [{ fact: bodyCharacters, gt: max, phase: source }, { fact: descriptionCharacters, gt: max, phase: source }] }
+    max: 5
+    message: Too much
+    examples:
+      - { facts: { bodyCharacters: 9, descriptionCharacters: 9 }, expect: finding }
+      - { facts: { bodyCharacters: 1, descriptionCharacters: 1 }, expect: pass }
+`;
+    const root = await writeTree({
+      ...WORKSPACE,
+      ".skillset/skills/a/SKILL.md": `---\nname: a\ndescription: ${"d".repeat(40)}\n---\n\n${"b".repeat(90)}\n`,
+      [DRAFT]: "version: 1\npackages:\n  team: ../lint/team\nrules:\n  team/both: { max: 50 }\n  team/either: { max: 50 }\n",
+      "lint/team/skillset.lint-package.yaml": `version: 1\nnamespace: team\nrules:\n${rule("both", "all")}${rule("either", "any")}`,
+    });
+    const [snapshot] = (await replay(root, { fixtures: ["."] })).snapshots;
+    const [both, either] = snapshot?.rules ?? [];
+    expect(both).toMatchObject({ findings: [], measured: [{ value: 40 }], ruleId: "team/both" });
+    expect(either?.findings[0]?.actual).toBe(either?.measured?.[0]?.value);
+    expect(either?.measured?.[0]?.value).toBeGreaterThanOrEqual(90);
+  });
+
+  test("uses the ignore files of the snapshot, not those of the checkout or the user", async () => {
+    // Skillset places its own hooks when the skill directories are ignored, and it can't add them to settings that already differ from their source.
+    const IGNORED = "tools/.claude/skills/\ntools/.agents/skills/\n";
+    const outer = await repository({ ".gitignore": IGNORED });
+    const root = join(outer, "tools");
+    await write(root, { ...WORKSPACE, ".claude/settings.json": "{\"permissions\":{}}\n", ".skillset/_claude/settings.json": "{\"model\":\"example\"}\n", ".skillset/skills/a/SKILL.md": skillFile("a") });
+    commit(outer, "ignored");
+    await write(outer, { ".gitignore": "" });
+    commit(outer, "tracked");
+    await write(root, { [DRAFT]: draftOf(`  ${BODY}: { max: 1 }\n`) });
+    const outcome = async () => (await replay(root, { revisions: ["ignored", "tracked"] })).snapshots;
+    const now = await outcome();
+    expect(now.map(({ state }) => state)).toEqual(["incomplete", "judged"]);
+    await write(outer, { ".git/info/exclude": IGNORED, ".gitignore": IGNORED, excludes: IGNORED });
+    git(outer, "config", "core.excludesFile", join(outer, "excludes"));
+    expect(await outcome()).toEqual(now);
+  });
+
   test("doesn't fetch what a partial clone lacks", async () => {
     const origin = await repository({ ...WORKSPACE, ".skillset/skills/a/SKILL.md": skillFile("a") });
     commit(origin, "first");

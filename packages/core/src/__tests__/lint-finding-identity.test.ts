@@ -27,3 +27,19 @@ test("findings that measure nothing are told apart by what they say, and equal o
   expect(new Set(keys(one, two, one)).size).toBe(3);
   expect(keys(two, one)).toEqual(expect.arrayContaining([...keys(two), ...keys(one)]));
 });
+
+test("a finding with a limit keeps its identity when it is over on other targets", () => {
+  const size = finding({ actual: 12, targets: ["claude"], threshold: { max: 10, unit: "characters" } });
+  expect(keys({ ...size, actual: 20, targets: ["claude", "codex"] })).toEqual(keys(size));
+  expect(keys({ ...size, owners: ["skill:b"] })).not.toEqual(keys(size));
+});
+
+test("a package rule without a limit keeps its identity when what it measured changes", () => {
+  const packaged = finding({ code: "team/small", message: "Small: file count is 2", ruleId: "team/small", targets: ["claude"] });
+  expect(keys({ ...packaged, message: "Small: file count is 1", targets: ["codex"] })).toEqual(keys(packaged));
+});
+
+test("other findings are told apart by their targets", () => {
+  const loss = finding({ code: "workspace/output-degraded", ruleId: "workspace/output-degraded", targets: ["claude"] });
+  expect(keys({ ...loss, targets: ["codex"] })).not.toEqual(keys(loss));
+});

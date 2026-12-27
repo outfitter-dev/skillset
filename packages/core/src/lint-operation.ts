@@ -140,12 +140,12 @@ export async function lintWithFacts(
   return lintObserved(graph, await observeForLint(graph), options);
 }
 
-/** Judge a workspace that `observeForLint` has already read. `renderFailure` is the error the report lists for a failed render. */
+/** Judge a workspace that `observeForLint` has already read. `renderFailure` is the error the report lists for a failed render. `covered` has the findings the report leaves out, because one of the providers' own rule says the same. */
 export async function lintObserved(
   graph: BuildGraph,
   { checkedSkills, emitted, observation }: LintObservedWorkspace,
   { access, changes, policy }: LintWorkspaceOptions = {}
-): Promise<{ readonly facts: LintFactSet; readonly renderFailure?: LintDraftFailure; readonly report: LintReport }> {
+): Promise<{ readonly covered: readonly LintFinding[]; readonly facts: LintFactSet; readonly renderFailure?: LintDraftFailure; readonly report: LintReport }> {
   const { facts, render } = observation;
 
   const findings: LintFinding[] = [];
@@ -169,9 +169,8 @@ export async function lintObserved(
   const tooLong = new Set(
     findings.filter(({ ruleId }) => ruleId === "skill/description-length").flatMap(({ owners }) => owners)
   );
-  findings.push(...capability.findings.filter(({ owners, ruleId }) =>
-    ruleId !== "skill/description-budget" || !owners.some((owner) => tooLong.has(owner))
-  ));
+  const isCovered = ({ owners, ruleId }: LintFinding): boolean => ruleId === "skill/description-budget" && owners.some((owner) => tooLong.has(owner));
+  findings.push(...capability.findings.filter((finding) => !isCovered(finding)));
   const coverage = [
     ...wrappedCoverage(
       {
@@ -231,7 +230,7 @@ export async function lintObserved(
     },
     unrecognized,
   };
-  return { facts, ...(failed === undefined ? {} : { renderFailure: failed }), report };
+  return { covered: capability.findings.filter(isCovered), facts, ...(failed === undefined ? {} : { renderFailure: failed }), report };
 }
 
 /** What rules that are off by default read, collected only when the policy can turn one on. */

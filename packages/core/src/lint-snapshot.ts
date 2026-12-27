@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { gitReadOnlyEnv } from "./git-env";
 import { withoutPrefix } from "./lint-operation";
-import { isPathInside, isRelativePathInside } from "./path";
+import { isPathInside } from "./path";
 
 /** Why a snapshot can't be read. `missing` means that it isn't here at all. */
 export class LintSnapshotError extends Error {
@@ -18,6 +18,8 @@ export class LintSnapshotError extends Error {
 /** A commit's tree of the workspace, by the ids that Git already has. */
 export interface LintRevision {
   readonly commit: string;
+  /** The workspace in its repository, with a slash after it, or nothing when it is the root. */
+  readonly prefix: string;
   readonly tree: string;
 }
 
@@ -52,18 +54,38 @@ export async function resolveLintRevision(rootPath: string, revision: string): P
   if (commit === undefined) throw new LintSnapshotError(`${revision} names no commit in this clone; nothing was fetched`);
   const tree = await line("rev-parse", "--verify", "--quiet", `${commit}:${prefix.replace(/\/$/u, "")}`);
   if (tree === undefined) throw new LintSnapshotError(`${commit} does not have ${prefix}, where the workspace is`);
-  return { commit, tree };
+  return { commit, prefix, tree };
 }
 
 /** Copy a revision out of the object database. The checkout and the index are neither read nor changed. */
 export async function withLintRevision<Result>(
   rootPath: string,
-  { tree }: LintRevision,
+  { commit, prefix, tree }: LintRevision,
   use: (copy: LintSnapshotCopy) => Promise<Result>
 ): Promise<Result> {
-  const listed = await git(rootPath, ["ls-tree", "-r", "-z", "--full-tree", tree]);
+  const { blobs, omitted } = await listTree(rootPath, ["-r", tree]);
+  // Git reads the ignore files of every directory above the workspace too, and not one that is a link.
+  const above = prefix.split("/").slice(0, -1).map((_name, index, names) => [...names.slice(0, index), ".gitignore"].join("/"));
+  const ignores = above.length === 0 ? [] : (await listTree(rootPath, [commit, "--", ...above])).blobs.filter(({ kind }) => kind !== "link");
+  const contents = await readBlobs(rootPath, [...new Set([...blobs, ...ignores].map(({ id }) => id))]);
+  const read = ({ id, kind, path: file }: Blob): Entry => {
+    const bytes = contents.get(id);
+    if (bytes === undefined) throw new LintSnapshotError(`this clone does not have ${file} of the revision, and nothing was fetched`);
+    return { bytes, kind, path: file };
+  };
+  return withCopy({ entries: blobs.map(read), ignores: ignores.map(read), omitted, prefix }, use);
+}
+
+interface Blob {
+  readonly id: string;
+  readonly kind: Entry["kind"];
+  readonly path: string;
+}
+
+async function listTree(rootPath: string, args: readonly string[]): Promise<{ readonly blobs: readonly Blob[]; readonly omitted: readonly string[] }> {
+  const listed = await git(rootPath, ["ls-tree", "-z", "--full-tree", ...args]);
   if (listed.code !== 0) throw new LintSnapshotError("this clone does not have the files of the revision, and nothing was fetched");
-  const blobs: { readonly id: string; readonly kind: Entry["kind"]; readonly path: string }[] = [];
+  const blobs: Blob[] = [];
   const omitted: string[] = [];
   for (const record of listed.stdout.toString("utf8").split("\0")) {
     if (record === "") continue;
@@ -73,12 +95,7 @@ export async function withLintRevision<Result>(
     if (type === "blob") blobs.push({ id, kind: mode === "120000" ? "link" : mode === "100755" ? "executable" : "file", path: file });
     else omitted.push(file);
   }
-  const contents = await readBlobs(rootPath, [...new Set(blobs.map(({ id }) => id))]);
-  return withCopy(blobs.map(({ id, kind, path: file }) => {
-    const bytes = contents.get(id);
-    if (bytes === undefined) throw new LintSnapshotError(`this clone does not have ${file} of the revision, and nothing was fetched`);
-    return { bytes, kind, path: file };
-  }), omitted, use);
+  return { blobs, omitted };
 }
 
 /** Copy a fixture directory of the workspace, without `.git` and `node_modules`. */
@@ -106,35 +123,40 @@ export async function withLintFixture<Result>(
     }
   };
   await walk("");
-  return withCopy(entries, omitted, use);
+  return withCopy({ entries, ignores: [], omitted, prefix: "" }, use);
+}
+
+interface Snapshot {
+  readonly entries: readonly Entry[];
+  /** The ignore files above the workspace, from the root of its repository. */
+  readonly ignores: readonly Entry[];
+  readonly omitted: readonly string[];
+  readonly prefix: string;
 }
 
 async function withCopy<Result>(
-  given: readonly Entry[],
-  leftOut: readonly string[],
+  { entries: given, ignores, omitted: leftOut, prefix }: Snapshot,
   use: (copy: LintSnapshotCopy) => Promise<Result>
 ): Promise<Result> {
   const entries = given.toSorted((left, right) => left.path < right.path ? -1 : 1);
-  const rootPath = await realpath(await mkdtemp(path.join(tmpdir(), "skillset-lint-snapshot-")));
+  const strange = entries.find(({ path: file }) => !isSnapshotPath(file));
+  if (strange !== undefined) throw new LintSnapshotError(`${JSON.stringify(strange.path)} is not a path that a snapshot can have here`, "unusable");
+  const repository = await realpath(await mkdtemp(path.join(tmpdir(), "skillset-lint-snapshot-")));
+  const rootPath = path.join(repository, prefix);
   try {
-    const placeOf = async (file: string): Promise<string> => {
-      // Git refuses such a name when it makes one, and an object database can hold it anyway.
-      if (!isRelativePathInside(path.posix.normalize(file), { path: path.posix }) || file.split("/").includes("..")) {
-        throw new LintSnapshotError(`${JSON.stringify(file)} is not a path inside the snapshot`, "unusable");
-      }
-      const target = path.join(rootPath, file);
-      await mkdir(path.dirname(target), { recursive: true });
-      return target;
-    };
+    await startRepository(repository);
+    // Every directory first and every link last, so that nothing is made through a link.
+    for (const { path: file } of entries) await placed(file, () => mkdir(path.dirname(path.join(rootPath, file)), { recursive: true }));
+    await mkdir(rootPath, { recursive: true });
+    for (const { bytes, path: file } of ignores) await writeFile(path.join(repository, file), bytes, { flag: "wx" });
     const links = entries.filter(({ kind }) => kind === "link");
     for (const { bytes, kind, path: file } of entries) {
       if (kind === "link") continue;
-      const target = await placeOf(file);
-      await writeFile(target, bytes, { flag: "wx" });
+      const target = path.join(rootPath, file);
+      await placed(file, () => writeFile(target, bytes, { flag: "wx" }));
       if (kind === "executable") await chmod(target, 0o755);
     }
-    // After every file, so that no file is written through a link.
-    for (const { bytes, path: file } of links) await symlink(bytes.toString("utf8"), await placeOf(file));
+    for (const { bytes, path: file } of links) await placed(file, () => symlink(bytes.toString("utf8"), path.join(rootPath, file)));
     const omitted = [...leftOut];
     for (const { path: file } of links) {
       const place = path.join(rootPath, file);
@@ -145,10 +167,40 @@ async function withCopy<Result>(
     }
     // Together, because one link can lead out only through another.
     for (const file of omitted) await rm(path.join(rootPath, file), { force: true });
-    return await use({ digest: digestOf(entries, leftOut), omitted: omitted.toSorted(), rootPath });
+    return await use({ digest: digestOf([...ignores.map((ignore) => ({ ...ignore, path: `/${ignore.path}` })), ...entries], leftOut), omitted: omitted.toSorted(), rootPath });
   } finally {
-    await rm(rootPath, { force: true, recursive: true });
+    await rm(repository, { force: true, recursive: true });
   }
+}
+
+const WINDOWS_NAME = /[\u0000-\u001F"*:<>?\\|]|[ .]$|^(?:aux|con|nul|prn|(?:com|lpt)\d)(?:\.|$)/iu;
+
+/**
+ * Whether a path of a snapshot is one inside its copy on this system. Git
+ * refuses the others when it makes a commit, or when Windows checks one out,
+ * and an object database can hold them anyway.
+ */
+export const isSnapshotPath = (file: string, platform: NodeJS.Platform = process.platform): boolean =>
+  file.split("/").every((name) => !["", ".", ".."].includes(name) && name.toLowerCase() !== ".git" && !(platform === "win32" && WINDOWS_NAME.test(name)));
+
+/** Two names that this system takes for one can't both be here. */
+async function placed(file: string, place: () => Promise<unknown>): Promise<void> {
+  try {
+    await place();
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && ["EEXIST", "EISDIR", "ENOTDIR"].includes(String(error.code)))) throw error;
+    throw new LintSnapshotError(`${JSON.stringify(file)} has the same place as another file of the snapshot`, "unusable");
+  }
+}
+
+/**
+ * Make the copy a repository, so that a render that asks Git what is ignored
+ * is told by the snapshot's own files, and not by the checkout or this user's
+ * excludes. Without Git, nothing is ignored, as in any other workspace.
+ */
+async function startRepository(repository: string): Promise<void> {
+  const started = await git(repository, ["init", "--quiet", "--template="]).catch(() => undefined);
+  if (started?.code === 0) await appendFile(path.join(repository, ".git", "config"), "[core]\n\texcludesFile =\n");
 }
 
 function digestOf(entries: readonly Entry[], omitted: readonly string[]): string {

@@ -229,7 +229,12 @@ export interface LintWhenMatch<Source> {
  * not be read. Neither is a pass or a finding.
  */
 type LintWhenResult<Source> =
-  | { readonly matches: readonly LintWhenMatch<Source>[]; readonly state: "true" }
+  | {
+      /** The value a higher `max` has to reach before the unit passes. A condition that no `max` can turn has none. */
+      readonly limit?: LintWhenMatch<Source>;
+      readonly matches: readonly LintWhenMatch<Source>[];
+      readonly state: "true";
+    }
   | { readonly reason: string; readonly state: "absent" | "unavailable" }
   | { readonly state: "false" };
 
@@ -264,7 +269,10 @@ const judgeLeaf = <Source>(leaf: LintWhenLeaf, max: number | undefined, readings
     if (!observed && unknown !== undefined) return unknown;
     return observed === leaf.present ? { matches, state: "true" } : { state: "false" };
   }
-  if (matches.length > 0) return { matches, state: "true" };
+  if (matches.length > 0) {
+    const limit = leaf.fact !== undefined && comparisonOf(leaf).limit === "max" ? farthest(matches, "largest") : undefined;
+    return { ...(limit === undefined ? {} : { limit }), matches, state: "true" };
+  }
   if (unknown !== undefined) return unknown;
   return observed ? { state: "false" } : { reason: reasons.absent ?? "nothing measures it", state: "absent" };
 };
@@ -290,8 +298,20 @@ export const evaluateLintWhen = <Source>(
   const [parts, decisive] = when.all !== undefined ? [when.all, "false"] as const : [when.any, "true"] as const;
   const results = parts.map((part) => evaluateLintWhen(part, max, read));
   const decided = results.filter((result) => result.state === decisive);
-  if (decided.length > 0) return decisive === "false" ? { state: "false" } : { matches: decided.flatMap((result) => result.state === "true" ? result.matches : []), state: "true" };
+  // The first part to pass ends `all`, and the last one ends `any`.
+  if (decided.length > 0) return decisive === "false" ? { state: "false" } : heldBy(decided, "largest");
   const open = results.find(({ state }) => state === "unavailable") ?? results.find(({ state }) => state === "absent");
   if (open !== undefined) return open;
-  return decisive === "true" ? { state: "false" } : { matches: results.flatMap((result) => result.state === "true" ? result.matches : []), state: "true" };
+  return decisive === "true" ? { state: "false" } : heldBy(results, "smallest");
 };
+
+const heldBy = <Source>(results: readonly LintWhenResult<Source>[], which: "largest" | "smallest"): LintWhenResult<Source> => {
+  const held = results.flatMap((result) => result.state === "true" ? [result] : []);
+  const limits = held.flatMap(({ limit }) => limit ?? []);
+  // One part of `any` that no limit can turn holds the whole of it.
+  const limit = which === "largest" && limits.length < held.length ? undefined : farthest(limits, which);
+  return { ...(limit === undefined ? {} : { limit }), matches: held.flatMap(({ matches }) => matches), state: "true" };
+};
+
+const farthest = <Source>(matches: readonly LintWhenMatch<Source>[], which: "largest" | "smallest"): LintWhenMatch<Source> | undefined =>
+  matches.toSorted((left, right) => (Number(left.value) - Number(right.value)) * (which === "smallest" ? 1 : -1))[0];

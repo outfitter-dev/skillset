@@ -1,4 +1,4 @@
-import { comparisonOf, countRules, evaluateLintWhen, isOverLimit, lintFacts, lintWhenInput, lintWhenLeaves } from "@skillset/schema";
+import { countRules, evaluateLintWhen, isOverLimit, lintFacts, lintWhenInput, lintWhenLeaves } from "@skillset/schema";
 import type {
   LintContributor,
   LintFact,
@@ -251,7 +251,7 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
     const rendered = matches.length === 0
       ? leaves.every((leaf) => lintWhenInput(subject, leaf).phase === "rendered")
       : matches.some(({ source }) => source.phase === "rendered");
-    const limit = matches.find(({ leaf }) => leaf.fact !== undefined && comparisonOf(leaf).limit === "max");
+    const { limit } = result;
     const heading = matches.flatMap(({ source, value }) => typeof value === "object" && source.phase === "source" ? [value] : [])[0];
     const contributors = limit === undefined || limit.source.phase === "source" ? [] : contributorsTo(set, unit, limit.source);
     const facts = [...new Set(result.matches.map(({ source }) => source))];

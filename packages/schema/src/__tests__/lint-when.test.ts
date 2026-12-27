@@ -215,3 +215,19 @@ describe("judging a condition", () => {
     });
   });
 });
+
+test("the limit is the value that a higher max has to reach", () => {
+  const files: LintWhen = { fact: "fileCount", gt: "max" };
+  const lines: LintWhen = { fact: "bodyLines", gt: "max", phase: "source" };
+  const limitOf = (when: LintWhen, values: Parameters<typeof judge>[1]) => {
+    const result = judge(when, values, 5);
+    return result.state === "true" ? result.limit?.value : result.state;
+  };
+  const values = { bodyLines: seen(40), fileCount: [seen(7), seen(9)] };
+  expect(limitOf(files, values)).toBe(9);
+  expect(limitOf({ all: [lines, files] }, values)).toBe(9);
+  expect(limitOf({ any: [files, lines] }, values)).toBe(40);
+  // The first ends with a limit of 9, and nothing ends the second.
+  expect(limitOf({ all: [lines, files, LONG] }, values)).toBe(9);
+  expect(limitOf({ any: [files, LONG] }, values)).toBeUndefined();
+});
