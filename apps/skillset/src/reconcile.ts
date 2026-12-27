@@ -441,7 +441,7 @@ export function renderReconcileReport(report: ReconcileReport): string {
   ];
   const { patch } = report.outputResolution;
   if (!report.applied && patch !== undefined) {
-    lines.push("  proposed source patch:", ...patch.trimEnd().split("\n").map((line) => `    ${line}`));
+    lines.push("  proposed source patch:", ...patch.replace(/\n$/u, "").split("\n").map((line) => `    ${line}`));
   }
   if (report.applied) {
     lines.push(`skillset: reconciled using ${report.choice} (${report.writtenPaths.length} generated file${report.writtenPaths.length === 1 ? "" : "s"} refreshed)`);

@@ -48,7 +48,7 @@ import { renderBuildGraph } from "./render";
 import { claudeMarketplaceSourcePlugins } from "./render-marketplaces";
 import { loadBuildGraph } from "./resolver";
 import { authoredFieldsForEdit, type AuthoredField, type ReverseFieldShape } from "./reverse-field-map";
-import { proposeRuleBody, resolveRuleSource } from "./rule-source-suggestion";
+import { proposeRuleBody, proposeSkillBody, resolveRuleSource, trimBlankEdges } from "./rule-source-suggestion";
 import { updateMarkdownSourceDocument } from "./source-document";
 import { readEffectiveToolsPolicy } from "./skill-policy";
 import { targetNames, targetRecord } from "./targets";
@@ -543,11 +543,12 @@ export async function suggestSource(
     createParents: false,
   });
   const generatedSource = await readFile(preparedGenerated.path, "utf8");
-  const expectedGenerated = scopedRenderedFiles(
+  const rendered = scopedRenderedFiles(
     graph,
     await renderBuildGraph(graph, undefined, options.scopes),
     options.scopes
-  ).find((file) => file.path === generatedPath);
+  );
+  const expectedGenerated = rendered.find((file) => file.path === generatedPath);
   if (expectedGenerated === undefined) {
     return refusedSourceSuggestion(generatedPath, explanation.entries, "The managed path is absent from the current rendered output.", [
       "Update the adaptive source manually, then run `skillset build --yes`.",
@@ -562,6 +563,43 @@ export async function suggestSource(
       explanation.entries,
       "Current rendered ownership differs from the selected lock ownership; output resolution was refused.",
       ["Re-run `skillset reconcile` from current repository state, or restore the generated output from source."],
+      sourcePath
+    );
+  }
+  // The edit was made against the last build. Once a fresh render differs from
+  // that build, the output also differs wherever the source moved on, and
+  // carrying those lines back would undo the newer source.
+  const managed = await readManagedOutputState(
+    rootPath,
+    scopedOutputRoots(graph, options.scopes),
+    includesProjectScope(options.scopes),
+    (path) => path,
+    undefined,
+    undefined,
+    undefined,
+    {
+      activeRenderedPaths: new Set(rendered.map((file) => file.path)),
+      renderedByPath: new Map(rendered.map((file) => [file.path, file])),
+    }
+  );
+  if (managed.renderDriftPaths.has(generatedPath)) {
+    if (!managed.editedPaths.has(generatedPath)) {
+      return refusedSourceSuggestion(
+        generatedPath,
+        explanation.entries,
+        "The source has changed since this output was built, and the output has no edit to move back.",
+        ["Run `skillset build --yes` to build the output from current source."],
+        sourcePath
+      );
+    }
+    return refusedSourceSuggestion(
+      generatedPath,
+      explanation.entries,
+      "The source has changed since this output was built, so moving the output back would undo the newer source.",
+      [
+        `Make the edit in \`${sourcePath}\` by hand if you want to keep it.`,
+        `Then run \`skillset reconcile ${generatedPath} --use source --yes\` to build the output from current source.`,
+      ],
       sourcePath
     );
   }
@@ -604,7 +642,11 @@ export async function suggestSource(
   }
   const sourceParts = parseMarkdown(sourceDocument, sourcePath);
   const proposal = ruleSource === undefined
-    ? { body: parseMarkdown(generatedSource, generatedPath).body }
+    ? proposeSkillBody({
+        edited: parseMarkdown(generatedSource, generatedPath).body,
+        expected: expectedParts.body,
+        sourceBody: sourceParts.body,
+      })
     : await proposeRuleBody({
         edited: generatedSource,
         expected: expectedGeneratedSource,
@@ -623,10 +665,16 @@ export async function suggestSource(
       sourcePath
     );
   }
-  const nextSourceDocument = updateMarkdownSourceDocument(sourceDocument, sourcePath, (current) => ({
-    ...current,
-    body: proposal.body,
-  }));
+  const nextSourceDocument = replaceSourceBody(sourceDocument, sourcePath, proposal.body);
+  if (nextSourceDocument === undefined) {
+    return refusedSourceSuggestion(
+      generatedPath,
+      explanation.entries,
+      `The edited body would be read as frontmatter in \`${sourcePath}\`, because it starts with a \`---\` line.`,
+      ["Start the body with other text, or make that change in the authored source."],
+      sourcePath
+    );
+  }
   if (sourceParts.body === proposal.body || nextSourceDocument === sourceDocument) {
     const lockPath = lockPathForEntry(primaryEntry);
     return {
@@ -1107,6 +1155,23 @@ function joinOutputRoot(outputRoot: string, file: string): string {
 function lockPathForEntry(entry: GeneratedEntry | undefined): string | undefined {
   if (entry === undefined) return undefined;
   return joinOutputRoot(entry.outputRoot, "skillset.lock");
+}
+
+/** Replace an authored body, or `undefined` when the file would no longer read back as that body. */
+function replaceSourceBody(source: string, sourcePath: string, body: string): string | undefined {
+  const next = updateMarkdownSourceDocument(source, sourcePath, (current) => ({ ...current, body }));
+  if (next === source) return next;
+  const before = parseMarkdown(source, sourcePath);
+  let after: ReturnType<typeof parseMarkdown>;
+  try {
+    after = parseMarkdown(next, sourcePath);
+  } catch {
+    return undefined;
+  }
+  return JSON.stringify(after.frontmatter) === JSON.stringify(before.frontmatter) &&
+    trimBlankEdges(after.body) === trimBlankEdges(body)
+    ? next
+    : undefined;
 }
 
 function refusedSourceSuggestion(

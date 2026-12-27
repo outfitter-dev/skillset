@@ -540,11 +540,15 @@ function codeBlock(content: string): string {
   return ["```", content.trimEnd(), "```"].join("\n");
 }
 
-/** A fenced block whose fence is longer than any backtick run inside it. */
+/**
+ * A fenced block whose fence is longer than any backtick run inside it. Only
+ * the final newline goes: a patch can end in a blank context line, and
+ * `git apply` rejects the patch without it.
+ */
 function fencedBlock(content: string, language: string): string {
   const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(Math.max(3, longestRun + 1));
-  return [`${fence}${language}`, content.trimEnd(), fence].join("\n");
+  return [`${fence}${language}`, content.replace(/\n$/u, ""), fence].join("\n");
 }
 
 function hasGeneratedChangelogDrift(diff: SkillsetDiff): boolean {

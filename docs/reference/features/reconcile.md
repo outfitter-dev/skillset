@@ -39,14 +39,18 @@ Output-wins accepts a body edit to generated Markdown that comes from one author
 
 Skillset renders the exact managed path from current source and compares the generated frontmatter block with the on-disk frontmatter after line-ending normalization. Any frontmatter difference, including formatting or comments, blocks reverse mapping because provider rendering can strip, derive, or transform source fields. When the edited field comes from an authored one, the refusal names it: an edit to Cursor `globs` or `alwaysApply`, or to Claude `paths`, points at `paths:` in the rule. A provider glob is never translated back into `paths:`.
 
-For rules, only the lines you changed move to source. Rendering rewrites relative links and `{{...}}` tokens, so an edit to a line that holds one is refused, and so is any edit that would not come back the same after a rebuild. Make those changes in the authored rule.
+Only the lines you changed move to source. Rendering rewrites relative links and `{{...}}` tokens, so an edit to a line that holds one is refused. For rules, so is any edit that would not come back the same after a rebuild. Make those changes in the authored file.
+
+The output must also match the source it was built from, apart from your edit. When the source has changed since the last build, moving the output back would undo that change, so it is refused.
 
 | Case | `--use output` result | Recovery |
 | --- | --- | --- |
 | Clean single-source body edit | Eligible, with the source patch in the preview | Review and confirm |
 | Edit inside or after a rule section in `AGENTS.md` | Refused | Edit the rule named in the section's `source` attribute |
-| Edit touches rewritten text or would not survive a rebuild | Refused | Edit the authored rule |
+| Edit touches rewritten text or would not survive a rebuild | Refused | Edit the authored file |
 | Generated frontmatter or metadata differs | Refused, naming the authored field when there is one | Edit canonical source fields directly |
+| Source changed since the last build | Refused | Make the edit in source by hand, then use `--use source` |
+| Edited body starts with a `---` line and would read as frontmatter | Refused | Edit the authored file |
 | Lock is stale, corrupt, remapped, or absent | Refused | Restore trustworthy ownership first |
 | Path is unmanaged | Refused | Decide ownership manually; Skillset cannot claim it |
 | Output combines partials, shared resources, or multiple sources | Refused | Apply the intent to the owning source files manually |

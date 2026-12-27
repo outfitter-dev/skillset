@@ -86,10 +86,10 @@ export async function proposeRuleBody(input: {
     );
   }
   const bodyOf = (text: string): string =>
-    normalizeBody(text.slice(prefix.length, text.length - suffix.length));
+    trimBlankEdges(text.slice(prefix.length, text.length - suffix.length));
 
   const editedBody = bodyOf(edited);
-  const sourceBody = normalizeBody(input.sourceBody);
+  const sourceBody = trimBlankEdges(input.sourceBody);
   const body = applyEditedLines(sourceBody, bodyOf(expected), editedBody);
   if (body === undefined) {
     return refuse("The edit changes a line that Skillset rewrites when it renders this rule, such as a relative link or a `{{...}}` token.", [
@@ -112,6 +112,26 @@ export async function proposeRuleBody(input: {
     ]);
   }
   return { body };
+}
+
+/**
+ * Carry the edited lines of a generated `SKILL.md` body back to its source.
+ * Lines that rendering rewrote, such as a resolved `{{...}}` token, stay
+ * authored unless the edit touches them, and then the edit is refused.
+ */
+export function proposeSkillBody(input: {
+  readonly edited: string;
+  readonly expected: string;
+  readonly sourceBody: string;
+}): { readonly body: string } | { readonly refusal: RuleSuggestionRefusal } {
+  const sourceBody = trimBlankEdges(input.sourceBody);
+  const body = applyEditedLines(sourceBody, trimBlankEdges(input.expected), trimBlankEdges(input.edited));
+  if (body === undefined) {
+    return refuse("The edit changes a line that Skillset rewrites when it renders this skill, such as a `{{...}}` token.", [
+      "Make that change in the authored skill, then run `skillset build --yes`.",
+    ]);
+  }
+  return { body: body === sourceBody ? input.sourceBody : body };
 }
 
 /** The managed frontmatter block or header comment that opens the file. */
@@ -185,8 +205,8 @@ function normalizeText(text: string): string {
   return `${text.replaceAll(/\r\n?/g, "\n").trimEnd()}\n`;
 }
 
-/** The same trimming the rule renderer applies to an authored body. */
-function normalizeBody(body: string): string {
+/** The same trimming the renderers apply to an authored body. */
+export function trimBlankEdges(body: string): string {
   return body.replaceAll(/\r\n?/g, "\n").replace(/^\n+/, "").trimEnd();
 }
 

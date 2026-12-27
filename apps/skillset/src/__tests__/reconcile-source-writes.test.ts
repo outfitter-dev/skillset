@@ -387,12 +387,37 @@ test("SET-679: output-wins build preserves a concurrent generated edit and rolls
   );
 });
 
+test("SET-566: output-wins keeps a source edit that lands before the write", async () => {
+  const { root, generatedPath, sourceAbsolute } = await outputWinsFixture("reconcile-newer-source");
+  const newer = "---\nname: demo\ndescription: Demo.\n---\n\nNewer author body.\n";
+  await expect(
+    reconcileManagedPath(root, generatedPath, {
+      choice: "output",
+      testHooks: { beforeSourceWrite: () => writeFile(sourceAbsolute, newer, "utf-8") },
+      write: true,
+    })
+  ).rejects.toThrow("would undo the newer source");
+  expect(await readFile(sourceAbsolute, "utf-8")).toBe(newer);
+});
+
+test("SET-566: output that only lags its source has no edit to move back", async () => {
+  const { root, generatedAbsolute, generatedEdit, generatedPath, sourceAbsolute } =
+    await outputWinsFixture("reconcile-stale-output");
+  await writeFile(generatedAbsolute, generatedEdit.replace("Edited generated body.", "Original source body."), "utf-8");
+  await writeFile(sourceAbsolute, "---\nname: demo\ndescription: Demo.\n---\n\nNewer author body.\n", "utf-8");
+  expect(await suggestSource(root, generatedPath)).toMatchObject({
+    message: expect.stringContaining("no edit to move back"),
+    nextSteps: [expect.stringContaining("skillset build --yes")],
+  });
+});
+
 test("SET-679: failed output-wins restores the exact Core preimage", async () => {
   const { root, generatedPath, sourceAbsolute } = await outputWinsFixture(
     "reconcile-core-preimage"
   );
+  // A comment changes the bytes but not the render, so output can still win.
   const interveningSource =
-    "---\nname: demo\ndescription: Demo.\n---\n\nIntervening author body.\n";
+    "---\n# reviewed\nname: demo\ndescription: Demo.\n---\n\nOriginal source body.\n";
 
   await expect(
     reconcileManagedPath(root, generatedPath, {

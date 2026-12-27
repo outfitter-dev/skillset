@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { buildSkillset, diffSkillsetResult } from "@skillset/core";
 
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
+import { testGitEnv } from "../../../../scripts/test-helpers/git-remote";
 import { ciSkillset, renderCiReportMarkdown } from "../ci";
 import { reconcileManagedPath, renderReconcileReport } from "../reconcile";
 
@@ -188,4 +189,97 @@ test("SET-566: Claude project instructions map back to a native root AGENTS.md",
   const report = await reconcileManagedPath(root, ".claude/CLAUDE.md", { choice: "output", write: true });
   expect(report.outputResolution.patch).toContain("+++ b/AGENTS.md\n");
   expect(await readFile(join(root, "AGENTS.md"), "utf8")).toBe(`${authored}\nAdded.\n`);
+});
+
+test("SET-566: a body edit that would become source frontmatter is refused", async () => {
+  const { read, root } = await authoringFixture();
+  const path = ".claude/rules/testing.md";
+  const sourcePath = ".skillset/rules/testing.md";
+  const source = await read(sourcePath);
+  expect(source.startsWith("---")).toBe(false);
+  const generated = await read(path);
+  const header = generated.slice(0, generated.indexOf("# "));
+  for (const block of ['---\npaths: ["src/**"]\n---\n', "\n---\npaths: broken\n"]) {
+    await writeFile(join(root, path), `${header}${block}\n${generated.slice(header.length)}`);
+    const report = await reconcileManagedPath(root, path);
+    expect(report.outputResolution.status).toBe("refused");
+    expect(report.outputResolution.patch).toBeUndefined();
+    await expect(reconcileManagedPath(root, path, { choice: "output", write: true })).rejects.toThrow("output cannot win");
+    expect(await read(sourcePath)).toBe(source);
+  }
+});
+
+test("SET-566: an edit to output that is behind its source is refused, for instructions and skills", async () => {
+  const root = await createTestFixtureRoot("skillset-reconcile-diverged-");
+  await Bun.write(join(root, "skillset.yaml"), "skillset:\n  name: diverged\ncompile:\n  targets: [codex]\n");
+  const skill = (body: string) => `---\nname: demo\ndescription: Demo skill.\n---\n\n${body}`;
+  await Bun.write(join(root, ".skillset/RULES.md"), "# Testing\n\nOld.\n");
+  await Bun.write(join(root, ".skillset/skills/demo/SKILL.md"), skill("Old.\n"));
+  await buildSkillset(root);
+  for (const [generatedPath, sourcePath, next] of [
+    ["AGENTS.md", ".skillset/RULES.md", "# Testing\n\nNew.\n"],
+    [".agents/skills/demo/SKILL.md", ".skillset/skills/demo/SKILL.md", skill("New.\n")],
+  ] as const) {
+    const before = await readFile(join(root, generatedPath), "utf8");
+    const sourceBefore = await readFile(join(root, sourcePath), "utf8");
+    await writeFile(join(root, generatedPath), `${before}\nAdded by hand.\n`);
+    await writeFile(join(root, sourcePath), next);
+    const report = await reconcileManagedPath(root, generatedPath);
+    expect(report.outputResolution.message).toContain("would undo the newer source");
+    expect(report.outputResolution.patch).toBeUndefined();
+    const suggestion = (await ciSkillset(root)).sourceSuggestions?.find((entry) => entry.generatedPath === generatedPath);
+    expect(suggestion?.patch).toBeUndefined();
+    await expect(reconcileManagedPath(root, generatedPath, { choice: "output", write: true })).rejects.toThrow("skillset:");
+    expect(await readFile(join(root, sourcePath), "utf8")).toBe(next);
+    await writeFile(join(root, generatedPath), before);
+    await writeFile(join(root, sourcePath), sourceBefore);
+  }
+});
+
+test("SET-566: printed patches apply with git when they end in a blank context line", async () => {
+  const authored = "# Testing\n\nFirst.\n\nSecond.\n\nThird.\n\nLast.\n";
+  const { edit, read, root } = await authoringFixture({ ".skillset/rules/testing.md": authored });
+  const path = ".claude/rules/testing.md";
+  await edit(path, (content) => content.replace("First.", "Changed."));
+  const preview = await reconcileManagedPath(root, path);
+  expect(preview.outputResolution.patch).toEndWith("\n \n");
+  const text = renderReconcileReport(preview).split("\n");
+  const start = text.indexOf("  proposed source patch:") + 1;
+  const end = text.findIndex((line, index) => index > start && !line.startsWith("    "));
+  const printed = `${text.slice(start, end).map((line) => line.slice(4)).join("\n")}\n`;
+  const markdown = renderCiReportMarkdown(await ciSkillset(root));
+  const fenced = /```diff\n([\s\S]*?\n)```/u.exec(markdown)?.[1] ?? "";
+  for (const patch of [printed, fenced]) {
+    const applied = Bun.spawnSync(["git", "apply", "-"], { cwd: root, env: testGitEnv(), stdin: Buffer.from(patch) });
+    expect(applied.stderr.toString()).toBe("");
+    expect(await read(".skillset/rules/testing.md")).toBe(authored.replace("First.", "Changed."));
+    await writeFile(join(root, ".skillset/rules/testing.md"), authored);
+  }
+});
+
+test("SET-566: a one-line edit keeps CRLF line endings in the source", async () => {
+  const authored = "# Testing\r\n\r\nFirst.\r\n\r\nLast.\r\n";
+  const { edit, read, root } = await authoringFixture({ ".skillset/rules/testing.md": authored });
+  await edit(".claude/rules/testing.md", (content) => content.replace("First.", "Changed."));
+  const applied = await reconcileManagedPath(root, ".claude/rules/testing.md", { choice: "output", write: true });
+  expect(applied.outputResolution.patch?.match(/^[+-](?![+-])/gmu)).toEqual(["-", "+"]);
+  expect(await read(".skillset/rules/testing.md")).toBe(authored.replace("First.", "Changed."));
+});
+
+test("SET-566: a skill edit leaves authored tokens alone and refuses to change one", async () => {
+  const root = await createTestFixtureRoot("skillset-reconcile-skill-token-");
+  await Bun.write(join(root, "skillset.yaml"), "skillset:\n  name: token\ncompile:\n  targets: [claude]\n");
+  const sourcePath = join(root, ".skillset/skills/demo/SKILL.md");
+  const authored = "---\nname: demo\ndescription: Demo skill.\n---\n\nUse {{this.description}}\n\nFirst.\n";
+  await Bun.write(sourcePath, authored);
+  await buildSkillset(root);
+  const path = join(root, ".claude/skills/demo/SKILL.md");
+  const generated = await readFile(path, "utf8");
+  expect(generated).toContain("Use Demo skill.");
+  await writeFile(path, generated.replace("Use Demo skill.", "Try Demo skill."));
+  const refused = await reconcileManagedPath(root, ".claude/skills/demo/SKILL.md");
+  expect(refused.outputResolution.message).toContain("a line that Skillset rewrites");
+  await writeFile(path, generated.replace("First.", "Changed."));
+  await reconcileManagedPath(root, ".claude/skills/demo/SKILL.md", { choice: "output", write: true });
+  expect(await readFile(sourcePath, "utf8")).toBe(authored.replace("First.", "Changed."));
 });
