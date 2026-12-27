@@ -18,6 +18,7 @@ Use these pages alongside the authored [provider reference](../providers/README.
 - [Build Scopes](build-scopes.md): build mode, [destination](../../glossary.md#destination) scopes, preview safety, diff/list/explain behavior, and lock semantics.
 - [Changes](changes.md): pending change entries, source coverage, compact refs, groups, and append-only history boundaries.
 - [CI](ci.md): the `skillset check --ci` aggregate check, mechanical drift rebuilds, PR-comment reports, and the `--include ci` workflow scaffold.
+- [Collection Refactors](refactors.md): `skillset refactor` for a fold of a skill into a reference playbook and its extract, with a preview of every cost, an isolated compile, and a write gated on the reviewed digest.
 - [Commands](commands.md): Claude and Cursor plugin command pass-through, provider-native wiring, and Codex unsupported boundaries.
 - [Dependencies](dependencies.md): plugin dependency declarations, Claude rendering, Codex fallback notices, and provenance.
 - [Dev Watch](dev-watch.md): default-preview `skillset dev` for first-author source diagnostics, [generated-output](../../glossary.md#generated-output) drift, and explicit write mode.
@@ -96,7 +97,7 @@ Render-result statuses are build-result facts, not registry capability statuses.
 
 ## Registry Linkage
 
-The typed registry lives in `packages/core/src/feature-registry.ts`. Generated blocks are the canonical feature-ID and support surface; one page may explain several related registry entries. Cross-command references such as [Interactive CLI](interactive-cli.md), [Runtime Activation Readiness](runtime-activation-readiness.md), and [Reconcile Generated Edits](reconcile.md) are reader references without invented registry IDs.
+The typed registry lives in `packages/core/src/feature-registry.ts`. Generated blocks are the canonical feature-ID and support surface; one page may explain several related registry entries. Cross-command references such as [Interactive CLI](interactive-cli.md), [Runtime Activation Readiness](runtime-activation-readiness.md), [Reconcile Generated Edits](reconcile.md), and [Collection Refactors](refactors.md) are reader references without invented registry IDs.
 
 The registry owns feature status, target support, documentation links, render owners, validation owners, and evidence references. The authored page explains how to use and interpret those facts without reproducing the exhaustive inventory.
 

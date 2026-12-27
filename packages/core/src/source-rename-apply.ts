@@ -9,6 +9,7 @@ import { buildSkillsetResult, verifySkillsetResult } from "./build";
 import type { SkillsetOutputStateBlocker } from "./output-state";
 import { compareStrings, resolveInside } from "./path";
 import { renderBuildGraph } from "./render";
+import { withIgnorePolicyOf } from "./render-project-hooks";
 import { loadBuildGraph } from "./resolver";
 import { assertSourceHookBindingsPreserved } from "./source-hook-bindings";
 import { sourceLifecyclePendingAppend } from "./source-lifecycle-ledger";
@@ -79,11 +80,14 @@ export async function applySourceMutation<
   );
   const generatedTransaction = generatedTransactionPlan(plan);
   const fullPlan: WorkspaceTransactionPlan = {
-    ...(nativeSource === undefined
+    ...(nativeSource === undefined && (plan.readOnlyInputs ?? []).length === 0
       ? {}
       : {
           readOnlyInputs: [
-            { content: nativeSource.sourceContent, path: "AGENTS.md" },
+            ...(nativeSource === undefined
+              ? []
+              : [{ content: nativeSource.sourceContent, path: "AGENTS.md" }]),
+            ...(plan.readOnlyInputs ?? []),
           ],
         }),
     ...(sourceTransaction.appends === undefined
@@ -139,7 +143,8 @@ export async function planSourceMutationGeneratedEffects(
   request: { readonly rootPath: string },
   sourcePlan: SourceMutationPlan,
   planError: (message: string) => Error,
-  action: string
+  action: string,
+  inspect: ShadowWorkspaceInspection = {}
 ): Promise<readonly SourceRenameGeneratedOperation[]> {
   const rootPath = await workspaceRoot(request.rootPath);
   const currentGraph = await loadBuildGraph(rootPath);
@@ -159,6 +164,7 @@ export async function planSourceMutationGeneratedEffects(
       currentRendered,
       sourcePlan.operations
     );
+    await withIgnorePolicyOf(rootPath, async () => inspect.afterSource?.(shadowRoot));
     if (sourcePlan.operations.some((operation) => operation.kind === "move")) {
       assertSourceHookBindingsPreserved(
         currentGraph,
@@ -167,13 +173,14 @@ export async function planSourceMutationGeneratedEffects(
         planError
       );
     }
-    const shadowBuild = await buildSkillsetResult(shadowRoot);
+    const shadowBuild = await withIgnorePolicyOf(rootPath, async () => buildSkillsetResult(shadowRoot));
     if (!shadowBuild.ok) {
       throw planError(
         `projected generated output is blocked; reconcile it before ${action}:\n${describeBlockers(shadowBuild.outputState.blockers)}`
       );
     }
     const nextRendered = shadowBuild.data;
+    await withIgnorePolicyOf(rootPath, async () => inspect.afterBuild?.(shadowRoot));
     await assertNoUnmanagedOutputCollisions(
       rootPath,
       currentRendered,
@@ -190,6 +197,15 @@ export async function planSourceMutationGeneratedEffects(
   } finally {
     await rm(shadowRoot, { force: true, recursive: true });
   }
+}
+
+/**
+ * Reads of the disposable workspace a planner may make before it is removed:
+ * once the source mutation is applied there, and once its output is built.
+ */
+export interface ShadowWorkspaceInspection {
+  readonly afterBuild?: (shadowRoot: string) => Promise<void>;
+  readonly afterSource?: (shadowRoot: string) => Promise<void>;
 }
 
 async function removeCarriedGeneratedOutputs(
@@ -226,6 +242,11 @@ interface SourceMutationPlan {
   readonly generatedOperations: readonly SourceRenameGeneratedOperation[];
   readonly operations: readonly SourceMutationOperation[];
   readonly planHash: string;
+  /** Source files the plan read and does not write. The write is undone if one of them changed. */
+  readonly readOnlyInputs?: readonly {
+    readonly content: string;
+    readonly path: string;
+  }[];
   readonly removeEmptyParents?: boolean;
   readonly sourceTreeIdentities?: readonly {
     readonly hash: string;
@@ -301,6 +322,10 @@ function sourceTransactionPlan(
       )
       .map((operation) => ({
         content: operation.content,
+        ...(operation.expectedContent === undefined
+          ? {}
+          : { expectedContent: operation.expectedContent }),
+        ...(operation.mode === undefined ? {} : { mode: operation.mode }),
         path: operation.path,
       })),
   };

@@ -319,6 +319,28 @@ export {
   type SourceRenameUpdateOperation,
 } from "./source-rename";
 export {
+  applySourceRefactor,
+  planSourceRefactor,
+  SourceRefactorPlanError,
+  type SourceRefactorAlternative,
+  type SourceRefactorApplyRequest,
+  type SourceRefactorCollateral,
+  type SourceRefactorContext,
+  type SourceRefactorDirectEntryLoss,
+  type SourceRefactorEvaluation,
+  type SourceRefactorIsolation,
+  type SourceRefactorIsolationState,
+  type SourceRefactorKind,
+  type SourceRefactorMapping,
+  type SourceRefactorPermission,
+  type SourceRefactorPlan,
+  type SourceRefactorRefusal,
+  type SourceRefactorReplay,
+  type SourceRefactorReplaySkill,
+  type SourceRefactorReport,
+  type SourceRefactorRequest,
+} from "./source-refactor";
+export {
   moveSource,
   planSourceMove,
   SourceMovePlanError,

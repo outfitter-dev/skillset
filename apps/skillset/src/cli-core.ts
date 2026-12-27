@@ -82,6 +82,8 @@ async function dispatchCliRequest(route: CliRequest): Promise<void> {
       return (await import("./recovery-cli")).runReconcileCommand(
         route.request
       );
+    case "refactor":
+      return (await import("./refactor-cli")).runRefactorCommand(route.request);
     case "rename":
       return (await import("./rename-cli")).runRenameCommand(route.request);
     case "release":

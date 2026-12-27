@@ -20,6 +20,7 @@ import { parseLookupCommandRequest } from "./lookup-args";
 import * as recovery from "./recovery-args";
 import { parseRenameCommandRequest } from "./rename-args";
 import { parseResolveCommandRequest } from "./resolve-args";
+import { parseRefactorCommandRequest } from "./refactor-args";
 import { parseReleaseCommandRequest } from "./release-args";
 import { parseReportCommandRequest } from "./report-args";
 import * as source from "./source-args";
@@ -140,6 +141,7 @@ export const parseCliRequest = (
           request: recovery.parseReconcileCommandRequest(args, parseContext),
         };
       }
+      case "refactor": return { command, request: parseRefactorCommandRequest(args, parseContext) };
       case "rename": return { command, request: parseRenameCommandRequest(args, parseContext) };
       case "resolve": return { command, request: parseResolveCommandRequest(args, parseContext) };
       case "release": {

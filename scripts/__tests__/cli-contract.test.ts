@@ -20,8 +20,8 @@ import {
 } from "../cli-contract";
 
 describe("SET-275 final CLI contract", () => {
-  test("pins the exact 29-command top-level roster without retired aliases", () => {
-    expect(CLI_COMMANDS).toHaveLength(29);
+  test("pins the exact 30-command top-level roster without retired aliases", () => {
+    expect(CLI_COMMANDS).toHaveLength(30);
     expect(new Set(CLI_COMMANDS).size).toBe(CLI_COMMANDS.length);
     expect(CLI_COMMANDS).toEqual([
       "build",
@@ -45,6 +45,7 @@ describe("SET-275 final CLI contract", () => {
       "promote",
       "release",
       "reconcile",
+      "refactor",
       "rename",
       "report",
       "resolve",
@@ -145,6 +146,7 @@ describe("SET-275 final CLI contract", () => {
       new: "skillset new ",
       promote: "skillset promote <draft-path> ",
       reconcile: "skillset reconcile ",
+      refactor: "skillset refactor <fold|extract> <from> <to> ",
       rename: "skillset rename <from> <to> ",
       "release amend": "skillset release amend ",
       "release apply": "skillset release apply ",

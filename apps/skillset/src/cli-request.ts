@@ -26,6 +26,7 @@ import type {
 } from "./recovery-cli";
 import type { ReleaseCommandRequest } from "./release-cli";
 import type { ReportCommandRequest } from "./report-cli";
+import type { RefactorCommandRequest } from "./refactor-cli";
 import type { RenameCommandRequest } from "./rename-cli";
 import type { ResolveCommandRequest } from "./resolve-cli";
 import type { ImportCommandRequest, NewCommandRequest } from "./source-cli";
@@ -71,6 +72,7 @@ export type CliRequest =
       readonly command: "reconcile";
       readonly request: ReconcileCommandRequest;
     }
+  | { readonly command: "refactor"; readonly request: RefactorCommandRequest }
   | { readonly command: "rename"; readonly request: RenameCommandRequest }
   | { readonly command: "release"; readonly request: ReleaseCommandRequest }
   | { readonly command: "report"; readonly request: ReportCommandRequest }

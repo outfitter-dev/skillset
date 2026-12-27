@@ -106,6 +106,11 @@ export const CLI_FLAGS = {
     meaning: "Select normalized hook runtime context fields.",
     value: "value",
   },
+  "--description": {
+    family: "input",
+    meaning: "Give the menu text of the skill that refactor extract creates.",
+    value: "value",
+  },
   "--details": {
     family: "output",
     meaning: "Show projection-level source and output paths.",
@@ -504,6 +509,7 @@ export const CLI_ROUTE_FLAGS = {
   ],
   promote: ["--json", "--root", "--yes"],
   reconcile: ["--json", "--root", "--use", "--yes"],
+  refactor: ["--description", "--json", "--reviewed", "--root", "--yes"],
   rename: ["--json", "--root", "--yes"],
   "release amend": ["--json", "--reason", "--reason-file", "--ref", "--root"],
   "release apply": ["--json", "--root", "--yes"],
@@ -551,6 +557,7 @@ export const FINITE_JSON_ROUTES = [
   "check",
   "explain",
   "reconcile",
+  "refactor",
   "rename",
   "resolve",
   "move",

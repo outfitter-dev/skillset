@@ -653,7 +653,8 @@ function tokenPosition(
   return { column: countCharacters(before.at(-1) ?? "") + 1, line: before.length };
 }
 
-function countCharacters(text: string): number {
+/** How every character count of a lint fact is made: by code point. */
+export function countCharacters(text: string): number {
   return [...text].length;
 }
 

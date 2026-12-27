@@ -16,6 +16,7 @@ These pages are generated from the same typed presentation and flag contracts us
 - [`skillset move`](./move.md) — Preview and atomically move a skill between workspace and plugin collections.
 - [`skillset new`](./new.md) — Create a new plugin, skill, project agent, rule, or hook in source.
 - [`skillset promote`](./promote.md) — Preview and atomically promote a draft skill to its shipped sibling.
+- [`skillset refactor`](./refactor.md) — Plan and write a fold of a skill into a playbook, or its extract.
 - [`skillset rename`](./rename.md) — Preview and atomically rename an authored source path.
 
 ## Build

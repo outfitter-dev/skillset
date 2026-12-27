@@ -28,10 +28,14 @@ export const collectSourceFiles = async (
   return files;
 };
 
+/**
+ * The identity of a source tree: the path, portable mode and bytes of every
+ * file under `path`. A single file is a tree of one, named by the empty path.
+ */
 export const hashSkillDirectory = async (path: string): Promise<string> => {
   const hash = createHash("sha256");
   hash.update("skillset-draft-fork-v1\0");
-  const files = await collectSourceFiles(path);
+  const files = (await lstat(path)).isFile() ? [path] : await collectSourceFiles(path);
   for (const file of files) {
     const filePath = nodePath.relative(path, file).replaceAll("\\", "/");
     const stats = await lstat(file);
