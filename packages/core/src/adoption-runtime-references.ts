@@ -129,19 +129,50 @@ const ROOT_PATH_TOKEN = new RegExp(String.raw`${ROOT_VARIABLE_PREFIX}[^\s"'\x60;
 const DYNAMIC_PATH_CHARACTER = /[$*?[{%]/u;
 
 /**
+ * A plugin-root variable closed by a quote before its path, as in
+ * `"${CLAUDE_PLUGIN_ROOT}"/LICENSE`, or `\"` inside a JSON string. The shell
+ * joins the two parts into one word, so the scan does too.
+ */
+const QUOTED_ROOT = new RegExp(String.raw`(\$\{${PLUGIN_ROOT_VARIABLES}\}|\$${PLUGIN_ROOT_VARIABLES})\\?["']/`, "gu");
+
+function joinQuotedRoots(content: string): string {
+  return content.replace(QUOTED_ROOT, "$1/");
+}
+
+/** Every plugin-root path token whose remainder depends on run-time values, in full. */
+function dynamicPathTokens(content: string): readonly string[] {
+  if (!/PLUGIN_ROOT/u.test(content)) return [];
+  const tokens: string[] = [];
+  for (const match of joinQuotedRoots(content).matchAll(ROOT_PATH_TOKEN)) {
+    const token = match[0];
+    const prefix = /^\$\{?[A-Z_]+\}?\//u.exec(token)?.[0] ?? "";
+    if (DYNAMIC_PATH_CHARACTER.test(token.slice(prefix.length))) tokens.push(token);
+  }
+  return tokens;
+}
+
+/**
  * Plugin-root paths whose remainder depends on run-time values. Literal paths
  * are judged by name elsewhere; these are only reported, never resolved.
  */
 export function dynamicPackageReferences(content: string): readonly string[] {
-  if (!/PLUGIN_ROOT/u.test(content)) return [];
   const found = new Set<string>();
-  for (const match of content.matchAll(ROOT_PATH_TOKEN)) {
-    const token = match[0];
-    const prefix = /^\$\{?[A-Z_]+\}?\//u.exec(token)?.[0] ?? "";
-    if (!DYNAMIC_PATH_CHARACTER.test(token.slice(prefix.length))) continue;
+  for (const token of dynamicPathTokens(content)) {
     found.add(token.length > DYNAMIC_REFERENCE_MAX_LENGTH ? `${token.slice(0, DYNAMIC_REFERENCE_MAX_LENGTH)}…` : token);
   }
   return [...found].sort(compareStrings).slice(0, DYNAMIC_REFERENCE_CAP);
+}
+
+/**
+ * The text that literal names are judged against: quoted roots joined to their
+ * paths, and every computed path blanked out, so `${CLAUDE_PLUGIN_ROOT}/LICENSE*`
+ * or `.../LICENSE${EXT}` is reported only as dynamic and never as a literal
+ * dependency. A separate literal occurrence in the same file still counts.
+ */
+function literalReferenceText(content: string): string {
+  let text = joinQuotedRoots(content);
+  for (const token of dynamicPathTokens(content)) text = text.split(token).join(" ".repeat(token.length));
+  return text;
 }
 
 function packageDirectory(path: string): string {
@@ -227,11 +258,12 @@ export async function captureRuntimeReferences(
     const content = await regularFileText(pluginRoot, pluginPath);
     if (content === undefined) continue;
     const referencing = packagePath(pluginPath);
+    const literal = literalReferenceText(content);
     const referencedPaths: string[] = [];
     const relativePaths: string[] = [];
     for (const path of candidates) {
       if (path === pluginPath) continue;
-      const kind = namesPackageFile(content, referencing, packagePath(path), packagePaths);
+      const kind = namesPackageFile(literal, referencing, packagePath(path), packagePaths);
       if (kind === undefined) continue;
       referencedPaths.push(path);
       if (kind === "relative") relativePaths.push(path);
@@ -239,7 +271,7 @@ export async function captureRuntimeReferences(
     const renamedPaths: Record<string, string> = {};
     for (const [original, imported] of renamed) {
       if (imported === pluginPath) continue;
-      if (namesPackageFile(content, referencing, packagePath(original), packagePaths) === undefined) continue;
+      if (namesPackageFile(literal, referencing, packagePath(original), packagePaths) === undefined) continue;
       referencedPaths.push(original);
       renamedPaths[original] = imported;
     }
