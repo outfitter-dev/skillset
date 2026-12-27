@@ -115,7 +115,7 @@ export function refactorAlternatives(
   const menu = (views: readonly SkillView[]) => views.map(({ menuCharacters, target }) => `${menuCharacters} on ${target}`).join(", ") || "none rendered";
   const selected: SourceRefactorAlternative = {
     costs: context.length === 0
-      ? ["not observed: the change did not render"]
+      ? ["not observed: the change did not compile"]
       : context.map(({ menuCharacters, routeCharacters, target }) =>
           `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after} characters, route ${routeCharacters.before ?? "unreachable"} -> ${routeCharacters.after ?? "unreachable"} characters`
         ),

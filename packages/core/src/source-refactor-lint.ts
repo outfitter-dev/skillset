@@ -31,15 +31,18 @@ type Problem = LintFinding | LintUnrecognized;
  * The same targets are matched first, because some rules report each target on
  * its own. What is left is matched when one side's targets include the other's,
  * as when a skill was over a limit on one target and is now over it on two.
+ * There too, two that say the same come first, so the order of a report does
+ * not decide which finding spread and which one went away.
  */
 export function compareRefactorLint(before: LintReport, after: LintReport): SourceRefactorLint {
   const [old, now] = [before, after].map(({ findings, unrecognized }): readonly Problem[] => [...findings, ...unrecognized]);
   const same = pair(old ?? [], now ?? [], contentOf);
   const near = pair(same.removed, same.added, (problem) => JSON.stringify([subjectOf(problem), targetsOf(problem)]));
-  const spread = pair(near.removed, near.added, subjectOf, (earlier, later) => includesEvery(targetsOf(earlier), targetsOf(later)) || includesEvery(targetsOf(later), targetsOf(earlier)));
+  const said = pair(near.removed, near.added, (problem) => JSON.stringify([subjectOf(problem), problem.message]), overlap);
+  const spread = pair(said.removed, said.added, subjectOf, overlap);
   return {
     added: spread.added,
-    changed: [...near.pairs, ...spread.pairs],
+    changed: [...near.pairs, ...said.pairs, ...spread.pairs],
     incomplete: [...new Set([before, after].flatMap(({ coverage }) => coverage.flatMap(({ ruleId, state }) => (state === "incomplete" ? [ruleId] : []))))].toSorted(),
     removed: spread.removed,
     state: "compared",
@@ -81,6 +84,10 @@ const subjectOf = (problem: Problem): string =>
     : [problem.code, problem.featureId, problem.path]);
 
 const targetsOf = (problem: Problem): readonly string[] => ("ruleId" in problem ? problem.targets ?? [] : []);
+
+/** One side's targets include the other's. */
+const overlap = (earlier: Problem, later: Problem): boolean =>
+  includesEvery(targetsOf(earlier), targetsOf(later)) || includesEvery(targetsOf(later), targetsOf(earlier));
 
 /** No targets means the finding is about the source, so it is not a smaller set of targets. */
 const includesEvery = (all: readonly string[], some: readonly string[]): boolean => some.length > 0 && some.every((target) => all.includes(target));

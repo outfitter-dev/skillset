@@ -142,6 +142,6 @@ describe("source refactor rendered text before and after", () => {
     const plan = await fold({ [WHEEL]: skill("true-wheel", WHEEL_DESCRIPTION, `${WHEEL_BODY}\n\nGrade: {{this.grade}}.`, "grade: fine\n") });
     expect(plan.refusals.map(({ code }) => code)).toEqual(["isolated-compile"]);
     expect(plan.renderedComparisons).toEqual([]);
-    expect(uncompared(plan)).toEqual(["the rendered text of the 2 moved file(s) was not compared before and after, because the changed source did not render"]);
+    expect(uncompared(plan)).toEqual(["the rendered text of the 2 moved file(s) was not compared before and after, because the change did not compile"]);
   });
 });

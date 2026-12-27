@@ -93,14 +93,18 @@ const targetsLabel = (problem: SourceRefactorLintProblem): string =>
 
 function lintLines({ lint }: SourceRefactorPlan): readonly string[] {
   if (lint.state === "unavailable") return [`not compared: ${lint.reason}`];
+  // One rule can be on both lists for one file. The targets then tell the two lines apart.
+  const place = (problem: SourceRefactorLintProblem) => JSON.stringify("ruleId" in problem ? [problem.ruleId, problem.range?.path] : [problem.code, problem.path]);
+  const oneSided = (problem: SourceRefactorLintProblem, others: readonly SourceRefactorLintProblem[]) =>
+    `${problemLine(problem)}${others.some((other) => place(other) === place(problem)) ? targetsLabel(problem) : ""}`;
   const lines = [
-    ...lint.added.map((problem) => `added: ${problemLine(problem)}`),
+    ...lint.added.map((problem) => `added: ${oneSided(problem, lint.removed)}`),
     ...lint.changed.map(({ after, before }) => {
       const [now, earlier] = [after, before].map(targetsLabel);
       const [nowOn, earlierOn] = now === earlier ? ["", ""] : [now, earlier];
       return `changed: ${problemLine(after)}${nowOn}; before: ${before.severity}: ${before.message}${earlierOn}`;
     }),
-    ...lint.removed.map((problem) => `removed: ${problemLine(problem)}`),
+    ...lint.removed.map((problem) => `removed: ${oneSided(problem, lint.added)}`),
   ];
   return [
     ...(lines.length === 0 ? ["no finding is added, changed or removed"] : lines),
@@ -127,7 +131,7 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
       `${target}: ${skill} can no longer be ${loss === "auto-selection" ? "chosen by a model from the menu" : "invoked by name"}`
     )),
     ...(plan.observed ? [] : plan.state === "applied" ? [] : section("context and permissions", [
-      "not observed: the changed source did not render, so no number or grant is reported for it",
+      "not observed: the change did not compile, so no number or grant is reported for it",
     ])),
     ...section("context, in characters as lint facts count them", plan.context.map(({ menuCharacters, routeCharacters, target }) =>
       `${target}: menu ${menuCharacters.before} -> ${menuCharacters.after}; text loaded to reach the moved content ${characters(routeCharacters.before)} -> ${characters(routeCharacters.after)}`

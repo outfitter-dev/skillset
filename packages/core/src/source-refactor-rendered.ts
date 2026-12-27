@@ -18,7 +18,7 @@ const NEWLINE = /\r\n|\r|\n/u;
 const LINK = "\0";
 
 export interface RenderedSides {
-  /** Undefined when the changed source did not render. */
+  /** Undefined when the change did not compile. */
   readonly after: WorkspaceObservation | undefined;
   readonly before: WorkspaceObservation;
 }
@@ -57,7 +57,7 @@ export function compareRenderedDocuments(
   const shown = (path: string): string => display(rootPath, path);
   const changed = sides.after;
   if (changed === undefined) {
-    return { compared: [], refusals: [], tasks: [`the rendered text of the ${endpoints.files.length} moved file(s) was not compared before and after, because the changed source did not render`] };
+    return { compared: [], refusals: [], tasks: [`the rendered text of the ${endpoints.files.length} moved file(s) was not compared before and after, because the change did not compile`] };
   }
   const compared: SourceRefactorComparison[] = [];
   const refusals: SourceRefactorRefusal[] = [];

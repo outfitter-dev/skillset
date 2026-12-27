@@ -208,7 +208,7 @@ rules:
     expect(output).not.toContain("\u001B");
   });
 
-  test("permissions and context print what was observed and no stand-in: no \"none\", and nothing for a change that did not render", async () => {
+  test("permissions and context print what was observed and no stand-in: no \"none\", and nothing for a change that did not compile", async () => {
     const root = await workshop();
     const ready = await text(request(root));
     expect(ready).toContain("  permissions:\n    claude: only a person can invoke it no -> no\n");
@@ -219,7 +219,7 @@ rules:
     await writeFile(agent, "---\nname: mechanic\ndescription: Fix bikes.\nskills: [true-wheel]\n---\n\nFix.\n");
     await buildSkillset(root);
     const refused = await text(request(root));
-    expect(refused).toContain("  context and permissions:\n    not observed: the changed source did not render, so no number or grant is reported for it\n");
+    expect(refused).toContain("  context and permissions:\n    not observed: the change did not compile, so no number or grant is reported for it\n");
     expect(refused).not.toContain("  permissions:\n");
     expect(refused).not.toContain("context, in characters");
     expect(refused).toContain("isolated-compile:");

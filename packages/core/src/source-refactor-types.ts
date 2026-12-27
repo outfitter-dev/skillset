@@ -209,7 +209,7 @@ export interface SourceRefactorPlan {
   readonly lint: SourceRefactorLint;
   readonly mapping: readonly SourceRefactorMapping[];
   /**
-   * Whether the changed source rendered. When it did not, `context` and
+   * Whether the change compiled. When it did not, `context` and
    * `permissions` are empty: no number or grant is reported that was not
    * observed.
    */
@@ -221,7 +221,7 @@ export interface SourceRefactorPlan {
   readonly rationale: readonly string[];
   readonly refusals: readonly SourceRefactorRefusal[];
   readonly removeEmptyParents: true;
-  /** Each moved file and output whose rendered text was compared before and after. Empty when the changed source did not render. */
+  /** Each moved file and output whose rendered text was compared before and after. Empty when the change did not compile. */
   readonly renderedComparisons: readonly SourceRefactorComparison[];
   readonly replay: SourceRefactorReplay;
   /** The identity of each file the plan moves. The write checks it again on the file it has secured, before the file lands. */

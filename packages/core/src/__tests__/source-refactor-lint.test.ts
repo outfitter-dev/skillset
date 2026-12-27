@@ -117,6 +117,21 @@ describe("matching findings before and after", () => {
     expect(compared(compareRefactorLint(on(["claude", "codex"]), on(["codex"]))).changed).toHaveLength(1);
   });
 
+  test("of two findings that could have spread, the one that says the same did, in any order", async () => {
+    const { on } = await reported();
+    const say = (report: ReturnType<typeof on>, ...messages: readonly string[]) => ({
+      ...report,
+      findings: report.findings.map((finding, index) => ({ ...finding, message: messages[index] ?? finding.message })),
+    });
+    const after = say(on(["claude", "codex"]), "two");
+    for (const before of [say(on(["claude"], ["codex"]), "one", "two"), say(on(["codex"], ["claude"]), "two", "one")]) {
+      const lint = compared(compareRefactorLint(before, after));
+      expect(lint.changed.map(({ before: { message } }) => message)).toEqual(["two"]);
+      expect(lint.removed.map(({ message }) => message)).toEqual(["one"]);
+      expect(lint.added).toEqual([]);
+    }
+  });
+
   test("findings that a rule reports for each target stay apart", async () => {
     const { on } = await reported();
     const other = compared(compareRefactorLint(on(["codex"]), on(["claude"])));
