@@ -1,3 +1,4 @@
+import { quoteShellArgument } from "./shell-argument";
 import { relative } from "node:path";
 
 import {
@@ -78,7 +79,7 @@ export async function proposeRuleBodies(input: {
   const prefix = managedPrefix(expectedText);
   if (!editedText.startsWith(prefix)) {
     return refuse("The generated header line was changed; it is managed by Skillset.", [
-      `Run \`skillset reconcile ${generatedPath} --use source --yes\` to restore the generated output.`,
+      `Run \`skillset reconcile ${quoteShellArgument(generatedPath)} --use source --yes\` to restore the generated output.`,
     ]);
   }
   const sources = new Set(contributors.map(({ sourcePath }) => sourcePath));

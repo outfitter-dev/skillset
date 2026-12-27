@@ -4,9 +4,9 @@ import type { ChangeCheckReport, PendingChangeEntry } from "../change-entries";
 import {
   classifyRecoveryGuidance,
   mechanicalFixEligibility,
-  quoteShellArgument,
   type RecoveryGuidanceInput,
 } from "../recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import type { ProviderFormatUpdateReport } from "../provider-format-updates";
 
 const EMPTY_DRIFT = { added: [], changed: [], missing: [], removed: [] };

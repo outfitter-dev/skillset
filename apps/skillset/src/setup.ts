@@ -32,7 +32,7 @@ import {
   type PluginAdoptionDiagnostic,
   type PluginAdoptionRelation,
 } from "./plugin-adoption";
-import { quoteShellArgument } from "./recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import {
   hasAgentPluginManifest,
   inspectAgentPluginImport,

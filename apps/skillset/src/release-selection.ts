@@ -5,7 +5,7 @@ import {
   sourceUnitDisplays,
 } from "@skillset/core/internal/source-unit-selector";
 
-import { quoteShellArgument } from "./recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import type {
   ChangeBump,
   ChangeCheckIssue,

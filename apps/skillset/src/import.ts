@@ -90,7 +90,7 @@ import {
 } from "./plugin-manifest-authority";
 import { CliUsageError } from "./cli-output";
 import type { ImportKind, ImportProvider } from "./source-arg-values";
-import { quoteShellArgument } from "./recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import {
   agentPluginIdentityWarnings,
   agentPluginSourceMetadata,

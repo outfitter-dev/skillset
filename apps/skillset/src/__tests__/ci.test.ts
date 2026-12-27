@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { parseYamlRecord } from "@skillset/core/internal/yaml";
 import { buildSkillset, checkSkillsetSourceReadiness, classifySkillsetOutputState, createOperationalPathContext, resolveOperationalPath } from "@skillset/core";
 import { CI_REPORT_MARKER, CI_WORKFLOW_PATH, ciSkillset, renderCiReportMarkdown, renderCiWorkflow } from "../ci";
+import { renderReverseReportMarkdown } from "../check-reverse";
 import { reconcileManagedPath } from "../reconcile";
 import { createSkillset, initSkillset } from "../setup";
 import {
@@ -1234,6 +1235,17 @@ describe("SET-578: check --reverse", () => {
     expect(run("--ci").stderr).toContain("only combines with --report, --json, and --root");
     expect(await status()).toBe(before);
   });
+});
+
+test("SET-578: the reverse report quotes a path a shell would split", () => {
+  const generatedPath = "docs notes/AGENTS.md";
+  const markdown = renderReverseReportMarkdown({
+    drift: { added: [], changed: [generatedPath], missing: [], removed: [] },
+    mode: "reverse",
+    ok: false,
+    sourceSuggestions: [{ entries: [], generatedPath, message: "", nextSteps: [], patch: "+ edit\n", sourcePath: "rule.md", status: "suggestible", wouldWrite: true, wrote: false }],
+  });
+  expect(markdown).toContain("skillset reconcile 'docs notes/AGENTS.md' --use output --yes");
 });
 
 test("SET-578: a --fix report leaves the source patch to check --reverse", async () => {

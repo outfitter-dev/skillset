@@ -1,3 +1,4 @@
+import { quoteShellArgument } from "./shell-argument";
 import { createProjectCopyPlan, projectUseStatusEntries } from "./project-copy-plan";
 import { readFile } from "./workspace-fs";
 import { join, resolve, relative } from "node:path";
@@ -601,7 +602,7 @@ export async function suggestSource(
         : "The lock does not show whether the source has changed since this output was built, so moving the output back could undo newer source.",
       [
         `Make the edit in \`${sourcePath}\` by hand if you want to keep it.`,
-        `Then run \`skillset reconcile ${generatedPath} --use source --yes\` to build the output from current source.`,
+        `Then run \`skillset reconcile ${quoteShellArgument(generatedPath)} --use source --yes\` to build the output from current source.`,
       ],
       sourcePath
     );
@@ -630,7 +631,7 @@ export async function suggestSource(
         named.length === 0
           ? "Move intentional metadata changes to adaptive or provider-specific source."
           : `Edit ${named} in \`${sourcePath}\`, then rebuild.`,
-        `Run \`skillset reconcile ${generatedPath} --use source --yes\` to restore the generated output.`,
+        `Run \`skillset reconcile ${quoteShellArgument(generatedPath)} --use source --yes\` to restore the generated output.`,
       ],
       sourcePath
     );
@@ -742,7 +743,7 @@ export async function suggestSource(
       : "Generated Markdown body can be moved back to the source file.",
     nextSteps: write
       ? ["Run `skillset build --yes` to refresh generated output.", "Run `skillset change add` or `skillset change check` if the source edit needs change coverage."]
-      : [`Review the body change, then run \`skillset reconcile ${generatedPath} --use output --yes\`.`],
+      : [`Review the body change, then run \`skillset reconcile ${quoteShellArgument(generatedPath)} --use output --yes\`.`],
     patch: writes.map(({ after, before, sourcePath: path }) => unifiedDiff(path, before, after)).join(""),
     sourcePath: several || firstWrite === undefined ? sourcePath : firstWrite.sourcePath,
     ...(several ? { sourcePaths: writes.map((source) => source.sourcePath) } : {}),

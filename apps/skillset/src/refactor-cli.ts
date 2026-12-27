@@ -4,7 +4,7 @@ import type { SkillsetCliChange, SkillsetCliDiagnostic } from "@skillset/schema"
 
 import { printCliJsonData } from "./cli-output";
 import { printableLine } from "./printable";
-import { quoteShellArgument } from "./recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 
 export interface RefactorCommandRequest {
   readonly description?: string;

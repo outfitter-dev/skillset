@@ -1,5 +1,6 @@
 import type { SkillsetDiff } from "@skillset/core";
 import type { SourceSuggestionReport } from "@skillset/core/internal/authoring";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import type { SkillsetOptions } from "@skillset/core/internal/types";
 
 import { ciSkillset, fencedBlock, hasDrift } from "./ci";
@@ -69,7 +70,7 @@ function describe(report: ReverseCheckReport): readonly {
     if (suggestion?.patch !== undefined) {
       const files = suggestion.sourcePaths ?? [suggestion.sourcePath ?? "its source"];
       return {
-        detail: `apply this patch to ${files.map((file) => `\`${file}\``).join(" and ")}, or run \`skillset reconcile ${path} --use output --yes\`.`,
+        detail: `apply this patch to ${files.map((file) => `\`${file}\``).join(" and ")}, or run \`skillset reconcile ${quoteShellArgument(path)} --use output --yes\`.`,
         patch: suggestion.patch,
         path,
       };

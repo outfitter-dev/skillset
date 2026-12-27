@@ -5,7 +5,7 @@ import { validateCliResult } from "@skillset/schema";
 import { buildSkillsetResult, gitSafeEnv } from "@skillset/core";
 import { createTestFixtureRoot } from "../../../../scripts/test-helpers/fixture-root";
 import { createTestGitFixtureRoot, initializeTestGitRepository } from "../../../../scripts/test-helpers/git-remote";
-import { quoteShellArgument } from "../recovery-guidance";
+import { quoteShellArgument } from "@skillset/core/internal/shell-argument";
 import { SKILLSET_SOURCE_ENTRYPOINT, skillsetCliArgv } from "../../../../scripts/test-helpers/skillset-cli";
 
 const cli = SKILLSET_SOURCE_ENTRYPOINT;
