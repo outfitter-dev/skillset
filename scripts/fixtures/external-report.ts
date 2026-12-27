@@ -8,6 +8,7 @@ import {
   type StoredReportBundle,
 } from "@skillset/core/internal/report-store";
 import type {
+  SkillsetAdoptionBehaviorCounts,
   SkillsetExternalFixturePhase,
   SkillsetExternalFixtureReportPayload,
   SkillsetExternalFixtureReportWorkspace,
@@ -79,7 +80,8 @@ export async function writeExternalRunReport(
   const markdown = renderExternalEvidenceMarkdown(
     evidence,
     countOriginalOnly(report),
-    countDifferent(report)
+    countDifferent(report),
+    report.summary.behavior
   );
   await mkdir(reportDir, { recursive: true });
   await writeFile(join(reportDir, "report.md"), markdown);
@@ -272,7 +274,7 @@ function renderExternalEvidenceMarkdown(evidence: {
   readonly phases: SkillsetExternalFixtureReportPayload["phases"];
   readonly pipelinePassed: boolean;
   readonly summaries: SkillsetExternalFixtureReportPayload["summaries"];
-}, originalOnly: OriginalOnlyCounts, different: Readonly<Record<DifferenceClass, number>>): string {
+}, originalOnly: OriginalOnlyCounts, different: Readonly<Record<DifferenceClass, number>>, behavior: SkillsetAdoptionBehaviorCounts): string {
   const lines = [
     `# External fixture evidence: ${evidence.fixture.name}`,
     "",
@@ -293,6 +295,7 @@ function renderExternalEvidenceMarkdown(evidence: {
     `- survey candidates: ${evidence.summaries.surveyCandidates}`,
     `- imported units: ${evidence.summaries.importedUnits}`,
     `- migration flags: ${evidence.summaries.migrationFlags}`,
+    `- adoption behavior: ${behavior.normalized} normalized, ${behavior.preserved} preserved, ${behavior.lost} lost, ${behavior.unsupported} unsupported, ${behavior.review} needs a decision`,
     `- comparison differences: ${evidence.summaries.comparisonDifferences}`,
     `- different files: ${formatDifferenceCounts(different)}`,
     `- original-only files: ${originalOnly.missingDependencies} still referenced, ${originalOnly.unexplained} unexplained, ${originalOnly.repositoryOnly} repository-only`,
