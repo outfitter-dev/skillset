@@ -30,7 +30,7 @@ export const DIFFERENCE_CLASSES: readonly DifferenceClass[] = [
 ];
 
 const MARKDOWN_EXTENSIONS = [".md", ".mdx", ".markdown"];
-const FRONTMATTER = /^---\n[\s\S]*?\n---(?:\n|$)/u;
+const FRONTMATTER = /^---\n(?:[^\n]*\n)*?---(?:\n|$)/u;
 
 /** Classify each different path; paths keep their input order. */
 export async function classifyDifferences(

@@ -28,6 +28,10 @@ test("a Markdown file whose body is unchanged is frontmatter-only", () => {
   expect(classifyContent("skills/demo/SKILL.md", bytes(original), bytes(generated))).toBe("frontmatter-only");
 });
 
+test("an empty frontmatter block rewritten as {} is frontmatter-only", () => {
+  expect(classifyContent("commands/x.md", bytes("---\n---\n\nDo x.\n"), bytes("---\n{}\n---\n\nDo x.\n"))).toBe("frontmatter-only");
+});
+
 test("a changed Markdown body is content, even when frontmatter also changed", () => {
   const original = "---\nname: demo\n---\nFollow @alice.\n";
   const generated = "---\nname: demo\ndescription: x\n---\nFollow $alice.\n";
