@@ -1,6 +1,7 @@
 import { captureMcpDependencyCandidates, type McpDependencySource } from "@skillset/core/internal/adoption-mcp-dependencies";
 import { captureRuntimeReferences, packagePath, type RuntimeReferenceSource } from "@skillset/core/internal/adoption-runtime-references";
 import { captureManifestScope, type ManifestScopeSource } from "@skillset/core/internal/adoption-manifest-scope";
+import { normalizeNativePluginAgents } from "./import-native-agents";
 import { normalizeNativePluginLicense } from "./import-native-license";
 import { incompatibleAgentSkillsMetadataKeys } from "@skillset/core/internal/agent-skills-metadata";
 import { captureManifestIdentityCandidates, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
@@ -1786,6 +1787,7 @@ async function writeImportedPluginConfig(
 ): Promise<ImportedPluginConfig> {
   const nativeManifests = await readNativePluginManifests(targetPath);
   const licenseNormalizations = await normalizeNativePluginLicense({ ...input, stagingPath: targetPath, configDestination, manifests: nativeManifests });
+  const agentNormalizations = await normalizeNativePluginAgents({ sourcePath: input.sourcePath, stagingPath: targetPath, configDestination, copiedFiles: input.copiedFiles, manifests: nativeManifests });
   // `author` is source-owned, so it is stripped from provider overrides. A
   // value Skillset cannot read has no canonical form to lift, and another
   // provider's readable author would quietly stand in for it. Those providers
@@ -1911,6 +1913,7 @@ async function writeImportedPluginConfig(
   const normalizations: readonly ImportNormalization[] = [
       ...(keywordBoundary === undefined ? [] : manifestNormalizationObservations("cursor", [{ code: "manifest.metadata", source: "/keywords", destination: "/cursor/manifest/keywords" }], configDestination)),
       ...licenseNormalizations,
+      ...agentNormalizations,
       ...metadataNormalizations,
       ...importedListingResult.normalizations,
       ...[...nativeManifests.entries()].flatMap(([provider, manifest]) => manifestIdentityObservations(
