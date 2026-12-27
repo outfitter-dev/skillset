@@ -299,7 +299,7 @@ function isSharedPluginRootManifestPath(path: string): boolean {
   const parts = path.split("/");
   return parts.some(
     (segment, index) =>
-      segment === "plugins" &&
+      segment === DEFAULT_PLUGIN_OUTPUT_ROOT &&
       parts[index + 1] !== undefined &&
       parts[index + 2] === "plugin.json" &&
       index + 3 === parts.length

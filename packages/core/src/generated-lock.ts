@@ -7,6 +7,7 @@ import {
 
 import { hasValidLockProvenance, usesPerEntryProvenance } from "./lock-provenance";
 import { sharedProviderTargets } from "./output-plan";
+import { DEFAULT_PLUGIN_OUTPUT_ROOT } from "./plugin-output";
 import { isSlug } from "./path";
 import {
   parseRenderResult,
@@ -182,7 +183,7 @@ export function parseGeneratedLock(
     parseGeneratedLockItem(item, schemaVersion, `${label}.items[${index}]`)
   );
   if (schemaVersion === 6) {
-    if (target !== "workspace" || outputRoot !== "plugins") {
+    if (target !== "workspace" || outputRoot !== DEFAULT_PLUGIN_OUTPUT_ROOT) {
       throw invalidLock(label, "schema v6 is limited to the shared plugin lock");
     }
     validateProviderBundles(items, selectedTargets, label);
