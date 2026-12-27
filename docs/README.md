@@ -51,6 +51,7 @@ These pages cover common author and maintainer workflows:
 - [Design an Agent Capability](guides/capability-design.md) helps choose the smallest artifact, write selection cues, and assess provider boundaries.
 - [Build Your First Skill](start/quickstart.md) walks through the current first-author scaffold and build.
 - [Import Existing Work](guides/importing.md) separates whole-repository adoption from one explicit source import.
+- [Adopt Lint Rules](guides/lint-adoption.md) goes from a first rule to a shared preset, a CI check, and a verified refactor.
 - [Development Loop](guides/development-loop.md) covers preview, write, watch, reconciliation, and recovery.
 - [Interactive CLI](reference/features/interactive-cli.md) defines prompt eligibility and controlled-terminal behavior.
 - [Package ownership](development/package-ownership.md) explains the compiler package boundaries used by maintainers.

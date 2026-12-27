@@ -23,6 +23,8 @@ overrides:
 
 A policy is data. Skillset doesn't run, download, or install anything to read one, or to read a [package](#packages) it declares. It doesn't read TypeScript or JavaScript policies, or the `.yml` spelling, and says so when it finds one at the root.
 
+To go from a first rule to a shared policy step by step, follow [Adopt Lint Rules](../guides/lint-adoption.md). This page is the reference.
+
 ## Rules
 
 Each rule takes a severity, `off`, `warning`, or `error`, or a mapping:
