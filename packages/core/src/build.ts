@@ -477,7 +477,7 @@ export interface SkillsetBuildAuthorityHooks {
 /** Both sides of one output-wins edit must still match at build commit. */
 interface ReconciliationInputs {
   readonly generated: { readonly path: string; readonly content: string };
-  readonly source: { readonly path: string; readonly content: string };
+  readonly sources: readonly { readonly path: string; readonly content: string }[];
 }
 
 export async function buildSkillsetResultWithAuthority(
@@ -2305,7 +2305,7 @@ async function applyRenderedFileTransaction(
       : []),
   ];
   if (reconciliation !== undefined) {
-    readOnlyInputs.push(reconciliation.source);
+    readOnlyInputs.push(...reconciliation.sources);
     if (selectedWrite === undefined) readOnlyInputs.push(reconciliation.generated);
   }
   if (writes.length === 0 && staleManagedPaths.length === 0 && configWrite.length === 0 && reconciliation === undefined) {

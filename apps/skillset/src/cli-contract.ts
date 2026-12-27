@@ -298,6 +298,11 @@ export const CLI_FLAGS = {
       "Write an additional command-owned report artifact without changing source truth.",
     value: "value",
   },
+  "--reverse": {
+    family: "mode",
+    meaning: "Show which source files the edits in generated output belong in, as patches, without writing anything.",
+    value: "boolean",
+  },
   "--reviewed": {
     family: "mutation",
     meaning: "Give the digest that a preview printed, so a write happens only if nothing reviewed has changed.",
@@ -444,6 +449,7 @@ export const CLI_ROUTE_FLAGS = {
     "--json",
     "--only",
     "--report",
+    "--reverse",
     "--root",
     "--since",
     "--write",

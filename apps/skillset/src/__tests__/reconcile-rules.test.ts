@@ -62,38 +62,50 @@ for (const [label, generatedPath, sourcePath] of [
   });
 }
 
-test("SET-566: the root AGENTS.md front page maps to RULES.md and its sections are refused", async () => {
-  const { edit, read, root } = await authoringFixture();
-  const generated = await read("AGENTS.md");
-  expect(generated).toContain('source=".skillset/rules/testing.md"');
+test("SET-566: the root AGENTS.md front page maps to RULES.md", async () => {
+  const { edit, root } = await authoringFixture();
   await edit("AGENTS.md", (content) => content.replace("Keep source ownership explicit.", "Keep source ownership clear."));
   const front = await reconcileManagedPath(root, "AGENTS.md");
   expect(front.outputResolution.patch).toContain("+++ b/.skillset/RULES.md\n");
   expect(front.outputResolution.patch).toContain("-Keep source ownership explicit.\n+Keep source ownership clear.\n");
-
-  for (const change of [
-    (content: string) => content.replace("Run focused tests first.", "Run every test."),
-    append("After the last section."),
-  ]) {
-    await writeFile(join(root, "AGENTS.md"), change(generated));
-    const refused = await reconcileManagedPath(root, "AGENTS.md");
-    expect(refused.outputResolution.status).toBe("refused");
-    expect(refused.outputResolution.message).toContain("SET-578");
-    expect(refused.outputResolution.patch).toBeUndefined();
-  }
 });
 
-test("SET-566: an AGENTS.md built from several rules is refused by name, and so is a lone section", async () => {
-  const { edit, root } = await authoringFixture();
-  await edit("engineering/AGENTS.md", append("Extra."));
-  const several = await reconcileManagedPath(root, "engineering/AGENTS.md");
-  expect(several.outputResolution.message).toContain("SET-578");
-  expect(several.outputResolution.message).not.toContain("Markdown");
+test("SET-578: edits to the front page and a section apply as one patch", async () => {
+  const { edit, read, root } = await authoringFixture();
+  await edit("AGENTS.md", (content) => content
+    .replace("Keep source ownership explicit.", "Keep source ownership clear.")
+    .replace("Run focused tests first.", "Run every test."));
+  const preview = await reconcileManagedPath(root, "AGENTS.md");
+  expect(preview.outputResolution.sourcePaths).toEqual([".skillset/RULES.md", ".skillset/rules/testing.md"]);
+  expect(renderReconcileReport(preview)).toContain("  source: .skillset/RULES.md, .skillset/rules/testing.md\n");
 
-  const lone = await authoringFixture();
-  await lone.edit("docs/AGENTS.md", (content) => content.replace("Keep documentation concrete.", "Keep it short."));
-  const wrapped = await reconcileManagedPath(lone.root, "docs/AGENTS.md");
-  expect(wrapped.outputResolution.message).toContain("SET-578");
+  const applied = await reconcileManagedPath(root, "AGENTS.md", { choice: "output", write: true });
+  expect(applied.outputResolution.patch).toBe(preview.outputResolution.patch ?? "");
+  expect(await read(".skillset/RULES.md")).toContain("Keep source ownership clear.");
+  expect(await read(".skillset/rules/testing.md")).toContain("Run every test.");
+  expect(await read(".claude/rules/testing.md")).toContain("Run every test.");
+  expect((await diffSkillsetResult(root)).data).toEqual({ added: [], changed: [], missing: [], removed: [] });
+});
+
+test("SET-578: a failed rebuild takes back every source it wrote", async () => {
+  const { edit, read, root } = await authoringFixture();
+  const before = [await read(".skillset/RULES.md"), await read(".skillset/rules/testing.md")];
+  await edit("AGENTS.md", (content) => content
+    .replace("Keep source ownership explicit.", "Keep source ownership clear.")
+    .replace("Run focused tests first.", "Run every test."));
+  await expect(reconcileManagedPath(root, "AGENTS.md", {
+    choice: "output",
+    testHooks: { afterSourceWrite: () => { throw new Error("stop here"); } },
+    write: true,
+  })).rejects.toThrow("stop here");
+  expect([await read(".skillset/RULES.md"), await read(".skillset/rules/testing.md")]).toEqual(before);
+});
+
+test("SET-578: a lone wrapped section leads back to its rule", async () => {
+  const { edit, root } = await authoringFixture();
+  await edit("docs/AGENTS.md", (content) => content.replace("Keep documentation concrete.", "Keep it short."));
+  const report = await reconcileManagedPath(root, "docs/AGENTS.md");
+  expect(report.outputResolution.patch).toContain("+++ b/.skillset/rules/docs/writing.md\n");
 });
 
 test("SET-566: edits to derived frontmatter name the authored field and write nothing", async () => {

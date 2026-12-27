@@ -48,7 +48,8 @@ import { renderBuildGraph } from "./render";
 import { claudeMarketplaceSourcePlugins } from "./render-marketplaces";
 import { loadBuildGraph } from "./resolver";
 import { authoredFieldsForEdit, type AuthoredField, type ReverseFieldShape } from "./reverse-field-map";
-import { proposeRuleBody, proposeSkillBody, resolveRuleSource, trimBlankEdges } from "./rule-source-suggestion";
+import { trimBlankEdges } from "./instruction-sections";
+import { proposeRuleBodies, proposeSkillBody, resolveRuleContributors } from "./rule-source-suggestion";
 import { updateMarkdownSourceDocument, withLineEndings } from "./source-document";
 import { readEffectiveToolsPolicy } from "./skill-policy";
 import { targetNames, targetRecord } from "./targets";
@@ -154,9 +155,11 @@ export interface SourceSuggestionReport {
   readonly lockPath?: string;
   readonly message: string;
   readonly nextSteps: readonly string[];
-  /** Unified diff of the authored file that output resolution writes. */
+  /** Unified diff of the authored files that output resolution writes. */
   readonly patch?: string;
   readonly sourcePath?: string;
+  /** Every authored file in the patch, when one generated file leads back to several. */
+  readonly sourcePaths?: readonly string[];
   readonly status: SourceSuggestionStatus;
   readonly wouldWrite: boolean;
   readonly wrote: boolean;
@@ -172,10 +175,12 @@ export interface SourceSuggestionOptions extends SkillsetOptions {
 }
 
 export interface SourceSuggestionWriteReceipt {
-  readonly after: string;
-  readonly before: string;
   readonly generated: { readonly content: string; readonly path: string };
-  readonly path: string;
+  readonly sources: readonly {
+    readonly after: string;
+    readonly before: string;
+    readonly path: string;
+  }[];
 }
 
 /**
@@ -515,30 +520,26 @@ export async function suggestSource(
   }
 
   const graph = await loadBuildGraph(rootPath, options);
-  const ruleSource = shape === "skill"
+  const contributors = shape === "skill"
     ? undefined
-    : await resolveRuleSource(graph, generatedPath, normalizeRepoPath(rootPath, lockSourcePath));
-  if (ruleSource !== undefined && "refusal" in ruleSource) {
-    return refusedSourceSuggestion(
-      generatedPath,
-      explanation.entries,
-      ruleSource.refusal.message,
-      ruleSource.refusal.nextSteps,
-      lockSourcePath
-    );
+    : await resolveRuleContributors(graph, generatedPath, normalizeRepoPath(rootPath, lockSourcePath));
+  if (contributors?.length === 0) {
+    return refusedSourceSuggestion(generatedPath, explanation.entries, `No current rule under ${lockSourcePath} writes this file.`, [
+      "Run `skillset build --yes` to refresh generated output from source.",
+    ], lockSourcePath);
   }
-  const sourcePath = ruleSource?.sourcePath ?? lockSourcePath;
-  if (!sourcePath.endsWith(".md")) {
+  // A file built from several rules has no single authored owner; its section
+  // tags name one for each part.
+  const singleSource = contributors === undefined || contributors.length === 1;
+  const sourcePath = singleSource ? contributors?.[0]?.sourcePath ?? lockSourcePath : lockSourcePath;
+  if (singleSource && !sourcePath.endsWith(".md")) {
     return refusedSourceSuggestion(generatedPath, explanation.entries, "Only Markdown source files accept edits from generated output.", [
       "Update the adaptive source manually, then run `skillset build --yes`.",
     ], sourcePath);
   }
 
-  const sourceAbsolute = resolve(rootPath, sourcePath);
   const generatedAbsolute = resolve(rootPath, generatedPath);
-  const preparedSource = await prepareRepositoryMutationPath(rootPath, sourceAbsolute, {
-    createParents: false,
-  });
+  const singleDocument = singleSource ? await readSourceDocument(rootPath, sourcePath) : undefined;
   const preparedGenerated = await prepareRepositoryMutationPath(rootPath, generatedAbsolute, {
     createParents: false,
   });
@@ -607,16 +608,15 @@ export async function suggestSource(
   }
   const expectedGeneratedSource = textDecoder.decode(expectedGenerated.content);
   const expectedParts = parseMarkdown(expectedGeneratedSource, `${generatedPath} expected render`);
-  const sourceDocument = await readFile(preparedSource.path, "utf8");
   if (
     normalizedMarkdownFrontmatterBlock(generatedSource) !==
       normalizedMarkdownFrontmatterBlock(expectedGeneratedSource)
   ) {
-    const authoredFields = authoredFieldsForEdit({
+    const authoredFields = singleDocument === undefined ? [] : authoredFieldsForEdit({
       edited: readableFrontmatter(generatedSource, generatedPath) ?? expectedParts.frontmatter,
       expected: expectedParts.frontmatter,
       shape,
-      sourceFrontmatter: readableFrontmatter(sourceDocument, sourcePath) ?? {},
+      sourceFrontmatter: readableFrontmatter(singleDocument.content, sourcePath) ?? {},
       sourcePath,
     });
     const named = authoredFields.map((field) => `\`${field.key}:\``).join(" and ");
@@ -636,54 +636,76 @@ export async function suggestSource(
     );
     return authoredFields.length === 0 ? refusal : { ...refusal, authoredFields };
   }
-  const annotatedSkill = (graph.discoveredSkills ?? []).find((skill) => skill.sourcePath === sourceAbsolute);
-  if (annotatedSkill?.semanticSourceContent !== undefined || ruleSource?.rule.bodySourceLines !== undefined) {
-    return refusedSourceSuggestion(generatedPath, explanation.entries,
-      "Source contains migration anchors; replacing its body from generated output would discard review locators.",
-      ["Edit the authored source and its migration records together, then rebuild the generated output."], sourcePath);
-  }
   // Native root guidance is literal Markdown, even where it looks like frontmatter.
-  const literalSource = graph.nativeRootRuleSource !== undefined && ruleSource?.rule.rootFrontPage === true;
-  const sourceBody = literalSource ? sourceDocument : parseMarkdown(sourceDocument, sourcePath).body;
-  const proposal = ruleSource === undefined
-    ? await proposeSkillBody({
-        edited: parseMarkdown(generatedSource, generatedPath).body,
-        expected: expectedParts.body,
-        render: (body) => renderSkillWithBody(graph, sourceAbsolute, body, generatedPath, options),
-        sourceBody,
-      })
-    : await proposeRuleBody({
-        edited: generatedSource,
-        expected: expectedGeneratedSource,
+  const literalPath = graph.nativeRootRuleSource === undefined
+    ? undefined
+    : contributors?.find(({ rule }) => rule.rootFrontPage)?.sourcePath;
+  const documents = new Map<string, SourceDocument>();
+  if (singleDocument !== undefined) documents.set(sourcePath, singleDocument);
+  const readBody = async (path: string): Promise<string> => {
+    const document = documents.get(path) ?? await readSourceDocument(rootPath, path);
+    documents.set(path, document);
+    return path === literalPath ? document.content : parseMarkdown(document.content, path).body;
+  };
+  let edits: readonly { readonly body: string; readonly sourcePath: string }[];
+  if (contributors === undefined) {
+    const sourceAbsolute = resolve(rootPath, sourcePath);
+    const annotatedSkill = (graph.discoveredSkills ?? []).find((skill) => skill.sourcePath === sourceAbsolute);
+    if (annotatedSkill?.semanticSourceContent !== undefined) {
+      return refusedSourceSuggestion(generatedPath, explanation.entries,
+        "Source contains migration anchors; replacing its body from generated output would discard review locators.",
+        ["Edit the authored source and its migration records together, then rebuild the generated output."], sourcePath);
+    }
+    const proposal = await proposeSkillBody({
+      edited: parseMarkdown(generatedSource, generatedPath).body,
+      expected: expectedParts.body,
+      render: (body) => renderSkillWithBody(graph, sourceAbsolute, body, generatedPath, options),
+      sourceBody: await readBody(sourcePath),
+    });
+    if ("refusal" in proposal) {
+      const { message, nextSteps } = proposal.refusal;
+      return refusedSourceSuggestion(generatedPath, explanation.entries, message, nextSteps, sourcePath);
+    }
+    edits = [{ body: proposal.body, sourcePath }];
+  } else {
+    const proposal = await proposeRuleBodies({
+      contributors,
+      edited: generatedSource,
+      expected: expectedGeneratedSource,
+      generatedPath,
+      graph,
+      readSourceBody: (contributor) => readBody(contributor.sourcePath),
+    });
+    if ("refusal" in proposal) {
+      const { authoredFields, message, nextSteps } = proposal.refusal;
+      return {
+        ...refusedSourceSuggestion(generatedPath, explanation.entries, message, nextSteps, sourcePath),
+        ...(authoredFields === undefined ? {} : { authoredFields }),
+      };
+    }
+    edits = proposal.edits;
+  }
+  const writes: { after: string; before: string; path: string; sourcePath: string }[] = [];
+  for (const edit of edits) {
+    const document = documents.get(edit.sourcePath);
+    if (document === undefined) continue;
+    const after = edit.sourcePath === literalPath
+      ? replaceLiteralSource(document.content, edit.body)
+      : replaceSourceBody(document.content, edit.sourcePath, edit.body);
+    if (after === undefined) {
+      return refusedSourceSuggestion(
         generatedPath,
-        graph,
-        rule: ruleSource.rule,
-        sections: ruleSource.sections,
-        sourceBody,
-      });
-  if ("refusal" in proposal) {
-    return refusedSourceSuggestion(
-      generatedPath,
-      explanation.entries,
-      proposal.refusal.message,
-      proposal.refusal.nextSteps,
-      sourcePath
-    );
+        explanation.entries,
+        `The edited body would be read as frontmatter in \`${edit.sourcePath}\`, because it starts with a \`---\` line.`,
+        ["Start the body with other text, or make that change in the authored source."],
+        sourcePath
+      );
+    }
+    if (after === document.content) continue;
+    writes.push({ after, before: document.content, path: document.path, sourcePath: edit.sourcePath });
   }
-  const nextSourceDocument = literalSource
-    ? replaceLiteralSource(sourceDocument, proposal.body)
-    : replaceSourceBody(sourceDocument, sourcePath, proposal.body);
-  if (nextSourceDocument === undefined) {
-    return refusedSourceSuggestion(
-      generatedPath,
-      explanation.entries,
-      `The edited body would be read as frontmatter in \`${sourcePath}\`, because it starts with a \`---\` line.`,
-      ["Start the body with other text, or make that change in the authored source."],
-      sourcePath
-    );
-  }
-  if (sourceBody === proposal.body || nextSourceDocument === sourceDocument) {
-    const lockPath = lockPathForEntry(primaryEntry);
+  const lockPath = lockPathForEntry(primaryEntry);
+  if (writes.length === 0) {
     return {
       entries: explanation.entries,
       generatedPath,
@@ -700,37 +722,47 @@ export async function suggestSource(
   if (write) {
     await applyWorkspaceTransaction(rootPath, {
       readOnlyInputs: [{ content: generatedSource, path: preparedGenerated.path }],
-      writes: [{
-        content: nextSourceDocument,
-        expectedContent: sourceDocument,
-        path: preparedSource.path,
-      }],
+      writes: writes.map(({ after, before, path }) => ({ content: after, expectedContent: before, path })),
     }, options.transactionOptions);
     options.onSourceWrite?.({
-      after: nextSourceDocument,
-      before: sourceDocument,
       generated: { content: generatedSource, path: preparedGenerated.path },
-      path: preparedSource.path,
+      sources: writes.map(({ after, before, path }) => ({ after, before, path })),
     });
   }
-  const lockPath = lockPathForEntry(primaryEntry);
-
+  const [firstWrite] = writes;
+  const several = writes.length > 1;
   return {
     entries: explanation.entries,
     generatedPath,
     ...(lockPath === undefined ? {} : { lockPath }),
     message: write
-      ? "Updated the source Markdown body from the generated edit."
+      ? `Updated the source Markdown ${several ? `bodies of ${writes.length} rules` : "body"} from the generated edit.`
+      : several
+      ? `Generated Markdown bodies can be moved back to ${writes.length} source files.`
       : "Generated Markdown body can be moved back to the source file.",
     nextSteps: write
       ? ["Run `skillset build --yes` to refresh generated output.", "Run `skillset change add` or `skillset change check` if the source edit needs change coverage."]
       : [`Review the body change, then run \`skillset reconcile ${generatedPath} --use output --yes\`.`],
-    patch: unifiedDiff(sourcePath, sourceDocument, nextSourceDocument),
-    sourcePath,
+    patch: writes.map(({ after, before, sourcePath: path }) => unifiedDiff(path, before, after)).join(""),
+    sourcePath: several || firstWrite === undefined ? sourcePath : firstWrite.sourcePath,
+    ...(several ? { sourcePaths: writes.map((source) => source.sourcePath) } : {}),
     status: write ? "written" : "suggestible",
     wouldWrite: true,
     wrote: write,
   };
+}
+
+interface SourceDocument {
+  readonly content: string;
+  /** Contained absolute path a write goes to. */
+  readonly path: string;
+}
+
+async function readSourceDocument(rootPath: string, sourcePath: string): Promise<SourceDocument> {
+  const { path } = await prepareRepositoryMutationPath(rootPath, resolve(rootPath, sourcePath), {
+    createParents: false,
+  });
+  return { content: await readFile(path, "utf8"), path };
 }
 
 /** The generated files whose lock entry can lead back to one authored Markdown file. */

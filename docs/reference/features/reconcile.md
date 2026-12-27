@@ -20,13 +20,13 @@ skillset reconcile .claude/skills/review/SKILL.md --use source
 skillset reconcile .claude/skills/review/SKILL.md --use source --yes
 ```
 
-`--use output` accepts an eligible generated Markdown body edit into its single owning source file, then rebuilds the affected generated [projection](../../glossary.md#projection). `--use source` discards the generated edit and restores the current source projection. Both preview by default and require confirmation or `--yes` to write. An eligible `--use output` preview prints a `proposed source patch`, the unified diff of the authored file; the confirmed run writes that change.
+`--use output` accepts an eligible generated Markdown body edit into the source file that owns it, then rebuilds the affected generated [projection](../../glossary.md#projection). `--use source` discards the generated edit and restores the current source projection. Both preview by default and require confirmation or `--yes` to write. An eligible `--use output` preview prints a `proposed source patch`, the unified diff of the authored file; the confirmed run writes that change. An edit to several rule sections of one `AGENTS.md` gives one patch that covers each rule's file, and the confirmed run writes all of them or none.
 
 Omitting the path or direction can prompt in an eligible interactive terminal. Automation must supply both. The generated [`reconcile` reference](../cli/reconcile.md) owns exact syntax.
 
 ## Eligibility
 
-Output-wins accepts a body edit to generated Markdown that comes from one authored file:
+Output-wins accepts a body edit to generated Markdown when each edited part comes from one authored file:
 
 | Generated file | Authored file the edit goes to |
 | --- | --- |
@@ -34,6 +34,7 @@ Output-wins accepts a body edit to generated Markdown that comes from one author
 | `.claude/rules/**/*.md` | The rule under `.skillset/rules/` |
 | `.cursor/rules/**/*.mdc` | The rule under `.skillset/rules/` |
 | `AGENTS.md` built from one rule without `paths:` | That rule |
+| `AGENTS.md`, inside a rule section | The rule in the section's `source` attribute |
 | Root `AGENTS.md`, before its first rule section | `.skillset/RULES.md` |
 | `.claude/CLAUDE.md`, or root `CLAUDE.md` with `instruction_front_page: repo-root` | `.skillset/RULES.md`, or the root `AGENTS.md` in native-root mode |
 
@@ -46,14 +47,16 @@ The output must also match the source it was built from, apart from your edit. W
 | Case | `--use output` result | Recovery |
 | --- | --- | --- |
 | Clean single-source body edit | Eligible, with the source patch in the preview | Review and confirm |
-| Edit inside or after a rule section in `AGENTS.md` | Refused | Edit the rule named in the section's `source` attribute |
+| Edit inside one or more rule sections of `AGENTS.md` | Eligible, with one patch for every rule edited | Review and confirm |
+| Edit to a section's tag, such as `applies_to` | Refused, naming `paths:` and the rule that owns it | Edit `paths:` in that rule |
+| Text added between or after rule sections | Refused, naming the rules around it | Move the text inside a section, or add it to a rule |
 | Edit touches rewritten text or would not survive a rebuild | Refused | Edit the authored file |
 | Generated frontmatter or metadata differs | Refused, naming the authored field when there is one | Edit canonical source fields directly |
 | Source changed since the last build | Refused | Make the edit in source by hand, then use `--use source` |
 | Edited body starts with a `---` line and would read as frontmatter | Refused | Edit the authored file |
 | Lock is stale, corrupt, remapped, or absent | Refused | Restore trustworthy ownership first |
 | Path is unmanaged | Refused | Decide ownership manually; Skillset cannot claim it |
-| Output combines partials, shared resources, or multiple sources | Refused | Apply the intent to the owning source files manually |
+| Edited text comes from a partial or a shared resource, or can't be traced to one source | Refused | Apply the intent to the owning source files manually |
 | [Provider-native](../../glossary.md#provider-native) output has no adaptive round trip | Refused | Edit the provider-native source island |
 | Other managed output or sibling [drift](../../glossary.md#drift) would be affected | Refused | Resolve the wider drift and rerun preview |
 | Generated changelog changed | Refused | Use the change/release correction commands below |
@@ -79,9 +82,9 @@ Reconciliation never mutates `~/.claude`, `~/.codex`, runtime trust, marketplace
 
 ## CI Boundary
 
-`skillset check --ci` can report the same ownership and output-wins eligibility for added or changed generated paths, and includes the source patch for each edited file that can move back. It never chooses a direction automatically. `--fix` remains source-wins mechanical repair; automated CI source writeback is not implemented.
+`skillset check --ci` can report the same ownership and output-wins eligibility for added or changed generated paths, and includes the source patch for each edited file that can move back. `skillset check --reverse` prints only those patches, for every edited file at once, and writes nothing. It can't be combined with `--fix`, which would discard the edits. The scaffolded workflow adds its report to the pull request comment. See [CI](ci.md). Neither command chooses a direction. `--fix` remains source-wins mechanical repair; automated CI source writeback is not implemented.
 
-In JSON, `outputResolution.patch` holds the same diff and `outputResolution.authoredFields` lists each `{ key, sourcePath }` to edit instead.
+In JSON, `outputResolution.patch` holds the same diff and `outputResolution.authoredFields` lists each `{ key, sourcePath }` to edit instead. When a patch covers several files, `sourcePaths` lists them.
 
 ## Provenance
 

@@ -608,8 +608,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the split of the authored rule-scope warnings. Import and adoption are untouched and build order is unchanged.
-      "sha256:f4ae427cce793849001d5e9e600d0bc86ba58af35614c265a1047f6f67bd9aa6",
+      // Reviewed the list of reconcile sources that a build rechecks. Import and adoption are untouched and build order is unchanged.
+      "sha256:8047e8629ef31d255dd55978896eaf9790c51b4d40f2840ddc0eb85cf43281b4",
     path: "packages/core/src/build.ts",
   },
   {

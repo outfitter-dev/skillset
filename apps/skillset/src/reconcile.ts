@@ -193,7 +193,7 @@ export async function reconcileManagedPath(
         : await buildSkillsetResultWithAuthority(rootPath, skillsetOptions, {
             reconciliation: {
               generated: sourceWrite.generated,
-              source: { content: sourceWrite.after, path: sourceWrite.path },
+              sources: sourceWrite.sources.map(({ after, path }) => ({ content: after, path })),
             },
           });
       if (!built.ok) {
@@ -230,10 +230,10 @@ export async function reconcileManagedPath(
           await applyBuild(sourceWrite);
         } catch (error) {
           if (sourceWrite === undefined) throw error;
-          const { after, before, path } = sourceWrite;
+          const { sources } = sourceWrite;
           try {
             await runUninterruptedWorkspaceWork(() => applyWorkspaceTransaction(rootPath, {
-              writes: [{ content: before, expectedContent: after, path }],
+              writes: sources.map(({ after, before, path }) => ({ content: before, expectedContent: after, path })),
             }));
           } catch (rollbackError) {
             throw new AggregateError(
@@ -251,8 +251,8 @@ export async function reconcileManagedPath(
     outputResolution = { ...outputResolution, nextSteps: [] };
   }
 
-  // A lone rule's AGENTS.md is locked to the rules directory; the resolution
-  // names the authored file it found.
+  // A nested AGENTS.md is locked to the rules directory; the resolution names
+  // the authored file it found.
   const reportedSourcePath = outputResolution.sourcePath ?? sourcePath;
   return {
     applied: write && choice !== undefined,
@@ -431,7 +431,7 @@ export function renderReconcileReport(report: ReconcileReport): string {
   ];
   const lines = [
     `skillset: reconcile ${report.generatedPath}`,
-    `  source: ${report.sourcePath ?? "unknown"}`,
+    `  source: ${report.outputResolution.sourcePaths?.join(", ") ?? report.sourcePath ?? "unknown"}`,
     ...(identities.length === 0
       ? []
       : [`  consumers: ${identities.join(", ")}`]),

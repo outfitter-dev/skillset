@@ -342,9 +342,13 @@ export const CI_REPORT_MARKER = "<!-- skillset-ci-report -->";
 
 /**
  * Render a CI report as Markdown suitable for a pull-request comment or a
- * GitHub Actions job summary.
+ * GitHub Actions job summary. A `--fix` run rewrites output and never source,
+ * so its report leaves source patches to `check --reverse`.
  */
-export function renderCiReportMarkdown(report: CiReport): string {
+export function renderCiReportMarkdown(
+  report: CiReport,
+  { sourcePatches = true }: { readonly sourcePatches?: boolean } = {}
+): string {
   const lines: string[] = [CI_REPORT_MARKER, "## Skillset CI", ""];
   const lintErrors = report.lintIssues.filter((issue) => issue.severity === "error");
   const lintWarnings = report.lintIssues.filter((issue) => issue.severity === "warn");
@@ -456,7 +460,9 @@ export function renderCiReportMarkdown(report: CiReport): string {
     for (const suggestion of report.sourceSuggestions) {
       const source = suggestion.sourcePath === undefined ? "" : ` source \`${suggestion.sourcePath}\``;
       lines.push(`- ${suggestion.status}: \`${suggestion.generatedPath}\`${source}: ${suggestion.message}`);
-      if (suggestion.patch !== undefined) {
+      if (suggestion.patch !== undefined && !sourcePatches) {
+        lines.push("  - `skillset check --reverse` shows the source patch.");
+      } else if (suggestion.patch !== undefined) {
         lines.push("", fencedBlock(suggestion.patch, "diff"), "");
       }
     }
@@ -545,7 +551,7 @@ function codeBlock(content: string): string {
  * the final newline goes: a patch can end in a blank context line, and
  * `git apply` rejects the patch without it.
  */
-function fencedBlock(content: string, language: string): string {
+export function fencedBlock(content: string, language: string): string {
   const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(Math.max(3, longestRun + 1));
   return [`${fence}${language}`, content.replace(/\n$/u, ""), fence].join("\n");
@@ -621,7 +627,7 @@ export const CI_WORKFLOW_PATH = ".github/workflows/skillset-ci.yml";
  * GitHub Actions workflow scaffolded by `skillset create --include ci` and
  * `skillset init --include ci`. Mechanical drift is rebuilt and pushed back to
  * same-repo pull-request branches; non-mechanical problems become an updated
- * PR comment and a failing check. Fork PRs run read-only because they cannot
+ * PR comment, with the source patch for any edited output, and a failing check. Fork PRs run read-only because they cannot
  * receive pushes or comments with the default token, so they only get the
  * failing check and job summary.
  */
@@ -676,6 +682,13 @@ export function renderCiWorkflow(): string {
     "          bunx @skillset/cli check --ci",
     "          ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && '--fix' || '' }}",
     '          --report "$RUNNER_TEMP/skillset-ci-report.md"',
+    "        continue-on-error: true",
+    "      - name: Add source patches for edited generated output",
+    "        if: steps.skillset.outcome == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+    "        run: |",
+    '          if ! bunx @skillset/cli check --reverse --report "$RUNNER_TEMP/skillset-reverse-report.md"; then',
+    '            { echo; cat "$RUNNER_TEMP/skillset-reverse-report.md"; } >> "$RUNNER_TEMP/skillset-ci-report.md"',
+    "          fi",
     "        continue-on-error: true",
     "      - name: Add report to job summary",
     "        if: always()",

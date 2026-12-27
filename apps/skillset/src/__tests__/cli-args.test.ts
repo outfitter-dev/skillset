@@ -85,6 +85,7 @@ describe("SET-299 CLI request characterization", () => {
           ciMode: false,
           jsonOutput: false,
           options: {},
+          reverse: false,
           rootPath: ROOT,
         },
       },

@@ -72,6 +72,7 @@ The [CLI command reference](cli/README.md) documents which options each public r
 | `--reason-file <value>` | `input` | `value` | Read change or release reason text from a file. |
 | `--ref <value>` | `selection` | `value` | Select a change or release record by reference. |
 | `--report <value>` | `output` | `value` | Write an additional command-owned report artifact without changing source truth. |
+| `--reverse` | `mode` | `boolean` | Show which source files the edits in generated output belong in, as patches, without writing anything. |
 | `--reviewed <value>` | `mutation` | `value` | Give the digest that a preview printed, so a write happens only if nothing reviewed has changed. |
 | `--root <value>` | `context` | `value` | Select the repository root; defaults to cwd or Git root according to the route. |
 | `--runner <value>` | `selection` | `value` | Select the hook runner syntax to print. |

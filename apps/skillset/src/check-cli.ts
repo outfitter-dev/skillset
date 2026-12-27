@@ -23,6 +23,7 @@ import {
   targetEditedOutputPaths,
 } from "./ci";
 import type { CiReport } from "./ci";
+import { printReverseReport, renderReverseReportMarkdown, reverseCheck } from "./check-reverse";
 import { serializeDiagnostics } from "./cli-diagnostics";
 import { rememberKnownSkillsetWorkspace } from "./cli-known-workspaces";
 import { runFiniteCommand } from "./cli-finite-command";
@@ -43,6 +44,8 @@ export interface CheckCommandRequest {
   readonly ciReportPath: string | undefined;
   readonly jsonOutput: boolean;
   readonly options: SkillsetOptions;
+  /** Trace edits in generated output to source without writing anything. */
+  readonly reverse: boolean;
   readonly rootPath: string;
 }
 
@@ -55,6 +58,7 @@ export async function runCheckCommand({
   ciReportPath,
   jsonOutput,
   options,
+  reverse,
   rootPath,
 }: CheckCommandRequest): Promise<void> {
   if (checkOnly === "lint") {
@@ -84,6 +88,16 @@ export async function runCheckCommand({
     }
     return;
   }
+  if (reverse) {
+    const report = await reverseCheck(rootPath, options);
+    if (ciReportPath !== undefined) {
+      await writeReport(rootPath, ciReportPath, options, renderReverseReportMarkdown(report));
+    }
+    if (jsonOutput) printCliJsonData("check", report, report.ok ? 0 : 1);
+    else printReverseReport(report);
+    if (!report.ok) process.exitCode = 1;
+    return;
+  }
   const report = await ciSkillset(rootPath, {
     ...options,
     ci: ciMode,
@@ -91,13 +105,12 @@ export async function runCheckCommand({
     ...(changeSince === undefined ? {} : { since: changeSince }),
   });
   if (ciReportPath !== undefined) {
-    const reportPath = await resolveCliReportPath(
+    await writeReport(
       rootPath,
       ciReportPath,
-      options
+      options,
+      renderCiReportMarkdown(report, { sourcePatches: !ciFix })
     );
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(reportPath, renderCiReportMarkdown(report));
   }
   if (jsonOutput) {
     printCliJsonData(
@@ -116,6 +129,17 @@ export async function runCheckCommand({
     await rememberKnownSkillsetWorkspace(rootPath, options);
   }
   return;
+}
+
+async function writeReport(
+  rootPath: string,
+  requestedPath: string,
+  options: SkillsetOptions,
+  content: string
+): Promise<void> {
+  const reportPath = await resolveCliReportPath(rootPath, requestedPath, options);
+  await mkdir(dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, content);
 }
 
 const LINT_EXIT_CODES: Readonly<Record<LintReport["status"], number>> = {
