@@ -92,6 +92,8 @@ When native plugin import synthesizes source configuration, a lone `LICENSE` is 
 
 The same import moves a native plugin's `agents/` directory to the plugin's `subagents/` source in the staged copy, and `native.agents-path` records the move. The build renders them back to the bundle's `agents/` directory, so shipped paths do not change, and a reference to `agents/<file>` is judged at that shipped path. Agent Markdown files with CRLF line endings are normalized to LF in the staged copy; other content is copied unchanged. Plugin `subagents/` Markdown is template source, so an agent file containing `{{` fails before the plugin is claimed, as does a plugin with both `agents/` and `subagents/` (even an empty one) or an `agents` entry that is a symbolic link or file.
 
+A skill's `evals/evals.json` is reserved for Skillset's [portable eval declaration](../reference/features/tests-and-evals.md#evals), which every build validates. Import checks each imported skill's file against that shape and refuses, before any destination is claimed, a file that does not match, naming the file and the schema problems. Move a richer third-party eval file elsewhere in the skill, or convert it, before importing.
+
 Importing changes repository source only. [Activation](../glossary.md#activation), installation, trust, and user-level provider configuration remain separate workflows.
 
 Adoption transform previews are recognition evidence. A recognized construct does not automatically declare a whole-document dialect or authorize translation of other text in the file. Explicit authored dialect settings remain source decisions.

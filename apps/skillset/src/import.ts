@@ -2,6 +2,7 @@ import { captureMcpDependencyCandidates, type McpDependencySource } from "@skill
 import { captureRuntimeReferences, packagePath, type RuntimeReferenceSource } from "@skillset/core/internal/adoption-runtime-references";
 import { captureManifestScope, type ManifestScopeSource } from "@skillset/core/internal/adoption-manifest-scope";
 import { normalizeNativePluginAgents } from "./import-native-agents";
+import { refuseNonPortableSkillEvals } from "./import-skill-evals";
 import { normalizeNativePluginLicense } from "./import-native-license";
 import { incompatibleAgentSkillsMetadataKeys } from "@skillset/core/internal/agent-skills-metadata";
 import { captureManifestIdentityCandidates, type ManifestIdentityCandidate } from "@skillset/core/internal/import-manifest-roundtrip";
@@ -406,6 +407,9 @@ export async function prepareImportSource(options: ImportOptions): Promise<Prepa
       options.kind,
       canonicalSource
     );
+    await refuseNonPortableSkillEvals(stagingPath, options.kind === "skill"
+      ? [{ id: readString(frontmatter, "name") ?? basename(targetPath), path: SKILL_FILE }]
+      : pluginSkillFrontmatter);
     await scopeImportedSkillPolicyFrontmatter(
       stagingPath,
       options.kind,
