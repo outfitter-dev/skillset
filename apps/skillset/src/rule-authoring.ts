@@ -2,6 +2,7 @@ import { previewLintDraft } from "@skillset/core/internal/lint-draft";
 import { briefMissingLintFact } from "@skillset/core/internal/lint-fact-brief";
 import { listLintFacts } from "@skillset/core/internal/lint-fact-list";
 import { previewLintFixes } from "@skillset/core/internal/lint-fix";
+import { compareLintRevisions, type LintComparisonRequest } from "@skillset/core/internal/lint-comparison";
 import { replayLintDraft, type LintReplayRequest } from "@skillset/core/internal/lint-replay";
 import { validateLintSource } from "@skillset/core/internal/lint-validation";
 import { loadBuildGraph } from "@skillset/core/internal/resolver";
@@ -11,6 +12,7 @@ import type {
   LintFactBriefRequest,
   LintFactListing,
   LintFixReport,
+  LintComparisonReport,
   LintReplayReport,
   LintValidationReport,
   SchemaJsonRecord,
@@ -36,6 +38,7 @@ export type RuleAuthoringOperation =
       /** The patches to try, each on its own. */
       readonly paths: readonly string[];
     }
+  | ({ readonly kind: "compare" } & LintComparisonRequest)
   | ({ readonly kind: "replay" } & LintReplayRequest)
   | {
       /** Write the named rules, when the digest is the one reviewed. A preview when left out. */
@@ -51,6 +54,7 @@ export type RuleAuthoringOutcome =
   | { readonly data: LintFactBrief; readonly kind: "brief" }
   | { readonly data: LintFactListing; readonly kind: "facts" }
   | { readonly data: LintFixReport; readonly kind: "fix" }
+  | { readonly data: LintComparisonReport; readonly kind: "compare" }
   | { readonly data: LintReplayReport; readonly kind: "replay" }
   | { readonly data: LintValidationReport; readonly kind: "check" };
 
@@ -60,6 +64,7 @@ export const RULE_AUTHORING_COMMANDS = {
   check: "trial check",
   facts: "trial facts",
   fix: "trial fix",
+  compare: "trial compare",
   replay: "trial replay",
   trial: "trial",
 } as const satisfies Record<RuleAuthoringOperation["kind"], string>;
@@ -80,6 +85,10 @@ function refuseBlank(operation: RuleAuthoringOperation): void {
       for (const patch of operation.paths) need(patch, "the path of a patch");
       return;
     }
+    case "compare":
+      need(operation.before, "a Git revision");
+      need(operation.after, "a Git revision");
+      return;
     case "replay": {
       need(operation.draftPath, "the path of a draft");
       if (operation.revisions.length + operation.fixtures.length === 0) {
@@ -126,6 +135,7 @@ export async function runRuleAuthoring(rootPath: string, operation: RuleAuthorin
     case "check": return { data: await validateLintSource(rootPath, operation.path), kind: "check" };
     case "facts": return { data: await listLintFacts(await loadBuildGraph(rootPath)), kind: "facts" };
     case "fix": return { data: await previewLintFixes(rootPath, operation.paths), kind: "fix" };
+    case "compare": return { data: await compareLintRevisions(rootPath, operation), kind: "compare" };
     case "replay": return { data: await replayLintDraft(rootPath, operation), kind: "replay" };
     case "trial": {
       const { adopt, draftPath, rules } = operation;
@@ -154,6 +164,7 @@ export function ruleAuthoringExitCode(outcome: RuleAuthoringOutcome): number {
     case "check": return outcome.data.status === "valid" ? 0 : 1;
     case "facts": return outcome.data.status === "complete" ? 0 : 2;
     case "fix": return { blocked: 1, incomplete: 2, ready: 0 }[outcome.data.status];
+    case "compare": return outcome.data.status === "complete" ? 0 : 2;
     case "replay": return outcome.data.status === "complete" ? 0 : 2;
     case "trial": return trialExitCode(outcome.data);
   }
@@ -180,6 +191,10 @@ function diagnosticsOf(outcome: RuleAuthoringOutcome): readonly SkillsetCliDiagn
     case "fix": return outcome.data.status === "ready" ? [] : outcome.data.candidates.map(({ path, reason, state }) =>
       error(`lint.fix-${state}`, `${path}: ${reason ?? (state === "regression" ? "it adds a problem or makes one worse" : "it removes no problem")}`)
     );
+    case "compare": return [outcome.data.before, outcome.data.after].flatMap(({ policy, reason, revision, state }) => [
+      ...(state === "loaded" ? [] : [error(`lint.compare-${state}`, `${revision}: ${reason ?? state}`)]),
+      ...(policy.state === "unsupported" ? [error("lint.compare-unsupported-policy", `${revision}: ${policy.reason ?? policy.state}`)] : []),
+    ]);
     case "replay": return outcome.data.snapshots.flatMap(({ input, reason, state }) => state === "judged" ? [] : [
       error(`lint.replay-${state}`, `${input.kind === "revision" ? input.revision : input.path}: ${reason ?? state}`),
     ]);

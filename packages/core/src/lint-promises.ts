@@ -60,6 +60,28 @@ export function judgeLintPromises(policy: ResolvedLintPolicy, label: string): re
   );
 }
 
+/**
+ * The rules of a policy that report an example, and those that can't tell
+ * because the example leaves out a value they read. Without a path, a rule
+ * counts when it reports the example under any setting it could have.
+ */
+export function rulesReporting(policy: ResolvedLintPolicy, subject: PackagedLintRule["subject"], example: LintPackageExample): {
+  readonly found: readonly LintRuleId[];
+  readonly unknown: readonly { readonly reason: string; readonly ruleId: LintRuleId }[];
+} {
+  const given = valuesOf(subject, example);
+  const found: LintRuleId[] = [];
+  const unknown: { readonly reason: string; readonly ruleId: LintRuleId }[] = [];
+  for (const ruleId of ruleIdsFor(policy, subject)) {
+    const judge = judgeOf(policy, ruleId, given);
+    const verdicts = judge === undefined ? [] : active(ruleId, settingsOf(policy, ruleId, example.path)).map(({ max }) => judge(max));
+    const gap = verdicts.flatMap((verdict) => verdict.state === "unknown" ? [verdict.reason] : [])[0];
+    if (verdicts.some(({ state }) => state === "finding")) found.push(ruleId);
+    else if (gap !== undefined) unknown.push({ reason: gap, ruleId });
+  }
+  return { found, unknown };
+}
+
 const settingsOf = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path: string | undefined): readonly LintRuleSetting[] =>
   path === undefined ? possibleSettings(policy, ruleId) : [settingFor(policy, ruleId, path)];
 

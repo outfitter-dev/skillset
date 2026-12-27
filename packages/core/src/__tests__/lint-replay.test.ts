@@ -1,51 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { tempEntriesLeftBy } from "../../../../scripts/test-helpers/fixture-root";
-import { testGitEnv } from "../../../../scripts/test-helpers/git-remote";
 import { replayLintDraft, type LintReplayRequest } from "../lint-replay";
 import { withLintFixture } from "../lint-snapshot";
 import { writeTree } from "./lint-fix-fixture";
+import { commit, git, plugin, PLUGIN, repository, skillFile, skills, WORKSPACE, write } from "./lint-revision-fixture";
 
 const DRAFT = "drafts/size.yaml";
 const COUNT = "plugin/skill-count";
 const BODY = "skill/body-characters";
 const draftOf = (rules: string): string => `version: 1\nrules:\n${rules}`;
-
-const git = (root: string, ...args: readonly string[]): string => {
-  const { status, stderr, stdout } = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", env: testGitEnv() });
-  if (status !== 0) throw new Error(stderr);
-  return stdout.trim();
-};
-
-async function write(root: string, files: Readonly<Record<string, string>>): Promise<void> {
-  for (const [path, content] of Object.entries(files)) {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), content);
-  }
-}
-
-const commit = (root: string, name: string): string => {
-  git(root, "add", "-A");
-  git(root, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", name, "--allow-empty");
-  git(root, "tag", name);
-  return git(root, "rev-parse", "HEAD");
-};
-
-const skillFile = (name: string, body = "Do the work.") => `---\nname: ${name}\ndescription: Use it for ${name}.\n---\n\n${body}\n`;
-const PLUGIN = ".skillset/plugins/kit";
-const WORKSPACE = { "skillset.yaml": "compile:\n  targets: [claude, codex]\n" };
-const skills = (count: number): Record<string, string> =>
-  Object.fromEntries(Array.from({ length: count }, (_one, index) => [`${PLUGIN}/skills/skill-${index}/SKILL.md`, skillFile(`skill-${index}`)]));
-const plugin = (count: number): Record<string, string> => ({
-  ...WORKSPACE,
-  [`${PLUGIN}/skillset.yaml`]: "skillset:\n  name: kit\n  description: A kit.\n",
-  ...skills(count),
-});
 
 /** Every file under a directory, Git's own included, with its bytes. */
 async function tree(root: string): Promise<Record<string, string>> {
@@ -59,12 +27,6 @@ async function replay(root: string, request: Partial<LintReplayRequest>) {
   const report = await replayLintDraft(root, { draftPath: DRAFT, fixtures: [], revisions: [], ...request });
   expect(await tree(root)).toEqual(before);
   return report;
-}
-
-async function repository(files: Readonly<Record<string, string>>): Promise<string> {
-  const root = await writeTree(files);
-  git(root, "init", "-q");
-  return root;
 }
 
 describe("a draft over pinned revisions", () => {

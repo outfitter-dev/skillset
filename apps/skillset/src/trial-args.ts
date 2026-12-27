@@ -5,7 +5,7 @@ import { CliUsageError } from "./cli-output";
 import { parseFactId } from "./rule-authoring";
 import type { TrialCommandRequest } from "./trial-cli";
 
-const SUBCOMMANDS = ["brief", "check", "facts", "fix", "replay", "serve"] as const;
+const SUBCOMMANDS = ["brief", "check", "facts", "fix", "replay", "compare", "serve"] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
 
 const FLAGS = {
@@ -13,6 +13,7 @@ const FLAGS = {
   check: ["--json", "--root"],
   facts: ["--json", "--root"],
   fix: ["--json", "--root"],
+  compare: ["--at", "--json", "--root"],
   replay: ["--at", "--fixture", "--json", "--root"],
   serve: ["--write", "--root"],
 } as const satisfies Record<Subcommand, readonly string[]>;
@@ -80,6 +81,13 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
       need(positional, "at least one <patch>");
       return { ...output, paths: positionals, subcommand };
     }
+    case "compare": {
+      const [before, after = "HEAD", ...rest] = repeated["--at"];
+      if (before === undefined || rest.length > 0) {
+        throw new CliUsageError(`skillset: ${route} requires --at for the earlier revision, and takes one more for the later`);
+      }
+      return { ...output, after, before, subcommand };
+    }
     case "replay": {
       const draftPath = need(positional, POSITIONAL.replay ?? "");
       if (repeated["--at"].length + repeated["--fixture"].length === 0) {
@@ -141,7 +149,7 @@ function parsePreview(args: readonly string[], context: CliParseContext): TrialC
   }
 
   if (draftPath === undefined) {
-    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, fix, replay, and serve");
+    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, fix, replay, compare, and serve");
   }
   if (yes && (rules.length === 0 || reviewed === undefined)) {
     throw new CliUsageError(

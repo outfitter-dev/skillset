@@ -63,7 +63,7 @@ Each rule takes a severity, `off`, `warning`, or `error`, or a mapping:
 | `workspace/output-unproven` | `off` | No |
 | `workspace/grant-widened` | `off` | No |
 
-The [rule reference](../development/features/lint.md#capability-rules) says what each one judges, and [how the defaults were chosen](../development/features/lint.md#default-limits). `workspace/grant-widened` compares with an earlier commit, so it only reports under `--since`, or [between a fix and the source it changes](#try-a-suggested-fix).
+The [rule reference](../development/features/lint.md#capability-rules) says what each one judges, and [how the defaults were chosen](../development/features/lint.md#default-limits). `workspace/grant-widened` compares with an earlier commit, so it only reports under `--since`, [between a fix and the source it changes](#try-a-suggested-fix), or [between two revisions](#tell-a-better-workspace-from-a-weaker-policy).
 
 A rule from a [package](#packages) takes the same settings, under its own name, such as `acme/short-body`.
 
@@ -642,6 +642,58 @@ A revision is read from the objects in this clone, without a checkout. Nothing i
 
 The command exits `0` when every snapshot was judged, and `2` when one wasn't.
 
+## Tell a Better Workspace From a Weaker Policy
+
+Two lint reports can't show why a finding went away. The skill may be shorter, or the limit may be higher. `skillset trial compare` judges the content of two revisions by the policy of each:
+
+```bash
+skillset trial compare --at v1
+```
+
+```text
+before v1 (17fb9eae2032): policy declared
+after HEAD (0c9bca13275e): policy declared
+
+findings
+  content before, policy before: 0
+  content after, policy before: 1
+  content before, policy after: 0
+  content after, policy after: 0
+
+policy changes
+  WEAKER plugin/skill-count: limit-increased; warning at 30 to warning at 50, set
+  by a default and skillset.lint.yaml; for plugin:kit
+
+changed findings
+  HIDDEN plugin/skill-count plugin:kit: plugin has 31 skills; the limit is 30
+    cause: policy; warning at 30 before, warning at 50 after
+```
+
+Here one change added a 31st skill and raised the limit from 30 to 50. Neither revision has a finding of its own, so the two reports are the same. The comparison shows the finding that the higher limit hides.
+
+`--at` takes a Git revision. Give the earlier one first. The later one is `HEAD` when you leave it out, so commit your work before you compare it. Both are read [without a checkout](#choose-a-limit-from-earlier-revisions), and nothing is fetched or run.
+
+Each finding that differs has a cause:
+
+| Cause | Meaning |
+| --- | --- |
+| `content` | The new content alone makes the difference |
+| `policy` | The new policy alone makes the difference |
+| `both` | The content changed its value, and the policy changed its severity or limit |
+| `either` | The new content is enough, and so is the new policy |
+| `together` | Neither is enough without the other |
+| `unknown` | The rule couldn't judge everything in one of the four runs |
+
+A finding is gone from the content when its skill is deleted or renamed, too. The report then says that only one revision has the unit.
+
+A policy change is `weaker` when a rule is removed, turned off, or off for more units, when its severity drops, or when its limit goes up. It is `stronger` when it goes the other way. It is `unclear` when a change does both, when a rule with the same id judges something else, or when the settings differ only for paths that no unit has.
+
+A rule can also be replaced by one that misses a case, while the number of rules and findings stays the same. So each example that a [package](#packages) rule of the earlier policy reports is judged by the later policy. An example that no rule reports anymore is `DROPPED`. A rule that already reported the example beside the example's own rule doesn't count as the replacement.
+
+The exit code is `0` when all four runs are complete, and `2` when one isn't, as when a policy needs an installed npm package that the revision doesn't contain. A weaker policy doesn't change the exit code. The report is evidence for a reviewer or another tool, and loosening a policy can be the right choice. For the same commits and the same Skillset version, `--json` always has the same output, with the schema `skillset.lint.comparison@1`.
+
+The built-in rules and their defaults are those of the Skillset that you run. A default that changed between two Skillset releases doesn't show here.
+
 ## Write a Rule With an Agent
 
 An agent can write a rule with the same steps an author uses. Each step is a command, and each command has a tool of the same name on a local server:
@@ -653,6 +705,7 @@ An agent can write a rule with the same steps an author uses. Each step is a com
 | Ask for a fact that doesn't exist | `skillset trial brief <subject>/<name> --kind <count|text> --reason <text>` | `trial_brief` |
 | Preview the findings a draft adds and removes | `skillset trial <draft-path> [--adopt <rule>]` | `trial_preview` |
 | See what a draft reports at [earlier revisions](#choose-a-limit-from-earlier-revisions) | `skillset trial replay <draft-path> --at <revision>` | `trial_replay` |
+| See whether [content or policy](#tell-a-better-workspace-from-a-weaker-policy) changed the findings | `skillset trial compare --at <before> --at <after>` | `trial_compare` |
 | [Try a fix](#try-a-suggested-fix) for a finding | `skillset trial fix <patch>...` | `trial_fix` |
 | Adopt the rules you reviewed | `skillset trial <draft-path> --adopt <rule> --reviewed <digest> --yes` | `trial_adopt` |
 
