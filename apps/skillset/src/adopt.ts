@@ -15,7 +15,7 @@ import type { BuildGraph } from "@skillset/core/internal/types";
 import { renderImportCapabilityAssessments } from "@skillset/core/internal/import-capability-report";
 import type { ImportNormalization, ImportCapabilityAssessment } from "@skillset/schema";
 import { renderImportNormalizations } from "@skillset/core/internal/import-normalization-report";
-import { renderAdoptBehaviorSummary, summarizeAdoptBehavior } from "./adopt-behavior-summary";
+import { renderAdoptionBehavior, summarizeAdoptionBehavior, type AdoptionBehaviorLine } from "@skillset/core/internal/adoption-behavior";
 import { cp, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, parse, relative, resolve } from "node:path";
@@ -854,6 +854,21 @@ function markdownBody(raw: string, label: string): string {
   }
 }
 
+/** Every import normalization the adoption recorded, marketplace included. */
+export function adoptReportNormalizations(report: AdoptReport): readonly ImportNormalization[] {
+  return [...report.imports.flatMap((entry) => entry.normalizations ?? []), ...(report.marketplace?.normalizations ?? [])];
+}
+
+/** Adoption records counted by behavior, for the report and its receipt. */
+export function adoptReportBehavior(report: AdoptReport): readonly AdoptionBehaviorLine[] {
+  return summarizeAdoptionBehavior({
+    migrationFlags: report.migrationFlags ?? [],
+    normalizations: adoptReportNormalizations(report),
+    preservedTokens: report.transformPreviews.reduce((sum, preview) => sum + preview.matches.length, 0),
+    renderResults: report.renderResults,
+  });
+}
+
 export function renderAdoptReportMarkdown(
   report: AdoptReport,
   opts: { readonly rootPath: string }
@@ -894,14 +909,8 @@ export function renderAdoptReportMarkdown(
     ""
   );
 
-  const normalizations = [...report.imports.flatMap((entry) => entry.normalizations ?? []), ...(report.marketplace?.normalizations ?? [])];
-  lines.push(...renderAdoptBehaviorSummary(summarizeAdoptBehavior({
-    migrationFlags: report.migrationFlags ?? [],
-    normalizations,
-    preservedTokens: report.transformPreviews.reduce((sum, preview) => sum + preview.matches.length, 0),
-    renderResults: report.renderResults,
-  })));
-  lines.push(...renderImportNormalizations(normalizations));
+  lines.push(...renderAdoptionBehavior(adoptReportBehavior(report), "The sections below hold the evidence for each count."));
+  lines.push(...renderImportNormalizations(adoptReportNormalizations(report)));
   lines.push(...renderImportCapabilityAssessments(report.imports.flatMap((entry) => entry.capabilityAssessments ?? [])));
   if ((report.pluginCoalescing?.length ?? 0) > 0) {
     lines.push("", "## Verified plugin packages", "");

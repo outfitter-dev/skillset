@@ -112,7 +112,21 @@ export interface SkillCoalescingDecision {
 /** A verified shared package retains its canonical authored plugin. */
 export type PluginCoalescingDecision = SkillCoalescingDecision;
 
+/**
+ * What adoption did with the source, counted by behavior: import
+ * normalizations, review findings by disposition, render results by status and
+ * recognized body tokens kept verbatim. `review` counts ambiguous findings.
+ */
+export interface SkillsetAdoptionBehaviorCounts {
+  readonly lost: number;
+  readonly normalized: number;
+  readonly preserved: number;
+  readonly review: number;
+  readonly unsupported: number;
+}
+
 export interface SkillsetAdoptionReportPayload {
+  readonly behavior?: SkillsetAdoptionBehaviorCounts;
   readonly pluginCoalescing?: readonly PluginCoalescingDecision[];
   readonly skillCoalescing?: readonly SkillCoalescingDecision[];
   readonly capabilityAssessments?: readonly ImportCapabilityAssessment[];

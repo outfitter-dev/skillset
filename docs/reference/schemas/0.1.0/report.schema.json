@@ -32,6 +32,44 @@
             "alreadyAdopted": {
               "type": "boolean"
             },
+            "behavior": {
+              "additionalProperties": false,
+              "properties": {
+                "lost": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "normalized": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "preserved": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "review": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unsupported": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "lost",
+                "normalized",
+                "preserved",
+                "review",
+                "unsupported"
+              ],
+              "type": "object"
+            },
             "candidateIds": {
               "items": {
                 "maxLength": 256,

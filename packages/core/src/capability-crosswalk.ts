@@ -602,8 +602,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the Behavior section added to the adoption report. It only counts records the report already lists; the identity proof is unchanged.
-      "sha256:20e071c772266297fd4b5453918af76c0edcc3a1a561aaa0a791a5e6ea84f149",
+      // Reviewed the Behavior section added to the adoption report and the helpers its receipt shares. They only count records adoption already keeps; the identity proof is unchanged.
+      "sha256:2104591cde4427e126ba11414583d35ed4de6b59823c5d164985f3c14f455cf0",
     path: "apps/skillset/src/adopt.ts",
   },
   {
@@ -624,8 +624,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      // Reviewed the adoption report Behavior paragraph. Manifest identity guidance is unchanged.
-      "sha256:6969f5825edc9f37fe3a7a35a3117b10e82cf8dd4e1dc8aba3c1a278377f05b0",
+      // Reviewed the adoption report and receipt Behavior paragraph. Manifest identity guidance is unchanged.
+      "sha256:5a3e78b73bf65367e3378194d6808ca1e417ddbe55454f4650dfeafe72063dac",
     path: "docs/guides/importing.md",
   },
   {

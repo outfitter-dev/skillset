@@ -11,7 +11,8 @@ import type {
   SkillsetReport,
 } from "@skillset/schema";
 
-import { adoptCandidateId, type AdoptReport } from "./adopt";
+import { adoptCandidateId, adoptReportBehavior, type AdoptReport } from "./adopt";
+import { adoptionBehaviorCounts } from "@skillset/core/internal/adoption-behavior";
 import type { ImportReport } from "./import";
 import {
   createCliAdoptionReport,
@@ -124,6 +125,7 @@ function adoptionPayload(report: AdoptReport): SkillsetAdoptionReportPayload {
       ? { cutover: { paths: cutover.items, total: cutoverTotal } }
       : {}),
     guidancePaths: report.surveySkips.filter((skip) => skip.surface === "guided-root-guidance").map((skip) => skip.path),
+    behavior: adoptionBehaviorCounts(adoptReportBehavior(report)),
     normalizations: [...report.imports.flatMap((entry) => entry.normalizations ?? []), ...(report.marketplace?.normalizations ?? [])],
     capabilityAssessments: report.imports.flatMap((entry) => entry.capabilityAssessments ?? []),
     alreadyAdopted: report.alreadyAdopted,

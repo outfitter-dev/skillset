@@ -312,8 +312,13 @@ test("adoption receipts retain actual migration codes without copying authored p
   const shown = cliResult((await runCli(fixture, "report", "show", receipt.id, "--json")).stdout);
   expect(shown.data.report).toMatchObject({
     kind: "adoption",
-    payload: { migrationFlagCodes: ["adopt.ambiguous-invoke-subagent"] },
+    payload: { behavior: { review: 1 }, migrationFlagCodes: ["adopt.ambiguous-invoke-subagent"] },
   });
+  // SET-442: the receipt keeps the behavior totals and shows them in one section.
+  const markdown = await runCli(fixture, "report", "show", receipt.id);
+  expect(markdown.exitCode, markdown.stderr).toBe(0);
+  expect(markdown.stdout).toContain("## Behavior");
+  expect(markdown.stdout).toMatch(/^- needs a decision: 1$/mu);
   expectNoSentinels(shown.data.report);
   expect(JSON.stringify(shown.data.report)).not.toContain("@alice");
 });

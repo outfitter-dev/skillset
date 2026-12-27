@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import type { SkillsetRenderResult } from "@skillset/core";
+import type { SkillsetRenderResult } from "../render-result";
 import type { ImportNormalization, MigrationFlag } from "@skillset/schema";
 
-import { renderAdoptBehaviorSummary, summarizeAdoptBehavior } from "../adopt-behavior-summary";
+import { adoptionBehaviorCounts, adoptionBehaviorLinesFromCounts, renderAdoptionBehavior, summarizeAdoptionBehavior } from "../adoption-behavior";
 
 const baseFlag: MigrationFlag = {
   code: "ambiguous-document-reference",
@@ -40,7 +40,7 @@ function render(status: SkillsetRenderResult["status"]): SkillsetRenderResult {
 
 describe("adoption behavior summary", () => {
   test("sorts every record kind under one behavior each", () => {
-    const lines = summarizeAdoptBehavior({
+    const lines = summarizeAdoptionBehavior({
       migrationFlags: [flag("ambiguous"), flag("ambiguous"), flag("provider-native"), flag("lossy-unsupported"), flag("omitted-dependency-scope"), flag("proven-normalization")],
       normalizations: [normalization, normalization],
       preservedTokens: 3,
@@ -53,7 +53,7 @@ describe("adoption behavior summary", () => {
       ["unsupported", 2],
       ["review", 2],
     ]);
-    expect(renderAdoptBehaviorSummary(lines)).toEqual([
+    expect(renderAdoptionBehavior(lines, "The sections below hold the evidence for each count.")).toEqual([
       "## Behavior",
       "",
       "What adoption did with the source, by behavior. The sections below hold the evidence for each count.",
@@ -65,10 +65,19 @@ describe("adoption behavior summary", () => {
       "- needs a decision: 2 (2 ambiguous findings)",
       "",
     ]);
+    const counts = adoptionBehaviorCounts(lines);
+    expect(counts).toEqual({ lost: 4, normalized: 4, preserved: 5, review: 2, unsupported: 2 });
+    expect(renderAdoptionBehavior(adoptionBehaviorLinesFromCounts(counts), "Evidence.").slice(4, -1)).toEqual([
+      "- normalized: 4",
+      "- preserved: 5",
+      "- lost: 4",
+      "- unsupported: 2",
+      "- needs a decision: 2",
+    ]);
   });
 
   test("lists every behavior even when adoption recorded nothing", () => {
-    const rendered = renderAdoptBehaviorSummary(summarizeAdoptBehavior({ migrationFlags: [], normalizations: [], preservedTokens: 0, renderResults: [render("rendered")] }));
+    const rendered = renderAdoptionBehavior(summarizeAdoptionBehavior({ migrationFlags: [], normalizations: [], preservedTokens: 0, renderResults: [render("rendered")] }), "Evidence.");
     expect(rendered.slice(4, -1)).toEqual([
       "- normalized: 0",
       "- preserved: 0",
