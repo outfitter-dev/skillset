@@ -75,6 +75,15 @@ export async function resolveLicense(args: ResolveLicenseArgs): Promise<Resolved
   }
 
   if (setting !== undefined) {
+    // A same-scope notice is the authored text; the id still names the license
+    // in generated manifests. Neither replaces the other.
+    if (localLicenseContent !== undefined) {
+      return {
+        content: localLicenseContent,
+        manifestValue: canonicalLicenseId(setting, args.label),
+        sourcePath: relative(args.graph.rootPath, localLicensePath),
+      };
+    }
     return {
       content: renderLicenseNotice(setting, args.label),
       manifestValue: canonicalLicenseId(setting, args.label),

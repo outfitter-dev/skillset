@@ -38,7 +38,7 @@ Skills use the standard top-level `name` and `version` fields when those values 
 
 Shared metadata participates in the configuration [cascade](../glossary.md#cascade). [Workspace](../glossary.md#workspace) defaults fill omitted values, plugin defaults refine their descendants, file fields refine the source unit, and provider fields take precedence for their [target](../glossary.md#target). See [target overrides](target-overrides.md) before adding a provider block.
 
-Licensing follows the same local-first model. A scope can declare `skillset.license`, inherit its parent license, or set `skillset.license: none` to opt out. A top-level `license: none` is not the opt-out; Skillset reads licensing only from the `skillset` block. A same-scope `LICENSE.txt` is also source, but it cannot conflict with an explicit opt-out.
+Licensing follows the same local-first model. A scope can declare `skillset.license`, inherit its parent license, or set `skillset.license: none` to opt out. A top-level `license: none` is not the opt-out; Skillset reads licensing only from the `skillset` block. A same-scope `LICENSE.txt` is also source, but it cannot conflict with an explicit opt-out. When a scope declares a license id and also has its own `LICENSE.txt`, the file is the shipped notice and the id is the manifest `license` value; without the file, Skillset generates a notice for the id.
 
 ## Keep Specialized Syntax with Its Owner
 

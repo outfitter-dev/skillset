@@ -525,33 +525,32 @@ describe("Agent Plugins package import", () => {
     );
   });
 
-  test("blocks license metadata combined with bundled license text before writes", async () => {
-    const root = await createTestFixtureRoot("skillset-agent-plugin-license-blocked-");
-    await writeJson(join(root, "plugin.json"), {
+  test("keeps license metadata beside bundled license text", async () => {
+    const { external, root } = await roots();
+    await writeJson(join(external, "plugin.json"), {
       $schema: SCHEMA,
-      description: "Multiply licensed package.",
+      description: "Licensed package with its own notice.",
       license: "MIT",
-      name: "multiple-license-sources",
+      name: "noticed-package",
       version: "1.0.0",
     });
-    await write(join(root, "LICENSE.txt"), "Original license terms.\n");
+    await write(join(external, "LICENSE"), "Original license terms.\n");
 
-    const preview = await adoptSkillset(root);
-    expect(preview.ok).toBe(false);
-    expect(preview.surveyDiagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "agent-plugin-import-blocked",
-        message: expect.stringContaining(
-          "license metadata and bundled license text cannot both be mapped"
-        ),
-      })
+    await importSource({ kind: "plugin", rootPath: root, sourcePath: external });
+
+    const pluginRoot = join(root, ".skillset/plugins/noticed-package");
+    expect(await readFile(join(pluginRoot, "skillset.yaml"), "utf8")).toContain(
+      "license: MIT"
     );
-
-    const writeAttempt = await adoptSkillset(root, { write: true });
-    expect(writeAttempt.ok).toBe(false);
-    expect(writeAttempt.write).toBe(false);
-    expect(await Bun.file(join(root, "skillset.yaml")).exists()).toBe(false);
-    expect(await Bun.file(join(root, ".skillset")).exists()).toBe(false);
+    expect(await readFile(join(pluginRoot, "LICENSE.txt"), "utf8")).toBe(
+      "Original license terms.\n"
+    );
+    const rendered = await renderBuildGraph(
+      adopted(await loadBuildGraph(root))
+    );
+    expect(text(rendered, "plugins/noticed-package/LICENSE.txt")).toBe(
+      "Original license terms.\n"
+    );
   });
 
   test("blocks ambiguous LICENSE spellings before writes", async () => {
@@ -666,39 +665,39 @@ describe("Agent Plugins package import", () => {
     ).toBe("Original skill license terms.\n");
   });
 
-  test("blocks Agent Skill license metadata combined with bundled text before writes", async () => {
-    const root = await createTestFixtureRoot("skillset-agent-plugin-skill-license-blocked-");
-    await writeJson(join(root, "plugin.json"), {
+  test("keeps Agent Skill license metadata beside its bundled LICENSE.txt", async () => {
+    const { external, root } = await roots();
+    await writeJson(join(external, "plugin.json"), {
       $schema: SCHEMA,
-      description: "Conflicting skill license package.",
-      name: "skill-license-conflict",
+      description: "Skill notice package.",
+      name: "skill-notice-package",
       version: "1.0.0",
     });
     await write(
-      join(root, "skills/review/SKILL.md"),
+      join(external, "skills/review/SKILL.md"),
       "---\nname: review\ndescription: Review a change.\nlicense: MIT\n---\n\nReview carefully.\n"
     );
     await write(
-      join(root, "skills/review/LICENSE.txt"),
+      join(external, "skills/review/LICENSE.txt"),
       "Original skill license terms.\n"
     );
 
-    const preview = await adoptSkillset(root);
-    expect(preview.ok).toBe(false);
-    expect(preview.surveyDiagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "agent-plugin-import-blocked",
-        message: expect.stringContaining(
-          "license metadata and bundled LICENSE.txt cannot both be mapped"
-        ),
-      })
-    );
+    await importSource({ kind: "plugin", rootPath: root, sourcePath: external });
 
-    const writeAttempt = await adoptSkillset(root, { write: true });
-    expect(writeAttempt.ok).toBe(false);
-    expect(writeAttempt.write).toBe(false);
-    expect(await Bun.file(join(root, "skillset.yaml")).exists()).toBe(false);
-    expect(await Bun.file(join(root, ".skillset")).exists()).toBe(false);
+    const rendered = await renderBuildGraph(
+      adopted(await loadBuildGraph(root))
+    );
+    expect(
+      text(rendered, "plugins/skill-notice-package/skills/review/LICENSE.txt")
+    ).toBe("Original skill license terms.\n");
+    const renderedSkill = rendered.find(
+      (file) =>
+        file.path === "plugins/skill-notice-package/skills/review/SKILL.md"
+    );
+    expect(
+      parseMarkdown(decoder.decode(renderedSkill?.content), "rendered skill")
+        .frontmatter
+    ).toEqual(expect.objectContaining({ license: "MIT" }));
   });
 
   test.each([

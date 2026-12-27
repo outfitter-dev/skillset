@@ -44,15 +44,31 @@ for (const file of ["LICENSE", "LICENSE.txt"]) {
       expect(await readFile(join(root, output), "utf8")).toBe(notice);
     }
   });
-  for (const license of ["MIT", "Apache-2.0", "none"]) {
-    test(`rejects native ${license} plus ${file} before claim`, async () => {
-      const { root, sourcePath, manifest } = await fixture(license);
+  for (const license of ["MIT", "Apache-2.0"]) {
+    test(`keeps native ${license} beside the bundled ${file} notice`, async () => {
+      const { root, sourcePath } = await fixture(license);
       await Bun.write(join(sourcePath, file), notice);
-      await rejected(root, sourcePath, "license metadata and bundled license text");
-      expect(await readFile(join(sourcePath, file), "utf8")).toBe(notice);
-      expect(await readFile(join(sourcePath, ".cursor-plugin/plugin.json"), "utf8")).toBe(manifest);
+      const report = await importSource({ rootPath: root, sourcePath, kind: "plugin" });
+      expect(await readFile(join(report.targetPath, "skillset.yaml"), "utf8")).toContain(`license: ${license}`);
+      expect(await readFile(join(report.targetPath, "LICENSE.txt"), "utf8")).toBe(notice);
+      expect((await buildSkillsetResult(root)).ok).toBe(true);
+      expect(await readFile(join(root, "plugins/demo/LICENSE.txt"), "utf8")).toBe(notice);
+      expect(JSON.parse(await readFile(join(root, "plugins/demo/.cursor-plugin/plugin.json"), "utf8")).license).toBe(license);
     });
   }
+  test(`rejects an unsupported native license id plus ${file} before claim`, async () => {
+    const { root, sourcePath, manifest } = await fixture("GPL-3.0-only");
+    await Bun.write(join(sourcePath, file), notice);
+    await rejected(root, sourcePath, 'license "GPL-3.0-only" cannot be mapped');
+    expect(await readFile(join(sourcePath, ".cursor-plugin/plugin.json"), "utf8")).toBe(manifest);
+  });
+  test(`rejects native none plus ${file} before claim`, async () => {
+    const { root, sourcePath, manifest } = await fixture("none");
+    await Bun.write(join(sourcePath, file), notice);
+    await rejected(root, sourcePath, "license metadata says none");
+    expect(await readFile(join(sourcePath, file), "utf8")).toBe(notice);
+    expect(await readFile(join(sourcePath, ".cursor-plugin/plugin.json"), "utf8")).toBe(manifest);
+  });
 }
 
 test("rejects both native notice spellings without choosing one", async () => {
@@ -92,9 +108,9 @@ test("preexisting canonical license configuration remains authoritative", async 
 
 test("explicit import target cannot hide another native manifest license conflict", async () => {
   const { root, sourcePath } = await fixture();
-  await Bun.write(join(sourcePath, ".claude-plugin/plugin.json"), JSON.stringify({ name: "demo", description: "Demo", license: "MIT" }));
+  await Bun.write(join(sourcePath, ".claude-plugin/plugin.json"), JSON.stringify({ name: "demo", description: "Demo", license: "none" }));
   await Bun.write(join(sourcePath, "LICENSE.txt"), notice);
-  await expect(importSource({ rootPath: root, sourcePath, kind: "plugin", provider: "cursor" })).rejects.toThrow("license metadata and bundled license text");
+  await expect(importSource({ rootPath: root, sourcePath, kind: "plugin", provider: "cursor" })).rejects.toThrow("license metadata says none");
   await expect(lstat(join(root, ".skillset/plugins"))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
@@ -127,17 +143,14 @@ for (const license of [undefined, "MIT"]) {
     expect(await lstat(join(root, ".skillset/plugins/demo")).catch(() => undefined)).toBeUndefined();
     expect(await readFile(join(root, "LICENSE"), "utf8")).toBe(notice);
     const report = await adoptSkillset(root, { write: true });
-    expect(report.ok).toBe(license === undefined);
+    expect(report.ok).toBe(true);
     const receipt = await persistAdoptionReceipt(report);
     const bundle = await readReportBundle(receipt.id);
-    if (license === undefined) {
-      expect(report.imports.flatMap((entry) => entry.normalizations ?? [])).toEqual(expect.arrayContaining([expect.objectContaining({ code: "native.license-path", dialect: "cursor" })]));
-      expect(bundle.report).toMatchObject({ payload: { normalizations: expect.arrayContaining([expect.objectContaining({ code: "native.license-path" })]) } });
-      expect(await readFile(join(root, ".skillset/plugins/demo/LICENSE.txt"), "utf8")).toBe(notice);
-    } else {
-      expect(report.imports.some((entry) => !entry.ok)).toBe(true);
-      expect(await lstat(join(root, ".skillset/plugins/demo")).catch(() => undefined)).toBeUndefined();
-      expect(report.imports.flatMap((entry) => entry.normalizations ?? []).some((entry) => entry.code === "native.license-path")).toBe(false);
+    expect(report.imports.flatMap((entry) => entry.normalizations ?? [])).toEqual(expect.arrayContaining([expect.objectContaining({ code: "native.license-path", dialect: "cursor" })]));
+    expect(bundle.report).toMatchObject({ payload: { normalizations: expect.arrayContaining([expect.objectContaining({ code: "native.license-path" })]) } });
+    expect(await readFile(join(root, ".skillset/plugins/demo/LICENSE.txt"), "utf8")).toBe(notice);
+    if (license !== undefined) {
+      expect(await readFile(join(root, ".skillset/plugins/demo/skillset.yaml"), "utf8")).toContain(`license: ${license}`);
     }
     expect(await readFile(join(root, "LICENSE"), "utf8")).toBe(notice);
     expect(await readFile(join(root, ".cursor-plugin/plugin.json"), "utf8")).toBe(manifest);
