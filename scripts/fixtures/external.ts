@@ -34,9 +34,10 @@ import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/pr
 import { join, relative, resolve } from "node:path";
 
 import type { SkillsetRenderResult } from "@skillset/core";
-import type { MigrationFlag, SkillsetReportRenderResultCounts } from "@skillset/schema";
+import type { MigrationFlag, SkillsetAdoptionBehaviorCounts, SkillsetReportRenderResultCounts } from "@skillset/schema";
 
-import { adoptSkillset, type AdoptReport } from "../../apps/skillset/src/adopt";
+import { adoptReportBehavior, adoptSkillset, type AdoptReport } from "../../apps/skillset/src/adopt";
+import { adoptionBehaviorCounts } from "../../packages/core/src/adoption-behavior";
 import { gitSafeEnv } from "../../apps/skillset/src/git-env";
 import type { PluginAdoptionDiagnostic } from "../../apps/skillset/src/plugin-adoption";
 import type {
@@ -511,12 +512,15 @@ export interface ExternalRunReport {
 }
 
 export interface ExternalRunSummary {
+  /** Adoption's own behavior totals, the counts its receipt keeps. */
+  readonly behavior: SkillsetAdoptionBehaviorCounts;
   readonly importedUnits: number;
   readonly migrationFlags: number;
   readonly renderResults: SkillsetReportRenderResultCounts;
 }
 
 const EMPTY_RUN_SUMMARY: ExternalRunSummary = {
+  behavior: { lost: 0, normalized: 0, preserved: 0, review: 0, unsupported: 0 },
   importedUnits: 0,
   migrationFlags: 0,
   renderResults: { failed: 0, rendered: 0, skipped: 0, unsupported: 0 },
@@ -604,6 +608,7 @@ export async function runExternalRepo(
   }
 
   summary = {
+    behavior: adoptionBehaviorCounts(adoptReportBehavior(adopt)),
     importedUnits: new Set(
       adopt.imports.flatMap((result) =>
         result.units.map((unit) => `${unit.kind}:${unit.name}`)

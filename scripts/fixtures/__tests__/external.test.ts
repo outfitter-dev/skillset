@@ -404,6 +404,24 @@ test("SET-378: runExternalRepo preserves reports after a graph-load build failur
   expect(json.phases.build.status).toBe("failed");
 });
 
+test("SET-442: saved evidence Markdown carries adoption's behavior totals", async () => {
+  const clone = await gitFixture({
+    ".claude/skills/demo/SKILL.md": "---\nname: demo\ndescription: Demo.\n---\n\nAsk @alice about it.\n",
+  });
+  const report = await runExternalRepo("behavior-counts", clone, ["claude"]);
+  expect(report.summary.behavior.review).toBeGreaterThan(0);
+  const reportDir = join(await createTestGitFixtureRoot("skillset-external-report-"), "report");
+
+  await writeExternalRunReport(reportDir, report, { ref: SHA, repo: "https://github.com/example/behavior" });
+
+  const { lost, normalized, preserved, review, unsupported } = report.summary.behavior;
+  const markdown = await readFile(join(reportDir, "report.md"), "utf8");
+  expect(markdown).toContain(
+    `- adoption behavior: ${normalized} normalized, ${preserved} preserved, ${lost} lost, ${unsupported} unsupported, ${review} needs a decision`
+  );
+  expect(markdown).not.toContain("@alice");
+});
+
 test("SET-444: saved evidence Markdown splits original-only counts without listing paths", async () => {
   const clone = await gitFixture({
     ".claude/skills/invalid/SKILL.md": "---\nname: invalid\ndescription: Invalid compatibility.\ncompatibility: 1\n---\n\nImported skill.\n",
@@ -789,6 +807,7 @@ function failedExternalReport(secret: string): ExternalRunReport {
       { detail: "clean", ok: true, stage: "purity" },
     ],
     summary: {
+      behavior: { lost: 0, normalized: 0, preserved: 0, review: 0, unsupported: 0 },
       importedUnits: 1,
       migrationFlags: 1,
       renderResults: { failed: 1, rendered: 2, skipped: 3, unsupported: 4 },
@@ -830,6 +849,7 @@ function sensitiveExternalReport(): ExternalRunReport {
       { detail: "root-path-sentinel", ok: true, stage: "purity" },
     ],
     summary: {
+      behavior: { lost: 0, normalized: 0, preserved: 0, review: 0, unsupported: 0 },
       importedUnits: 1,
       migrationFlags: 1,
       renderResults: { failed: 1, rendered: 0, skipped: 0, unsupported: 0 },
