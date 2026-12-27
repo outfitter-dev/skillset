@@ -103,7 +103,8 @@ function canonicalJson(value: unknown): string {
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value === null || typeof value !== "object") return value;
-  const sorted: Record<string, unknown> = {};
+  // A null-prototype accumulator keeps an own `__proto__` key; on `{}` the assignment would call the prototype setter and drop it.
+  const sorted: Record<string, unknown> = Object.create(null);
   for (const key of Object.keys(value).sort(compareStrings)) {
     sorted[key] = sortKeys(Reflect.get(value, key));
   }

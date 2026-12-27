@@ -16,6 +16,12 @@ test("JSON with the same value in another key order is formatting", () => {
   expect(classifyContent("plugin.json", bytes('{"name":"a"}'), bytes('{"name":"b"}'))).toBe("content");
 });
 
+test("a changed value under an own __proto__ key is content", () => {
+  const before = bytes('{"__proto__":{"command":"before"}}');
+  expect(classifyContent("hooks.json", before, bytes('{"__proto__":{"command":"after"}}'))).toBe("content");
+  expect(classifyContent("hooks.json", before, bytes('{ "__proto__": { "command": "before" } }\n'))).toBe("formatting");
+});
+
 test("a Markdown file whose body is unchanged is frontmatter-only", () => {
   const original = "---\nname: demo\nallowed-tools: Read\n---\n\nBody line.\n";
   const generated = "---\nname: demo\ndescription: Demo.\n---\nBody line.\n";
