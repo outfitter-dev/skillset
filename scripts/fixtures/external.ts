@@ -1202,7 +1202,11 @@ async function main(): Promise<void> {
       if (!report.ok) {process.exitCode = 1;}
       continue;
     }
-    const outcome = evaluateExternalExpectation(report.stages, entry.expect);
+    const outcome = evaluateExternalExpectation(
+      report.stages,
+      entry.expect,
+      countDifferenceClasses(report.roundTrips.flatMap((roundTrip) => roundTrip.comparison.differentClasses))
+    );
     console.log(
       `  expectation: ${outcome.matched ? "matched" : "DRIFT"}: ${outcome.detail}`
     );

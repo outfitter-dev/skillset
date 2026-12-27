@@ -130,3 +130,33 @@ test("a compare pin that names its finding count drifts when a second blocker ap
   ).toBe(false);
   expect(evaluateExternalExpectation(compare(`1${pinned}; adopt.runtime-reference-omitted at hooks/b.sh`), pin).matched).toBe(false);
 });
+
+test("difference pins parse, render in class order, and reject unknown classes or zero counts", () => {
+  const block = "    expect:\n      result: pass\n      differences:\n        content: 2\n        formatting: 1";
+  const entries = parseExternalManifest(manifest(block), "m");
+  expect(entries[0]?.expect).toEqual({ differences: { content: 2, formatting: 1 }, result: "pass" });
+  const rendered = renderExternalManifest(entries);
+  expect(rendered).toContain("      differences:\n        formatting: 1\n        content: 2\n");
+  expect(parseExternalManifest(rendered, "re-rendered")).toEqual(entries);
+  const allZero = parseExternalManifest(manifest("    expect:\n      result: pass\n      differences: {}"), "m");
+  expect(allZero[0]?.expect).toEqual({ differences: {}, result: "pass" });
+  expect(parseExternalManifest(renderExternalManifest(allZero), "re-rendered")).toEqual(allZero);
+  const parse = (expectBlock: string) => () => parseExternalManifest(manifest(expectBlock), "m");
+  expect(parse("    expect:\n      result: pass\n      differences: 3")).toThrow("differences must be a mapping");
+  expect(parse("    expect:\n      result: pass\n      differences:\n        cosmetic: 1")).toThrow("unknown class cosmetic");
+  expect(parse("    expect:\n      result: pass\n      differences:\n        content: 0")).toThrow("leave out a class to pin it at zero");
+});
+
+test("a matched run drifts when its difference counts move, and an unpinned class counts as zero", () => {
+  const counts = { content: 1, formatting: 0, "frontmatter-only": 0, "mode-only": 0 };
+  const pin: ExternalExpectation = { differences: { content: 1 }, result: "pass" };
+  expect(evaluateExternalExpectation(stages(), pin, counts)).toEqual({ detail: "expected pass; passed", matched: true });
+  const gained = evaluateExternalExpectation(stages(), pin, { ...counts, formatting: 1 });
+  expect(gained).toEqual({
+    detail: "expected pass; passed; differences drifted: formatting 0 pinned, 1 found",
+    matched: false,
+  });
+  expect(evaluateExternalExpectation(stages(), pin, { ...counts, content: 0 }).matched).toBe(false);
+  // Without a pin, counts never cause drift.
+  expect(evaluateExternalExpectation(stages(), { result: "pass" }, { ...counts, content: 9 }).matched).toBe(true);
+});

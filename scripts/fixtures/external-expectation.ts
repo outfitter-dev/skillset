@@ -8,7 +8,14 @@
  * need review: ..."), so a second blocker in the same stage is drift too. A run that matches its expectation is reported
  * as such and does not fail the lane; any other outcome is drift and does.
  * Entries without an expectation keep the plain pass/fail exit.
+ *
+ * An expectation may also pin `differences`: how many differing round-trip
+ * files fall in each difference class. A class it leaves out is pinned at zero,
+ * so a known-good baseline that gains a new `content` difference drifts rather
+ * than accepting it.
  */
+
+import { DIFFERENCE_CLASSES, type DifferenceClass } from "./external-differences";
 
 /** Stage names, in pipeline order, that a fixture run reports. */
 export const EXTERNAL_STAGES = [
@@ -23,14 +30,18 @@ export const EXTERNAL_STAGES = [
 
 export type ExternalStageName = (typeof EXTERNAL_STAGES)[number];
 
-export type ExternalExpectation =
+/** Pinned count of differing files per class; a class left out is pinned at zero. */
+export type ExternalDifferencePin = Readonly<Partial<Record<DifferenceClass, number>>>;
+
+export type ExternalExpectation = (
   | { readonly result: "pass" }
   | {
       /** Text the failing stage's detail must contain, naming the known cause. */
       readonly detail: string;
       readonly result: "fail";
       readonly stage: ExternalStageName;
-    };
+    }
+) & { readonly differences?: ExternalDifferencePin };
 
 export interface ExternalExpectationOutcome {
   readonly detail: string;
@@ -51,6 +62,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isDifferenceClass(value: string): value is DifferenceClass {
+  return DIFFERENCE_CLASSES.some((differenceClass) => differenceClass === value);
+}
+
+function parseDifferencePin(raw: unknown, prefix: string): ExternalDifferencePin | undefined {
+  if (raw === undefined) {return undefined;}
+  if (!isRecord(raw)) {
+    throw new Error(`${prefix} differences must be a mapping`);
+  }
+  const pin: Partial<Record<DifferenceClass, number>> = {};
+  for (const [key, count] of Object.entries(raw)) {
+    if (!isDifferenceClass(key)) {
+      throw new Error(`${prefix} differences has unknown class ${key}; use ${DIFFERENCE_CLASSES.join(", ")}`);
+    }
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 1) {
+      throw new Error(`${prefix} differences ${key} must be a whole number above zero; leave out a class to pin it at zero`);
+    }
+    pin[key] = count;
+  }
+  return pin;
+}
+
 /** Parses an entry's optional `expect` mapping; `undefined` when absent. */
 export function parseExternalExpectation(
   raw: unknown,
@@ -63,17 +96,19 @@ export function parseExternalExpectation(
     throw new Error(`${prefix} must be a mapping`);
   }
   const unknownKeys = Object.keys(raw).filter(
-    (key) => key !== "detail" && key !== "result" && key !== "stage"
+    (key) => key !== "detail" && key !== "differences" && key !== "result" && key !== "stage"
   );
   if (unknownKeys.length > 0) {
     throw new Error(`${prefix} has unknown key ${unknownKeys.join(", ")}`);
   }
   const { detail, result, stage } = raw;
+  const differences = parseDifferencePin(raw.differences, prefix);
+  const pinned = differences === undefined ? {} : { differences };
   if (result === "pass") {
     if (stage !== undefined || detail !== undefined) {
       throw new Error(`${prefix} result pass takes no stage or detail`);
     }
-    return { result: "pass" };
+    return { result: "pass", ...pinned };
   }
   if (result !== "fail") {
     throw new Error(`${prefix} result must be pass or fail`);
@@ -88,30 +123,71 @@ export function parseExternalExpectation(
       `${prefix} detail must name the known cause of the failure`
     );
   }
-  return { detail: detail.trim(), result: "fail", stage };
+  return { detail: detail.trim(), result: "fail", stage, ...pinned };
 }
 
 /** Renders an expectation as the indented block `renderExternalManifest` writes. */
 export function renderExternalExpectation(
   expectation: ExternalExpectation
 ): readonly string[] {
-  if (expectation.result === "pass") {
-    return ["    expect:", "      result: pass"];
+  const lines =
+    expectation.result === "pass"
+      ? ["    expect:", "      result: pass"]
+      : [
+          "    expect:",
+          "      result: fail",
+          `      stage: ${expectation.stage}`,
+          `      detail: ${JSON.stringify(expectation.detail)}`,
+        ];
+  const { differences } = expectation;
+  if (differences === undefined) {return lines;}
+  // An empty pin holds every class at zero; a bare key would read back as null.
+  if (Object.keys(differences).length === 0) {
+    lines.push("      differences: {}");
+    return lines;
   }
-  return [
-    "    expect:",
-    "      result: fail",
-    `      stage: ${expectation.stage}`,
-    `      detail: ${JSON.stringify(expectation.detail)}`,
-  ];
+  lines.push("      differences:");
+  for (const differenceClass of DIFFERENCE_CLASSES) {
+    const count = differences[differenceClass];
+    if (count !== undefined) {lines.push(`        ${differenceClass}: ${count}`);}
+  }
+  return lines;
+}
+
+/**
+ * Compares a run's difference-class counts with the pin. `undefined` when they
+ * agree or nothing is pinned; otherwise the drift detail.
+ */
+export function differencePinDrift(
+  counts: Readonly<Record<DifferenceClass, number>>,
+  pin: ExternalDifferencePin | undefined
+): string | undefined {
+  if (pin === undefined) {return undefined;}
+  const changed = DIFFERENCE_CLASSES.filter((differenceClass) => counts[differenceClass] !== (pin[differenceClass] ?? 0));
+  if (changed.length === 0) {return undefined;}
+  return `differences drifted: ${changed.map((differenceClass) => `${differenceClass} ${pin[differenceClass] ?? 0} pinned, ${counts[differenceClass]} found`).join("; ")}`;
 }
 
 function firstLine(text: string): string {
   return text.split("\n")[0] ?? "";
 }
 
-/** Compares one run's stages with the entry's pinned expectation. */
+/**
+ * Compares one run with the entry's pinned expectation: its stages, then any
+ * pinned difference-class counts.
+ */
 export function evaluateExternalExpectation(
+  stages: readonly StageOutcome[],
+  expectation: ExternalExpectation,
+  differenceCounts?: Readonly<Record<DifferenceClass, number>>
+): ExternalExpectationOutcome {
+  const outcome = evaluateStages(stages, expectation);
+  if (!outcome.matched || differenceCounts === undefined) {return outcome;}
+  const drift = differencePinDrift(differenceCounts, expectation.differences);
+  return drift === undefined ? outcome : { detail: `${outcome.detail}; ${drift}`, matched: false };
+}
+
+function evaluateStages(
   stages: readonly StageOutcome[],
   expectation: ExternalExpectation
 ): ExternalExpectationOutcome {
