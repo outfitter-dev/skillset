@@ -411,7 +411,12 @@ test("SET-444: saved evidence Markdown splits original-only counts without listi
     roundTrips: [
       {
         comparison: {
-          different: [],
+          different: ["plugin.json", "skills/a/SKILL.md", "skills/b/SKILL.md"],
+          differentClasses: [
+            { class: "formatting" as const, path: "plugin.json" },
+            { class: "frontmatter-only" as const, path: "skills/a/SKILL.md" },
+            { class: "frontmatter-only" as const, path: "skills/b/SKILL.md" },
+          ],
           generatedOnly: [],
           identical: [],
           originalOnly: ["CHANGELOG.md", ".github/workflows/ci.yml", "hooks/check.sh", "index.js"],
@@ -439,6 +444,8 @@ test("SET-444: saved evidence Markdown splits original-only counts without listi
   expect(markdown).toContain(
     "- original-only files: 1 still referenced, 1 unexplained, 2 repository-only"
   );
+  expect(markdown).toContain("- different files: 1 formatting, 2 frontmatter-only");
+  expect(markdown).not.toContain("skills/a/SKILL.md");
   expect(markdown).not.toContain("index.js");
   expect(markdown).not.toContain("hooks/check.sh");
   expect(markdown).not.toContain("CHANGELOG.md");
@@ -799,6 +806,7 @@ function sensitiveExternalReport(): ExternalRunReport {
       {
         comparison: {
           different: ["fixture-content-sentinel.md"],
+          differentClasses: [{ class: "content" as const, path: "fixture-content-sentinel.md" }],
           generatedOnly: [],
           identical: [],
           originalOnly: [],
@@ -995,6 +1003,7 @@ test("brokenReferences fails only on dropped files that non-documentation files 
   const roundTrip = (referencedOmissions: { path: string; referencedBy: string[] }[]) => ({
     comparison: {
       different: [],
+      differentClasses: [],
       generatedOnly: [],
       identical: [],
       originalOnly: referencedOmissions.map((omission) => omission.path),

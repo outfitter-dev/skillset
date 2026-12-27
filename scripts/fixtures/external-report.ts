@@ -20,7 +20,9 @@ import {
   createCliExternalFixtureReport,
   externalFixtureManifestEntrySha256,
 } from "../../apps/skillset/src/report-producer";
+import { countDifferenceClasses, type DifferenceClass } from "./external-differences";
 import {
+  formatDifferenceCounts,
   summarizeOriginalOnly,
   type ExternalRepoEntry,
   type ExternalRunReport,
@@ -76,7 +78,8 @@ export async function writeExternalRunReport(
   const json = `${JSON.stringify(evidence, null, 2)}\n`;
   const markdown = renderExternalEvidenceMarkdown(
     evidence,
-    countOriginalOnly(report)
+    countOriginalOnly(report),
+    countDifferent(report)
   );
   await mkdir(reportDir, { recursive: true });
   await writeFile(join(reportDir, "report.md"), markdown);
@@ -255,6 +258,11 @@ function countOriginalOnly(report: ExternalRunReport): OriginalOnlyCounts {
   return { missingDependencies, repositoryOnly, unexplained };
 }
 
+/** Counts different files by class across every round trip; paths stay out of saved evidence. */
+function countDifferent(report: ExternalRunReport): Readonly<Record<DifferenceClass, number>> {
+  return countDifferenceClasses(report.roundTrips.flatMap((roundTrip) => roundTrip.comparison.differentClasses));
+}
+
 function renderExternalEvidenceMarkdown(evidence: {
   readonly fixture: {
     readonly name: string;
@@ -264,7 +272,7 @@ function renderExternalEvidenceMarkdown(evidence: {
   readonly phases: SkillsetExternalFixtureReportPayload["phases"];
   readonly pipelinePassed: boolean;
   readonly summaries: SkillsetExternalFixtureReportPayload["summaries"];
-}, originalOnly: OriginalOnlyCounts): string {
+}, originalOnly: OriginalOnlyCounts, different: Readonly<Record<DifferenceClass, number>>): string {
   const lines = [
     `# External fixture evidence: ${evidence.fixture.name}`,
     "",
@@ -286,6 +294,7 @@ function renderExternalEvidenceMarkdown(evidence: {
     `- imported units: ${evidence.summaries.importedUnits}`,
     `- migration flags: ${evidence.summaries.migrationFlags}`,
     `- comparison differences: ${evidence.summaries.comparisonDifferences}`,
+    `- different files: ${formatDifferenceCounts(different)}`,
     `- original-only files: ${originalOnly.missingDependencies} still referenced, ${originalOnly.unexplained} unexplained, ${originalOnly.repositoryOnly} repository-only`,
     `- render results: ${evidence.summaries.renderResults.rendered} rendered, ${evidence.summaries.renderResults.skipped} skipped, ${evidence.summaries.renderResults.unsupported} unsupported, ${evidence.summaries.renderResults.failed} failed`
   );

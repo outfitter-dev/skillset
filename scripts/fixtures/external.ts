@@ -57,6 +57,13 @@ import { isTargetName, TARGET_LIST_TEXT } from "../../packages/core/src/targets"
 import type { TargetName } from "../../packages/core/src/types";
 import { parseYamlRecord } from "../../packages/core/src/yaml";
 import {
+  type ClassifiedDifference,
+  classifyDifferences,
+  countDifferenceClasses,
+  DIFFERENCE_CLASSES,
+  type DifferenceClass,
+} from "./external-differences";
+import {
   evaluateExternalExpectation,
   type ExternalExpectation,
   type ExternalStageName,
@@ -254,6 +261,8 @@ export function classifyOriginalOnly(
 
 export interface TreeComparison {
   readonly different: readonly string[];
+  /** Each different path with its difference class, in `different` order. */
+  readonly differentClasses: readonly ClassifiedDifference[];
   readonly generatedOnly: readonly string[];
   readonly identical: readonly string[];
   readonly originalOnly: readonly string[];
@@ -347,6 +356,7 @@ export async function compareTrees(
   });
   return {
     different: comparison.different,
+    differentClasses: await classifyDifferences(originalRoot, generatedRoot, comparison.different),
     generatedOnly: comparison.rightOnly,
     identical: comparison.identical,
     originalOnly: comparison.leftOnly,
@@ -797,12 +807,18 @@ export function renderRunReportMarkdown(
       `Original \`${roundTrip.originalRoot}\` vs generated \`${roundTrip.generatedRoot}\`.`,
       "",
       `- identical: ${comparison.identical.length}/${total} original files`,
-      `- different: ${comparison.different.length}`,
+      `- different: ${comparison.different.length} (${formatDifferenceCounts(countDifferenceClasses(comparison.differentClasses))})`,
       `- original-only (not represented in generated output): ${comparison.originalOnly.length} (${originalOnly.missingDependencies.length} still referenced, ${originalOnly.unexplained.length} unexplained, ${originalOnly.repositoryOnly.length} repository-only)`,
       `- generated-only (added by the compiler): ${comparison.generatedOnly.length}`,
       ""
     );
-    appendCappedList(lines, "Different", comparison.different);
+    for (const differenceClass of DIFFERENCE_CLASSES) {
+      appendCappedList(
+        lines,
+        `Different, ${differenceClass}`,
+        comparison.differentClasses.filter((entry) => entry.class === differenceClass).map((entry) => entry.path)
+      );
+    }
     appendCappedList(
       lines,
       "Original-only, still referenced by generated files",
@@ -815,6 +831,12 @@ export function renderRunReportMarkdown(
     appendCappedList(lines, "Generated-only", comparison.generatedOnly);
   }
   return `${lines.join("\n").trimEnd()}\n`;
+}
+
+/** Render class counts as `1 formatting, 2 content`, or `none` when empty. */
+export function formatDifferenceCounts(counts: Readonly<Record<DifferenceClass, number>>): string {
+  const parts = DIFFERENCE_CLASSES.filter((name) => counts[name] > 0).map((name) => `${counts[name]} ${name}`);
+  return parts.length === 0 ? "none" : parts.join(", ");
 }
 
 function appendCappedList(
@@ -1164,7 +1186,7 @@ async function main(): Promise<void> {
       const originalOnly = summarizeOriginalOnly(comparison);
       console.log(
         `  round-trip ${roundTrip.kind} ${roundTrip.name} (${roundTrip.target}): ${comparison.identical.length} identical, ` +
-          `${comparison.different.length} different, ${comparison.originalOnly.length} original-only ` +
+          `${comparison.different.length} different (${formatDifferenceCounts(countDifferenceClasses(comparison.differentClasses))}), ${comparison.originalOnly.length} original-only ` +
           `(${originalOnly.missingDependencies.length} still referenced, ${originalOnly.unexplained.length} unexplained, ` +
           `${originalOnly.repositoryOnly.length} repository-only), ` +
           `${comparison.generatedOnly.length} generated-only`

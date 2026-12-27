@@ -75,6 +75,8 @@ It may acquire pinned fixtures and writes XDG-backed reports under the logical `
 
 Each entry in `fixtures/external/repos.yaml` pins an `expect` block: `result: pass`, or `result: fail` with the one `stage` that fails and a `detail` naming the known cause. A `compare` detail starts with its finding count, such as `1 open adoption finding(s) need review: ...`, so a second blocker shows as drift. A run that matches its expectation reports `matched` and does not fail the lane. Any other outcome is drift and exits non-zero, including another failed stage or an unexpected pass. When a fix changes a fixture's outcome, update its expectation in the same change. `update` keeps expectations, so a re-pin shows what moved.
 
+Each round trip sorts the files that differ from the original into four classes. `mode-only` files have the same bytes and a different mode. `formatting` files match once line endings, trailing spaces and the final newline are normalized, or are JSON that parses to the same value. `frontmatter-only` files are Markdown whose body matches after that normalization. Everything else is `content`, which a reviewer still has to explain. The saved evidence reports only the counts. The classes are report-only and do not pass or fail a fixture.
+
 ## Troubleshooting
 
 - A runtime mistakenly accepted by `compile.targets` is a boundary violation; add a runtime record or adapter instead of expanding provider configuration.
