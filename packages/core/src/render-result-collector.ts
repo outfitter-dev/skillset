@@ -162,7 +162,7 @@ export function collectRenderResults(
   );
   const mapOutputPath = options.mapOutputPath ?? ((path: string) => path);
   const outcomes: SkillsetRenderResult[] = [];
-  const lockOutcomes: SkillsetRenderResult[] = [];
+  const lockOutcomes = new Map<string, SkillsetRenderResult>();
   const assignedOutputPaths = new Set<string>();
   const subjectsByOutputPath = new Map<string, RenderResultSubject[]>();
   const renderedOutputPaths = rendered
@@ -212,7 +212,7 @@ export function collectRenderResults(
       }
     }
   }
-  outcomes.push(...lockOutcomes);
+  outcomes.push(...lockOutcomes.values());
   for (const file of rendered) {
     for (const result of file.renderResults ?? []) {
       const included = options.includedPaths.has(file.path);
@@ -492,20 +492,16 @@ function unsupportedCursorRootRulesOutcomes(
 }
 
 function appendEquivalentLockOutcome(
-  outcomes: SkillsetRenderResult[],
+  outcomes: Map<string, SkillsetRenderResult>,
   candidate: SkillsetRenderResult
 ): void {
-  const candidateIdentity = renderResultWithoutOutputs(candidate);
-  const existingIndex = outcomes.findIndex(
-    (outcome) => renderResultWithoutOutputs(outcome) === candidateIdentity
-  );
-  if (existingIndex === -1) {
-    outcomes.push(candidate);
+  const identity = renderResultWithoutOutputs(candidate);
+  const existing = outcomes.get(identity);
+  if (existing === undefined) {
+    outcomes.set(identity, candidate);
     return;
   }
 
-  const existing = outcomes[existingIndex];
-  if (existing === undefined) return;
   const outputs = [...(existing.outputs ?? []), ...(candidate.outputs ?? [])]
     .filter(
       (output, index, all) =>
@@ -519,10 +515,10 @@ function appendEquivalentLockOutcome(
         `${right.path}\0${right.kind ?? ""}`
       )
     );
-  outcomes[existingIndex] = defineRenderResult({
+  outcomes.set(identity, defineRenderResult({
     ...existing,
     ...(outputs.length === 0 ? {} : { outputs }),
-  });
+  }));
 }
 
 function renderResultWithoutOutputs(outcome: SkillsetRenderResult): string {

@@ -111,10 +111,13 @@ export interface LintObservedWorkspace {
   readonly observation: WorkspaceObservation;
 }
 
-/** Render and measure the workspace once. Two policies can then judge the same facts. */
-export async function observeForLint(graph: BuildGraph): Promise<LintObservedWorkspace> {
+/**
+ * Render and measure the workspace once. Two policies can then judge the same
+ * facts. A caller that has already observed this graph gives what it observed.
+ */
+export async function observeForLint(graph: BuildGraph, known?: WorkspaceObservation): Promise<LintObservedWorkspace> {
   const inspected = await inspectWithDetail(graph);
-  const observation = await observeWorkspace(graph);
+  const observation = known ?? await observeWorkspace(graph);
   const { render } = observation;
   return {
     checkedSkills: inspected.checkedSkills,

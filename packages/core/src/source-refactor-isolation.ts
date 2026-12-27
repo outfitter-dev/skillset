@@ -1,9 +1,13 @@
 /* eslint-disable func-style -- The compile is one function with two reads of the disposable workspace. */
 
+import type { LintReport } from "@skillset/schema";
+
 import { verifySkillsetResult } from "./build";
+import { lintObserved, observeForLint } from "./lint-operation";
 import { observeWorkspace, type WorkspaceObservation } from "./lint-facts";
 import { loadBuildGraph } from "./resolver";
 import { isolationState, writtenFiles } from "./source-refactor-observe";
+import type { RefactorLintPolicy } from "./source-refactor-lint";
 import { SourceRefactorPlanError } from "./source-refactor-types";
 import type { SourceRefactorIsolation } from "./source-refactor-types";
 import { planSourceMutationGeneratedEffects } from "./source-rename-apply";
@@ -12,7 +16,8 @@ import type { BuildGraph, RenderedFile } from "./types";
 
 /** What compiling the change in a disposable workspace gave. `failure` is set when it did not compile. */
 export interface IsolatedCompile {
-  readonly after?: { readonly graph: BuildGraph; readonly observation: WorkspaceObservation };
+  /** `lint` is missing when the policy can't be used. */
+  readonly after?: { readonly graph: BuildGraph; readonly lint?: LintReport; readonly observation: WorkspaceObservation };
   readonly failure?: string;
   readonly generatedOperations: readonly SourceRenameGeneratedOperation[];
   readonly isolation?: SourceRefactorIsolation;
@@ -38,6 +43,7 @@ export async function compileInIsolation(
   graph: BuildGraph,
   rendered: readonly RenderedFile[],
   operations: readonly SourceMutationOperation[],
+  lintPolicy: RefactorLintPolicy,
   testHooks: { readonly afterBuild?: (shadowRoot: string) => Promise<void> } = {}
 ): Promise<IsolatedCompile> {
   let after: IsolatedCompile["after"];
@@ -65,8 +71,18 @@ export async function compileInIsolation(
         afterSource: async (shadowRoot) => {
           shadow = shadowRoot;
           const shadowGraph = await loadBuildGraph(shadowRoot);
-          after = { graph: shadowGraph, observation: await observeWorkspace(shadowGraph) };
+          const observation = await observeWorkspace(shadowGraph);
+          after = { graph: shadowGraph, observation };
+          // Judged here, because lint reads files that are gone once the copy is removed.
+          const lint = await lintUnder(lintPolicy, shadowGraph, observation);
+          if (lint !== undefined) {
+            // A message that names the disposable copy would change the digest on every run.
+            const said = <T extends { readonly message: string }>(problem: T): T => ({ ...problem, message: withoutShadowRoot(problem.message, shadowRoot) });
+            after = { ...after, lint: { ...lint, findings: lint.findings.map(said), unrecognized: lint.unrecognized.map(said) } };
+          }
+          return shadowGraph;
         },
+        current: { graph, rendered },
       }
     );
     return { ...(after === undefined ? {} : { after }), generatedOperations, ...(isolation === undefined ? {} : { isolation }) };
@@ -77,6 +93,13 @@ export async function compileInIsolation(
       generatedOperations: [],
     };
   }
+}
+
+/** The lint report of a workspace that is already rendered, unless its policy can't be used. */
+export async function lintUnder(lintPolicy: RefactorLintPolicy, graph: BuildGraph, observation: WorkspaceObservation): Promise<LintReport | undefined> {
+  if (lintPolicy.state === "unavailable") return undefined;
+  const { policy } = lintPolicy;
+  return (await lintObserved(graph, await observeForLint(graph, observation), policy === undefined ? {} : { policy })).report;
 }
 
 /**

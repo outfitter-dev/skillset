@@ -1,3 +1,5 @@
+import type { LintFinding, LintRuleId, LintUnrecognized } from "@skillset/schema";
+
 import type {
   SourceMutationOperation,
   SourceRenameGeneratedOperation,
@@ -135,6 +137,26 @@ export interface SourceRefactorAlternative {
   readonly selected: boolean;
 }
 
+/**
+ * What the change does to `skillset check --only lint` under the workspace's
+ * own policy. A finding about a file the plan moves is removed at its old path
+ * and added at its new one. Lint never refuses a plan.
+ */
+export type SourceRefactorLint =
+  | {
+      readonly added: readonly SourceRefactorLintProblem[];
+      /** The same rule on the same units and file, saying something else than before. */
+      readonly changed: readonly { readonly after: SourceRefactorLintProblem; readonly before: SourceRefactorLintProblem }[];
+      /** Rules that could not judge everything before the change or after it, so a finding of theirs can be missing here. */
+      readonly incomplete: readonly LintRuleId[];
+      readonly removed: readonly SourceRefactorLintProblem[];
+      readonly state: "compared";
+    }
+  | { readonly reason: string; readonly state: "unavailable" };
+
+/** A finding, or a problem lint reports that has no rule id. */
+export type SourceRefactorLintProblem = LintFinding | LintUnrecognized;
+
 /** One state of the disposable workspace. `digest` covers the path, mode and bytes of every rendered file the build owns whole, locks aside. */
 export interface SourceRefactorIsolationState {
   readonly digest: string;
@@ -184,6 +206,7 @@ export interface SourceRefactorPlan {
   readonly inputs: readonly SourceRefactorInput[];
   readonly isolation?: SourceRefactorIsolation;
   readonly linkRewrites: readonly SourceRefactorLinkRewrite[];
+  readonly lint: SourceRefactorLint;
   readonly mapping: readonly SourceRefactorMapping[];
   /**
    * Whether the changed source rendered. When it did not, `context` and

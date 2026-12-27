@@ -173,7 +173,7 @@ skillset check
 skillset check --only lint
 ```
 
-Run lint again even when it passed before, because the refactor plan doesn't run your policy. The other skill now ships more files, so a rule on `fileCount` can start to report it.
+The preview lists the lint findings the refactor adds and removes under your policy, but it doesn't refuse a refactor that adds an error. Run lint again to confirm the result. The other skill now ships more files, so a rule on `fileCount` can start to report it.
 
 `skillset check --ci` then asks for a change entry for both skills and prints the commands that record them. [Refactors](../reference/features/refactors.md) lists what a plan shows and what it refuses.
 

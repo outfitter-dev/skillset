@@ -88,6 +88,18 @@ describe("SET-983 refactor command", () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
+  test("a preview lists the lint findings the change adds and removes, or why it can't", async () => {
+    const root = await workshop();
+    const lines = (output: string) => /  lint findings, before and after:\n((?: {4}.*\n)+)/u.exec(output)?.[1];
+    expect(lines(await text(request(root)))).toBe("    no finding is added, changed or removed\n");
+
+    await writeFile(join(root, "skillset.lint.yaml"), "version: 1\nrules:\n  skill/description-budget: { max: 10 }\n");
+    expect(lines(await text(request(root)))).toBe(`    removed: warning skill/description-budget in ${FROM}/SKILL.md: description is 22 characters; the limit is 10\n`);
+
+    await writeFile(join(root, "skillset.lint.yaml"), "version: 2\n");
+    expect(lines(await text(request(root)))).toContain("not compared: lint policy: skillset.lint.yaml");
+  });
+
   test("the digest the preview printed writes the plan, and a second run has nothing to do", async () => {
     const root = await workshop();
     const reviewed = digestOf(await text(request(root)));

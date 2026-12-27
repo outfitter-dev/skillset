@@ -1,5 +1,5 @@
 import { applySourceRefactor, planSourceRefactor } from "@skillset/core";
-import type { SourceRefactorPlan, SourceRefactorReport } from "@skillset/core";
+import type { SourceRefactorLintProblem, SourceRefactorPlan, SourceRefactorReport } from "@skillset/core";
 import type { SkillsetCliChange, SkillsetCliDiagnostic } from "@skillset/schema";
 
 import { printCliJsonData } from "./cli-output";
@@ -83,6 +83,24 @@ function comparedLines({ renderedComparisons }: SourceRefactorPlan): readonly st
   return [...files].map(([targets, moved]) => `${targets}: ${moved.size} moved file(s)`);
 }
 
+const problemLine = (problem: SourceRefactorLintProblem): string => {
+  const [name, path] = "ruleId" in problem ? [problem.ruleId, problem.range?.path ?? problem.artifacts?.[0]] : [problem.code, problem.path];
+  return `${problem.severity} ${name}${path === undefined ? "" : ` in ${path}`}: ${problem.message}`;
+};
+
+function lintLines({ lint }: SourceRefactorPlan): readonly string[] {
+  if (lint.state === "unavailable") return [`not compared: ${lint.reason}`];
+  const lines = [
+    ...lint.added.map((problem) => `added: ${problemLine(problem)}`),
+    ...lint.changed.map(({ after, before }) => `changed: ${problemLine(after)}; before: ${before.severity}: ${before.message}`),
+    ...lint.removed.map((problem) => `removed: ${problemLine(problem)}`),
+  ];
+  return [
+    ...(lines.length === 0 ? ["no finding is added, changed or removed"] : lines),
+    ...(lint.incomplete.length === 0 ? [] : [`some findings can be missing, because these rules could not judge everything: ${lint.incomplete.join(", ")}`]),
+  ];
+}
+
 function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, written: readonly string[] | undefined): string {
   const would = written === undefined ? "would" : "did";
   const lines = [
@@ -114,6 +132,7 @@ function renderPlan(request: RefactorCommandRequest, plan: SourceRefactorPlan, w
       `rebuild identical: ${plan.isolation.rebuildIdentical ? "yes" : "no"} (this proves reproduction only, not behavior)`,
     ])),
     ...section("rendered text compared before and after", comparedLines(plan)),
+    ...(plan.state === "applied" ? [] : section("lint findings, before and after", lintLines(plan))),
     ...section("tasks for a person", plan.tasks),
     ...section("refused", plan.refusals.map(({ code, message }) => `${code}: ${message}`)),
     `  plan: ${plan.digest}`,

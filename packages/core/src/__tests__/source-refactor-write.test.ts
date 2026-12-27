@@ -21,7 +21,7 @@ async function isolated(afterBuild?: (shadowRoot: string) => Promise<void>) {
   const { render } = await observeWorkspace(graph);
   const { operations } = await planSourceRefactor({ ...FOLD, rootPath: root });
   if (render.state !== "observed") throw new Error("the fixture did not render");
-  return compileInIsolation(root, graph, render.value, operations, afterBuild === undefined ? {} : { afterBuild });
+  return compileInIsolation(root, graph, render.value, operations, { policy: undefined, state: "loaded" }, afterBuild === undefined ? {} : { afterBuild });
 }
 
 describe("source refactor isolated compile", () => {

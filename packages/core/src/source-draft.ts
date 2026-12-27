@@ -1,6 +1,5 @@
 /* eslint-disable complexity, func-style, no-await-in-loop, no-use-before-define -- Lifecycle planning keeps ordered validation and evidence visible. */
 
-import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
@@ -31,6 +30,7 @@ import type {
   SourcePromotionReport,
   SourcePromotionRequest,
 } from "./source-draft-types";
+import { sourcePlanHash } from "./source-plan-hash";
 import {
   applySourceMutation,
   planSourceMutationGeneratedEffects,
@@ -593,6 +593,6 @@ function finalizePlan<Plan extends SourceDraftPlan | SourcePromotionPlan>(
   const value = { ...plan, planHash: "" };
   return {
     ...value,
-    planHash: createHash("sha256").update(JSON.stringify(value)).digest("hex"),
+    planHash: sourcePlanHash(value),
   };
 }
