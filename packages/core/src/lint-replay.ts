@@ -130,13 +130,13 @@ async function judge(draft: LintDraftSource, { digest, omitted, rootPath: copy }
   const rules = ruleIds.flatMap((ruleId): LintReplayRule[] => {
     const coverage = report.coverage.find((entry) => entry.ruleId === ruleId);
     if (coverage === undefined) return [];
-    const measured = [...values.report.findings, ...values.covered].flatMap(({ actual, owners: [unit], ruleId: id }) =>
-      id === ruleId && actual !== undefined && unit !== undefined ? [{ unit, value: actual }] : []
-    ).toSorted((left, right) => right.value - left.value || (left.unit < right.unit ? -1 : 1));
+    const cutoffs = values.cutoffs.filter((cutoff) => cutoff.ruleId === ruleId);
+    const measured = cutoffs.flatMap((cutoff) => "value" in cutoff ? [{ unit: cutoff.unit, value: cutoff.value }] : []).toSorted((left, right) => right.value - left.value || (left.unit < right.unit ? -1 : 1));
     const inWordsOf = (skip: LintSkip): LintSkip => skip.detail === undefined ? skip : { ...skip, detail: inWords(skip.detail) };
-    const unmeasured = (values.report.coverage.find((entry) => entry.ruleId === ruleId)?.skipped ?? []).filter(({ reason, unit }) =>
-      (reason === "unavailable" || reason === "absent") && !coverage.skipped.some((skip) => skip.unit === unit)
-    );
+    const unmeasured = [
+      ...(values.report.coverage.find((entry) => entry.ruleId === ruleId)?.skipped ?? []).filter(({ reason }) => reason === "unavailable" || reason === "absent"),
+      ...cutoffs.flatMap((cutoff): readonly LintSkip[] => "reason" in cutoff ? [{ detail: cutoff.reason, reason: "unavailable", unit: cutoff.unit }] : []),
+    ].filter(({ unit }) => !coverage.skipped.some((skip) => skip.unit === unit));
     return [{
       ...coverage,
       findings: [...report.findings, ...covered].filter((finding) => finding.ruleId === ruleId).map((finding) => ({ ...finding, message: inWords(finding.message) })),

@@ -33,7 +33,7 @@ export interface LintSnapshotCopy {
 interface Entry {
   /** The target, for a link. */
   readonly bytes: Buffer;
-  readonly kind: "executable" | "file" | "link";
+  readonly kind: "directory" | "executable" | "file" | "link";
   readonly path: string;
 }
 
@@ -111,8 +111,10 @@ export async function withLintFixture<Result>(
   const entries: Entry[] = [];
   const omitted: string[] = [];
   const walk = async (at: string): Promise<void> => {
-    for (const entry of await readdir(path.join(real, at), { withFileTypes: true })) {
-      if (entry.name === ".git" || entry.name === "node_modules") continue;
+    const inside = (await readdir(path.join(real, at), { withFileTypes: true })).filter(({ name }) => name !== ".git" && name !== "node_modules");
+    // A rule can depend on a directory that has nothing in it. Any other one is there with its files.
+    if (inside.length === 0 && at !== "") entries.push({ bytes: Buffer.alloc(0), kind: "directory", path: at });
+    for (const entry of inside) {
       const file = path.posix.join(at, entry.name);
       const full = path.join(real, file);
       if (entry.isDirectory()) await walk(file);
@@ -146,12 +148,14 @@ async function withCopy<Result>(
   try {
     await startRepository(repository);
     // Every directory first and every link last, so that nothing is made through a link.
-    for (const { path: file } of entries) await placed(file, () => mkdir(path.dirname(path.join(rootPath, file)), { recursive: true }));
+    for (const { kind, path: file } of entries) {
+      await placed(file, () => mkdir(path.join(rootPath, kind === "directory" ? file : path.dirname(file)), { recursive: true }));
+    }
     await mkdir(rootPath, { recursive: true });
     for (const { bytes, path: file } of ignores) await writeFile(path.join(repository, file), bytes, { flag: "wx" });
     const links = entries.filter(({ kind }) => kind === "link");
     for (const { bytes, kind, path: file } of entries) {
-      if (kind === "link") continue;
+      if (kind === "link" || kind === "directory") continue;
       const target = path.join(rootPath, file);
       await placed(file, () => writeFile(target, bytes, { flag: "wx" }));
       if (kind === "executable") await chmod(target, 0o755);

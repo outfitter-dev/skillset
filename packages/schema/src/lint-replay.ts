@@ -25,7 +25,7 @@ export interface LintReplayRule extends LintRuleCoverage {
    */
   readonly measured?: readonly { readonly unit: string; readonly value: number }[];
   /**
-   * The units that the draft's limit judges and a lower one could not, because
+   * The units that the draft's limit judges and another one could not, because
    * a value it would then rest on is not there. They have no `measured` value.
    */
   readonly unmeasured?: readonly LintSkip[];

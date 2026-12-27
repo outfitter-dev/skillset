@@ -230,4 +230,9 @@ test("the limit is the value that a higher max has to reach", () => {
   // The first ends with a limit of 9, and nothing ends the second.
   expect(limitOf({ all: [lines, files, LONG] }, values)).toBe(9);
   expect(limitOf({ any: [files, LONG] }, values)).toBeUndefined();
+  // What could not be read may be larger, unless something else holds the condition anyway.
+  const rendered = { bodyLines: UNKNOWN, fileCount: seen(9) };
+  expect(judge({ any: [files, lines] }, rendered, 5)).toMatchObject({ limit: { value: 9 }, unread: "the render failed" });
+  expect(judge(files, { fileCount: [seen(9), UNKNOWN] }, 5)).toMatchObject({ limit: { value: 9 }, unread: "the render failed" });
+  expect(judge({ any: [files, lines, LONG] }, rendered, 5)).not.toHaveProperty("unread");
 });

@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { tempEntriesLeftBy } from "../../../../scripts/test-helpers/fixture-root";
 import { testGitEnv } from "../../../../scripts/test-helpers/git-remote";
 import { replayLintDraft, type LintReplayRequest } from "../lint-replay";
+import { withLintFixture } from "../lint-snapshot";
 import { writeTree } from "./lint-fix-fixture";
 
 const DRAFT = "drafts/size.yaml";
@@ -231,17 +232,17 @@ describe("a draft over pinned revisions", () => {
     expect(either?.measured?.[0]?.value).toBeGreaterThanOrEqual(90);
   });
 
-  test("says which units a lower limit could not judge", async () => {
-    const root = await writeTree({
+  test("says which units another limit could not judge", async () => {
+    const files = (join: string, max: number) => ({
       ...WORKSPACE,
       ".skillset/skills/a/SKILL.md": skillFile("a", "[a](references/none.md)"),
-      [DRAFT]: "version: 1\npackages:\n  team: ../lint/team\nrules:\n  team/both: { max: 500 }\n",
+      [DRAFT]: `version: 1\npackages:\n  team: ../lint/team\nrules:\n  team/both: { max: ${max} }\n`,
       "lint/team/skillset.lint-package.yaml": `version: 1
 namespace: team
 rules:
   team/both:
     subject: skill
-    when: { all: [{ fact: bodyCharacters, gt: max, phase: source }, { fact: bodyCharacters, gt: max, phase: rendered }] }
+    when: { ${join}: [{ fact: bodyCharacters, gt: max, phase: source }, { fact: bodyCharacters, gt: max, phase: rendered }] }
     max: 5
     message: Too much
     examples:
@@ -249,10 +250,15 @@ rules:
       - { facts: { bodyCharacters: 1 }, expect: pass }
 `,
     });
-    const [snapshot] = (await replay(root, { fixtures: ["."] })).snapshots;
-    expect(snapshot).toMatchObject({ renderFailure: {}, state: "judged" });
-    expect(snapshot?.rules).toMatchObject([{ evaluated: 1, findings: [], skipped: [], unmeasured: [{ reason: "unavailable", unit: "skill:a" }] }]);
-    expect(snapshot?.rules[0]).not.toHaveProperty("measured");
+    // The first passes on the authored length alone, and the second reports it. The rendered one could move both.
+    for (const [join, max, reported] of [["all", 500, 0], ["any", 5, 1]] as const) {
+      const root = await writeTree(files(join, max));
+      const [snapshot] = (await replay(root, { fixtures: ["."] })).snapshots;
+      expect(snapshot).toMatchObject({ renderFailure: {}, state: "judged" });
+      expect(snapshot?.rules).toMatchObject([{ evaluated: 1, skipped: [], unmeasured: [{ reason: "unavailable", unit: "skill:a" }] }]);
+      expect(snapshot?.rules[0]?.findings).toHaveLength(reported);
+      expect(snapshot?.rules[0]).not.toHaveProperty("measured");
+    }
   });
 
   test("uses the ignore files of the snapshot, not those of the checkout or the user", async () => {
@@ -315,6 +321,17 @@ describe("a draft over fixtures", () => {
       ],
       status: "incomplete",
     });
+  });
+
+  test("keeps its empty directories", async () => {
+    const root = await writeTree({ ...WORKSPACE, ".skillset/rules/src/a.md": "Rule.\n", [DRAFT]: draftOf(`  ${COUNT}: { max: 2 }\n`) });
+    const [without] = (await replay(root, { fixtures: ["."] })).snapshots;
+    await mkdir(join(root, "src"));
+    const [kept] = (await replay(root, { fixtures: ["."] })).snapshots;
+    expect(kept?.digest).not.toBe(without?.digest);
+    let there: boolean | undefined;
+    await withLintFixture(root, ".", async ({ rootPath }) => { there = existsSync(join(rootPath, "src")); });
+    expect(there).toBe(true);
   });
 
   test("must be inside the workspace", async () => {
