@@ -1,5 +1,131 @@
 # skillset
 
+## 0.35.0
+
+### Minor Changes
+
+- a5bd906: Breaking: reject a test declaration whose `runtime.expect.contains`, `runtime.expect.notContains`, or `checks.files[].contains` is not a non-empty string. Such a value, for example the unquoted number in `notContains: 500`, was ignored, so the test passed without checking it. Quote the value to keep the assertion.
+- 4aba76a: Add `skillset change split <@ref> <source-unit>...`, which moves some source units of a pending change, with their recorded evidence, into a new entry with the same reason, bump, and group. It previews by default and writes with `--yes`. When a pending change spans a scoped release, `skillset release plan` now prints the exact split command.
+- cf590b7: Add `skillset check --only lint`, a read-only lint report for a workspace. It exits `0` when nothing blocks, `1` for a blocking finding, and `2` when lint could not finish. `--since <ref>` reports only the units that changed files affect, including every reader of a changed shared file. Plain `check`, `check --only outputs`, and `check --ci` are unchanged.
+
+  `skillset explain <path>` now also shows lint findings and measured sizes, in a new `lint` field under `--json`. Two paths that it used to call unknown are now explained:
+
+  - A shared file that a unit reads was `kind: "unknown"` with exit `1`. It is now `kind: "source-shared"` with exit `0`, and lists its readers.
+  - A skill's evals file was `kind: "unknown"` with exit `1`. It is now `kind: "source-skill"` with exit `0`.
+
+  When the render fails, `explain` still exits `1`, but it now shows the lint findings for a source file beside the error.
+
+- 0a74d61: Breaking: a write is now refused while a `.skillset-workspace-transaction-*` directory that Skillset cannot roll back itself still holds workspace files, and `skillset check` exits 1 in that state. This covers directories left by earlier releases, which kept no record. To continue, move the held files under `preimages/` back to their paths if they are missing there, delete the directory, and run the command again; the message lists the files.
+
+  Recover a workspace write that did not finish. A confirmed write now records where every file it holds belongs before it moves the first one, so a process that ends early no longer leaves files in a `.skillset-workspace-transaction-*` directory with nothing saying where they go: `status`, `diff` and `check` report the directory, and the next confirmed write puts the files back before it continues. A file you already restored yourself counts as put back, and a leftover directory that holds no workspace files is removed. Ctrl-C, `SIGTERM` and `SIGHUP` now stop a write between steps and restore the workspace before the process exits. Files created or edited after the interruption are left in place. A marketplace update stopped midway leaves each file whole.
+
+- 4668173: Change two lint defaults after measuring them on 133 skills. `skillset check --only lint` now warns about a skill body over 20,000 characters instead of 10,000, and `eval/skill-coverage` is off until a policy turns it on. To keep the earlier behavior, set `skill/body-characters: { max: 10000 }` and `eval/skill-coverage: warning` under `rules` in `skillset.lint.yaml`.
+
+  Add two presets. `lean` tightens the limits on body and description size, skills per plugin, and what a plugin adds to discovery. `portable` reports where a target gets less than the source asks for, with unsupported, degraded, and unproven output as separate rules.
+
+  Add `workspace/grant-widened`, which is off by default. With `--since <ref>`, it reports a skill or project agent that may do more than it could at that baseline, such as a skill that no longer waits for a person to start it.
+
+- 518b1a3: Add `skillset trial <draft-path>`, which previews what a draft lint policy would change before any of it is adopted. The preview judges one render of the workspace with the policy as it is and with the draft's rules, and shows each example's expected and actual outcome, the findings the draft adds, removes, and changes, the sources they belong to, the includes behind a finding, and the lint status on each side. A rule that judged nothing says why instead of showing zero. The preview writes nothing. `--adopt <rule> --reviewed <digest> --yes` writes only the named rules and the packages they come from into the workspace's policy file, keeps every other byte of it, and refuses when anything reviewed has changed, an example is wrong, or the preview is incomplete.
+
+  Declaring a package turns on every rule it defines at its own default, so adopting one rule of a new package also turns on the others. The preview lists each of them with its severity, whether or not it has findings.
+
+  Every command that reads a lint policy or package now refuses a file that isn't valid UTF-8.
+
+- fd39ed8: Publish JSON Schemas for lint policies and lint packages, so an editor can complete rule names, options, and presets.
+- 2da5ea7: Add a lint policy. `skillset check --only lint` and `skillset explain` read `skillset.lint.yaml` or `skillset.lint.json` at the workspace root. It can set the severity and limit of each lint rule, extend the `strict` preset and other policy files in the workspace, and override settings for some paths. Without a policy, every default is unchanged, and other commands don't read the file.
+
+  `skillset explain <path>` shows which file set each option for that path. `skillset check --only lint --since <ref>` lists the rules whose severity, limit, or scope changed since that ref, including through an extended file.
+
+- 1271e9c: A lint example can promise to satisfy a whole policy with `promise: policy`. `skillset trial check` judges it under each preset of a package or under the workspace's policy, and names both rules, the preset chain and the value when they conflict. A trial refuses to adopt a draft that breaks a promise.
+- 882dd75: Add the steps of writing a lint rule as commands, and the same steps as local tools for an agent.
+
+  - `skillset trial facts` lists every fact a rule can read, with what it means and how many values the workspace has for it. It exits `2` when it could not read every value.
+  - `skillset trial check <path>` checks a draft or a rule package and its examples, and gives each problem with its file, line, and key. It exits `1` when there is one.
+  - `skillset trial brief <subject>/<name> --kind <count|text> --reason <text>` prints a proposed fixture and what to say when asking for a fact that doesn't exist. When a fact has that name but can't answer that kind of question, it says so. It writes nothing.
+  - `skillset trial serve` offers those steps and the preview as tools over the Model Context Protocol on standard input and output, for one workspace. It is read-only. With `--write` it also offers adoption, which still needs the digest of a reviewed preview. It makes no network calls and runs no code from the workspace. It speaks protocol versions `2025-11-25`, `2025-06-18`, and `2024-11-05`.
+
+  Each tool returns the JSON its command prints with `--json`.
+
+  A preview that can be adopted now has the command that adopts it in `adoptCommand` of the `skillset.lint.draft@1` report. The command always has `--root` with the full path of the workspace, in the text output too.
+
+  An adoption with `skillset trial --yes` now ends with how to undo it: the entries to remove or set back, and the draft and package each came from. The report has the same steps in `adoption.undo`.
+
+  `skillset trial` with no draft path now names these routes in its error.
+
+- 3e27793: A rule in a lint package can now have a condition, written under `when`, in place of a count.
+
+  A condition is data. It compares counts with `gt`, `gte`, `lt`, `lte`, `eq`, and `ne`, tests a text property for an exact value or for being set, and matches one Markdown heading by text and level. `all`, `any`, and `not` join these. It can't run code, match a pattern, or read a file. A condition can have at most 16 parts, counting each `all`, `any`, and `not`, and 4 levels. A line inside a fenced code block is never a heading.
+
+  - A rule has `max` only when its condition compares a count with `max`. A policy can then set the limit. For any other rule, a policy can set only the severity.
+  - An example must give every value the condition reads, including the Markdown body for a heading. Skillset judges every example with the code that judges real units, each time it reads the package, so a rule with a wrong example can't be adopted.
+  - A value that doesn't exist or couldn't be read is never zero and never a pass. The rule leaves that unit out. It reports the rule as incomplete when a value couldn't be read.
+  - Three facts are new: a skill's headings, the license it declares and the one each rendered copy carries, and `sharedReaderCount`, the number of live units that read each shared file. A rule can now limit a skill's size after its includes expand, and how many units one shared file reaches.
+  - `skillset explain` on a shared file shows the findings that point at it.
+  - `--since` shows a changed condition in words. In the JSON report, `policyChanges` entries have `judges` where they had `counts`.
+
+  The lint policy guide shows both new rules in YAML and TypeScript, and says how to ask for a fact that is missing. A build of Skillset from before this change rejects a rule with `when` as an unknown key. The manifest stays at `version: 1`.
+
+- 70d4b4f: Add lint packages. A lint policy can declare packages of rules and presets under `packages`, as a directory in the workspace or as a package in `node_modules` pinned to one exact version. A package keeps its rules, their examples, and its presets in one `skillset.lint-package.json` or `.yaml` manifest, which Skillset reads as data. It never runs a package's code, installs one, or looks outside the workspace.
+
+  A packaged rule sets a limit on one count of a skill, plugin, or workspace, with its own message, default severity, and default limit. A policy sets it, scopes it, and turns it off like a built-in rule, and extends a package's presets as `<namespace>/<name>`. The built-in `strict` preset sets only built-in rules, so a package that wants one ships its own. `skillset explain`, the lint report, and `--since` show which package, version, and preset each setting came from.
+
+  Existing policies are unchanged. In the JSON report, a policy change can now lack `before` or `after`, for a package rule that judges a unit on only one side.
+
+  A description limit now reports a target's own description when it is longer than the authored one. It reported the shorter one before.
+
+- 54b49aa: `skillset trial fix <patch>...` tries suggested fixes for lint findings in a disposable copy and compares lint before and after. It shows which fix breaks another rule and which one works, and writes nothing. The rule authoring server has the same step as `trial_fix`.
+- a5bd906: Breaking: refuse a change reason with a line that starts with `Bump:`, `Group:`, `Ignored:`, `Scope:`, or `Scopes:`. `change add`, `change reason`, and `change migrate` used to accept it, and the line then silently changed the entry's release impact, scopes, or ignored state. Reword the line, for example by starting it with another word. `change add --group` now also refuses a value with a line break.
+- 17b3162: `skillset reconcile --use output` now carries body edits made in generated rule files back to the authored rule: `.claude/rules/`, `.cursor/rules/`, an `AGENTS.md` built from one rule, the front page of the root `AGENTS.md`, and the Claude project instructions. Previews print the source patch, for skills too, and `skillset check --ci` includes it for edited files. An edit to a derived field such as Cursor `globs` is refused and names the authored field to change.
+
+  Reconciling is also safer for skills: authored `{{...}}` tokens stay in place, CRLF line endings are kept, and an edit is refused when the source has changed since the last build or when the edited body would be read as frontmatter.
+
+- bca1db6: `skillset reconcile AGENTS.md --use output` now maps an edit inside a rule section back to the rule named in its `source` attribute, and an edit to several sections becomes one patch. An edit to a section's tag is refused and names `paths:`, and text outside the sections is refused and names the rules around it. The new `skillset check --reverse` prints the source patch for every edited generated file without writing anything, and the workflow from `skillset init --include ci` adds it to its pull request comment. It can't be combined with `--fix`.
+- ca623e3: Add `skillset refactor fold <skill-dir> <skill>/references/<name>.md` and `skillset refactor extract <playbook> <new-skill-dir> --description <text>`. A fold turns a skill into a reference playbook of another skill, and an extract turns a playbook back into a skill.
+
+  Both preview by default and write nothing. The plan shows the file mapping, the generated files added, changed and removed, the evaluations affected, the direct entries a fold removes, menu text against loaded text in characters, permissions, other placements with their costs, and the tasks left to a person. It is compiled in a disposable copy of the workspace, with no model and no network.
+
+  A plan is written only with `--reviewed <digest> --yes` and the digest the preview printed. A workspace that changed since the preview is refused as stale. A plan that would drop hooks, eval cases, resources, listed references, a tool denial or a person-only invocation limit is refused instead of guessed at, as is one whose entry uses placeholders or shell commands only a `SKILL.md` fills in or runs, one whose text would be preprocessed differently, and one whose text renders as the place its file is in. Each moved file is also compared as rendered before and after, so the same holds apply to text a partial brings in. Markdown links between the moved files are rewritten and shown in the plan; a link the planner cannot rewrite is refused. Plain prose is never rewritten; it is listed as a task.
+
+- 1326c08: Show in a `skillset refactor` preview which lint findings the change adds, changes and removes under the workspace's policy, in text and under `lint` in the JSON plan. The reviewed digest covers them. Refactor previews and `skillset build` also take less time in workspaces with hundreds of skills.
+- d816028: `skillset release plan` and `release apply` accept source units, such as `skillset release apply plugin:tools --yes`, and release only their pending changes. The others stay pending with the versions a full release would give them. A change with scopes on both sides stops the release, and problems outside the selection are warnings.
+- a5bd906: Breaking: resolve `--since` to a commit before reading its files, and report a value that names no commit as an unknown Git ref. A tree such as `HEAD^{tree}` is no longer accepted; pass a commit, branch, or tag instead. A commit-message search such as `:/fix the build` still works.
+- a5bd906: Breaking: `skillset restore` reads only the local snapshot store. A store that holds Git settings or files Skillset does not write, such as a remote, is reported as corrupt or unavailable and is not opened. New snapshots no longer copy the user's Git template. If an older snapshot is reported because your template added a setting, remove that setting from `.skillset/snapshots/<backup-id>/git/config`.
+
+### Patch Changes
+
+- e265410: The adoption report now has a Behavior section after its summary that counts what adoption normalized, preserved, lost, could not support, and left for a decision, drawn from the import normalizations, review findings, render results and preserved body tokens it already lists. Adoption receipts keep the five totals in an optional `behavior` payload field, and `skillset report show` prints them; older receipts render unchanged.
+- 51277ee: Repository adoption now records `adopt.manifest-scope-changed`, an error-severity finding, when a native Claude plugin holds skills that neither the default `skills/` scan nor its manifest `skills` entries reach and the generated package would ship them, or would leave out a skill Claude loads.
+- f6e897c: Adoption reports two more kinds of plugin file reference instead of saying nothing:
+
+  - A package path built at run time, such as `${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.js`, becomes an `adopt.runtime-reference-dynamic` warning. No dependency is inferred from the path; accept the finding once every file it can name ships.
+  - A reference to a file that import renamed, such as a hook that reads `${CLAUDE_PLUGIN_ROOT}/LICENSE` after import renamed the notice to `LICENSE.txt`, becomes an `adopt.runtime-reference-omitted` error whose message names the new file.
+
+- 16f7562: Repository adoption now records `adopt.runtime-reference-omitted`, an error-severity finding, when a shipped plugin file such as a hook script names another imported file that the generated package leaves out.
+- ca2cc97: `skillset lookup locations codex-cli` now lists the marketplace catalogs Codex 0.154.0 reads: the first of `.agents/plugins/marketplace.json`, `.agents/plugins/api_marketplace.json`, `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json` found under the home directory, the working directory, and (when the working directory has none) its Git root.
+- 287a4c3: Run background `skillset test` workers from the compiled binary. The worker restart passed the embedded entry path as a command argument, so background runs stayed queued.
+- 45fae88: `skillset lookup locations cursor-ide` now says why the Cursor marketplace catalog location stays unknown: Cursor documents `.cursor-plugin/marketplace.json` only as the catalog a repository publishes for a GitHub-imported team marketplace, not as a file it reads locally.
+- 47e7d4c: Record Cursor's user and project `hooks.json` files as verified runtime-hook locations. `skillset hooks print --agent-runtime --target cursor` still refuses, now because Cursor's hook file shape differs from the suggested snippet rather than because the destination is unknown.
+- b529837: Skills and plugins can ship a file named `skillset.lock`, for example as a sample. Skillset copies it byte for byte instead of reading it as one of its own locks, in `build`, `check`, `update`, `resolve`, `reconcile` and `dev`. `skillset resolve` also leaves a conflicted `skillset.lock` in a nested workspace or a test fixture for you to merge. Before, it kept one side and staged it.
+
+  Two source layouts that never worked properly now stop the build with an error that names the file:
+
+  - A name with a backslash, such as `rules/a\b.md`. It was recorded under a path that did not match the file on disk. Rename it, and delete the generated copies with the old name, because the old lock can't find them. Files in `node_modules` don't count.
+  - A project island file that lands where Skillset keeps a lock, such as `_claude/skills/skillset.lock`, or inside a directory with that name. The next build failed on it. Move or rename it.
+
+- e8640b2: Import now refuses, before claiming any destination, a skill whose `evals/evals.json` does not match Skillset's portable eval declaration. Before, such a plugin or skill was imported and then failed the first build.
+- ca623e3: Keep the automatic SessionStart hooks when `skillset move` or `skillset rename` writes in a repository that ignores its skill roots. The disposable copy they compile in has no Git repository, so the hooks were taken out and the output was stale after the write.
+- a349ee9: `skillset lookup hooks --events` now shows the documented input and output fields of Cursor's agent hooks, and says which Cursor input fields are required.
+- d0a026f: A scope may now set `skillset.license` to a license id and keep its own `LICENSE.txt`. The file ships as the notice and the id fills the manifest `license` field. Import and adoption no longer refuse a plugin or Agent Skill whose manifest names a license id and also bundles license text; only `license: none` beside a bundled notice still fails.
+- e24ce00: List the subcommands in `--help` for commands that also run on their own: `skillset trial`, `skillset lookup`, and `skillset test`. Fix the wording of a refactor plan that moves one companion file.
+- 3a40d13: Marketplace catalog lock entries no longer hash the time a change event ran, so adopting or refreshing the same source gives the same lock. Existing locks with a marketplace entry show its source hash as stale once; rebuild to refresh it.
+- fb11dc1: Importing a native plugin with an `agents/` directory now moves it to the plugin's `subagents/` source instead of copying it to the retired location, where the build refused it. Agent files still ship in the bundle's `agents/` directory; CRLF line endings in agent Markdown become LF, and an agent containing `{{` template syntax is refused before the plugin is claimed. The move is recorded as a `native.agents-path` normalization.
+- 5116800: Keep nested plugin source paths and generated file hashes stable across Windows and POSIX checkouts while preserving executable changes and literal POSIX filenames.
+- 0a74d61: Make `release apply` safe to run again after a run that ended before it finished. A change entry the recorded release already names is no longer released a second time; the rerun writes any history, state or release record the first run did not reach, removes its pending file and rebuilds generated output. Ctrl-C during `release apply` now restores the pending entries and their records.
+- f231e19: `skillset release apply` updates the changelogs inside generated plugin packages in the same run. Before, `skillset check` reported them as missing or stale until the next build.
+- ca623e3: Remove every directory a source write empties. A skill with two or more companion directories used to leave its own empty directory behind, in source and in generated output, when `skillset promote` moved its files out. A directory that still holds anything is left alone.
+- 23e3346: Adoption no longer reports a file that a nested hook or script mentions with a bare or `./` path as a missing plugin dependency, unless that file also uses a plugin-root variable such as `$CLAUDE_PLUGIN_ROOT`. Hooks and scripts run in the user's project, so a prompt that mentions `AGENTS.md` names the user's file.
+- a5bd906: Make the published JSON Schemas reject what a build already rejects, so editors flag it earlier. The skill schema rejects unknown or wrongly typed `tools` keys. The skill, agent, and plugin schemas reject empty hook attachment lists and attachment objects without `hook`. Text that is only spaces is rejected in `tools` policies, hook attachments, and the assertions of a test declaration.
+
 ## 0.34.0
 
 ### Patch Changes
