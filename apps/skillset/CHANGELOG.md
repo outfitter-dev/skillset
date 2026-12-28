@@ -1,5 +1,12 @@
 # skillset
 
+## 0.36.0
+
+### Minor Changes
+
+- 6d7b652: `skillset trial compare --at <before> [--at <after>]` tells a better workspace from a weaker lint policy. It judges the content of both revisions by the policy of both, and says whether the content or the policy made each finding differ. It also shows findings that the later policy hides, what each policy change does, and examples that no rule reports anymore. The result is evidence and never fails a build by itself. The rule authoring server has the same step as `trial_compare`.
+- f81dfb6: `skillset trial replay <draft> --at <revision> --fixture <path>` judges earlier revisions and fixtures with a draft's rules. It shows what each limit would report there, the measured value of every unit, and what changed between revisions. It fetches, checks out, and runs nothing. The rule authoring server has the same step as `trial_replay`.
+
 ## 0.35.0
 
 ### Minor Changes
