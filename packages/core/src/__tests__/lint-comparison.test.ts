@@ -189,6 +189,18 @@ rules:
     examples:
 ${examples}`;
   const example = (length: number, expected: string, name: string) => `      - { name: ${name}, facts: { descriptionCharacters: ${length} }, expect: ${expected} }\n`;
+  const counting = (subject: string, name: string, fact: string) => `version: 1
+namespace: team
+rules:
+  team/${name}:
+    subject: ${subject}
+    count: ${fact}
+    max: 100
+    message: Keep it short
+    examples:
+      - { facts: { ${fact}: 500 }, expect: finding }
+      - { facts: { ${fact}: 100 }, expect: pass }
+`;
   const uses = (name: string) => `version: 1\npackages:\n  team: ./lint/team\nrules:\n  team/${name}: warning\n`;
 
   test("shows the example that a replacement with as many rules and findings drops", async () => {
@@ -251,6 +263,22 @@ ${examples}`;
     const report = await compare({ ...skill("a", "Short."), ...brief, [POLICY]: uses("brief") }, { [PACKAGE]: either });
     expect(report.policyChanges).toMatchObject([{ effect: "unclear", kinds: ["rewritten", "limit-increased"], ruleId: "team/brief" }]);
     expect(report).toMatchObject({ examples: [{ state: "kept" }], weaker: false });
+  });
+
+  test("drops the examples of a rule that judges another kind of unit now", async () => {
+    const report = await compare({ ...skill("a", "Short."), [POLICY]: uses("brief"), [PACKAGE]: counting("skill", "brief", "discoveryCharacters") }, { [PACKAGE]: counting("plugin", "brief", "discoveryCharacters") });
+    expect(report).toMatchObject({ examples: [{ reportedBy: [], ruleId: "team/brief", state: "dropped" }], weaker: true });
+  });
+
+  test("keeps an example that a rule reports now and couldn't judge before", async () => {
+    const other = (fact: string) => counting("skill", "other", fact).slice(counting("skill", "other", fact).indexOf("  team/other"));
+    const both = "version: 1\npackages:\n  team: ./lint/team\nrules:\n  team/other: warning\n";
+    const files = { ...skill("a", "Short."), [POLICY]: `${both}  team/brief: warning\n`, [PACKAGE]: `${counting("skill", "brief", "descriptionCharacters")}${other("bodyCharacters")}` };
+    const kept = await compare(files, { [PACKAGE]: counting("skill", "other", "descriptionCharacters"), [POLICY]: both });
+    expect(kept.examples).toMatchObject([{ reportedBy: ["team/other"], ruleId: "team/brief", state: "kept" }, { ruleId: "team/other" }]);
+    // The same rule that can't judge it either time doesn't hide the drop.
+    const dropped = await compare(files, { [PACKAGE]: counting("skill", "other", "bodyCharacters"), [POLICY]: both });
+    expect(dropped.examples).toMatchObject([{ ruleId: "team/brief", state: "dropped" }, { ruleId: "team/other", state: "kept" }]);
   });
 
   test("that can't be resolved leaves its runs unsupported, and claims nothing", async () => {

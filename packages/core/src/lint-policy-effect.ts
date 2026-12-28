@@ -94,10 +94,13 @@ const settingsEverywhere = (policy: ResolvedLintPolicy, ruleId: LintRuleId): str
   policy.flatMap(({ policy: { overrides } }) => overrides.flatMap(({ exclude, files, rules }) => rules[ruleId] === undefined ? [] : [[files, exclude, rules[ruleId]]])),
 ]);
 
-/** Whether a rule of a package judges the same, the same way, at every path under both policies. */
+/** Whether a rule judges the same units, the same way, at every path under both policies. */
 const isSameRule = (before: ResolvedLintPolicy, after: ResolvedLintPolicy, ruleId: LintRuleId): boolean => {
-  const [then, now] = [before, after].map((policy) => packageRules(policy).get(ruleId));
-  return then !== undefined && now !== undefined && describeLintRule(then) === describeLintRule(now) &&
+  const [then, now] = [before, after].map((policy) => {
+    const rule = packageRules(policy).get(ruleId);
+    return rule === undefined ? undefined : `${rule.subject} ${describeLintRule(rule)}`;
+  });
+  return definedIn(before, ruleId) && definedIn(after, ruleId) && then === now &&
     settingsEverywhere(before, ruleId) === settingsEverywhere(after, ruleId);
 };
 
@@ -122,7 +125,11 @@ export function replayExamples(before: ResolvedLintPolicy, after: ResolvedLintPo
     const then = rulesReporting(before, subject, example);
     const isScoped = then.scoped.includes(id);
     if (!then.found.includes(id) && !isScoped) return [];
-    const others = new Set([...then.found, ...then.unknown.map(({ ruleId }) => ruleId)].filter((ruleId) => ruleId !== id));
+    // One that couldn't tell before, and is the same now, says nothing about what changed.
+    const others = new Set([
+      ...then.found,
+      ...then.unknown.flatMap(({ ruleId }) => isSameRule(before, after, ruleId) ? [ruleId] : []),
+    ].filter((ruleId) => ruleId !== id));
     const now = rulesReporting(after, subject, example);
     const reportedBy = isSameRule(before, after, id) ? [id] : now.found.filter((ruleId) => !others.has(ruleId));
     const gap = now.unknown.find(({ ruleId }) => !others.has(ruleId)) ?? (isScoped ? then.unknown.find(({ ruleId }) => ruleId === id) : undefined);
