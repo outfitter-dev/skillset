@@ -17,7 +17,7 @@ export const CLI_LEAF_SUBCOMMANDS: Readonly<Partial<Record<CliCommand, readonly 
   release: ["amend", "apply", "audit", "plan"],
   report: ["show"],
   test: ["list", "status", "tail", "worker"],
-  trial: ["brief", "check", "facts", "fix", "serve"],
+  trial: ["brief", "check", "facts", "fix", "replay", "serve"],
 };
 
 const CLI_COMMAND_SET = new Set<string>(CLI_COMMANDS);

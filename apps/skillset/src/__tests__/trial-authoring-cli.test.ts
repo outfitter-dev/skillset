@@ -237,6 +237,24 @@ describe("skillset trial fix", () => {
     });
     expect(await tree(root)).toEqual(before);
   });
+
+  test("trial replay shows each snapshot, and exits 2 while one is missing", async () => {
+    const root = await contractFixture({ ...WORKSPACE, "drafts/size.yaml": "version: 1\nrules:\n  skill/body-characters: { max: 39 }\n" });
+    const before = await tree(root);
+    const one = await runSkillsetCli("trial", "replay", "drafts/size.yaml", "--fixture", ".", "--root", root);
+    expect([one.exitCode, one.stderr]).toEqual([0, ""]);
+    expect(one.stdout).toContain("fixture .: judged, ");
+    expect(one.stdout.replaceAll(/\s+/gu, " ")).toContain("skill/body-characters: 1 finding, 11 judged; largest skill:a5 40, ");
+    expect(one.stdout).toContain("skillset: judged 1 snapshot; nothing was written\n");
+
+    const both = await runSkillsetCli("trial", "replay", "drafts/size.yaml", "--fixture", ".", "--fixture", "gone", "--json", "--root", root);
+    expect(both.exitCode).toBe(2);
+    expect(JSON.parse(both.stdout)).toMatchObject({
+      data: { schema: "skillset.lint.replay@1", snapshots: [{ state: "judged" }, { state: "missing" }], status: "incomplete" },
+      diagnostics: [{ code: "lint.replay-missing" }],
+    });
+    expect(await tree(root)).toEqual(before);
+  });
 });
 
 describe("trial arguments", () => {
@@ -273,7 +291,9 @@ describe("trial arguments", () => {
       [["serve", "--yes"], "skillset: trial serve only supports --write, and --root; received --yes"],
       [["serve", "--write=1"], "--write"],
       [["serve", "drafts/x.yaml"], "skillset: trial serve accepts no positional argument"],
-      [[], "skillset: trial requires <draft-path>, or one of facts, check, brief, fix, and serve"],
+      [[], "skillset: trial requires <draft-path>, or one of facts, check, brief, fix, replay, and serve"],
+      [["replay", "--at", "main"], "skillset: trial replay requires <draft-path>"],
+      [["replay", "a.yaml"], "skillset: trial replay requires a snapshot; name a Git revision with --at, or a directory with --fixture"],
       [["fix"], "skillset: trial fix requires at least one <patch>"],
       [["fix", "a.patch", "--yes"], "skillset: trial fix only supports --json, and --root; received --yes"],
     ] as const) {

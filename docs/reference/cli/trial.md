@@ -127,6 +127,32 @@ skillset trial fix fixes/shorter.patch
 skillset trial fix fixes/shorter.patch fixes/split.patch
 ```
 
+## `skillset trial replay`
+
+Judge earlier revisions and fixtures with a draft, and show what its limits would report there.
+
+### Usage
+
+```text
+skillset trial replay <draft-path> [--at <revision>]... [--fixture <path>]... [--json] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--at <value>...` | Judge the workspace at this Git revision, from the objects in this clone. Repeat it in the order to compare. |
+| `--fixture <value>...` | Judge this directory of the workspace, which is a workspace itself. Repeat it for more. |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
+
+### Examples
+
+```text
+skillset trial replay drafts/tighter.yaml --at v1.0.0 --at main
+skillset trial replay drafts/tighter.yaml --fixture fixtures/large-plugin
+```
+
 ## `skillset trial serve`
 
 Serve the rule authoring operations to a local MCP client over stdio.

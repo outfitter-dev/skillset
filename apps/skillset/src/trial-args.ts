@@ -5,7 +5,7 @@ import { CliUsageError } from "./cli-output";
 import { parseFactId } from "./rule-authoring";
 import type { TrialCommandRequest } from "./trial-cli";
 
-const SUBCOMMANDS = ["brief", "check", "facts", "fix", "serve"] as const;
+const SUBCOMMANDS = ["brief", "check", "facts", "fix", "replay", "serve"] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
 
 const FLAGS = {
@@ -13,15 +13,16 @@ const FLAGS = {
   check: ["--json", "--root"],
   facts: ["--json", "--root"],
   fix: ["--json", "--root"],
+  replay: ["--at", "--fixture", "--json", "--root"],
   serve: ["--write", "--root"],
 } as const satisfies Record<Subcommand, readonly string[]>;
 
-const POSITIONAL: Readonly<Partial<Record<Subcommand, string>>> = { brief: "<subject>/<name>", check: "<path>", fix: "<patch>..." };
+const POSITIONAL: Readonly<Partial<Record<Subcommand, string>>> = { brief: "<subject>/<name>", check: "<path>", fix: "<patch>...", replay: "<draft-path>" };
 
 /**
- * `trial <draft-path>` previews or adopts. `trial facts`, `trial check`,
- * `trial brief`, `trial fix`, and `trial serve` are the other steps of writing a rule. No
- * draft can have one of those names, because a draft ends in `.yaml` or `.json`.
+ * `trial <draft-path>` previews or adopts. Each name in `SUBCOMMANDS` is
+ * another step of writing a rule. No draft can have one of those names,
+ * because a draft ends in `.yaml` or `.json`.
  */
 export const parseTrialCommandRequest = (
   args: readonly string[],
@@ -35,6 +36,7 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
   const reader = new CliArgReader(args, 2);
   const route = `trial ${subcommand}`;
   const flags: Record<string, string | true> = {};
+  const repeated: Record<"--at" | "--fixture", string[]> = { "--at": [], "--fixture": [] };
   const positionals: string[] = [];
   while (!reader.done) {
     const value = reader.readOptionalPositional();
@@ -52,7 +54,8 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
     if (option.flag === "--json" || option.flag === "--write") {
       assertBooleanOption(option);
       flags[option.flag] = true;
-    } else flags[option.flag] = reader.readRequiredOptionValue(option);
+    } else if (option.flag === "--at" || option.flag === "--fixture") repeated[option.flag].push(reader.readRequiredOptionValue(option));
+    else flags[option.flag] = reader.readRequiredOptionValue(option);
   }
   const [positional] = positionals;
   const text = (flag: string): string | undefined => typeof flags[flag] === "string" ? flags[flag] : undefined;
@@ -76,6 +79,13 @@ function parseSubcommand(subcommand: Subcommand, args: readonly string[], contex
     case "fix": {
       need(positional, "at least one <patch>");
       return { ...output, paths: positionals, subcommand };
+    }
+    case "replay": {
+      const draftPath = need(positional, POSITIONAL.replay ?? "");
+      if (repeated["--at"].length + repeated["--fixture"].length === 0) {
+        throw new CliUsageError(`skillset: ${route} requires a snapshot; name a Git revision with --at, or a directory with --fixture`);
+      }
+      return { ...output, draftPath, fixtures: repeated["--fixture"], revisions: repeated["--at"], subcommand };
     }
     case "serve": return { rootPath: output.rootPath, subcommand, write: flags["--write"] === true };
   }
@@ -131,7 +141,7 @@ function parsePreview(args: readonly string[], context: CliParseContext): TrialC
   }
 
   if (draftPath === undefined) {
-    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, fix, and serve");
+    throw new CliUsageError("skillset: trial requires <draft-path>, or one of facts, check, brief, fix, replay, and serve");
   }
   if (yes && (rules.length === 0 || reviewed === undefined)) {
     throw new CliUsageError(

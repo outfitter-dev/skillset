@@ -1,4 +1,4 @@
-import { comparisonOf, countRules, evaluateLintWhen, isOverLimit, lintFacts, lintWhenInput, lintWhenLeaves } from "@skillset/schema";
+import { countRules, evaluateLintWhen, isOverLimit, lintFacts, lintWhenInput, lintWhenLeaves } from "@skillset/schema";
 import type {
   LintContributor,
   LintFact,
@@ -78,8 +78,16 @@ export const matchCondition = (
       .map((fact) => ({ observation: fact.observation, source: fact }));
   });
 
+/**
+ * The least `max` that a unit passes, for a rule that has one. It has no
+ * value, and says why, when the answer there rests on something that is not there.
+ */
+export type LintCutoff = { readonly ruleId: LintRuleId; readonly unit: string } & ({ readonly unsettled: Pick<LintSkip, "detail" | "reason"> } | { readonly value: number });
+
 interface Judgement {
   readonly coverage: LintRuleCoverage;
+  /** Of the units that the limit is too low for, so of every unit under a limit that everything is over. */
+  readonly cutoffs?: readonly LintCutoff[];
   readonly findings: readonly LintFinding[];
 }
 
@@ -92,7 +100,7 @@ export const runCapabilityRules = (
   set: LintFactSet,
   policy: ResolvedLintPolicy = [],
   evidence: LintEvidence = {}
-): { readonly coverage: readonly LintRuleCoverage[]; readonly findings: readonly LintFinding[] } => {
+): { readonly coverage: readonly LintRuleCoverage[]; readonly cutoffs: readonly LintCutoff[]; readonly findings: readonly LintFinding[] } => {
   const judgements = [
     ...(Object.keys(countRules) as BudgetRuleId[]).map((ruleId) => judgeBudget(set, builtInBudget(ruleId), policy)),
     ...[...packageRules(policy).values()].map((rule) =>
@@ -105,6 +113,7 @@ export const runCapabilityRules = (
   ];
   return {
     coverage: judgements.map(({ coverage }) => coverage),
+    cutoffs: judgements.flatMap(({ cutoffs = [] }) => cutoffs),
     findings: judgements.flatMap(({ findings }) => findings),
   };
 };
@@ -148,6 +157,7 @@ const judgeBudget = (
   if (scope === undefined) return disabled(ruleId);
   const factId = `${subject}/${name}` as LintFact["id"];
   const values = set.facts.filter(({ id }) => id === factId);
+  const cutoffs: LintCutoff[] = [];
   const findings: LintFinding[] = [];
   const skipped: LintSkip[] = factId === "plugin/discoveryCharacters"
     ? explicitOnlySkips(set).filter(({ unit }) => findUnit(set, unit)?.plugin !== undefined)
@@ -178,6 +188,7 @@ const judgeBudget = (
     const over = read.filter(({ value }) => isOverLimit(value, max)).toSorted((left, right) => right.value - left.value);
     const [largest] = over;
     if (largest === undefined) continue;
+    cutoffs.push({ ruleId, unit: unit.id, value: largest.value });
     const authored = over.find(({ fact }) => fact.phase === "source");
     const included = largest.fact.phase === "source" ? [] : contributorsTo(set, unit, largest.fact);
     // One finding covers both phases. A rendered body says more only when
@@ -208,7 +219,7 @@ const judgeBudget = (
       threshold: { max, unit: lintFacts[factId].unit },
     });
   }
-  return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
+  return { coverage: coverageOf(ruleId, evaluated, skipped), cutoffs, findings };
 };
 
 /**
@@ -221,6 +232,7 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
   const scope = scopeOf(set, ruleId, policy);
   if (scope === undefined) return disabled(ruleId);
   const leaves = lintWhenLeaves(when);
+  const cutoffs: LintCutoff[] = [];
   const findings: LintFinding[] = [];
   const skipped: LintSkip[] = leaves.some((leaf) => lintWhenInput(subject, leaf).id === "plugin/discoveryCharacters")
     ? explicitOnlySkips(set).filter(({ unit }) => findUnit(set, unit)?.plugin !== undefined)
@@ -251,7 +263,9 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
     const rendered = matches.length === 0
       ? leaves.every((leaf) => lintWhenInput(subject, leaf).phase === "rendered")
       : matches.some(({ source }) => source.phase === "rendered");
-    const limit = matches.find(({ leaf }) => leaf.fact !== undefined && comparisonOf(leaf).limit === "max");
+    const { limit, unsettled } = result;
+    if (unsettled !== undefined) cutoffs.push({ ruleId, unit: unit.id, unsettled: { detail: unsettled.reason, reason: unsettled.state } });
+    else if (typeof limit?.value === "number") cutoffs.push({ ruleId, unit: unit.id, value: limit.value });
     const heading = matches.flatMap(({ source, value }) => typeof value === "object" && source.phase === "source" ? [value] : [])[0];
     const contributors = limit === undefined || limit.source.phase === "source" ? [] : contributorsTo(set, unit, limit.source);
     const facts = [...new Set(result.matches.map(({ source }) => source))];
@@ -274,7 +288,7 @@ const judgeCondition = (set: LintFactSet, rule: ConditionRule, policy: ResolvedL
       ...(limit === undefined || setting.max === undefined ? {} : { threshold: { max: setting.max, unit: lintFacts[limit.source.id].unit } }),
     });
   }
-  return { coverage: coverageOf(ruleId, evaluated, skipped), findings };
+  return { coverage: coverageOf(ruleId, evaluated, skipped), cutoffs, findings };
 };
 
 /** What made a test true, such as `body characters (rendered) is 12,400` or `heading "Notes" on line 12`. */

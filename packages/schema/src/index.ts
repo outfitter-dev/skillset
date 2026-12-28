@@ -325,6 +325,15 @@ export type {
 export { LINT_DRAFT_SCHEMA } from "./lint-draft";
 export { LINT_FIX_SCHEMA } from "./lint-fix";
 export type { LintFixCandidate, LintFixChangedProblem, LintFixProblem, LintFixReport } from "./lint-fix";
+export { LINT_REPLAY_SCHEMA } from "./lint-replay";
+export type {
+  LintReplayChange,
+  LintReplayInput,
+  LintReplayReport,
+  LintReplayRule,
+  LintReplayRuleComparison,
+  LintReplaySnapshot,
+} from "./lint-replay";
 export type {
   LintDraftAffectedSource,
   LintDraftActivation,

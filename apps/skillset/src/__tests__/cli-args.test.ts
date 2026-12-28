@@ -788,6 +788,14 @@ describe("SET-299 CLI request characterization", () => {
       },
     },
     {
+      route: "trial replay",
+      args: ["trial", "replay", "drafts/a.yaml", "--at", "v1", "--fixture", "fixtures/big", "--at", "main", "--root", ROOT],
+      expected: {
+        command: "trial",
+        request: { draftPath: "drafts/a.yaml", fixtures: ["fixtures/big"], jsonOutput: false, revisions: ["v1", "main"], rootPath: ROOT, subcommand: "replay" },
+      },
+    },
+    {
       route: "trial serve",
       args: ["trial", "serve", "--write", "--root", ROOT],
       expected: {

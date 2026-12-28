@@ -70,6 +70,11 @@ export const CLI_FLAGS = {
     meaning: "Attach a new adaptive hook to an existing source-unit selector; without it, new hook writes a shared definition to the source root hooks/ folder.",
     value: "value",
   },
+  "--at": {
+    family: "selection",
+    meaning: "Judge the workspace as it is at a Git revision, from the objects in this clone.",
+    value: "repeatable-value",
+  },
   "--background": {
     family: "mode",
     meaning: "Queue an ad hoc test and return after recording it.",
@@ -151,6 +156,11 @@ export const CLI_FLAGS = {
     meaning:
       "With check --ci, repair the ordinary drift allowed by local check --write.",
     value: "boolean",
+  },
+  "--fixture": {
+    family: "selection",
+    meaning: "Judge a directory of the workspace that is a workspace itself.",
+    value: "repeatable-value",
   },
   "--format": {
     family: "output",
@@ -546,6 +556,7 @@ export const CLI_ROUTE_FLAGS = {
   "trial check": ["--json", "--root"],
   "trial facts": ["--json", "--root"],
   "trial fix": ["--json", "--root"],
+  "trial replay": ["--at", "--fixture", "--json", "--root"],
   "trial serve": ["--root", "--write"],
   update: ["--json", "--root", "--yes"],
 } as const;
@@ -590,6 +601,7 @@ export const FINITE_JSON_ROUTES = [
   "trial check",
   "trial facts",
   "trial fix",
+  "trial replay",
   "change add",
   "change amend",
   "change check",

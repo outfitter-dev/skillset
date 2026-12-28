@@ -460,6 +460,19 @@ const PRESENTATION = {
     summary: "Try suggested fixes for lint findings in a disposable copy, and show what each one breaks.",
     synopses: ["trial fix <patch>... [--json] [--root <path>]"],
   },
+  "trial replay": {
+    examples: [
+      "skillset trial replay drafts/tighter.yaml --at v1.0.0 --at main",
+      "skillset trial replay drafts/tighter.yaml --fixture fixtures/large-plugin",
+    ],
+    flagMeanings: {
+      "--at": "Judge the workspace at this Git revision, from the objects in this clone. Repeat it in the order to compare.",
+      "--fixture": "Judge this directory of the workspace, which is a workspace itself. Repeat it for more.",
+    },
+    group: "Inspect",
+    summary: "Judge earlier revisions and fixtures with a draft, and show what its limits would report there.",
+    synopses: ["trial replay <draft-path> [--at <revision>]... [--fixture <path>]... [--json] [--root <path>]"],
+  },
   "trial serve": {
     examples: ["skillset trial serve --root .", "skillset trial serve --root . --write"],
     flagMeanings: {
