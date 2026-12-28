@@ -304,6 +304,8 @@ function runtimeRouteSeed(route: string, flag?: CliFlag): readonly string[] {
       ];
     case "trial check":
       return ["trial", "check", "drafts/example.yaml"];
+    case "trial compare":
+      return flag === "--at" ? ["trial", "compare"] : ["trial", "compare", "--at", "main"];
     case "trial replay":
       return ["trial", "replay", "drafts/example.yaml", ...(flag === "--at" ? [] : ["--at", "main"])];
     case "trial fix":

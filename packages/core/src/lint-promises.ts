@@ -60,6 +60,39 @@ export function judgeLintPromises(policy: ResolvedLintPolicy, label: string): re
   );
 }
 
+/**
+ * The rules of a policy that report an example, and those that can't tell
+ * because the example leaves out a value they read. An example without a path
+ * is judged as one that no override names. A rule that reports it only where
+ * an override applies can't tell either.
+ */
+export function rulesReporting(policy: ResolvedLintPolicy, subject: PackagedLintRule["subject"], example: LintPackageExample): {
+  readonly found: readonly LintRuleId[];
+  /** Those of the unknown ones that report it under some setting an override gives. */
+  readonly scoped: readonly LintRuleId[];
+  readonly unknown: readonly { readonly reason: string; readonly ruleId: LintRuleId }[];
+} {
+  const given = valuesOf(subject, example);
+  const found: LintRuleId[] = [];
+  const scoped: LintRuleId[] = [];
+  const unknown: { readonly reason: string; readonly ruleId: LintRuleId }[] = [];
+  for (const ruleId of ruleIdsFor(policy, subject)) {
+    const judge = judgeOf(policy, ruleId, given);
+    if (judge === undefined) continue;
+    const verdictsOf = (settings: readonly LintRuleSetting[]): readonly Verdict[] => active(ruleId, settings).map(({ max }) => judge(max));
+    const [own] = verdictsOf([settingFor(policy, ruleId, example.path)]);
+    const verdicts = verdictsOf(settingsOf(policy, ruleId, example.path));
+    const gap = verdicts.flatMap((verdict) => verdict.state === "unknown" ? [verdict.reason] : [])[0];
+    if (own?.state === "finding") found.push(ruleId);
+    else if (verdicts.some(({ state }) => state === "finding")) {
+      scoped.push(ruleId);
+      unknown.push({ reason: "an override decides, and the example has no path", ruleId });
+    }
+    else if (gap !== undefined) unknown.push({ reason: gap, ruleId });
+  }
+  return { found, scoped, unknown };
+}
+
 const settingsOf = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path: string | undefined): readonly LintRuleSetting[] =>
   path === undefined ? possibleSettings(policy, ruleId) : [settingFor(policy, ruleId, path)];
 

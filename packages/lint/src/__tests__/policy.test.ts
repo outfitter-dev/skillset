@@ -172,6 +172,14 @@ describe("every setting a rule can have", () => {
     expect(possibleSettings(policy, EVALS)).toEqual([settingFor(policy, EVALS)]);
   });
 
+  test("leaves out what a later override with the same files replaces", async () => {
+    const files = ["skills/a/"];
+    const policy = await resolve({
+      [ROOT]: { overrides: [{ files, rules: { [LINES]: { max: 9, severity: "error" } } }, { files, rules: { [LINES]: "off" } }], rules: { [LINES]: { max: 5, severity: "warning" } } },
+    });
+    expect(possibleSettings(policy, LINES).map(({ max, severity }) => `${severity} ${max}`).toSorted()).toEqual(["off 5", "off 9", "warning 5", "warning 9"]);
+  });
+
   test("a setting is traced through the files that led to it", async () => {
     const policy = await resolve({ [ROOT]: { extends: ["./left.yaml"] }, "left.yaml": { extends: ["strict"] } });
     expect(originChain(policy, { kind: "preset", name: "strict" })).toEqual([ROOT, "left.yaml", "strict"]);

@@ -86,6 +86,31 @@ skillset trial check lint/acme
 skillset trial check skillset.lint.yaml
 ```
 
+## `skillset trial compare`
+
+Show whether the content or the lint policy made findings differ between two revisions.
+
+### Usage
+
+```text
+skillset trial compare --at <before> [--at <after>] [--json] [--root <path>]
+```
+
+### Options
+
+| Option | Meaning |
+| --- | --- |
+| `--at <value>...` | A Git revision, from the objects in this clone. Give the earlier one first. The later one is HEAD when left out. |
+| `--json` | Emit exactly one versioned finite JSON result document. |
+| `--root <value>` | Select the repository root; defaults to cwd or Git root according to the route. |
+
+### Examples
+
+```text
+skillset trial compare --at main
+skillset trial compare --at v1.0.0 --at v1.1.0 --json
+```
+
 ## `skillset trial facts`
 
 List the facts a lint rule can read, with what this workspace has for each.

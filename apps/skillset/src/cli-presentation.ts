@@ -473,6 +473,15 @@ const PRESENTATION = {
     summary: "Judge earlier revisions and fixtures with a draft, and show what its limits would report there.",
     synopses: ["trial replay <draft-path> [--at <revision>]... [--fixture <path>]... [--json] [--root <path>]"],
   },
+  "trial compare": {
+    examples: ["skillset trial compare --at main", "skillset trial compare --at v1.0.0 --at v1.1.0 --json"],
+    flagMeanings: {
+      "--at": "A Git revision, from the objects in this clone. Give the earlier one first. The later one is HEAD when left out.",
+    },
+    group: "Inspect",
+    summary: "Show whether the content or the lint policy made findings differ between two revisions.",
+    synopses: ["trial compare --at <before> [--at <after>] [--json] [--root <path>]"],
+  },
   "trial serve": {
     examples: ["skillset trial serve --root .", "skillset trial serve --root . --write"],
     flagMeanings: {

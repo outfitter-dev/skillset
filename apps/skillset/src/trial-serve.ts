@@ -125,6 +125,20 @@ const TOOLS: readonly ToolSource[] = [
     title: "Replay a draft",
   },
   {
+    command: "compare",
+    description: "Tell a workspace that got better from a lint policy that got weaker, between two Git revisions. The content of each is judged by the policy of each. Get every finding that differs with its cause (content, policy, both, either, together, unknown) and the setting on each side, findings that the later policy hides, each policy change with whether it is weaker, and examples of the earlier policy that no rule reports now. This is evidence and doesn't judge the change. Nothing is fetched, checked out, or run. Writes nothing. Same result as `skillset trial compare --at <before> --at <after> --json`.",
+    inputSchema: schema({
+      after: { description: "The later Git revision, such as HEAD.", type: "string" },
+      before: { description: "The earlier Git revision, such as main.", type: "string" },
+    }, ["before", "after"]),
+    name: "trial_compare",
+    operation: (args) => {
+      const read = reader("trial_compare", args, ["after", "before"]);
+      return { after: read.text("after"), before: read.text("before"), kind: "compare" };
+    },
+    title: "Compare two revisions",
+  },
+  {
     command: "trial",
     description: "Write the named rules of a draft, and the package entries they need, into the workspace's lint policy file. It writes only when `reviewed` is the digest of a preview of the same rules and nothing reviewed has changed since. The result lists each entry written, where it came from, and how to reverse it. Ask the person before calling this. Same result as `skillset trial <draft> --adopt <rule>... --reviewed <digest> --yes --json`.",
     inputSchema: schema({
@@ -199,7 +213,7 @@ export async function runTrialServe({ rootPath, write }: TrialServeRequest): Pro
   await serveMcp({
     input: process.stdin,
     instructions: [
-      "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, trial_preview to see what a draft changes, trial_replay to see what a draft reports at earlier revisions, and trial_fix to see whether a suggested fix for a finding breaks another rule.",
+      "Tools for writing a lint rule for one Skillset workspace, in the order an author works: trial_facts to see what a rule can read, trial_check to validate a draft or a package and its examples, trial_brief when no fact answers the rule, trial_preview to see what a draft changes, trial_replay to see what a draft reports at earlier revisions, trial_compare to see whether content or policy changed the findings, and trial_fix to see whether a suggested fix for a finding breaks another rule.",
       write
         ? "trial_adopt writes the reviewed rules to the workspace's lint policy file. Call it only after the person has seen the preview and asked for it, with the digest that preview returned."
         : "This server is read-only. To adopt rules, a person runs the command that trial_preview returns in data.adoptCommand, or restarts the server with --write.",

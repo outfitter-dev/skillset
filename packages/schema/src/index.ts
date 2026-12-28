@@ -325,6 +325,19 @@ export type {
 export { LINT_DRAFT_SCHEMA } from "./lint-draft";
 export { LINT_FIX_SCHEMA } from "./lint-fix";
 export type { LintFixCandidate, LintFixChangedProblem, LintFixProblem, LintFixReport } from "./lint-fix";
+export { LINT_COMPARISON_SCHEMA } from "./lint-comparison";
+export type {
+  LintChangeCause,
+  LintComparedExample,
+  LintComparedFinding,
+  LintComparedPolicyChange,
+  LintComparedSide,
+  LintComparisonReport,
+  LintComparisonRun,
+  LintPolicyChangeKind,
+  LintPolicyEffect,
+  LintSide,
+} from "./lint-comparison";
 export { LINT_REPLAY_SCHEMA } from "./lint-replay";
 export type {
   LintReplayChange,
