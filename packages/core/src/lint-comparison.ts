@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { ruleIdsFor, settingFor, type ResolvedLintPolicy } from "@skillset/lint";
+import { capabilityRules, ruleIdsFor, settingFor, type ResolvedLintPolicy } from "@skillset/lint";
 import {
   LINT_COMPARISON_SCHEMA,
   type LintChangeCause,
@@ -208,8 +208,15 @@ function compareRuns(
 /** Whether two findings with one identity say the same, wherever their files and lines are now. */
 const saysTheSame = (left: LintFinding, right: LintFinding): boolean => substanceOf(left) === substanceOf(right);
 
-const substanceOf = ({ actual, severity, targets, threshold }: LintFinding): string =>
-  JSON.stringify([actual ?? null, severity, targets?.toSorted() ?? [], threshold?.max ?? null, threshold?.unit ?? null]);
+/** A condition of a package rule can have its values in the message alone, with the line a heading is on. */
+const substanceOf = ({ actual, message, ruleId, severity, targets, threshold }: LintFinding): string => JSON.stringify([
+  actual ?? null,
+  Object.hasOwn(capabilityRules, ruleId) ? null : message.replaceAll(/ on line \d+/gu, ""),
+  severity,
+  targets?.toSorted() ?? [],
+  threshold?.max ?? null,
+  threshold?.unit ?? null,
+]);
 
 /** What changed a finding that both revisions have, from what each of the two makes of the earlier one alone. */
 const causeOfChange = (

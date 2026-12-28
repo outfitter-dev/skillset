@@ -1,4 +1,5 @@
 import { capabilityRules, comparePolicies, inactiveReason, packageRules, possibleSettings, settingFor, type ResolvedLintPolicy } from "@skillset/lint";
+import { describeLintRule } from "@skillset/schema";
 import type {
   LintComparedExample,
   LintComparedPolicyChange,
@@ -71,8 +72,12 @@ const isOn = (ruleId: LintRuleId, setting: LintRuleSetting | undefined): boolean
 const definedIn = (policy: ResolvedLintPolicy, ruleId: LintRuleId): boolean =>
   Object.hasOwn(capabilityRules, ruleId) || packageRules(policy).has(ruleId);
 
-/** Whether any part of a change reports less, even beside a part that reports more. */
-export const isPartlyWeaker = ({ kinds }: LintComparedPolicyChange): boolean => kinds.some((kind) => EFFECTS[kind] === "weaker");
+/**
+ * Whether any part of a change reports less, even beside a part that reports
+ * more. A larger limit says nothing about a rule that judges something else now.
+ */
+export const isPartlyWeaker = ({ kinds }: LintComparedPolicyChange): boolean =>
+  kinds.some((kind) => EFFECTS[kind] === "weaker" && !(kind === "limit-increased" && kinds.includes("rewritten")));
 
 /** Whether a larger limit could make the condition hold more often. */
 const hasMaxUnderNot = (when: LintWhen | undefined, negated = false): boolean => {
@@ -82,17 +87,26 @@ const hasMaxUnderNot = (when: LintWhen | undefined, negated = false): boolean =>
   return parts === undefined ? negated && "gt" in when && when.gt === "max" : parts.some((part) => hasMaxUnderNot(part, negated));
 };
 
+/** A rule's settings for every path there could be, to tell whether two policies give it the same. */
+const settingsEverywhere = (policy: ResolvedLintPolicy, ruleId: LintRuleId): string => JSON.stringify([
+  possibleSettings(policy, ruleId).map(({ max, severity }) => severity === "off" ? "off" : `${severity} ${max}`).toSorted(),
+  // The same settings at other paths are a change too.
+  policy.flatMap(({ policy: { overrides } }) => overrides.flatMap(({ exclude, files, rules }) => rules[ruleId] === undefined ? [] : [[files, exclude, rules[ruleId]]])),
+]);
+
+/** Whether a rule of a package judges the same, the same way, at every path under both policies. */
+const isSameRule = (before: ResolvedLintPolicy, after: ResolvedLintPolicy, ruleId: LintRuleId): boolean => {
+  const [then, now] = [before, after].map((policy) => packageRules(policy).get(ruleId));
+  return then !== undefined && now !== undefined && describeLintRule(then) === describeLintRule(now) &&
+    settingsEverywhere(before, ruleId) === settingsEverywhere(after, ruleId);
+};
+
 /** Rules that work the same for every unit there is, and could work differently for one at another path. */
 function elsewhere(before: ResolvedLintPolicy, after: ResolvedLintPolicy, known: ReadonlySet<LintRuleId>): readonly LintComparedPolicyChange[] {
   const named = [before, after].flatMap((policy) => policy.flatMap(({ policy: { overrides } }) => overrides.flatMap(({ rules }) => Object.keys(rules))));
   return [...new Set(named as LintRuleId[])].flatMap((ruleId): LintComparedPolicyChange[] => {
     if (known.has(ruleId) || !definedIn(before, ruleId) || !definedIn(after, ruleId)) return [];
-    const [then, now] = [before, after].map((policy) => JSON.stringify([
-      possibleSettings(policy, ruleId).map(({ max, severity }) => severity === "off" ? "off" : `${severity} ${max}`).toSorted(),
-      // The same settings at other paths are a change too.
-      policy.flatMap(({ policy: { overrides } }) => overrides.flatMap(({ exclude, files, rules }) => rules[ruleId] === undefined ? [] : [[files, exclude, rules[ruleId]]])),
-    ]));
-    return then === now ? [] : [{ after: settingFor(after, ruleId), before: settingFor(before, ruleId), effect: "unclear", kinds: ["other-paths"], ruleId, units: [] }];
+    return settingsEverywhere(before, ruleId) === settingsEverywhere(after, ruleId) ? [] : [{ after: settingFor(after, ruleId), before: settingFor(before, ruleId), effect: "unclear", kinds: ["other-paths"], ruleId, units: [] }];
   });
 }
 
@@ -100,16 +114,18 @@ function elsewhere(before: ResolvedLintPolicy, after: ResolvedLintPolicy, known:
  * Judge by the later policy each example that its own rule reports under the
  * earlier one. This shows a case that was lost when one rule replaced another,
  * though the policy has as many rules and the workspace as many findings.
+ * Where only an override decides, a drop can't be shown, so it is unknown.
  */
 export function replayExamples(before: ResolvedLintPolicy, after: ResolvedLintPolicy): readonly LintComparedExample[] {
   return [...packageRules(before).values()].flatMap(({ examples, id, subject }) => examples.flatMap((example, index): LintComparedExample[] => {
     if (example.expect !== "finding") return [];
     const then = rulesReporting(before, subject, example);
-    if (!then.found.includes(id)) return [];
+    const isScoped = then.scoped.includes(id);
+    if (!then.found.includes(id) && !isScoped) return [];
     const others = new Set([...then.found, ...then.unknown.map(({ ruleId }) => ruleId)].filter((ruleId) => ruleId !== id));
     const now = rulesReporting(after, subject, example);
-    const reportedBy = now.found.filter((ruleId) => !others.has(ruleId));
-    const gap = now.unknown.find(({ ruleId }) => !others.has(ruleId));
+    const reportedBy = isSameRule(before, after, id) ? [id] : now.found.filter((ruleId) => !others.has(ruleId));
+    const gap = now.unknown.find(({ ruleId }) => !others.has(ruleId)) ?? (isScoped ? then.unknown.find(({ ruleId }) => ruleId === id) : undefined);
     const state = reportedBy.length > 0 ? "kept" : gap === undefined ? "dropped" : "unknown";
     return [{
       index,

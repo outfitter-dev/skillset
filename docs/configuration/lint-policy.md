@@ -684,13 +684,13 @@ Each finding that differs has a cause:
 | `together` | Neither is enough without the other |
 | `unknown` | The rule couldn't judge everything in one of the four runs |
 
-A finding that both revisions have is changed when its value, severity, limit, or targets differ. A new line or file alone doesn't count.
+A finding that both revisions have is changed when its value, severity, limit, or targets differ, or for a rule from a package, its message. A new line or file alone doesn't count.
 
 A finding is gone from the content when its skill is deleted or renamed, too. The report then says that only one revision has the unit.
 
 A policy change is `weaker` when a rule is removed, turned off, or off for more units, when its severity drops, or when its limit goes up. It is `stronger` when it goes the other way. It is `unclear` when a change does both, when a rule with the same id judges something else, or when the settings differ only for paths that no unit has.
 
-A rule can also be replaced by one that misses a case, while the number of rules and findings stays the same. So each example that a [package](#packages) rule of the earlier policy reports is judged by the later policy. An example that no rule reports anymore is `DROPPED`. A rule that already reported the example beside the example's own rule doesn't count as the replacement.
+A rule can also be replaced by one that misses a case, while the number of rules and findings stays the same. So each example that a [package](#packages) rule of the earlier policy reports is judged by the later policy. An example that no rule reports anymore is `DROPPED`. An example without a path is judged as one that no override names, and is `unknown` when only an override could make a rule report it. A rule that already reported the example beside the example's own rule doesn't count as the replacement.
 
 The exit code is `0` when all four runs are complete, and `2` when one isn't, as when a policy needs an installed npm package that the revision doesn't contain. A weaker policy doesn't change the exit code. The report is evidence for a reviewer or another tool, and loosening a policy can be the right choice. For the same commits and the same Skillset version, `--json` always has the same output, with the schema `skillset.lint.comparison@1`.
 

@@ -139,6 +139,33 @@ rules:
   expect(both.findings).toMatchObject([{ cause: "policy", change: "changed" }]);
 });
 
+test("moving a skill under an override that was there already is down to the content", async () => {
+  const at = (folder: string) => ({ [`.skillset/skills/${folder}a/SKILL.md`]: skill("a")[".skillset/skills/a/SKILL.md"] });
+  const policy = policyOf(`  ${BODY}: { max: 100, severity: warning }\n`, `overrides:\n  - files: [".skillset/skills/strict/**"]\n    rules:\n      ${BODY}: error\n`);
+  const report = await compare({ ...at(""), [POLICY]: policy }, { ".skillset/skills/a/SKILL.md": undefined, ...at("strict/") });
+  expect(report.findings).toMatchObject([{ after: { severity: "error" }, before: { severity: "warning" }, cause: "content", change: "changed" }]);
+});
+
+test("a condition with a fixed value shows a new value, and not a new line", async () => {
+  const rules = (when: string, found: string, passes: string) => `version: 1
+namespace: team
+rules:
+  team/short:
+    subject: skill
+    when: ${when}
+    message: Keep it short
+    examples:
+      - { ${found}, expect: finding }
+      - { ${passes}, expect: pass }
+`;
+  const uses = "version: 1\npackages:\n  team: ./lint/team\nrules:\n  team/short: warning\n";
+  const long = await compare({ ...skill("a", "Body.\n".repeat(6)), [POLICY]: uses, [PACKAGE]: rules("{ fact: bodyLines, phase: source, gt: 5 }", "facts: { bodyLines: 6 }", "facts: { bodyLines: 5 }") }, skill("a", "Body.\n".repeat(10)));
+  expect(long).toMatchObject({ findings: [{ cause: "content", change: "changed" }], unchanged: 0 });
+  const noted = rules("{ heading: Notes, phase: source }", 'body: "## Notes"', 'body: "## Usage"');
+  const moved = await compare({ ...skill("a", "## Notes"), [POLICY]: uses, [PACKAGE]: noted }, skill("a", "More.\n\n## Notes"));
+  expect(moved).toMatchObject({ findings: [], unchanged: 1 });
+});
+
 test("a finding that reaches another target with the same value has changed", async () => {
   const DISCOVERY = "plugin/discovery-budget";
   const files = { ...plugin(2), [POLICY]: policyOf(`  ${DISCOVERY}: { max: 1 }\n`) };
@@ -197,6 +224,33 @@ ${examples}`;
       [POLICY]: policyOf(`  ${BODY}: { max: 500 }\n`, `overrides:\n  - files: [".skillset/skills/later/**"]\n    rules:\n      ${BODY}: off\n`),
     });
     expect(report.policyChanges).toMatchObject([{ effect: "unclear", kinds: ["other-paths"], ruleId: BODY, units: [] }]);
+  });
+
+  const scoped = (severities: readonly string[]): string => `version: 1\npackages:\n  team: ./lint/team\nrules:\n  team/brief: off\noverrides:\n${
+    severities.map((severity) => `  - files: [".skillset/skills/later/**"]\n    rules:\n      team/brief: ${severity}\n`).join("")
+  }`;
+  const brief = { [PACKAGE]: team("brief", 100, example(500, "finding", "far-over") + example(100, "pass", "at-the-limit")) };
+
+  test("that only cleans up an override another one replaced drops no example", async () => {
+    const report = await compare({ ...skill("a", "Short."), ...brief, [POLICY]: scoped(["warning", "off"]) }, { [POLICY]: scoped(["off"]) });
+    expect(report).toMatchObject({ examples: [], weaker: false });
+  });
+
+  test("can't show an example as dropped or kept when only an override decides", async () => {
+    const files = { ...skill("a", "Short."), ...brief };
+    const dropped = await compare({ ...files, [POLICY]: scoped(["warning"]) }, { [POLICY]: scoped(["off"]) });
+    expect(dropped).toMatchObject({ examples: [{ ruleId: "team/brief", state: "unknown" }], weaker: false });
+    expect(dropped.examples[0]?.reason).toContain("override");
+    const same = await compare({ ...files, [POLICY]: scoped(["warning"]) }, skill("b"));
+    expect(same).toMatchObject({ examples: [{ reportedBy: ["team/brief"], state: "kept" }], weaker: false });
+  });
+
+  test("with a rewritten rule isn't weaker for a larger limit alone", async () => {
+    const either = team("brief", 200, example(500, "finding", "far-over") + example(100, "pass", "at-the-limit"))
+      .replace("count: descriptionCharacters", "when: { any: [{ fact: descriptionCharacters, phase: source, gt: max }, { fact: descriptionCharacters, phase: source, gt: 100 }] }");
+    const report = await compare({ ...skill("a", "Short."), ...brief, [POLICY]: uses("brief") }, { [PACKAGE]: either });
+    expect(report.policyChanges).toMatchObject([{ effect: "unclear", kinds: ["rewritten", "limit-increased"], ruleId: "team/brief" }]);
+    expect(report).toMatchObject({ examples: [{ state: "kept" }], weaker: false });
   });
 
   test("that can't be resolved leaves its runs unsupported, and claims nothing", async () => {

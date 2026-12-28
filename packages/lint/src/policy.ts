@@ -221,21 +221,34 @@ export const settingFor = (policy: ResolvedLintPolicy, ruleId: LintRuleId, path?
 
 /**
  * Every setting a rule could have for a unit whose path is not known: each
- * override may apply to it or not. Overrides that no one path matches are also
- * counted together, so the list can hold a setting that no unit has, and never
- * lacks one that a unit has.
+ * override may apply to it or not. What a later override with the same scope
+ * replaces is left out. Overrides that no one path matches are still counted
+ * together, so the list can hold a setting that no unit has, and never lacks
+ * one that a unit has.
  */
 export const possibleSettings = (policy: ResolvedLintPolicy, ruleId: LintRuleId): readonly LintRuleSetting[] => {
   let settings: readonly LintRuleSetting[] = [unsetSetting(policy, ruleId)];
   // Two ways to the same limit and severity are one setting.
   const distinct = (all: readonly LintRuleSetting[]): readonly LintRuleSetting[] =>
     [...new Map(all.toReversed().map((setting) => [`${setting.severity} ${setting.max}`, setting] as const)).values()].toReversed();
+  const scopeOf = ({ exclude, files }: { readonly exclude: readonly string[]; readonly files: readonly string[] }): string => JSON.stringify([files, exclude]);
+  const scoped = policy.flatMap(({ policy: { overrides } }) => overrides.flatMap((override) => {
+    const set = override.rules[ruleId];
+    return set === undefined ? [] : [{ override, scope: scopeOf(override), set }];
+  }));
   for (const { origin, policy: { overrides, rules } } of policy) {
     const own = rules[ruleId];
     if (own !== undefined) settings = distinct(settings.map((setting) => withOptions(setting, own, origin)));
     for (const [index, override] of overrides.entries()) {
-      const set = override.rules[ruleId];
-      if (set !== undefined) settings = distinct([...settings, ...settings.map((setting) => withOptions(setting, set, { ...origin, override: index }))]);
+      const place = scoped.findIndex((one) => one.override === override);
+      const given = scoped[place];
+      if (given === undefined) continue;
+      const later = scoped.slice(place + 1).filter(({ scope }) => scope === given.scope);
+      const set: LintRuleOptions = {
+        ...(given.set.max === undefined || later.some((one) => one.set.max !== undefined) ? {} : { max: given.set.max }),
+        ...(given.set.severity === undefined || later.some((one) => one.set.severity !== undefined) ? {} : { severity: given.set.severity }),
+      };
+      if (set.max !== undefined || set.severity !== undefined) settings = distinct([...settings, ...settings.map((setting) => withOptions(setting, set, { ...origin, override: index }))]);
     }
   }
   return settings;
