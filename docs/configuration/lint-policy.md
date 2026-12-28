@@ -679,10 +679,12 @@ Each finding that differs has a cause:
 | --- | --- |
 | `content` | The new content alone makes the difference |
 | `policy` | The new policy alone makes the difference |
-| `both` | The content changed its value, and the policy changed its severity or limit |
+| `both` | Each makes a part of it, such as a new value from the content and a new severity from the policy |
 | `either` | The new content is enough, and so is the new policy |
 | `together` | Neither is enough without the other |
 | `unknown` | The rule couldn't judge everything in one of the four runs |
+
+A finding that both revisions have is changed when its value, severity, limit, or targets differ. A new line or file alone doesn't count.
 
 A finding is gone from the content when its skill is deleted or renamed, too. The report then says that only one revision has the unit.
 

@@ -192,13 +192,11 @@ function compareRuns(
       };
     };
     if (before !== undefined && after !== undefined) {
-      const isContent = before.actual !== after.actual;
-      const isPolicy = before.severity !== after.severity || before.threshold?.max !== after.threshold?.max;
-      if (!isContent && !isPolicy) {
+      if (saysTheSame(before, after)) {
         unchanged += 1;
         return [];
       }
-      return [describe("changed", isContent && isPolicy ? "both" : isContent ? "content" : "policy", { after, before })];
+      return [describe("changed", causeOfChange({ after, before, byContent, byPolicy }), { after, before })];
     }
     if (before !== undefined) return [describe("removed", causeOf(byContent === undefined, byPolicy === undefined), { before })];
     if (after !== undefined) return [describe("added", causeOf(byContent !== undefined, byPolicy !== undefined), { after })];
@@ -206,6 +204,21 @@ function compareRuns(
   });
   return { findings, unchanged };
 }
+
+/** Whether two findings with one identity say the same, wherever their files and lines are now. */
+const saysTheSame = (left: LintFinding, right: LintFinding): boolean => substanceOf(left) === substanceOf(right);
+
+const substanceOf = ({ actual, severity, targets, threshold }: LintFinding): string =>
+  JSON.stringify([actual ?? null, severity, targets?.toSorted() ?? [], threshold?.max ?? null, threshold?.unit ?? null]);
+
+/** What changed a finding that both revisions have, from what each of the two makes of the earlier one alone. */
+const causeOfChange = (
+  { after, before, byContent, byPolicy }: Readonly<Record<"after" | "before", LintFinding>> & Readonly<Record<"byContent" | "byPolicy", LintFinding | undefined>>
+): LintChangeCause => {
+  const [isContent, isPolicy] = [byContent, byPolicy].map((alone) => alone !== undefined && saysTheSame(alone, after));
+  if (isContent || isPolicy) return causeOf(isContent === true, isPolicy === true);
+  return [byContent, byPolicy].every((alone) => alone !== undefined && saysTheSame(alone, before)) ? "together" : "both";
+};
 
 /** What did it, from what each of the two does alone. */
 const causeOf = (byContent: boolean, byPolicy: boolean): LintChangeCause =>

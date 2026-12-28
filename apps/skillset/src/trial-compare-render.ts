@@ -5,6 +5,7 @@ import type {
   LintComparedPolicyChange,
   LintComparedSide,
   LintComparisonReport,
+  LintFinding,
   LintPolicyOrigin,
   LintRuleSetting,
 } from "@skillset/schema";
@@ -69,11 +70,14 @@ const exampleLine = ({ index, name, reason, ruleId, state }: LintComparedExample
   `${state === "dropped" ? "DROPPED" : state} ${ruleId} examples[${index}]${name === undefined ? "" : ` ${name}`}: ${
     state === "dropped" ? "the earlier policy reports it, and no rule that could replace that one does" : reason ?? state}`;
 
+const onTargets = ({ targets = [] }: LintFinding): string => targets.join(", ") || "none named";
+
 function renderFinding(renderer: TerminalRenderer, { after, before, cause, change, ruleId, settings, unitsOnlyHere }: LintComparedFinding): string {
   const shown = after ?? before;
   return [
     renderer.wrap(`${CHANGE[change]} ${ruleId} ${shown?.owners.join(", ") || "the workspace"}: ${before === undefined || after === undefined ? shown?.message : `${before.message}, then ${after.message}`}`, 2),
     renderer.wrap(`cause: ${CAUSE[cause]}; ${setTo(settings.before)} before, ${setTo(settings.after)} after`, 4),
+    ...(before === undefined || after === undefined || onTargets(before) === onTargets(after) ? [] : [renderer.wrap(`targets: ${onTargets(before)} before, ${onTargets(after)} after`, 4)]),
     ...(unitsOnlyHere.length === 0 ? [] : [renderer.wrap(`only one revision has ${unitsOnlyHere.join(", ")}`, 4)]),
   ].join("\n");
 }

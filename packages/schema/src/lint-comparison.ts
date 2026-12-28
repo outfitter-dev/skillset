@@ -85,8 +85,9 @@ export interface LintComparedExample {
 
 /**
  * What made a finding differ. `either`: the content alone would do it, and so
- * would the policy alone. `together`: neither alone would. `unknown`: a rule
- * could not judge everything in some run.
+ * would the policy alone. `both`: each alone makes a part of the difference.
+ * `together`: neither alone would. `unknown`: a rule could not judge everything
+ * in some run.
  */
 export type LintChangeCause = "both" | "content" | "either" | "policy" | "together" | "unknown";
 

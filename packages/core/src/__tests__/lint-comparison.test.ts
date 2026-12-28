@@ -118,6 +118,38 @@ test("a finding that stays shows whether its value, its severity, or both change
   expect(report.policyChanges).toMatchObject([{ effect: "weaker", kinds: ["severity-decreased"] }]);
 });
 
+test("a rule that counts something else under the same id is down to the policy", async () => {
+  const counting = (count: string): string => `version: 1
+namespace: team
+rules:
+  team/short:
+    subject: skill
+    count: ${count}
+    max: 5
+    message: Keep it short
+    examples:
+      - { facts: { ${count}: 6 }, expect: finding }
+      - { facts: { ${count}: 5 }, expect: pass }
+`;
+  const uses = { ...skill("a"), [POLICY]: "version: 1\npackages:\n  team: ./lint/team\nrules:\n  team/short: warning\n", [PACKAGE]: counting("bodyCharacters") };
+  const rewritten = await compare(uses, { [PACKAGE]: counting("descriptionCharacters") });
+  expect(rewritten.findings).toMatchObject([{ after: { actual: 13 }, before: { actual: 202 }, cause: "policy", change: "changed" }]);
+  // The new body changes what the old rule says, and nothing about what the new one does.
+  const both = await compare(uses, { ...skill("a", "Shorter."), [PACKAGE]: counting("descriptionCharacters") });
+  expect(both.findings).toMatchObject([{ cause: "policy", change: "changed" }]);
+});
+
+test("a finding that reaches another target with the same value has changed", async () => {
+  const DISCOVERY = "plugin/discovery-budget";
+  const files = { ...plugin(2), [POLICY]: policyOf(`  ${DISCOVERY}: { max: 1 }\n`) };
+  const report = await compare({ ...files, "skillset.yaml": "compile:\n  targets: [claude]\n" }, { "skillset.yaml": "compile:\n  targets: [claude, codex]\n" });
+  expect(report).toMatchObject({
+    findings: [{ after: { targets: ["claude", "codex"] }, before: { targets: ["claude"] }, cause: "content", change: "changed", ruleId: DISCOVERY }],
+    unchanged: 0,
+  });
+  expect(report.findings[0]?.after?.actual).toBe(report.findings[0]?.before?.actual);
+});
+
 describe("the policy", () => {
   const team = (name: string, max: number, examples: string): string => `version: 1
 namespace: team
