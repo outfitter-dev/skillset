@@ -1,3 +1,4 @@
+import { MCP_OUTPUT_ROOTS } from "./mcp-output";
 import { createProjectCopyPlan } from "./project-copy-plan";
 import { diagnosePreprocessSizes } from "./preprocess-size-advisories";
 import { GENERATED_LOCK_TOP_LEVEL_KEYS, GENERATED_LOCK_FEATURE_KEYS, GENERATED_LOCK_ITEM_KEYS } from "@skillset/schema";
@@ -346,6 +347,7 @@ export async function diagnoseRenderedOutput(
   rendered: readonly RenderedFile[]
 ): Promise<readonly SkillsetDiagnostic[]> {
   return [
+    ...rendered.flatMap((file) => file.mcpDiagnostics ?? []),
     ...diagnoseLargeInstructionFiles(rendered),
     ...await diagnosePreprocessSizes(graph, rendered),
     ...diagnoseRuleScopes(graph, rendered),
@@ -2612,8 +2614,9 @@ async function managedOutputRootsForOperation(
 }> {
   const roots = new Set(scopedOutputRoots(graph, scopes));
   const strictRoots = new Set<string>();
-  for (const candidate of standardProjectionKnownManagedOutputRoots()) {
-    const scope = standardProjectionManagedRootScope(candidate.path);
+  for (const candidate of [...standardProjectionKnownManagedOutputRoots(), ...MCP_OUTPUT_ROOTS]) {
+    const scope = standardProjectionManagedRootScope(candidate.path) ??
+      MCP_OUTPUT_ROOTS.find(({ path }) => path === candidate.path)?.scope;
     if (scope === undefined || (scopes !== undefined && !scopes.includes(scope))) {
       continue;
     }

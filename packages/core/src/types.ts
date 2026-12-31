@@ -1,3 +1,5 @@
+import type { SkillsetDiagnostic } from "./operation-result";
+import type { McpRelease } from "@skillset/schema";
 import type { SkillsetRenderResult } from "./render-result";
 import type { NativeRootRuleSource } from "./native-root-rules";
 import type { PreprocessReferenceObservation } from "./preprocess";
@@ -92,6 +94,7 @@ export interface CompileConfig {
   readonly build: CompileBuildMode;
   readonly features: CompileFeatureConfig;
   readonly instructionFrontPage: InstructionFrontPageDestination;
+  readonly mcp?: McpRelease;
   readonly sessionStartHook: SessionStartHookMode;
   readonly skillset: CompileSkillsetConfig;
   readonly targets: readonly TargetName[];
@@ -523,6 +526,8 @@ export interface WorkspacePluginPlan {
 export type GeneratedFileMode = number;
 
 export interface RenderedFile {
+  /** Serving checks captured with the same file inventory as the release manifest. */
+  readonly mcpDiagnostics?: readonly SkillsetDiagnostic[];
   readonly content: Uint8Array;
   /** UTF-8 offset after the authored BOM and frontmatter, known before Markdown expansion. */
   readonly markdownBodyOffset?: number;

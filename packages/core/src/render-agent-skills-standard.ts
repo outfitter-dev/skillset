@@ -4,6 +4,8 @@ import { incompatibleAgentSkillsMetadataKeys } from "./agent-skills-metadata";
 
 import type { StandardProfileId } from "@skillset/provider-evidence";
 import {
+  AGENT_SKILLS_FRONTMATTER_KEYS,
+  AGENT_SKILL_NAME_PATTERN,
   RENDERED_METADATA_SCHEMA_KEY,
   RENDERED_METADATA_SCHEMA_VERSION,
 } from "@skillset/schema";
@@ -33,15 +35,6 @@ import type {
 } from "./types";
 import { skillVersion } from "./versioning";
 import { SKILL_FILE } from "@skillset/provider-evidence";
-
-export const AGENT_SKILLS_FRONTMATTER_KEYS = [
-  "allowed-tools",
-  "compatibility",
-  "description",
-  "license",
-  "metadata",
-  "name",
-] as const;
 
 const STANDARD_FRONTMATTER_KEYS = new Set<string>(
   AGENT_SKILLS_FRONTMATTER_KEYS
@@ -461,7 +454,7 @@ function validateName(
       "Agent Skills name must contain 1 to 64 characters"
     );
   }
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)) {
+  if (!AGENT_SKILL_NAME_PATTERN.test(name)) {
     return issue(
       "agent-skills-name-shape",
       `${label}.name`,

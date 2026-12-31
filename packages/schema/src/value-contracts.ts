@@ -1,3 +1,5 @@
+import { isSchemaRecord } from "./json";
+
 // Known legacy listing aliases remain open to extensions and blank compatibility values.
 export const SOURCE_PRESENTATION_FIELD_TYPES = {
   display_name: "string",
@@ -36,6 +38,17 @@ export const ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN =
 
 export const SEMVER_PATTERN =
   "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$";
+export const MCP_COMMIT_PATTERN = "^[0-9a-f]{40}$";
+
+/** A decoded catalog segment has one portable spelling on disk and in a skill URI. */
+export const isMcpResourceSegment = (value: string): boolean =>
+  value !== "" && value !== "." && value !== ".." && !/[\\/\p{Cc}]/u.test(value);
+
+export interface McpRelease {
+  readonly commit: string;
+  readonly version: string;
+}
+
 export const PROVIDER_NATIVE_REFERENCE_NAME_PATTERN =
   "^(?!.*[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029])\\S(?:.*\\S)?$";
 export const WORKSPACE_ID_PATTERN =
@@ -50,6 +63,12 @@ export type ListConjunction = "and" | "or";
 export function createSemverRegExp(): RegExp {
   return new RegExp(SEMVER_PATTERN, "u");
 }
+
+export const isMcpRelease = (value: unknown): value is McpRelease =>
+  isSchemaRecord(value) &&
+  Object.keys(value).length === 2 &&
+  typeof value.commit === "string" && new RegExp(MCP_COMMIT_PATTERN, "u").test(value.commit) &&
+  typeof value.version === "string" && createSemverRegExp().test(value.version);
 
 export function isProviderNativeReferenceName(value: string): boolean {
   return new RegExp(PROVIDER_NATIVE_REFERENCE_NAME_PATTERN, "u").test(value);

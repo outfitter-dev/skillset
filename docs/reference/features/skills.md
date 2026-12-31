@@ -94,6 +94,15 @@ Target-eligible adaptive hook attachments on a selected project draft are a buil
 project draft copies can hydrate them; Skillset does not emit a silently
 nonfunctional draft.
 
+## MCP serving checks
+
+When you request a [portable MCP release catalog](../../adrs/0051-serve-portable-skill-catalogs-separately-from-compilation.md#release-files-and-checks), `skillset check` measures the rendered bytes. A skill includes its own `SKILL.md` and every supporting file. Generated manifests and locks stay outside the count. Each plugin and the standalone workspace have separate catalogs. See [Serve a Skill Catalog Locally](../../guides/serving-skills.md) for client setup and verification.
+
+The [catalog configuration](../../configuration/project-configuration.md) preserves group paths. The manifest lists each skill by its `skill://skills/…/SKILL.md` URI, with the rendered frontmatter and each resource's URI, byte length and SHA-256 digest. A descendant `SKILL.md` with a complete portable Agent Skills declaration, including a matching directory name and description, gets its own entry. Its files also stay in the enclosing inventory. A supporting file with the same filename alone stays ordinary Markdown. Check the whole inventory, including examples, scripts and tests, before serving it.
+
+- `skill/mcp-standard` blocks output if the rendered name differs from the directory, the file count exceeds 512 or the total exceeds 16 MiB. These bounds come from the [pinned Skills extension](https://github.com/modelcontextprotocol/ext-skills/blob/0daf88cf65b3ce45b75a8c76e05564561d758a62/specification/beta/skills.mdx#limits).
+- `skill/mcp-consumer` warns about [Claude Code](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers) compatibility. The December 31, 2026 profile allows up to 100 skills per server and flags ZIP and system files. A separately dated November 24 profile warns about text files above 100 KiB, totals above 400 KiB, binaries, archives and `dist/` directories. Those historical warnings help authors supporting older clients. A warning never removes content.
+
 ## Errors and Caveats
 
 Skillset rejects identity conflicts, duplicate skill leaves across groups, unsupported source schema versions, malformed versions, invalid draft status values, invalid preprocessing expressions, unsafe resource paths, and output collisions. Agent Plugins diagnostics also reject package skill layouts the portable package would not discover. A top-level `model` is not portable: it warns unless each enabled target receives an explicit provider model through a file override or defaults.

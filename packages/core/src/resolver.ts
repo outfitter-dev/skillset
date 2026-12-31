@@ -1,3 +1,4 @@
+import { MCP_OUTPUT_ROOTS } from "./mcp-output";
 import { expandWildcardRuleScopes } from "./rule-scope-expansion";
 import { validateOpaqueIslandDirectories } from "./native-island-preprocess";
 import { createMigrationSourceReader, type MigrationSourceReader, type MigrationMarkdownParts } from "./migration-source";
@@ -380,6 +381,7 @@ async function loadWorkspaceGraph(
     discoveredStandaloneSkills,
     rules,
     standardProjections,
+    compile.mcp !== undefined,
     [
       ...pluginPlan.internalUse.skills.map((item) => ({ ...item, status: "live" as const })),
       ...pluginPlan.internalUse.drafts.map((item) => ({ ...item, status: "draft" as const })),
@@ -1981,6 +1983,7 @@ async function outputRootsFor(
   standaloneSkills: readonly StandaloneSkill[],
   rules: readonly SourceRule[],
   standardProjections: BuildGraph["standardProjections"],
+  mcp: boolean,
   projectUseSkills: readonly ProjectUseSkillSelection[]
 ): Promise<readonly ActiveOutputRoot[]> {
   const activeRoots = activeOutputRoots(
@@ -1991,8 +1994,8 @@ async function outputRootsFor(
     standardProjections,
     projectUseSkills
   );
-  const roots = [...activeRoots];
-  const activePaths = new Set(activeRoots.map((outputRoot) => outputRoot.path));
+  const roots = mcp ? [...activeRoots, ...MCP_OUTPUT_ROOTS] : [...activeRoots];
+  const activePaths = new Set(roots.map((outputRoot) => outputRoot.path));
 
   for (const outputRoot of configuredOutputRoots(outputs, plugins)) {
     if (activePaths.has(outputRoot.path)) continue;
@@ -2020,6 +2023,7 @@ export function configuredOutputRoots(
 ): readonly ActiveOutputRoot[] {
   return [
     ...standardProjectionKnownManagedOutputRoots(),
+    ...MCP_OUTPUT_ROOTS,
     { label: "outputs.rules.claude", path: CLAUDE_RULES_OUTPUT_ROOT },
     ...targetNames().flatMap((target) => [
       { label: `outputs.plugins.${target}`, path: outputs.plugins[target] },
@@ -2262,7 +2266,9 @@ export function validateOutputRoots(
 
   // A plugin-owned bundle root owns its complete subtree, so it must not nest
   // with any other output root in either direction.
-  const bundleRoots = outputRoots.filter((outputRoot) => isPluginBundleRootLabel(outputRoot.label));
+  const bundleRoots = outputRoots.filter((outputRoot) =>
+    isPluginBundleRootLabel(outputRoot.label) || outputRoot.label.startsWith("compile.mcp.")
+  );
   for (const bundleRoot of bundleRoots) {
     const absoluteBundleRoot = resolveInside(rootPath, bundleRoot.path);
     for (const other of outputRoots) {

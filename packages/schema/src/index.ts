@@ -1,3 +1,8 @@
+export {
+  AGENT_SKILLS_FRONTMATTER_KEYS,
+  AGENT_SKILL_NAME_PATTERN,
+  isPortableSkillDeclaration,
+} from "./agent-skill";
 export { validateDefaultSurfaces } from "./validate-defaults";
 
 export {
@@ -158,6 +163,9 @@ export { deriveSkillsetExampleArtifacts } from "./examples";
 export { isSchemaRecord, sortSchemaRecord } from "./json";
 export {
   createSemverRegExp,
+  isMcpRelease,
+  isMcpResourceSegment,
+  type McpRelease,
   formatList,
   isProviderNativeReferenceName,
   isWorkspaceId,

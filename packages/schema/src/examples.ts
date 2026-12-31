@@ -238,6 +238,7 @@ export const skillsetSchemaExamples: readonly SkillsetSchemaExample[] = [
           promptArguments: true,
         },
         instruction_front_page: "claude-dir",
+        mcp: { commit: "0123456789abcdef0123456789abcdef01234567", version: "1.0.0" },
         session_start_hook: "auto",
         skillset: {
           metadata: true,

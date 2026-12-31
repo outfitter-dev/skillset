@@ -44,6 +44,26 @@ import {
 } from "../index";
 
 describe("@skillset/schema contracts", () => {
+  it("requires an explicit release identity for portable MCP output", () => {
+    const validate = new Ajv2020({ strict: false }).compile(workspaceConfigContract.schema);
+    const release = { commit: "a".repeat(40), version: "1.2.3-rc.1" };
+    const valid = { compile: { mcp: release } };
+    expect(validate(valid)).toBe(true);
+    expect(validateSingleFileRootConfig(valid).ok).toBe(true);
+    expect(validateSplitWorkspaceConfig(valid).ok).toBe(true);
+    expect(validatePluginConfig(valid).ok).toBe(false);
+    for (const mcp of [
+      true, {}, { version: "1.0.0" }, { ...release, commit: "HEAD" },
+      { ...release, version: "latest" }, { ...release, serve: true },
+    ]) {
+      const invalid = { compile: { mcp } };
+      expect(validate(invalid)).toBe(false);
+      expect(validateSingleFileRootConfig(invalid).ok).toBe(false);
+      expect(validateSplitWorkspaceConfig(invalid).ok).toBe(false);
+    }
+    expect(validateSingleFileRootConfig({ compile: { targets: ["mcp"] } }).ok).toBe(false);
+  });
+
   it("locates optional status text on hook handlers", () => {
     const validate = new Ajv2020({ allErrors: true, strict: false }).compile(hookContract.schema);
     const handler = { command: "echo checking", type: "command" };

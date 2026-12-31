@@ -2273,7 +2273,13 @@
       "amends": ["4", "28", "32"],
       "created": "2026-12-31",
       "depends_on": ["19", "36", "37", "47"],
-      "inbound": [],
+      "inbound": [
+        {
+          "context": "When you request a [portable MCP release catalog](../../adrs/0051-serve-portable-skill-catalogs-separately-from-compilation.md#release-files-and-checks), `skillset check` measures the rendered bytes. ",
+          "from": "skills",
+          "fromPath": "docs/reference/features/skills.md"
+        }
+      ],
       "number": "0051",
       "owners": ["[galligan](https://github.com/galligan)"],
       "path": "docs/adrs/0051-serve-portable-skill-catalogs-separately-from-compilation.md",

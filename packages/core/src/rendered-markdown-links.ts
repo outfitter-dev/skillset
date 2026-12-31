@@ -28,7 +28,7 @@ export function assertRenderedMarkdownLinks(
       const output = resolve(graph.rootPath, root, item.outputPath);
       const file = inventory.get(output);
       const source = resolve(graph.rootPath, item.sourcePath);
-      if ((item.kind === "standalone-skill" || item.kind === "plugin-skill") &&
+      if (["standalone-skill", "plugin-skill", "mcp-skill"].includes(item.kind) &&
         basename(output) === "SKILL.md" && file?.sourcePath !== undefined &&
         resolve(graph.rootPath, file.sourcePath) === source) {
         const boundary = dirname(output);

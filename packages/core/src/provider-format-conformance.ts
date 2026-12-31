@@ -51,7 +51,7 @@ import { compareStrings } from "./path";
 import { matchesProjectFormat, nativeIslandProjectDestination, skillTarget } from "./conformance-project-paths";
 import { skillConformanceAncillaryPaths } from "./skill-conformance-ownership";
 import { pluginComponentPath } from "./plugin-component-paths";
-import { AGENT_SKILLS_FRONTMATTER_KEYS } from "./render-agent-skills-standard";
+import { AGENT_SKILLS_FRONTMATTER_KEYS } from "@skillset/schema";
 import type { SkillsetRenderResult } from "./render-result";
 import type { JsonRecord, JsonValue, RenderedFile, TargetName } from "./types";
 import { isJsonRecord, parseMarkdown } from "./yaml";

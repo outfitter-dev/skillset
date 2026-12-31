@@ -5722,6 +5722,24 @@
               ],
               "type": "string"
             },
+            "mcp": {
+              "additionalProperties": false,
+              "properties": {
+                "commit": {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                "version": {
+                  "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "commit",
+                "version"
+              ],
+              "type": "object"
+            },
             "session_start_hook": {
               "enum": [
                 "auto",

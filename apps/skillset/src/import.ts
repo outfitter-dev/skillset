@@ -29,9 +29,8 @@ import {
 } from "@skillset/core/internal/directory-rename-no-replace";
 import { listProviderPluginComponentManifestFields, listProviderSkillFrontmatterFields, SKILL_FILE } from "@skillset/provider-evidence";
 
-import { AGENT_SKILLS_FRONTMATTER_KEYS } from "@skillset/core/internal/render-agent-skills-standard";
 import { recordImportedFindings } from "@skillset/core/internal/adoption-findings";
-import { COMMON_FRONTMATTER_KEYS, type ImportNormalization, type ImportCapabilityAssessment, type MigrationFlag } from "@skillset/schema";
+import { AGENT_SKILLS_FRONTMATTER_KEYS, COMMON_FRONTMATTER_KEYS, type ImportNormalization, type ImportCapabilityAssessment, type MigrationFlag } from "@skillset/schema";
 import { importedFrontmatterFindings, type FrontmatterFindingSource } from "@skillset/core/internal/adoption-frontmatter-findings";
 import { scopeImportedSkillFrontmatter } from "@skillset/core/internal/import-skill-frontmatter";
 import { scopeImportedNativeHooks, type ImportedNativeHookBoundary } from "@skillset/core/internal/import-native-hook-boundary";

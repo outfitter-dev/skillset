@@ -45,6 +45,7 @@ import {
   ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN,
   SOURCE_PRESENTATION_FIELD_TYPES,
   createSemverRegExp,
+  isMcpRelease,
   formatList,
   isProviderNativeReferenceName,
   isWorkspaceId,
@@ -2311,6 +2312,14 @@ function checkPackageOutputPath(
   }
 }
 
+function diagnostic(
+  path: string,
+  code: string,
+  message: string
+): SkillsetSchemaDiagnostic {
+  return { code, message, path };
+}
+
 function checkCompile(
   value: SchemaJsonValue | undefined,
   path: string,
@@ -2330,6 +2339,7 @@ function checkCompile(
       "build",
       "features",
       "instruction_front_page",
+      "mcp",
       "session_start_hook",
       "skillset",
       "targets",
@@ -2348,6 +2358,15 @@ function checkCompile(
         `${path}.build`,
         `${codePrefix}/compile-build`,
         "compile.build must be all or updated"
+      )
+    );
+  }
+  if (value.mcp !== undefined && !isMcpRelease(value.mcp)) {
+    diagnostics.push(
+      diagnostic(
+        `${path}.mcp`,
+        `${codePrefix}/mcp-release`,
+        "compile.mcp requires only version (exact SemVer) and commit (40 lowercase hexadecimal characters)"
       )
     );
   }
@@ -5746,14 +5765,6 @@ function checkRequiredNonEmptyString(
     diagnostics.push(
       diagnostic(path, code, `${path} must be a non-empty string`)
     );
-}
-
-function diagnostic(
-  path: string,
-  code: string,
-  message: string
-): SkillsetSchemaDiagnostic {
-  return { code, message, path };
 }
 
 function result(

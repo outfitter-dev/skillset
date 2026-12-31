@@ -592,7 +592,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed runtime reference capture (now told which notices import renamed) and manifest scope capture after the hook boundary. Both read staged files only; Claude name and description qualification is unchanged.
-      "sha256:d5cd8c8a3445b66d0129ff6e17130a8eebbcf71f3f056e7eb3fb8c89bb85b9a8",
+      // The portable skill key list moved to schema unchanged. Direct Claude manifest identity and override exclusions still apply.
+      "sha256:09645e69929e1c451dbe2d32e2f7f4b1de85b256507af60b9cb7ddeaa92d9bf9",
     path: "apps/skillset/src/import.ts",
   },
   {
@@ -609,7 +610,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Reviewed the list of reconcile sources that a build rechecks. Import and adoption are untouched and build order is unchanged.
-      "sha256:8047e8629ef31d255dd55978896eaf9790c51b4d40f2840ddc0eb85cf43281b4",
+      // Catalog diagnostics and cleanup roots do not qualify an absent or failed Claude manifest as an identity round trip.
+      "sha256:4610bd8a9cc063c4357000b52a53b61ccfe16de7a86390e592aac841f93aafe7",
     path: "packages/core/src/build.ts",
   },
   {
@@ -645,7 +647,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
       // Reviewed the generated-lock marker. It labels lock files in memory; their bytes are unchanged.
       // Reviewed the lock-location and portable-name refusals. They stop a build before writing; rendered bytes are unchanged.
       // Reviewed the marketplace source hash. It drops change event times from a lock hash; rendered bytes are unchanged.
-      "sha256:705aea2d3344b2d8f0e86385b8d8f6689ddd9136f605031401317c9736303f8b",
+      // The optional catalog writer shares license resolution. Invocation inversion, Codex project-agent prefaces and plugin agent exclusions are unchanged.
+      "sha256:a319d9148b9039954d001cd5b3631e901dab42e4a76d60a94e5b85b22b3eb56c",
     path: "packages/core/src/render.ts",
   },
   {
@@ -713,7 +716,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   },
   {
     contentHash:
-      "sha256:2b8f40fb713ed75258857ba9756fab3b87e4ae4d7e4427ff142741cc85fea9b1",
+      // Serving checks describe catalog compatibility. They make no change to Claude or Codex invocation eligibility.
+      "sha256:601ee3e443e2b21120badcad66840d2cc22ee6111c5d19819a9d9c6ae28c14b3",
     path: "docs/reference/features/skills.md",
   },
   {
