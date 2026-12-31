@@ -54,7 +54,7 @@ const setup = async () => {
 
 test("wire metadata identifies the release on discovery, listing, getting, reading and failures", async () => {
   const { source } = await setup();
-  const handler = createSkillsetHandler({ page: () => "page", source });
+  const handler = createSkillsetHandler({ source });
   const skill = "skill://skills/record/SKILL.md";
   const requests = [
     rpc("server/discover"),
@@ -113,15 +113,7 @@ test.each(["browser", "client"] as const)(
   "one collection URL keeps HTML, probes and MCP separate with the %s first",
   async (first) => {
     const { catalog, source } = await setup();
-    const handler = createSkillsetHandler({
-      page: (path, snapshot) =>
-        JSON.stringify({
-          names: snapshot.skills.map((skill) => skill.frontmatter.name),
-          path,
-          release: snapshot.release,
-        }),
-      source,
-    });
+    const handler = createSkillsetHandler({ source });
     const request = async (input: Request) => {
       const response = await handler.fetch(input);
       expect(response.headers.get("vary")).toContain("Accept");
@@ -136,11 +128,19 @@ test.each(["browser", "client"] as const)(
       const browser = await get("text/html,application/xhtml+xml");
       expect(browser.status).toBe(200);
       expect(browser.headers.get("content-type")).toContain("text/html");
-      expect(await browser.json()).toEqual({
-        names: catalog.skills.map((skill) => skill.frontmatter.name),
-        path: collection,
-        release,
-      });
+      expect(browser.headers.get("content-security-policy")).toContain(
+        "default-src 'none'"
+      );
+      const html = await browser.text();
+      expect(html).toContain(collection);
+      expect(html).toContain(release.version);
+      expect(html).toContain(release.commit);
+      expect(html).toContain("Streamable HTTP");
+      for (const skill of catalog.skills) {
+        expect(html).toContain(skill.frontmatter.name);
+        expect(html).toContain(skill.frontmatter.description);
+        expect(html).toContain(skill.uri);
+      }
     };
     const connect = async () => {
       const probes = await Promise.all([
@@ -152,6 +152,7 @@ test.each(["browser", "client"] as const)(
         get("text/html", { "mcp-protocol-version": revision }),
         get("text/html", { "mcp-method": "skills/list" }),
         get("text/html", { "last-event-id": "1" }),
+        get("text/html", { "mcp-session-id": "1" }),
       ]);
       for (const probe of probes) {
         expect(probe.status).toBe(405);
@@ -173,12 +174,43 @@ test.each(["browser", "client"] as const)(
   }
 );
 
+test("the directory treats catalog text as data and keeps request details out of the page", async () => {
+  const { catalog } = await setup();
+  const description = '</summary><img src=x onerror="alert(1)"> & notes';
+  const handler = createSkillsetHandler({
+    source: () =>
+      Promise.resolve({
+        ...catalog,
+        read: () => {
+          throw new Error("A page must not open skill content");
+        },
+        skills: catalog.skills.map((skill) => ({
+          ...skill,
+          frontmatter: { ...skill.frontmatter, description },
+        })),
+      }),
+  });
+  const response = await handler.fetch(
+    new Request(`https://untrusted.invalid${collection}?session=omit-me`, {
+      headers: {
+        accept: "text/html",
+        host: "other.invalid",
+        "x-forwarded-host": "forwarded.invalid",
+      },
+    })
+  );
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect(html).toContain("&lt;/summary&gt;&lt;img");
+  expect(html).toContain("&amp; notes");
+  expect(html).not.toMatch(/<img|<script|\.invalid|omit-me/iu);
+});
+
 test("the authorization hook gates both transports before discovery, reads or a page", async () => {
   const { catalog, source } = await setup();
   let lookups = 0;
   const handler = createSkillsetHandler({
     authorize: deny,
-    page: () => "private",
     source: (path) => {
       lookups += 1;
       return source(path);
@@ -215,7 +247,7 @@ test("the authorization hook gates both transports before discovery, reads or a 
 
 test("a 2025 client can inspect the fallback resources on the same URL without the extension", async () => {
   const { catalog, source } = await setup();
-  const handler = createSkillsetHandler({ page: () => "page", source });
+  const handler = createSkillsetHandler({ source });
   const client = new Client(clientInfo, {
     versionNegotiation: { mode: "legacy" },
   });

@@ -1,6 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import type { Catalog, CatalogSource } from "./catalog";
+import { renderDirectory } from "./directory";
 import { serverFactory } from "./server";
 
 export const isCollection = (path: string) =>
@@ -31,6 +32,7 @@ const browserVisit = (headers: Headers) => {
     !accepted.has("text/event-stream") &&
     !headers.has("mcp-protocol-version") &&
     !headers.has("mcp-method") &&
+    !headers.has("mcp-session-id") &&
     !headers.has("last-event-id")
   );
 };
@@ -57,7 +59,7 @@ const missing = () =>
 export const createSkillsetHandler = ({
   source,
   authorize,
-  page,
+  page = renderDirectory,
 }: HandlerOptions) => ({
   fetch: async (request: Request): Promise<Response> => {
     const { origin, pathname } = new URL(request.url);
@@ -77,13 +79,14 @@ export const createSkillsetHandler = ({
       if (!catalog) {
         return missing();
       }
-      if (request.method === "GET" && page && browserVisit(request.headers)) {
+      if (request.method === "GET" && browserVisit(request.headers)) {
         return reply(
           new Response(page(pathname, catalog), {
             headers: {
               "Content-Security-Policy":
                 "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
               "Content-Type": "text/html; charset=utf-8",
+              "Referrer-Policy": "no-referrer",
             },
           }),
           catalog
@@ -93,7 +96,7 @@ export const createSkillsetHandler = ({
         return reply(
           new Response("Use POST for MCP requests", {
             headers: {
-              Allow: page ? "GET, POST" : "POST",
+              Allow: "GET, POST",
               "Content-Type": "text/plain; charset=utf-8",
             },
             status: 405,

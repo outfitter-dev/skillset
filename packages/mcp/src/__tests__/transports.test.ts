@@ -132,6 +132,18 @@ test("the local HTTP entry serves the same inventory to the official Streamable 
       /^http:\/\/127\.0\.0\.1:\d+\/gh\/example\/field-notes$/u
     );
     const url = new URL(address);
+    const page = await fetch(`${address}?filter=omit-me`, {
+      headers: { accept: "text/html", "x-forwarded-host": "forwarded.invalid" },
+    });
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toContain("text/html");
+    expect(page.headers.get("skillset-version")).toBe(release.version);
+    expect(page.headers.get("skillset-commit")).toBe(release.commit);
+    const html = await page.text();
+    expect(html).toContain(address);
+    expect(html).toContain("Record field notes.");
+    expect(html).toContain("Streamable HTTP");
+    expect(html).not.toMatch(/omit-me|forwarded\.invalid/u);
     await runConformance(built, new StreamableHTTPClientTransport(url));
     const probe = await fetch(url, {
       headers: { accept: "text/event-stream" },

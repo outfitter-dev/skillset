@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 
 import { hostHeaderValidationResponse } from "@modelcontextprotocol/server";
 
+import { renderDirectory } from "./directory";
 import { filesystemCatalog } from "./filesystem";
 import { createSkillsetHandler, isCollection } from "./http";
 import { serveCatalogStdio } from "./stdio";
@@ -40,15 +41,16 @@ const main = async () => {
     await serveCatalogStdio(catalog);
     return;
   }
-  const handler = createSkillsetHandler({
-    source: (collection) =>
-      Promise.resolve(collection === route ? catalog : undefined),
-  });
   const hostname = "127.0.0.1";
   const server = Bun.serve({
-    fetch: (request) =>
+    fetch: (request, listener) =>
       hostHeaderValidationResponse(request, [hostname]) ??
-      handler.fetch(request),
+      createSkillsetHandler({
+        page: (path, snapshot) =>
+          renderDirectory(path, snapshot, new URL(path, listener.url)),
+        source: (collection) =>
+          Promise.resolve(collection === route ? catalog : undefined),
+      }).fetch(request),
     hostname,
     port: Number(port),
   });
