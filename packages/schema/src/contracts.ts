@@ -12,6 +12,7 @@ import {
   PROVIDER_NATIVE_REFERENCE_NAME_PATTERN,
   REPORT_REPOSITORY_IDENTITY_PATTERN,
   REPORT_WORKSPACE_NAME_PATTERN,
+  MCP_COMMIT_PATTERN,
   SEMVER_PATTERN,
   SOURCE_PRESENTATION_FIELD_TYPES,
   WORKSPACE_ID_MAX_LENGTH,
@@ -304,6 +305,27 @@ export const RULE_FRONTMATTER_KEYS = [
 
 export const WORKSPACE_KEYS = ["cacheKey", "nativeAgents"] as const;
 
+function strictObjectSchema(
+  properties: Record<string, SchemaJsonRecord>
+): SchemaJsonRecord {
+  return {
+    additionalProperties: false,
+    properties,
+    type: "object",
+  };
+}
+
+function requiredObjectSchema(
+  properties: Record<string, SchemaJsonRecord>,
+  required: readonly string[]
+): SchemaJsonRecord {
+  return { ...strictObjectSchema(properties), required: [...required] };
+}
+
+function semverStringSchema(): SchemaJsonRecord {
+  return { pattern: SEMVER_PATTERN, type: "string" };
+}
+
 export const workspaceConfigContract = contract(
   "workspace-config",
   "Workspace Config",
@@ -330,6 +352,10 @@ export const workspaceConfigContract = contract(
         features: strictObjectSchema({
           promptArguments: { type: "boolean" },
         }),
+        mcp: requiredObjectSchema({
+          commit: { pattern: MCP_COMMIT_PATTERN, type: "string" },
+          version: semverStringSchema(),
+        }, ["commit", "version"]),
         skillset: strictObjectSchema({
           metadata: { type: "boolean" },
         }),
@@ -2088,10 +2114,6 @@ function ruleCodexOverrideSchema(): SchemaJsonRecord {
   };
 }
 
-function semverStringSchema(): SchemaJsonRecord {
-  return { pattern: SEMVER_PATTERN, type: "string" };
-}
-
 function reportKindSchema(
   kind: (typeof REPORT_KINDS)[number],
   payload: SchemaJsonRecord,
@@ -2485,13 +2507,6 @@ function reportExternalFixturePayloadSchema(): SchemaJsonRecord {
   };
 }
 
-function requiredObjectSchema(
-  properties: Record<string, SchemaJsonRecord>,
-  required: readonly string[]
-): SchemaJsonRecord {
-  return { ...strictObjectSchema(properties), required: [...required] };
-}
-
 function nonEmptyStringSchema(): SchemaJsonRecord {
   return { minLength: 1, type: "string" };
 }
@@ -2515,16 +2530,6 @@ function selectorSchema(): SchemaJsonRecord {
       { const: true, type: "boolean" },
       arraySchema(nonEmptyStringSchema(), { minItems: 1, uniqueItems: true }),
     ],
-  };
-}
-
-function strictObjectSchema(
-  properties: Record<string, SchemaJsonRecord>
-): SchemaJsonRecord {
-  return {
-    additionalProperties: false,
-    properties,
-    type: "object",
   };
 }
 

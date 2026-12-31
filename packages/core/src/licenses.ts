@@ -7,7 +7,7 @@ import { SOURCE_LICENSE_IDS, SOURCE_LICENSE_NONE } from "@skillset/schema";
 
 import { readString } from "./config";
 import { isPathInside } from "./path";
-import type { BuildGraph, JsonRecord } from "./types";
+import type { BuildGraph, JsonRecord, SourcePlugin } from "./types";
 
 export interface ResolvedLicense {
   readonly content: string;
@@ -242,3 +242,26 @@ function canonicalLicenseId(id: string, label: string): keyof typeof licenseNoti
   }
   return id as keyof typeof licenseNotices;
 }
+
+export const resolveRootLicense = (graph: BuildGraph): Promise<ResolvedLicense | undefined> =>
+  resolveLicense({
+    graph,
+    label: relative(graph.rootPath, graph.rootManifestPath),
+    metadata: graph.root.metadata,
+    scopePath: graph.sourceRootPath,
+    sourcePath: graph.rootManifestPath,
+  });
+
+export const resolvePluginLicense = (
+  graph: BuildGraph,
+  plugin: SourcePlugin,
+  rootLicense: ResolvedLicense | undefined
+): Promise<ResolvedLicense | undefined> =>
+  resolveLicense({
+    graph,
+    label: relative(graph.rootPath, plugin.configPath),
+    metadata: plugin.metadata,
+    ...(rootLicense === undefined ? {} : { parent: rootLicense }),
+    scopePath: plugin.path,
+    sourcePath: plugin.configPath,
+  });

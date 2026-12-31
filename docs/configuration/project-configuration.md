@@ -22,6 +22,18 @@ The [workspace-config schema and maximal example](../reference/schemas/README.md
 
 `compile.targets` establishes the root provider plan; each selected provider becomes a [target](../glossary.md#target). It accepts `claude`, `codex`, and `cursor`. When it is omitted, Skillset uses the default provider plan and builds every supported provider rendering for portable source. An explicit empty list, `compile.targets: []`, requests no provider output and builds only the applicable Agent standards projections; see [build scopes](../reference/features/build-scopes.md).
 
+To build portable release catalogs, set `compile.mcp` alongside the provider plan. The version is an exact SemVer and the commit is a quoted, lowercase, 40-character Git object ID. Use the source revision you intend to distribute. The compiler records your declaration without consulting Git or checking the release against a remote.
+
+```yaml
+compile:
+  targets: []
+  mcp:
+    version: "1.0.0"
+    commit: "0123456789abcdef0123456789abcdef01234567"
+```
+
+Run `skillset build --yes` and then `skillset check`. Standalone skills produce `mcp/workspace/manifest.json`. Each plugin with live skills produces `mcp/plugins/<id>/manifest.json`. Each manifest has its own adjacent `skills/` directory. The [serving checks](../reference/features/skills.md#mcp-serving-checks) run only when you request this output. Building a catalog never starts a server.
+
 Root provider blocks such as `claude`, `codex`, and `cursor` configure output details and inherit that plan unless explicitly enabled or disabled. Lower-level plugin and [source-unit](../glossary.md#source-unit) provider toggles can opt a provider back in where the source contract supports it. A bare top-level `targets` key is invalid. See [target overrides](target-overrides.md) for the full [cascade](../glossary.md#cascade).
 
 ## Choose Build Behavior

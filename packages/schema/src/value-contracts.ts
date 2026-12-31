@@ -1,3 +1,5 @@
+import { isSchemaRecord } from "./json";
+
 // Known legacy listing aliases remain open to extensions and blank compatibility values.
 export const SOURCE_PRESENTATION_FIELD_TYPES = {
   display_name: "string",
@@ -34,8 +36,29 @@ export const ADAPTIVE_HOOK_SCRIPT_PREFIX_PATTERN = "^(?:\\./|\\{\\{scripts\\.dir
 export const ADAPTIVE_HOOK_UNSAFE_RELATIVE_PATH_PATTERN =
   "^/|^[A-Za-z]:[\\\\/]|(?:^|[\\\\/])\\.\\.(?=[\\\\/]|(?![\\s\\S]))";
 
+// Only all-numeric prerelease identifiers forbid leading zeroes (SemVer 2.0.0 §9).
+const PRERELEASE_IDENTIFIER = "(?:0|[1-9]\\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)";
 export const SEMVER_PATTERN =
-  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$";
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)" +
+  `(?:-(${PRERELEASE_IDENTIFIER}(?:\\.${PRERELEASE_IDENTIFIER})*))?` +
+  "(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$";
+export const MCP_COMMIT_PATTERN = "^[0-9a-f]{40}$";
+
+// Windows reserves device stems even with an extension, including superscript port numbers.
+const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/iu;
+
+/** Apply the same path rules to source names, mapped outputs and decoded skill URIs. */
+export const isMcpResourceSegment = (value: string): boolean =>
+  value !== "" &&
+  !/[<>:"/\\|?*\p{Cc}]/u.test(value) &&
+  !/[. ]$/u.test(value) &&
+  !WINDOWS_DEVICE_NAME.test(value);
+
+export interface McpRelease {
+  readonly commit: string;
+  readonly version: string;
+}
+
 export const PROVIDER_NATIVE_REFERENCE_NAME_PATTERN =
   "^(?!.*[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029])\\S(?:.*\\S)?$";
 export const WORKSPACE_ID_PATTERN =
@@ -50,6 +73,12 @@ export type ListConjunction = "and" | "or";
 export function createSemverRegExp(): RegExp {
   return new RegExp(SEMVER_PATTERN, "u");
 }
+
+export const isMcpRelease = (value: unknown): value is McpRelease =>
+  isSchemaRecord(value) &&
+  Object.keys(value).length === 2 &&
+  typeof value.commit === "string" && new RegExp(MCP_COMMIT_PATTERN, "u").test(value.commit) &&
+  typeof value.version === "string" && createSemverRegExp().test(value.version);
 
 export function isProviderNativeReferenceName(value: string): boolean {
   return new RegExp(PROVIDER_NATIVE_REFERENCE_NAME_PATTERN, "u").test(value);

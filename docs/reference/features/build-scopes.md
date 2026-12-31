@@ -42,8 +42,8 @@ The generated [`build` reference](../cli/build.md) owns the exact flags. The [de
 
 | Kind      | Selected destination                              |
 | --------- | ------------------------------------------------- |
-| `skills`  | Agent Skills and provider standalone skill roots  |
-| `plugins` | Agent Plugins packages and provider plugin bundles |
+| `skills`  | Agent Skills, provider standalone skill roots and the optional workspace MCP catalog |
+| `plugins` | Agent Plugins packages, provider plugin bundles and optional plugin MCP catalogs |
 | `instructions` | Agent Instructions, project agents, and provider source |
 
 A rule-owned `AGENTS.md` belongs to `instructions` even when its directory lies inside a plugin or skill output root. Its workspace lock records that ownership. A package asset or skill resource named `AGENTS.md` keeps its package or skill scope; the filename alone does not establish instruction ownership.

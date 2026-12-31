@@ -80,6 +80,8 @@ const RENDER_CHECKS: Readonly<Record<string, LintRuleId>> = {
   "codex-agents-override-shadow": "rules/override-shadow",
   "codex-agents-size": "rules/instruction-file-size",
   "codex-code-review-rules-duplicate": "rules/code-review-duplicate",
+  "mcp-consumer": "skill/mcp-consumer",
+  "mcp-standard": "skill/mcp-standard",
   "rule-import-size": "rules/import-size",
   "skill-file-reference-escape": "skill/file-reference-escape",
   "skill-resource-size": "skill/resource-size",
@@ -179,7 +181,8 @@ export async function lintObserved(
         rules: graph.rules.length + (graph.nativeRootRuleSource === undefined ? 0 : 1),
         skill: checkedSkills,
       },
-      render.state === "unavailable"
+      render.state === "unavailable",
+      graph.root.compile.mcp !== undefined
     ),
     ...capability.coverage.map((entry) => render.state === "observed" ? entry : {
       ...entry,
@@ -370,7 +373,8 @@ function ownersOf(facts: LintFactSet, source: string | undefined, output: string
  */
 function wrappedCoverage(
   subjects: Readonly<Record<"plugin" | "rules" | "skill", number>>,
-  renderFailed: boolean
+  renderFailed: boolean,
+  mcp: boolean
 ): LintRuleCoverage[] {
   const rendered = new Set(Object.values(RENDER_CHECKS));
   const ruleIds = new Set([
@@ -379,6 +383,9 @@ function wrappedCoverage(
     ...listLintRules().flatMap(({ name }) => registeredRuleId(name) ?? []),
   ]);
   return [...ruleIds].map((ruleId): LintRuleCoverage => {
+    if (!mcp && (ruleId === "skill/mcp-standard" || ruleId === "skill/mcp-consumer")) {
+      return { ruleId, skipped: [], state: "not-applicable" };
+    }
     if (renderFailed && rendered.has(ruleId)) {
       const skipped = [{ detail: RENDER_FAILED, reason: "unavailable" as const, unit: "workspace" }];
       return { ruleId, skipped, state: "incomplete" };

@@ -60,6 +60,8 @@ skillset hooks run stop           # blocking runtime guardrail, source-gated
 
 `skillset check` is the comprehensive readiness command. Without a baseline it reports that a first build is needed; it never creates one. Review a build preview, apply the authorized build, then check. With an established baseline, use it to inspect changed skills, hooks, resources, tool policy, or portability-sensitive content. Use `skillset change check` for focused pending-entry coverage and `skillset status` for a broader human health view.
 
+When `compile.mcp` declares a release version and source commit, `skillset build` also prepares a portable catalog for standalone skills and one per plugin with live skills. Review `mcp/workspace/manifest.json` or `mcp/plugins/<id>/manifest.json` and the adjacent `skills/` tree, including scripts and tests. Both `skillset check` and `skillset check --only lint` report standard violations separately from dated client warnings. Building and checking never start a server or grant permission to use a skill.
+
 When `skillset change check --since <ref>` reports stale or missing evidence, preview `skillset change refresh --since <ref>` with the exact same baseline, then rerun it with `--yes` to append the planned evidence. Reusing the baseline matters for removed scopes and renames; the default release-state or trunk baseline can select a different historical source hash.
 
 `skillset check --only outputs` is generated-output freshness. Run it after `skillset build --yes`, before handoff, and whenever you need to prove managed outputs still match source. It reports missing or stale managed files and version drift; it is not a source-authoring linter.

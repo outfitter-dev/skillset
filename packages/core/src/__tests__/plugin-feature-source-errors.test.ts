@@ -49,6 +49,24 @@ test.each([
   expect((error as Error).cause).toBeInstanceOf(InputValidationError);
 });
 
+test.each(["mcp/workspace", "mcp/plugins"])(
+  "an authored source under %s is usable until the catalog owns that root",
+  async (directory) => {
+    const { root } = await fixture(`mcp: {source: 'repo:${directory}/tools.json'}`);
+    await Bun.write(join(root, directory, "tools.json"), '{"mcpServers":{}}');
+    const graph = await loadBuildGraph(root);
+    expect(graph.plugins[0]?.features).toHaveLength(1);
+    await Bun.write(
+      join(root, "skillset.yaml"),
+      `compile:\n  targets: [claude]\n  mcp: {version: 1.0.0, commit: ${"a".repeat(40)}}\n`
+    );
+    await expect(loadBuildGraph(root)).rejects.toThrow("generated output root");
+    await Bun.write(join(root, "skillset.yaml"), "compile: {targets: [claude]}\n");
+    await Bun.write(join(root, directory, "skillset.lock"), "pending cleanup");
+    await expect(loadBuildGraph(root)).rejects.toThrow("generated output root");
+  }
+);
+
 test("feature source kinds reject directories and files precisely", async () => {
   const mcp = await fixture("mcp: true");
   await mkdir(join(mcp.pluginRoot, ".mcp.json"));

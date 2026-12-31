@@ -47,6 +47,7 @@ export const GENERATED_LOCK_ITEM_KEYS = [
   "preprocessDependencies",
   "provenanceHash",
   "renderInputsHash",
+  "resourceDigests",
   "role",
   "selectionRule",
   "shippedSibling",

@@ -31,6 +31,7 @@ Choose the question you are trying to answer. Each linked page states what it ow
 ## I need to ship or distribute work
 
 - [Continuous integration](guides/continuous-integration.md) adds branch-aware readiness checks and bounds automatic [generated-output](glossary.md#generated-output) repair.
+- [Serve a Skill Catalog Locally](guides/serving-skills.md) runs the repository’s read-only MCP server over stdio or loopback HTTP.
 - [Publishing](guides/publishing.md) separates workspace releases, downstream distribution planning, and npm package publication.
 - [Marketplaces](guides/marketplaces.md) verifies curated plugin entries and writes supported provider catalog indexes deliberately.
 - [Generated-state rebuild](guides/generated-state-rebuild.md) gives the owner-reviewed, recoverable path from pre-v4 locks to current projection roles.

@@ -84,6 +84,7 @@
     "providers:validate:hosted": "bun scripts/provider-validation.ts run",
     "schema:check": "bun scripts/schema-artifacts.ts --check",
     "schema:generate": "bun scripts/schema-artifacts.ts",
+    "skillset:serve": "bun ./packages/mcp/src/cli.ts",
     "skillset:build": "bun run test:sandbox -- bun ./apps/skillset/src/cli.ts build --root . --yes",
     "skillset:check": "bun run test:sandbox -- bun ./apps/skillset/src/cli.ts check --root .",
     "skillset:check:ci": "bun run test:sandbox -- bun ./apps/skillset/src/cli.ts check --ci --root .",

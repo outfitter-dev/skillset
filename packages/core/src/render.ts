@@ -1,3 +1,4 @@
+import { renderMcpCatalogs } from "./render-mcp-catalog";
 import { createProjectCopyPlan, type ProjectCopyPlan } from "./project-copy-plan";
 import { createPluginContentPlan } from "./plugin-content-plan";
 import { type AuthoredMarkdownSources, planSkillContent, withSkillContent } from "./skill-content-plan";
@@ -33,7 +34,7 @@ import {
   pluginDependencySummaries,
   renderCodexDependencyNotice,
 } from "./dependencies";
-import { resolveLicense, type ResolvedLicense } from "./licenses";
+import { resolveLicense, resolvePluginLicense, resolveRootLicense, type ResolvedLicense } from "./licenses";
 import { compareStrings, isPathInside, logicalDiagnosticPath, toLogicalDiagnosticPath } from "./path";
 import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { DEFAULT_LOCK_PATHS } from "./managed-lock-location";
@@ -258,11 +259,12 @@ export async function renderBuildGraph(
     await renderAgentPluginStandardPackages(graph, lockRoots),
     "agent-plugins-1.0"
   ));
+  const createSkillLock = lockItemForSkill;
   rendered.push(
     ...(await renderAgentSkillStandards(
       graph,
       lockRoots,
-      lockItemForSkill,
+      createSkillLock,
       (plugin, skill, baselineContent) =>
         renderCodexSkillMarkdownFromStandard(
           graph,
@@ -272,6 +274,8 @@ export async function renderBuildGraph(
         )
     ))
   );
+
+  rendered.push(...(await renderMcpCatalogs(graph, lockRoots, createSkillLock, scopes)));
 
   for (const plugin of graph.plugins) {
     rendered.push(...(await renderPluginSharedSkills(graph, plugin, lockRoots)));
@@ -2590,31 +2594,6 @@ function licenseFileFor(path: string, license: ResolvedLicense): RenderedFile {
   return textFile(path, license.content, license.sourcePath);
 }
 
-function resolveRootLicense(graph: BuildGraph): Promise<ResolvedLicense | undefined> {
-  return resolveLicense({
-    graph,
-    label: relative(graph.rootPath, graph.rootManifestPath),
-    metadata: graph.root.metadata,
-    scopePath: graph.sourceRootPath,
-    sourcePath: graph.rootManifestPath,
-  });
-}
-
-function resolvePluginLicense(
-  graph: BuildGraph,
-  plugin: SourcePlugin,
-  rootLicense: ResolvedLicense | undefined
-): Promise<ResolvedLicense | undefined> {
-  return resolveLicense({
-    graph,
-    label: relative(graph.rootPath, plugin.configPath),
-    metadata: plugin.metadata,
-    ...(rootLicense === undefined ? {} : { parent: rootLicense }),
-    scopePath: plugin.path,
-    sourcePath: plugin.configPath,
-  });
-}
-
 async function lockItemForPluginFeature(args: {
   readonly feature: SourcePluginFeature;
   readonly files: readonly RenderedFile[];
@@ -2907,6 +2886,7 @@ function stripUndefinedLockItem(item: LockItem): JsonRecord {
     plugin: item.plugin,
     preprocessDependencies: item.preprocessDependencies === undefined ? undefined : [...item.preprocessDependencies],
     renderInputsHash: item.renderInputsHash,
+    resourceDigests: item.resourceDigests,
     skippedSkills: item.skippedSkills === undefined ? undefined : [...item.skippedSkills],
     skillReferences: item.skillReferences === undefined
       ? undefined

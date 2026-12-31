@@ -1,6 +1,8 @@
-import { readdir, readFile, stat } from "./workspace-fs";
+import { lstat, readdir, readFile, stat } from "./workspace-fs";
 import { join, relative } from "node:path";
 
+import { isMcpResourceSegment } from "@skillset/schema";
+import { SkillsetFeatureDiagnosticError } from "./operation-result";
 import { MISSING_PATH_ENOENT, pathExists } from "./fs-existence";
 import { formatGeneratedFileMode, normalizeGeneratedFileMode } from "./generated-file-mode";
 
@@ -24,6 +26,8 @@ export const WORKSPACE_LOCK_ROOT = ".";
 
 export interface LockItem {
   readonly consumers?: readonly OutputConsumer[];
+  /** Raw file digests for served resources, distinct from the aggregate output hash. */
+  readonly resourceDigests?: Readonly<Record<string, string>>;
   readonly fileModes: Readonly<Record<string, string>>;
   readonly feature?: string;
   readonly files: readonly string[];
@@ -35,6 +39,8 @@ export interface LockItem {
   readonly kind:
     | "changelog"
     | "island"
+    | "mcp-manifest"
+    | "mcp-skill"
     | "plugin"
     | "plugin-feature"
     | "plugin-skill"
@@ -79,17 +85,29 @@ export interface LockRoot {
   readonly target: TargetName | "workspace";
 }
 
+export const unservableCatalogFile = (path: string): SkillsetFeatureDiagnosticError =>
+  new SkillsetFeatureDiagnosticError({
+    code: "mcp-standard",
+    featureId: "skills",
+    message: "MCP catalogs require regular files and portable names. Remove links and special files, and rename paths with control characters, Windows-reserved names or characters, or trailing spaces or periods.",
+    path,
+  });
+
 export async function copyPath(
   sourcePath: string,
-  targetPath: string
+  targetPath: string,
+  catalog = false
 ): Promise<readonly RenderedFile[]> {
-  const stats = await stat(sourcePath);
+  const stats = catalog ? await lstat(sourcePath) : await stat(sourcePath);
+  if (catalog && !stats.isFile() && !stats.isDirectory()) {
+    throw unservableCatalogFile(sourcePath);
+  }
   if (stats.isFile()) {
     return [await copyFileFromSource(sourcePath, targetPath)];
   }
 
   const files: RenderedFile[] = [];
-  for (const file of await collectFiles(sourcePath)) {
+  for (const file of await collectFiles(sourcePath, catalog)) {
     files.push(await copyFileFromSource(file, join(targetPath, relative(sourcePath, file))));
   }
   return files;
@@ -162,17 +180,22 @@ export function textFile(
     : { path, content: textEncoder.encode(content), mode: 0o644, sourcePath };
 }
 
-export async function collectFiles(root: string): Promise<readonly string[]> {
+export async function collectFiles(root: string, catalog = false): Promise<readonly string[]> {
   const entries = await readdir(root, { withFileTypes: true });
   const files: string[] = [];
   for (const entry of entries.sort((left, right) =>
     left.name < right.name ? -1 : left.name > right.name ? 1 : 0
   )) {
     const path = join(root, entry.name);
+    if (catalog && !isMcpResourceSegment(entry.name)) {
+      throw unservableCatalogFile(path);
+    }
     if (entry.isDirectory()) {
-      files.push(...(await collectFiles(path)));
-    } else if (entry.isFile() && !entry.name.endsWith(".DS_Store")) {
+      files.push(...(await collectFiles(path, catalog)));
+    } else if (entry.isFile() && (catalog || !entry.name.endsWith(".DS_Store"))) {
       files.push(path);
+    } else if (catalog) {
+      throw unservableCatalogFile(path);
     }
   }
   return files;

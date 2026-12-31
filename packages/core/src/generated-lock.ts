@@ -61,6 +61,7 @@ export interface ParsedGeneratedLockItem {
   readonly effectiveName?: string;
   readonly feature?: string;
   readonly fileModes?: Readonly<Record<string, string>>;
+  readonly resourceDigests?: Readonly<Record<string, string>>;
   readonly files: readonly string[];
   readonly kind?: string;
   readonly name?: string;
@@ -279,6 +280,47 @@ function parseSourceInventory(
   return { hashSchema, units };
 }
 
+/** Invalid persisted lock data, distinct from an unexpected parser failure. */
+export class GeneratedLockValidationError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = "GeneratedLockValidationError";
+  }
+}
+
+function invalidLock(label: string, detail: string, cause?: unknown): Error {
+  return new GeneratedLockValidationError(
+    `skillset: ${label} ${detail}`,
+    cause
+  );
+}
+
+const parseResourceDigests = (
+  value: unknown,
+  kind: string | undefined,
+  files: readonly string[],
+  label: string
+): Pick<ParsedGeneratedLockItem, "resourceDigests"> => {
+  if (kind !== "mcp-skill") {
+    if (value !== undefined) {
+      throw invalidLock(label, "only MCP skill items carry resourceDigests");
+    }
+    return {};
+  }
+  if (!isJsonRecord(value) || files.length === 0 || Object.keys(value).length !== files.length) {
+    throw invalidLock(label, "resourceDigests must cover every MCP skill file");
+  }
+  const digests: Record<string, string> = Object.create(null);
+  for (const file of files) {
+    const hash = value[file];
+    if (!Object.hasOwn(value, file) || typeof hash !== "string" || !/^sha256:[a-f0-9]{64}$/u.test(hash) || Object.hasOwn(digests, file)) {
+      throw invalidLock(label, `invalid or duplicate MCP resource digest for ${file}`);
+    }
+    digests[file] = hash;
+  }
+  return { resourceDigests: digests };
+};
+
 function parseGeneratedLockItem(
   value: unknown,
   schemaVersion: GeneratedLockSchemaVersion,
@@ -383,6 +425,7 @@ function parseGeneratedLockItem(
     ...(effectiveName === undefined ? {} : { effectiveName }),
     ...(feature === undefined ? {} : { feature }),
     ...(fileModes === undefined ? {} : { fileModes }),
+    ...parseResourceDigests(value.resourceDigests, kind, files, label),
     files,
     ...(kind === undefined ? {} : { kind }),
     ...(name === undefined ? {} : { name }),
@@ -879,19 +922,4 @@ function optionalString(
 ): string | undefined {
   if (value === undefined) return undefined;
   return requiredString(value, label, field);
-}
-
-/** Invalid persisted lock data, distinct from an unexpected parser failure. */
-export class GeneratedLockValidationError extends Error {
-  constructor(message: string, cause?: unknown) {
-    super(message, { cause });
-    this.name = "GeneratedLockValidationError";
-  }
-}
-
-function invalidLock(label: string, detail: string, cause?: unknown): Error {
-  return new GeneratedLockValidationError(
-    `skillset: ${label} ${detail}`,
-    cause
-  );
 }

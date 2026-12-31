@@ -1,0 +1,22 @@
+{
+  "name": "@skillset/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./filesystem": "./src/filesystem.ts",
+    "./stdio": "./src/stdio.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@skillset/core": "workspace:*",
+    "@skillset/provider-evidence": "workspace:*",
+    "@skillset/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

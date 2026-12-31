@@ -19,6 +19,9 @@ export interface StandardCompatibilityEntry {
   readonly optionalMethods: readonly string[];
   readonly protocolRevision: string;
   readonly proposal: string;
+  readonly proposalStatus: "Final";
+  readonly mergedAt: string;
+  readonly extensionStage: "beta";
   readonly requiredMethods: readonly string[];
   readonly revision: string;
   readonly skillFormat: {
@@ -29,12 +32,18 @@ export interface StandardCompatibilityEntry {
   readonly status: StandardLifecycleStatus;
 }
 
-export type StandardConsumerProfileId = "openai-plugin-submission-skill-import";
-
-export interface StandardConsumerProfile {
+interface ConsumerEvidence {
   readonly consumer: string;
-  readonly id: StandardConsumerProfileId;
   readonly limitations: readonly string[];
+  readonly observedAt: string;
+  readonly source: StandardCompatibilitySource;
+  readonly standardId: StandardCompatibilityId;
+}
+
+interface SubmissionProfile extends ConsumerEvidence {
+  readonly id: "openai-plugin-submission-skill-import";
+  readonly status: "withdrawn";
+  readonly mode: "submission-snapshot";
   readonly limits: {
     readonly maxArchiveBytesPerScan: number;
     readonly maxCatalogPagesPerScan: number;
@@ -44,11 +53,44 @@ export interface StandardConsumerProfile {
     readonly maxSupportingFileBytes: number;
     readonly maxTotalResourceBytesPerSkill: number;
   };
-  readonly mode: "submission-snapshot";
-  readonly observedAt: string;
-  readonly source: StandardCompatibilitySource;
-  readonly standardId: StandardCompatibilityId;
 }
+
+interface ClaudeCodeProfile extends ConsumerEvidence {
+  readonly mode: "runtime";
+  readonly minimumVersion: string;
+  readonly skillName: "<server>:<skill>";
+  readonly approval: "version-bound";
+  readonly unavailable: readonly string[];
+  readonly rejectedExtensions: readonly string[];
+}
+
+interface CurrentClaudeCodeProfile extends ClaudeCodeProfile {
+  readonly id: "claude-code-mcp-skills";
+  readonly status: "documented";
+  readonly rejectedNames: readonly string[];
+  readonly limits: {
+    readonly maxSkillsPerServer: number;
+    readonly maxResourcesPerSkill: number;
+    readonly maxTotalResourceBytesPerSkill: number;
+  };
+}
+
+interface HistoricalClaudeCodeProfile extends ClaudeCodeProfile {
+  readonly id: "claude-code-mcp-skills-2026-11-24";
+  readonly status: "historical";
+  readonly rejectBinary: boolean;
+  readonly rejectedDirectories: readonly string[];
+  readonly limits: {
+    readonly maxTextFileBytes: number;
+    readonly maxTotalResourceBytesPerSkill: number;
+  };
+}
+
+export type StandardConsumerProfile =
+  | CurrentClaudeCodeProfile
+  | HistoricalClaudeCodeProfile
+  | SubmissionProfile;
+export type StandardConsumerProfileId = StandardConsumerProfile["id"];
 
 export interface StandardCompatibilityRegistry {
   readonly consumers: readonly StandardConsumerProfile[];
@@ -133,6 +175,35 @@ const assertMethodSets = (entry: StandardCompatibilityEntry): void => {
   }
 };
 
+const consumerStates = {
+  "claude-code-mcp-skills": { mode: "runtime", status: "documented" },
+  "claude-code-mcp-skills-2026-11-24": {
+    mode: "runtime",
+    status: "historical",
+  },
+  "openai-plugin-submission-skill-import": {
+    mode: "submission-snapshot",
+    status: "withdrawn",
+  },
+} as const satisfies Record<
+  StandardConsumerProfileId,
+  Pick<StandardConsumerProfile, "mode" | "status">
+>;
+
+const assertConsumerState = (profile: StandardConsumerProfile): void => {
+  const expected = consumerStates[profile.id];
+  if (expected === undefined || profile.mode !== expected.mode) {
+    throw new Error(
+      `skillset: standard consumer profile ${profile.id} requires ${expected?.mode ?? "a known"} mode`
+    );
+  }
+  if (profile.status !== expected.status) {
+    throw new Error(
+      `skillset: invalid status for standard consumer profile ${profile.id}`
+    );
+  }
+};
+
 export const assertStandardCompatibilityRegistry = (
   registry: StandardCompatibilityRegistry
 ): void => {
@@ -150,6 +221,12 @@ export const assertStandardCompatibilityRegistry = (
     ) {
       throw new Error(
         `skillset: standard compatibility entry ${entry.id} has invalid status ${entry.status}`
+      );
+    }
+    assertObservedDate(entry.mergedAt, "SEP merge");
+    if (entry.proposalStatus !== "Final" || entry.extensionStage !== "beta") {
+      throw new Error(
+        "skillset: unexpected MCP Skills specification lifecycle"
       );
     }
     assertRequiredText(
@@ -212,11 +289,7 @@ export const assertStandardCompatibilityRegistry = (
         `skillset: standard consumer profile ${profile.id} references missing standard ${profile.standardId}`
       );
     }
-    if (profile.mode !== "submission-snapshot") {
-      throw new Error(
-        `skillset: standard consumer profile ${profile.id} requires submission-snapshot mode`
-      );
-    }
+    assertConsumerState(profile);
     assertRequiredText(
       profile.consumer,
       `standard consumer profile ${profile.id} consumer`
@@ -231,6 +304,7 @@ export const assertStandardCompatibilityRegistry = (
       `standard consumer profile ${profile.id}`
     );
     if (
+      "maxResourcesPerSkill" in profile.limits &&
       profile.limits.maxResourcesPerSkill > standard.limits.maxResourcesPerSkill
     ) {
       throw new Error(
@@ -253,14 +327,9 @@ export const defineStandardCompatibilityRegistry = (
 ): StandardCompatibilityRegistry => {
   assertStandardCompatibilityRegistry(registry);
   return deepFreeze({
-    consumers: registry.consumers
-      .map((profile) => ({
-        ...profile,
-        limitations: [...profile.limitations],
-        limits: { ...profile.limits },
-        source: { ...profile.source },
-      }))
-      .toSorted((left, right) => left.id.localeCompare(right.id)),
+    consumers: structuredClone(registry.consumers).toSorted((left, right) =>
+      left.id.localeCompare(right.id)
+    ),
     standards: registry.standards
       .map((entry) => ({
         ...entry,
@@ -277,38 +346,99 @@ export const defineStandardCompatibilityRegistry = (
 const standardEntries = [
   {
     contentHash:
-      "sha256:4a3bc38e896b151494e7c2af47d3b877e58dbdd26aafe8646873953f7f2bd8b9",
+      "sha256:6e33a33762783a02dc4c13c889dda5b8d7c525649012cf77da12d80c04ce6851",
     extensionId: "io.modelcontextprotocol/skills",
+    extensionStage: "beta",
     id: "mcp-skills-extension",
     limits: {
       maxResourcesPerSkill: 512,
       maxTotalResourceBytesPerSkill: 16 * 1024 * 1024,
     },
-    observedAt: "2026-09-11",
+    mergedAt: "2026-09-13",
+    observedAt: "2026-12-31",
     optionalMethods: ["resources/directory/read"],
     proposal: "SEP-2640",
+    proposalStatus: "Final",
     protocolRevision: "2026-07-28",
     requiredMethods: ["resources/read", "skills/get", "skills/list"],
-    revision: "d866efdba298b55b8156c7b7aa1bdebc1b625f4c",
+    revision: "0daf88cf65b3ce45b75a8c76e05564561d758a62",
     skillFormat: {
       directoryNameMatchesSkillName: true,
       name: "Agent Skills",
     },
     sources: [
       {
-        note: "Immutable independently published extension specification. This supersedes the older 753b9f2 PR draft pin as contract evidence.",
-        url: "https://github.com/modelcontextprotocol/ext-skills/blob/d866efdba298b55b8156c7b7aa1bdebc1b625f4c/specification/stable/skills.mdx",
+        note: "Immutable Beta extension text for the Final proposal.",
+        url: "https://github.com/modelcontextprotocol/ext-skills/blob/0daf88cf65b3ce45b75a8c76e05564561d758a62/specification/beta/skills.mdx",
       },
       {
-        note: "Proposal and lifecycle discussion; the PR remained open and unmerged when observed.",
+        note: "The proposal merged on September 13, 2026.",
         url: "https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2640",
       },
     ],
-    status: "candidate",
+    status: "adopted",
   },
 ] as const satisfies readonly StandardCompatibilityEntry[];
 
+const claudeCode = {
+  approval: "version-bound",
+  consumer: "Claude Code",
+  minimumVersion: "2.1.331",
+  mode: "runtime",
+  skillName: "<server>:<skill>",
+  source: {
+    url: "https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers",
+  },
+  standardId: "mcp-skills-extension",
+} as const;
+
 const consumerProfiles = [
+  {
+    ...claudeCode,
+    id: "claude-code-mcp-skills",
+    limitations: [
+      "Scanned skills can skip media and dependency lock files. Unreadable archives and compiled or minified code can fail scanning.",
+      "Cloud sessions depend on plan and settings. Direct servers can be disabled with disableDirectMcpSkills.",
+      "The permission pattern is Skill(mcp__<server>__*). Approval can depend on the invocation and mode.",
+    ],
+    limits: {
+      maxResourcesPerSkill: 512,
+      maxSkillsPerServer: 100,
+      maxTotalResourceBytesPerSkill: 16 * 1024 * 1024,
+    },
+    observedAt: "2026-12-31",
+    rejectedExtensions: [".zip"],
+    rejectedNames: [".DS_Store"],
+    status: "documented",
+    unavailable: ["-p", "GitHub Actions", "Agent SDK"],
+  },
+  {
+    ...claudeCode,
+    id: "claude-code-mcp-skills-2026-11-24",
+    limitations: [
+      "Historical compatibility guidance only. Interpret the November KB limits in 1024-byte units. The live documentation has since changed.",
+    ],
+    limits: {
+      maxTextFileBytes: 100 * 1024,
+      maxTotalResourceBytesPerSkill: 400 * 1024,
+    },
+    observedAt: "2026-11-24",
+    rejectBinary: true,
+    rejectedDirectories: ["dist"],
+    rejectedExtensions: [
+      ".zip",
+      ".tar",
+      ".tar.gz",
+      ".tgz",
+      ".gz",
+      ".bz2",
+      ".xz",
+      ".7z",
+      ".rar",
+    ],
+    status: "historical",
+    unavailable: ["cloud sessions", "-p", "Agent SDK"],
+  },
   {
     consumer: "OpenAI plugin submission",
     id: "openai-plugin-submission-skill-import",
@@ -328,12 +458,13 @@ const consumerProfiles = [
       maxTotalResourceBytesPerSkill: 5 * 1024 * 1024,
     },
     mode: "submission-snapshot",
-    observedAt: "2026-09-11",
+    observedAt: "2026-12-31",
     source: {
-      note: "Current OpenAI plugin-submission importer documentation.",
-      url: "https://developers.openai.com/plugins/build/mcp-server#import-skills-from-the-mcp-server",
+      note: "The September 11 submission snapshot is historical. The December 31 page no longer describes the skills/list importer.",
+      url: "https://developers.openai.com/plugins/build/mcp-server",
     },
     standardId: "mcp-skills-extension",
+    status: "withdrawn",
   },
 ] as const satisfies readonly StandardConsumerProfile[];
 
@@ -360,11 +491,14 @@ export const getStandardCompatibilityEntry = (
   return entry;
 };
 
-export const getStandardConsumerProfile = (
-  id: StandardConsumerProfileId
-): StandardConsumerProfile => {
+export const getStandardConsumerProfile = <
+  Id extends StandardConsumerProfileId,
+>(
+  id: Id
+): Extract<StandardConsumerProfile, { id: Id }> => {
   const profile = standardConsumerProfiles.find(
-    (candidate) => candidate.id === id
+    (candidate): candidate is Extract<StandardConsumerProfile, { id: Id }> =>
+      candidate.id === id
   );
   if (profile === undefined) {
     throw new Error(`skillset: missing standard consumer profile ${id}`);

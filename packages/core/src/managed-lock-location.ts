@@ -1,3 +1,4 @@
+import { MCP_OUTPUT_ROOTS } from "./mcp-output";
 import { posix } from "node:path";
 
 import { readOutputConfig, targetNames } from "./config";
@@ -39,6 +40,6 @@ export function lockCandidates(outputPath: string): readonly string[] {
 
 function defaultLockPaths(): readonly string[] {
   const { plugins, skills } = readOutputConfig({}, {});
-  return [".", AGENT_SKILLS_OUTPUT_ROOT, CLAUDE_RULES_OUTPUT_ROOT, ...targetNames().flatMap((target) => [plugins[target], skills[target]])]
+  return [".", ...MCP_OUTPUT_ROOTS.map(({ path }) => path), AGENT_SKILLS_OUTPUT_ROOT, CLAUDE_RULES_OUTPUT_ROOT, ...targetNames().flatMap((target) => [plugins[target], skills[target]])]
     .map((root) => posix.join(root, LOCK_FILE));
 }

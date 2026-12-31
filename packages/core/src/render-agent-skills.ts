@@ -1,11 +1,10 @@
 import { type AuthoredMarkdownSources, withSkillContent } from "./skill-content-plan";
-import { readdir } from "./workspace-fs";
 import path from "node:path";
 
 import type { StandardProfileId } from "@skillset/provider-evidence";
 
 import { isOutputSelected } from "./config";
-import { resolveLicense, type ResolvedLicense } from "./licenses";
+import { resolveLicense, resolveRootLicense, type ResolvedLicense } from "./licenses";
 import type { LogicalRenderedFile, OutputConsumer } from "./output-plan";
 import { isPathInside } from "./path";
 import {
@@ -21,6 +20,7 @@ import {
   renderSkillToolsMetadataFile,
 } from "./render-codex-skill-sidecars";
 import {
+  collectFiles,
   copyFileFromSource,
   copyPath,
   lockRootsFor,
@@ -163,9 +163,12 @@ async function renderFlattenedAgentSkills(
   return rendered;
 }
 
-async function renderStandardAgentSkillTree(
-  args: RenderStandardAgentSkillTreeArgs
-): Promise<readonly LogicalRenderedFile[]> {
+type PortableSkillArgs = Pick<RenderStandardAgentSkillTreeArgs,
+  "graph" | "skill" | "plugin" | "standardProfile" | "targetSkillDir" | "inheritedLicense"
+> & { readonly catalog?: boolean };
+
+/** The portable tree before any provider delta or project-use rendering. */
+export async function renderPortableSkillTree(args: PortableSkillArgs) {
   const sourceDir = path.dirname(args.skill.sourcePath);
   const skillLicense = await resolveLicense({
     graph: args.graph,
@@ -178,14 +181,16 @@ async function renderStandardAgentSkillTree(
     sourcePath: args.skill.sourcePath,
   });
   const sourceFiles: string[] = [];
-  for (const file of await collectFiles(sourceDir)) {
+  for (const file of await collectFiles(sourceDir, args.catalog)) {
     const relativeFile = normalizePath(path.relative(sourceDir, file));
     if (
       relativeFile === SKILL_FILE ||
-      relativeFile === "CHANGELOG.md" ||
       relativeFile === "LICENSE.txt" ||
-      relativeFile === ".skillset.tools.yaml" ||
-      relativeFile === CODEX_SKILL_SIDECAR_FILE
+      (!args.catalog && (
+        relativeFile === "CHANGELOG.md" ||
+        relativeFile === ".skillset.tools.yaml" ||
+        relativeFile === CODEX_SKILL_SIDECAR_FILE
+      ))
     ) {
       continue;
     }
@@ -201,16 +206,11 @@ async function renderStandardAgentSkillTree(
     args.standardProfile,
     { sourceFiles }
   );
-  if (!("file" in markdown)) return [];
+  if (!("file" in markdown)) {
+    return { issue: markdown };
+  }
 
   const sourceUnit = agentSkillSourceUnit(args.plugin, args.skill);
-  const codexMarkdown = args.codexConsumer
-    ? await args.renderCodexSkillMarkdown(
-        args.plugin,
-        args.skill,
-        markdown.content
-      )
-    : undefined;
   const baseline = await renderBaselineFiles(
     args,
     sourceDir,
@@ -222,6 +222,24 @@ async function renderStandardAgentSkillTree(
     markdown.authoredMarkdownSources,
     skillLicense
   );
+  return { baseline, markdown, skillLicense, sourceDir, sourceUnit };
+}
+
+async function renderStandardAgentSkillTree(
+  args: RenderStandardAgentSkillTreeArgs
+): Promise<readonly LogicalRenderedFile[]> {
+  const tree = await renderPortableSkillTree(args);
+  if (tree.issue !== undefined) {
+    return [];
+  }
+  const { baseline, markdown, skillLicense, sourceDir, sourceUnit } = tree;
+  const codexMarkdown = args.codexConsumer
+    ? await args.renderCodexSkillMarkdown(
+        args.plugin,
+        args.skill,
+        markdown.content
+      )
+    : undefined;
   const baselineConsumer: OutputConsumer = {
     phase: "baseline",
     standardProfile: args.standardProfile,
@@ -299,7 +317,7 @@ async function renderStandardAgentSkillTree(
 }
 
 async function renderBaselineFiles(
-  args: RenderStandardAgentSkillTreeArgs,
+  args: PortableSkillArgs,
   sourceDir: string,
   sourceUnit: string,
   markdown: LogicalRenderedFile,
@@ -348,7 +366,7 @@ async function renderBaselineFiles(
 }
 
 async function pushSourceFiles(
-  args: RenderStandardAgentSkillTreeArgs,
+  args: PortableSkillArgs,
   sourceDir: string,
   sourceUnit: string,
   baseline: LogicalRenderedFile[],
@@ -377,7 +395,7 @@ async function pushSourceFiles(
 }
 
 async function pushEffectiveResources(
-  args: RenderStandardAgentSkillTreeArgs,
+  args: PortableSkillArgs,
   resources: readonly SourceResource[],
   sourceUnit: string,
   baseline: LogicalRenderedFile[],
@@ -387,10 +405,11 @@ async function pushEffectiveResources(
   for (const resource of resources) {
     const files = await copyPath(
       resource.sourcePath,
-      path.join(args.targetSkillDir, resource.targetPath)
+      path.join(args.targetSkillDir, resource.targetPath),
+      args.catalog
     );
     for (const file of files) {
-      if (file.path.endsWith(".gitkeep")) continue;
+      if (!args.catalog && file.path.endsWith(".gitkeep")) continue;
       pushSkillRenderedFile(
         baseline,
         asAgentSkillStandardFile(withSkillContent(file, args.targetSkillDir, nestedFiles), sourceUnit, args.standardProfile),
@@ -456,34 +475,6 @@ export function pushSkillRenderedFile(
   }
   renderedRelativeFiles.add(relativeFile);
   rendered.push(file);
-}
-
-async function resolveRootLicense(
-  graph: BuildGraph
-): Promise<ResolvedLicense | undefined> {
-  return resolveLicense({
-    graph,
-    label: path.relative(graph.rootPath, graph.rootManifestPath),
-    metadata: graph.root.metadata,
-    scopePath: graph.sourceRootPath,
-    sourcePath: graph.rootManifestPath,
-  });
-}
-
-async function collectFiles(root: string): Promise<readonly string[]> {
-  const entries = await readdir(root, { withFileTypes: true });
-  const files: string[] = [];
-  for (const entry of entries.sort((left, right) =>
-    left.name < right.name ? -1 : left.name > right.name ? 1 : 0
-  )) {
-    const filePath = path.join(root, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await collectFiles(filePath)));
-    } else if (entry.isFile() && !entry.name.endsWith(".DS_Store")) {
-      files.push(filePath);
-    }
-  }
-  return files;
 }
 
 function normalizePath(value: string): string {

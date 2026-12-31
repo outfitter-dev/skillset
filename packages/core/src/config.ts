@@ -6,6 +6,7 @@ import {
   CODEX_MARKETPLACE_PRODUCT_INPUTS,
   CODEX_MARKETPLACE_SOURCE_KINDS,
   COMPILE_BUILD_MODES as SCHEMA_COMPILE_BUILD_MODES,
+  isMcpRelease,
   PLUGIN_CONFIG_KEYS as SCHEMA_PLUGIN_CONFIG_KEYS,
   validateDefaultSurfaces as validateSchemaDefaultSurfaces,
   type DefaultSurface,
@@ -176,6 +177,7 @@ export function readCompileConfig(record: JsonRecord, label: string): CompileCon
       key !== "build" &&
       key !== "features" &&
       key !== "instruction_front_page" &&
+      key !== "mcp" &&
       key !== "session_start_hook" &&
       key !== "skillset" &&
       key !== "targets" &&
@@ -185,6 +187,9 @@ export function readCompileConfig(record: JsonRecord, label: string): CompileCon
     }
   }
 
+  if (compile.mcp !== undefined && !isMcpRelease(compile.mcp)) {
+    throw new InputValidationError(`skillset: invalid MCP release identity in ${label}.compile.mcp`);
+  }
   const unsupportedDestination = readUnsupportedDestinationPolicy(compile, `${label}.compile.unsupportedDestination`);
 
   return {
@@ -194,6 +199,7 @@ export function readCompileConfig(record: JsonRecord, label: string): CompileCon
       compile.instruction_front_page,
       `${label}.compile.instruction_front_page`
     ),
+    ...(compile.mcp === undefined ? {} : { mcp: compile.mcp }),
     sessionStartHook: readSessionStartHookMode(
       compile.session_start_hook,
       `${label}.compile.session_start_hook`
