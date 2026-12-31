@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import {
   assertStandardCompatibilityRegistry,
@@ -7,26 +9,34 @@ import {
   getStandardConsumerProfile,
 } from "../index";
 
-describe("SET-513 standard compatibility evidence", () => {
-  test("records SEP-2640 as an immutable candidate without activating it", () => {
+describe("MCP Skills compatibility evidence", () => {
+  test("pins the Final proposal separately from the extension and compiler lifecycles", () => {
     const entry = getStandardCompatibilityEntry("mcp-skills-extension");
 
     expect(entry).toMatchObject({
       contentHash:
-        "sha256:4a3bc38e896b151494e7c2af47d3b877e58dbdd26aafe8646873953f7f2bd8b9",
+        "sha256:6e33a33762783a02dc4c13c889dda5b8d7c525649012cf77da12d80c04ce6851",
       extensionId: "io.modelcontextprotocol/skills",
+      extensionStage: "beta",
+      mergedAt: "2026-09-13",
       proposal: "SEP-2640",
+      proposalStatus: "Final",
       protocolRevision: "2026-07-28",
-      revision: "d866efdba298b55b8156c7b7aa1bdebc1b625f4c",
+      revision: "0daf88cf65b3ce45b75a8c76e05564561d758a62",
       skillFormat: {
         directoryNameMatchesSkillName: true,
         name: "Agent Skills",
       },
       status: "candidate",
     });
-    expect(entry.sources[0]?.note).toContain("supersedes the older 753b9f2");
-    expect(entry.sources[0]?.url).toContain(
-      `/ext-skills/blob/${entry.revision}/`
+    const bytes = readFileSync(
+      new URL("fixtures/mcp-skills/skills.mdx", import.meta.url)
+    );
+    expect(`sha256:${createHash("sha256").update(bytes).digest("hex")}`).toBe(
+      entry.contentHash
+    );
+    expect(entry.sources[0]?.url).toBe(
+      `https://github.com/modelcontextprotocol/ext-skills/blob/${entry.revision}/specification/beta/skills.mdx`
     );
     expect(entry).not.toHaveProperty("target");
     expect(entry).not.toHaveProperty("renderer");
@@ -41,6 +51,51 @@ describe("SET-513 standard compatibility evidence", () => {
         })
       )
     ).toBe(true);
+  });
+
+  test("separates current Claude Code scanning from November compatibility limits", () => {
+    const current = getStandardConsumerProfile("claude-code-mcp-skills");
+    const previous = getStandardConsumerProfile(
+      "claude-code-mcp-skills-2026-11-24"
+    );
+    expect(current).toMatchObject({
+      approval: "version-bound",
+      limits: {
+        maxResourcesPerSkill: 512,
+        maxSkillsPerServer: 100,
+        maxTotalResourceBytesPerSkill: 16_777_216,
+      },
+      minimumVersion: "2.1.331",
+      mode: "runtime",
+      observedAt: "2026-12-31",
+      rejectedExtensions: [".zip"],
+      rejectedNames: [".DS_Store"],
+      skillName: "<server>:<skill>",
+      status: "documented",
+    });
+    expect(current.limits).not.toHaveProperty("maxTextFileBytes");
+    expect(current.unavailable).toContain("Agent SDK");
+    expect(previous).toMatchObject({
+      limits: {
+        maxTextFileBytes: 102_400,
+        maxTotalResourceBytesPerSkill: 409_600,
+      },
+      observedAt: "2026-11-24",
+      rejectBinary: true,
+      rejectedDirectories: ["dist"],
+      status: "historical",
+    });
+    expect(previous.rejectedExtensions).toContain(".zip");
+    expect(current.source.url).toContain("code.claude.com/docs/en/mcp");
+    expect(Object.isFrozen(current.rejectedNames)).toBe(true);
+    expect(() =>
+      assertStandardCompatibilityRegistry({
+        consumers: [
+          { ...current, status: "withdrawn" as typeof current.status },
+        ],
+        standards: [getStandardCompatibilityEntry(current.standardId)],
+      })
+    ).toThrow("status");
   });
 
   test("keeps OpenAI submission limits separate from the standard outer bounds", () => {
@@ -65,7 +120,10 @@ describe("SET-513 standard compatibility evidence", () => {
         maxTotalResourceBytesPerSkill: 5_242_880,
       },
       mode: "submission-snapshot",
+      observedAt: "2026-12-31",
+      source: { url: "https://developers.openai.com/plugins/build/mcp-server" },
       standardId: standard.id,
+      status: "withdrawn",
     });
     expect(openai.limits.maxResourcesPerSkill).toBeLessThan(
       standard.limits.maxResourcesPerSkill
