@@ -36,6 +36,7 @@ spacing:
   md: "16px"
   lg: "24px"
   xl: "40px"
+  touch: "44px"
 components:
   directory-entry:
     textColor: "{colors.ink}"
@@ -52,7 +53,7 @@ components:
 
 ## Overview
 
-Use the reading order of an index. A small stack of sheets identifies Skillset. The owner and repository form a single title. Thin rules separate entries and the connection column sits beside the directory.
+Use the reading order of an index. A small stack of sheets identifies Skillset. The owner and repository form a single title with a version link to the release record. Thin rules separate entries and the connection column sits beside the directory.
 
 ## Colors
 
@@ -68,4 +69,4 @@ Center the directory in 68rem. Keep descriptions within 70ch. Below 52rem, stack
 
 ## Components
 
-A directory entry pairs the name and full description with a native file disclosure. A selectable endpoint and ordered steps describe connection. A release record shows the complete commit. Give keyboard focus a 3px outline with a 4px gap. Let all labels and addresses wrap without truncating them.
+A directory entry pairs the name and full description with a native file disclosure. A selectable endpoint and ordered steps describe connection. A release record shows the complete commit. Give links and summaries at least 44px of height. Give keyboard focus a 3px outline with a 4px gap. Let all labels and addresses wrap without truncating them.

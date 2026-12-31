@@ -48,7 +48,10 @@ export const renderDirectory = (
   <a href="#connect">Connect<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M8 1v13m-6-6 6 6 6-6"/></svg></a>
 </header>
 <main>
-  <h1>${escapeText(owner ?? "")} <span>/</span> <b>${escapeText(repo ?? "")}</b></h1>
+  <div class="collection">
+    <h1>${escapeText(owner ?? "")} <span>/</span> <b>${escapeText(repo ?? "")}</b></h1>
+    <a href="#release">Version <code>${escapeText(release.version)}</code></a>
+  </div>
   <section aria-labelledby="skills">
     <h2 id="skills">Skills <span>${skills.length}</span></h2>
     ${skills.length ? `<ul class="directory" role="list">${skills.map(entry).join("")}</ul>` : "<p>This release contains no skills.</p>"}
@@ -60,7 +63,7 @@ export const renderDirectory = (
       <li>${instructions}<code class="endpoint">${escapeText(endpoint?.href ?? collection)}</code></li>
       <li>Review the skills and permissions before you approve the connection.</li>
     </ol>
-    <h2>Release</h2>
+    <h2 id="release" tabindex="-1">Release</h2>
     <dl>
       <dt>Version</dt><dd><code>${escapeText(release.version)}</code></dd>
       <dt>Commit</dt><dd><code>${escapeText(release.commit)}</code></dd>

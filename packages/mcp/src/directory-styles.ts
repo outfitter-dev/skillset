@@ -16,6 +16,7 @@ export const directoryStyles = `
   --heading: 1.25rem;
   --entry: 1.125rem;
   --measure: 70ch;
+  --touch: 2.75rem;
   background: var(--paper);
   color: var(--ink);
   font: 1rem/1.55 system-ui, sans-serif;
@@ -40,14 +41,29 @@ header, header strong, a { display: flex; align-items: center; gap: var(--sm); }
 header { justify-content: space-between; padding-block: var(--lg); border-bottom: 1px solid var(--rule); }
 header strong { font-size: var(--heading); letter-spacing: -.03em; }
 svg, a, summary, h1 span, li::marker { color: var(--accent); }
-a, summary { font-weight: 600; padding-block: var(--sm); text-underline-offset: var(--xs); }
+a, summary {
+  box-sizing: border-box;
+  min-block-size: var(--touch);
+  line-height: calc(var(--touch) - 2 * var(--sm));
+  font-weight: 600;
+  padding-block: var(--sm);
+  text-underline-offset: var(--xs);
+}
 summary { cursor: pointer; width: fit-content; font-size: var(--data); }
 a:hover, summary:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: var(--xs); }
 main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 7%; }
-h1 {
+.collection {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--xs) var(--lg);
   margin-block: var(--xl);
+}
+.collection a { display: block; font-size: var(--data); }
+.collection code { user-select: auto; -webkit-user-select: auto; }
+h1 {
   font: 400 clamp(2rem, 5vw, 3.25rem)/1.12 Georgia, serif;
   letter-spacing: -.03em;
   text-wrap: balance;
@@ -77,7 +93,7 @@ dt { margin-top: var(--md); }
 @media (max-width: 52rem) {
   main { display: block; }
   header { padding-block: var(--md); }
-  h1 { margin-block: var(--lg); }
+  .collection { margin-block: var(--lg); }
   aside { margin-top: var(--xl); }
 }
 `;

@@ -133,7 +133,8 @@ test.each(["browser", "client"] as const)(
       );
       const html = await browser.text();
       expect(html).toContain(collection);
-      expect(html).toContain(release.version);
+      expect(html).toContain(`Version <code>${release.version}</code>`);
+      expect(html.indexOf(release.version)).toBeLessThan(html.indexOf("<h3>"));
       expect(html).toContain(release.commit);
       expect(html).toContain("Streamable HTTP");
       for (const skill of catalog.skills) {
