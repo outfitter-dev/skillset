@@ -27,7 +27,7 @@ describe("MCP Skills compatibility evidence", () => {
         directoryNameMatchesSkillName: true,
         name: "Agent Skills",
       },
-      status: "candidate",
+      status: "adopted",
     });
     const bytes = readFileSync(
       new URL("fixtures/mcp-skills/skills.mdx", import.meta.url)

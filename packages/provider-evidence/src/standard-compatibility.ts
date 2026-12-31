@@ -376,7 +376,7 @@ const standardEntries = [
         url: "https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2640",
       },
     ],
-    status: "candidate",
+    status: "adopted",
   },
 ] as const satisfies readonly StandardCompatibilityEntry[];
 
