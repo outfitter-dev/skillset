@@ -275,7 +275,7 @@ export async function renderBuildGraph(
     ))
   );
 
-  rendered.push(...(await renderMcpCatalogs(graph, lockRoots, createSkillLock)));
+  rendered.push(...(await renderMcpCatalogs(graph, lockRoots, createSkillLock, scopes)));
 
   for (const plugin of graph.plugins) {
     rendered.push(...(await renderPluginSharedSkills(graph, plugin, lockRoots)));

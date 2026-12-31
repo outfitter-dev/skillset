@@ -25,7 +25,7 @@ export function scopeForPath(
   if (owner !== undefined && "standardProfile" in owner &&
     owner.standardProfile === "agent-instructions") return "project";
   const catalogRoot = MCP_OUTPUT_ROOTS.find((root) => isInsideOutputRoot(path, root.path));
-  if (catalogRoot !== undefined) {
+  if (catalogRoot !== undefined && graph.outputRoots.includes(catalogRoot.path)) {
     return catalogRoot.scope;
   }
   const standardDestination = standardProjectionTopology(

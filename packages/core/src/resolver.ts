@@ -1,3 +1,4 @@
+import { MISSING_PATH_ENOENT_OR_ENOTDIR, pathExists } from "./fs-existence";
 import { MCP_OUTPUT_ROOTS } from "./mcp-output";
 import { expandWildcardRuleScopes } from "./rule-scope-expansion";
 import { validateOpaqueIslandDirectories } from "./native-island-preprocess";
@@ -185,6 +186,18 @@ export async function loadScaffoldDiscovery(
   return { plugins, projectAgents, sourceRootPath, standaloneSkills };
 }
 
+// Without opt-in only a previously managed catalog can still own a directory.
+// A file at an unused prefix rules out a prior lock and is valid authored content.
+const lockedCatalogRoots = async (rootPath: string) => {
+  const locked = await Promise.all(MCP_OUTPUT_ROOTS.map(({ path }) =>
+    pathExists(join(resolveInside(rootPath, path), "skillset.lock"), {
+      missing: MISSING_PATH_ENOENT_OR_ENOTDIR,
+      probe: "stat",
+    })
+  ));
+  return MCP_OUTPUT_ROOTS.filter((_, index) => locked[index]);
+};
+
 async function loadWorkspaceGraph(
   rootPath: string,
   options: SkillsetOptions,
@@ -271,13 +284,15 @@ async function loadWorkspaceGraph(
   await validateSupports(sourceManifest.supports, { externalInputPaths, label: metadataLabel, rootPath, warnings });
   const releaseState = await readReleaseState(rootPath, { ...options, sourceDir });
   const rootAdaptiveHooks = await loadAdaptiveHooks(rootPath, sourceRootPath, { kind: "root" }, filteredTargets);
+  const catalogRoots = compile.mcp === undefined ? await lockedCatalogRoots(rootPath) : MCP_OUTPUT_ROOTS;
+  const reservedRoots = [...configuredOutputRoots(outputs), ...catalogRoots];
   let plugins = await loadPlugins(
     rootPath,
     sourceDir,
     sourceRootDir,
     filteredTargets,
     warnings,
-    outputs,
+    reservedRoots,
     externalInputPaths,
     migration
   );
@@ -321,6 +336,7 @@ async function loadWorkspaceGraph(
     sourceRootPath,
     join(rootPath, sourceDir, rulesDir),
     ...configuredOutputRoots(outputs, plugins).map(output => join(rootPath, output.path)),
+    ...catalogRoots.map(output => join(rootPath, output.path)),
     ...targetNames().map(target => join(rootPath, readString(filteredTargets[target].options, "projectRoot") ?? targetDescriptor(target).projectRoot)),
   ]);
   const projectAgents = await loadProjectAgents(
@@ -373,7 +389,7 @@ async function loadWorkspaceGraph(
   const standardProjections = resolveStandardProjectionPlan(
     standardProjectionSourceInventory({ plugins, rules, standaloneSkills })
   );
-  validatePluginBundleDestinations(outputs, plugins);
+  validatePluginBundleDestinations(outputs, plugins, reservedRoots);
   const outputRootOwners = await outputRootsFor(
     rootPath,
     outputs,
@@ -381,7 +397,7 @@ async function loadWorkspaceGraph(
     discoveredStandaloneSkills,
     rules,
     standardProjections,
-    compile.mcp !== undefined,
+    catalogRoots,
     [
       ...pluginPlan.internalUse.skills.map((item) => ({ ...item, status: "live" as const })),
       ...pluginPlan.internalUse.drafts.map((item) => ({ ...item, status: "draft" as const })),
@@ -1196,7 +1212,7 @@ async function loadPlugins(
   sourceRootDir: string,
   rootTargets: BuildGraph["root"]["targets"],
   warnings: string[],
-  outputs: BuildGraph["root"]["outputs"],
+  reservedRoots: readonly ActiveOutputRoot[],
   externalInputPaths: Set<string>,
   migration: MigrationSourceReader
 ): Promise<readonly SourcePlugin[]> {
@@ -1210,7 +1226,7 @@ async function loadPlugins(
     if (!entry.isDirectory()) continue;
     validatePluginOutputName(entry.name);
     const id = validateSlug(entry.name, "plugin directory");
-    plugins.push(await loadPlugin(rootPath, sourceDir, sourceRootDir, id, rootTargets, warnings, outputs, externalInputPaths, migration));
+    plugins.push(await loadPlugin(rootPath, sourceDir, sourceRootDir, id, rootTargets, warnings, reservedRoots, externalInputPaths, migration));
   }
 
   return plugins;
@@ -1228,7 +1244,7 @@ async function loadPlugin(
   id: string,
   parentTargets: BuildGraph["root"]["targets"],
   warnings: string[],
-  outputs: BuildGraph["root"]["outputs"],
+  reservedRoots: readonly ActiveOutputRoot[],
   externalInputPaths: Set<string>,
   migration: MigrationSourceReader
 ): Promise<SourcePlugin> {
@@ -1294,7 +1310,7 @@ async function loadPlugin(
     configRelativePath,
     targets,
     id,
-    configuredOutputRoots(outputs)
+    reservedRoots
   );
   for (const feature of features) {
     if (feature.origin === "explicit") externalInputPaths.add(feature.sourcePath);
@@ -1983,7 +1999,7 @@ async function outputRootsFor(
   standaloneSkills: readonly StandaloneSkill[],
   rules: readonly SourceRule[],
   standardProjections: BuildGraph["standardProjections"],
-  mcp: boolean,
+  catalogRoots: readonly ActiveOutputRoot[],
   projectUseSkills: readonly ProjectUseSkillSelection[]
 ): Promise<readonly ActiveOutputRoot[]> {
   const activeRoots = activeOutputRoots(
@@ -1994,7 +2010,7 @@ async function outputRootsFor(
     standardProjections,
     projectUseSkills
   );
-  const roots = mcp ? [...activeRoots, ...MCP_OUTPUT_ROOTS] : [...activeRoots];
+  const roots = [...activeRoots, ...catalogRoots];
   const activePaths = new Set(roots.map((outputRoot) => outputRoot.path));
 
   for (const outputRoot of configuredOutputRoots(outputs, plugins)) {
@@ -2016,14 +2032,13 @@ function dedupeOutputRoots(outputRoots: readonly ActiveOutputRoot[]): readonly A
   return [...roots.values()].sort((left, right) => compareStrings(left.path, right.path));
 }
 
-/** Every root the config can render to, in use or not. */
+/** Configured provider and standard roots, independent of optional release catalogs. */
 export function configuredOutputRoots(
   outputs: BuildGraph["root"]["outputs"],
   plugins: readonly SourcePlugin[] = []
 ): readonly ActiveOutputRoot[] {
   return [
     ...standardProjectionKnownManagedOutputRoots(),
-    ...MCP_OUTPUT_ROOTS,
     { label: "outputs.rules.claude", path: CLAUDE_RULES_OUTPUT_ROOT },
     ...targetNames().flatMap((target) => [
       { label: `outputs.plugins.${target}`, path: outputs.plugins[target] },
@@ -2035,10 +2050,11 @@ export function configuredOutputRoots(
 
 function validatePluginBundleDestinations(
   outputs: BuildGraph["root"]["outputs"],
-  plugins: readonly SourcePlugin[]
+  plugins: readonly SourcePlugin[],
+  reservedRoots: readonly ActiveOutputRoot[]
 ): void {
   const configured = [
-    ...configuredOutputRoots(outputs),
+    ...reservedRoots,
     { label: "Claude marketplace metadata", path: dirname(claudeMarketplacePath(outputs.plugins.claude)) },
     { label: "Cursor marketplace metadata", path: dirname(cursorMarketplacePath(outputs.plugins.cursor)) },
   ].map((root) => ({ ...root, path: posix.join(root.path.replaceAll("\\", "/"), ".") }));

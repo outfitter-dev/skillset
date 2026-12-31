@@ -32,6 +32,7 @@ import { assertSkillMarkdownContainment } from "./rendered-markdown-links";
 import { renderValidatedJson } from "./structured-output";
 import type {
   BuildGraph,
+  BuildScope,
   RenderedFile,
   SourcePlugin,
   SourceSkill,
@@ -258,18 +259,23 @@ const renderMcpCatalog = async (catalog: Catalog): Promise<RenderedFile[]> => {
 export const renderMcpCatalogs = async (
   graph: BuildGraph,
   lockRoots: Map<string, LockRoot>,
-  createLockItem: AgentSkillLockItemFactory
+  createLockItem: AgentSkillLockItemFactory,
+  scopes?: readonly BuildScope[]
 ): Promise<RenderedFile[]> => {
   const release = graph.root.compile.mcp;
-  if (!release) {
+  const workspace = scopes === undefined || scopes.includes("repo");
+  const plugins = scopes === undefined || scopes.includes("plugins");
+  if (!release || !(workspace || plugins)) {
     return [];
   }
   const catalog = { createLockItem, graph, lockRoots, release };
   const rootLicense = await resolveRootLicense(graph);
-  const files = await renderMcpCatalog({
-    ...catalog,
-    inheritedLicense: rootLicense,
-  });
+  const files = workspace
+    ? await renderMcpCatalog({ ...catalog, inheritedLicense: rootLicense })
+    : [];
+  if (!plugins) {
+    return files;
+  }
   // Plugins share one output lock. Finish each inventory in graph order.
   for (const plugin of graph.plugins) {
     // oxlint-disable-next-line no-await-in-loop

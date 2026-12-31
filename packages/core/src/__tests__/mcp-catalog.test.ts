@@ -389,6 +389,105 @@ describe("managed MCP release output", () => {
     expect(await Bun.file(path.join(root, manifestPath)).exists()).toBe(true);
   });
 
+  test("does not require a directory at an unused catalog prefix", async () => {
+    const root = await fixture(config);
+    await Bun.write(path.join(root, "mcp"), "handwritten");
+    const result = await buildSkillsetResult(root);
+    expect(result.ok).toBe(true);
+    expect(await Bun.file(path.join(root, "mcp")).text()).toBe("handwritten");
+  });
+
+  test.each(["mcp/workspace", "mcp/plugins"])(
+    "leaves project output below %s in the instructions scope when catalogs are off",
+    async (directory) => {
+      const provider = `claude: {projectRoot: ${directory}/team}\n`;
+      const root = await fixture(`compile: {targets: [claude]}\n${provider}`);
+      await Bun.write(
+        path.join(root, ".skillset/subagents/reviewer.md"),
+        "---\nname: Reviewer\ndescription: Review.\n---\nReview.\n"
+      );
+      const project = await buildSkillsetResult(root, { scopes: ["project"] });
+      expect(project.ok).toBe(true);
+      expect(project.writes.paths).toContain(
+        `${directory}/team/agents/reviewer.md`
+      );
+      await Bun.write(
+        path.join(root, "skillset.yaml"),
+        `${withMcp.replace("targets: []", "targets: [claude]")}${provider}`
+      );
+      await expect(loadBuildGraph(root)).rejects.toThrow(
+        "must not overlap active output root"
+      );
+    }
+  );
+
+  test("only excludes enabled or still managed catalogs from wildcard rules", async () => {
+    const root = await fixture(config);
+    await Bun.write(
+      path.join(root, ".skillset/rules/mcp/[.]/review.md"),
+      "Review changes."
+    );
+    await Bun.write(path.join(root, "mcp/workspace/keep"), "handwritten");
+    await Bun.write(path.join(root, "mcp/plugins/keep"), "handwritten");
+    const matches = async () => {
+      const graph = await loadBuildGraph(root);
+      return graph.rules[0]?.expandedScopes;
+    };
+    expect(await matches()).toEqual(["mcp/plugins", "mcp/workspace"]);
+    await Bun.write(path.join(root, "skillset.yaml"), withMcp);
+    expect(await matches()).toEqual([]);
+    const published = await buildSkillsetResult(root, { scopes: ["plugins"] });
+    expect(published.ok).toBe(true);
+    await Bun.write(path.join(root, "skillset.yaml"), config);
+    expect(await matches()).toEqual(["mcp/workspace"]);
+    const retired = await buildSkillsetResult(root, { scopes: ["plugins"] });
+    expect(retired.ok).toBe(true);
+    expect(await matches()).toEqual(["mcp/plugins", "mcp/workspace"]);
+  });
+
+  test.each(["plugins", "repo"] as const)(
+    "build, diff and verify skip the invalid catalog outside %s and retain its lock",
+    async (selected) => {
+      const root = await fixture(
+        withMcp.replace("targets: []", "targets: [claude]")
+      );
+      const plugin = ".skillset/plugins/kit/skills/demo";
+      const other = selected === "plugins" ? "workspace" : "plugins";
+      const lock = Bun.file(path.join(root, "mcp", other, "skillset.lock"));
+      const catalog = Bun.file(
+        path.join(
+          root,
+          other === "workspace" ? manifestPath : "mcp/plugins/kit/manifest.json"
+        )
+      );
+      const initial = await buildSkillsetResult(root);
+      expect(initial.ok).toBe(true);
+      const before = [await lock.text(), await catalog.text()];
+      const skip = selected === "plugins" ? source : plugin;
+      const include = selected === "plugins" ? plugin : source;
+      await Bun.write(path.join(root, skip, "bad\u0085.txt"), "unservable");
+      await Bun.write(path.join(root, include, "added.txt"), "added");
+      const options = { scopes: [selected] };
+      const build = await buildSkillsetResult(root, options);
+      expect(build.ok).toBe(true);
+      const included =
+        selected === "plugins"
+          ? "plugins/kit/skills/demo"
+          : "workspace/skills/(docs)/review";
+      expect(build.writes.paths).toContain(`mcp/${included}/added.txt`);
+      const diff = await diffSkillsetResult(root, options);
+      const verified = await verifySkillsetResult(root, options);
+      const project = await buildSkillsetResult(root, { scopes: ["project"] });
+      expect(diff.ok).toBe(true);
+      expect(verified.ok).toBe(true);
+      expect(project.ok).toBe(true);
+      expect([await lock.text(), await catalog.text()]).toEqual(before);
+      await expect(buildSkillsetResult(root)).rejects.toMatchObject({
+        code: "mcp-standard",
+      });
+    }
+  );
+
   test("stays opt-in, separates scope, and removes only previously managed files", async () => {
     const root = await fixture(config);
     const off = await buildSkillsetResult(root);
@@ -429,6 +528,9 @@ describe("managed MCP release output", () => {
       path.join(root, source, "SKILL.md"),
       primary.replace("name: review", "name: renamed")
     );
+    const plugins = await buildSkillsetResult(root, { scopes: ["plugins"] });
+    expect(plugins.ok).toBe(true);
+    expect(plugins.writes.paths).toContain("mcp/plugins/kit/manifest.json");
     const build = await buildSkillsetResult(root);
     expect(build.ok).toBe(false);
     expect(build.diagnostics).toContainEqual(
