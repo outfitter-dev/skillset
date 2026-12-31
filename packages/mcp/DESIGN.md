@@ -41,7 +41,7 @@ components:
   directory-entry:
     textColor: "{colors.ink}"
     typography: "{typography.body}"
-    padding: "{spacing.lg} 0"
+    padding: "{spacing.lg} 0 {spacing.md}"
   endpoint:
     backgroundColor: "{colors.inset}"
     textColor: "{colors.ink}"
@@ -65,7 +65,7 @@ The title scales from 2rem to 3.25rem. Use 1.25rem section headings, 1.125rem en
 
 ## Layout
 
-Center the directory in 68rem. Keep descriptions within 70ch. Below 52rem, stack connection steps after the directory and keep a shortcut to them at the top.
+Center the directory in 68rem. Keep descriptions within 70ch. At 52rem and narrower, stack connection steps after the directory and keep a shortcut to them at the top.
 
 ## Components
 
