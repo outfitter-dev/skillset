@@ -424,7 +424,8 @@ const judgments: readonly CapabilityJudgment[] = [
     authorityHash:
       // Reviewed plugin-config defaults vocabulary. Direct identity and override exclusions are unchanged.
       // Reviewed the stricter hook attachment shape. Name and description are unchanged.
-      "sha256:753491c4e12dbb5ce8df8a644aec2f330e9f0d5915218c261cc1f0e240e8eb58",
+      // Mixed prerelease identifiers affect versions only. Direct name and description proof still excludes overrides.
+      "sha256:591c5b6433942192cf94e340cd2281f48d52057526529e3bb1ac3fb7a7517054",
     capabilityId: "claude-manifest-identity",
     featureId: "plugin-manifests",
     fidelity: "exact",
@@ -450,7 +451,8 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed the stricter `tools` and hook attachment shapes. implicit_invocation is unchanged.
-      "sha256:3bd0da4767d320f827a970841ac77aa8008879d134b46f6fde1fcceaf5182913",
+      // The prerelease correction leaves the resolved invocation boolean and direct Codex mapping intact.
+      "sha256:d0e1b580909fe1aa270ac45c0c4d6df2bd5eb1a18b61acd02b95f7e37826d406",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "exact",
@@ -470,7 +472,8 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed the stricter `tools` and hook attachment shapes. implicit_invocation is unchanged.
-      "sha256:26830a040222b7437c3420532130a5a7fd452fcae5ba3fc9a7e3ee8e961e8138",
+      // The prerelease correction leaves Claude's boolean inversion and native override precedence intact.
+      "sha256:2deb1166cd601eccc51cd44cae235984672fef71d36c2b81d49660fb2166858c",
     capabilityId: "skill-invocation",
     featureId: "skill-invocation-policy",
     fidelity: "equivalent",
@@ -490,7 +493,8 @@ const judgments: readonly CapabilityJudgment[] = [
   {
     authorityHash:
       // Reviewed the stricter hook attachment shape. The projected agent fields are unchanged.
-      "sha256:a868a7dbd9a414e8c145f22d64b33801192c6f797d322d3921d3532cc7f44d11",
+      // Only the metadata version pattern changed. Native TOML fields and the advisory skills preface are unchanged.
+      "sha256:e7b9cce828f7fe1435c28acf4d283a479bb2d19d9c63f8192621bc0864ffe855",
     capabilityId: "project-agents",
     featureId: "project-agents",
     fidelity: "partial",
@@ -511,7 +515,8 @@ const judgments: readonly CapabilityJudgment[] = [
   },
   {
     authorityHash:
-      "sha256:f643a3bf141790235688eb6e822345589925b15aca39bded4111b8453aec6c28",
+      // Version syntax leaves literal rule ordering intact. Wildcard expansion remains outside this scope.
+      "sha256:3af77eab36e5e1ef1bdbf807fe73fc2a3dc774de665e609901d6e63e0919d0d4",
     capabilityId: "project-rules",
     featureId: "project-instructions",
     fidelity: "synthesized",
@@ -552,7 +557,8 @@ const judgments: readonly CapabilityJudgment[] = [
     authorityHash:
       // Reviewed plugin-config defaults. They add no agent component to the pinned Codex plugin format.
       // Reviewed the stricter hook attachment shape. It adds no agent component.
-      "sha256:183ed499e5365def453d9ba925a6493c68e55110b65386db24e196efefeb983b",
+      // The prerelease correction adds no component to the pinned Codex plugin format.
+      "sha256:4652175be7f175fc6746165e34b9537fd1d2d65082e7a675d7b381641f164c18",
     capabilityId: "plugin-agents",
     featureId: "plugin-agents",
     fidelity: "unavailable",
@@ -648,7 +654,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
       // Reviewed the lock-location and portable-name refusals. They stop a build before writing; rendered bytes are unchanged.
       // Reviewed the marketplace source hash. It drops change event times from a lock hash; rendered bytes are unchanged.
       // The optional catalog writer shares license resolution. Invocation inversion, Codex project-agent prefaces and plugin agent exclusions are unchanged.
-      "sha256:a319d9148b9039954d001cd5b3631e901dab42e4a76d60a94e5b85b22b3eb56c",
+      // Passing scopes to the catalog renderer leaves provider invocation and agent rendering unchanged.
+      "sha256:c5f9819e3c97afcdf1d216556ff316ad43f37cfd140c9b539c44b9a105f9d071",
     path: "packages/core/src/render.ts",
   },
   {
@@ -717,7 +724,8 @@ export const CAPABILITY_IMPLEMENTATION_EVIDENCE = [
   {
     contentHash:
       // Serving checks describe catalog compatibility. They make no change to Claude or Codex invocation eligibility.
-      "sha256:601ee3e443e2b21120badcad66840d2cc22ee6111c5d19819a9d9c6ae28c14b3",
+      // The new filename guidance applies to catalog paths only. Invocation eligibility is unchanged.
+      "sha256:820d41041386da3e268bb43ade11b0496bc142dfb82aa1f9c789af79c02ed39e",
     path: "docs/reference/features/skills.md",
   },
   {
