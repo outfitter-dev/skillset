@@ -25,6 +25,7 @@ import {
   normalizeManagedRelativePath,
   renderedFileModes,
   textFile,
+  unservableCatalogFile,
 } from "./render-support";
 import type { LockRoot } from "./render-support";
 import { compareRenderedPaths, hashRenderedFiles } from "./rendered-files-hash";
@@ -60,12 +61,7 @@ const resourceUri = (root: string, file: string) => {
   // Explicit resource mappings can introduce new names after the source walk.
   const segments = path.relative(root, file).split(path.sep);
   if (!segments.every(isMcpResourceSegment)) {
-    throw new SkillsetFeatureDiagnosticError({
-      code: "mcp-standard",
-      featureId: "skills",
-      message: `${spec.proposal} requires an unambiguous resource path in the portable catalog.`,
-      path: file,
-    });
+    throw unservableCatalogFile(file);
   }
   return `skill://${segments.map(encodeURIComponent).join("/")}`;
 };
@@ -205,6 +201,9 @@ const renderMcpCatalog = async (catalog: Catalog): Promise<RenderedFile[]> => {
   }
   const lockRoot = plugin === undefined ? MCP_WORKSPACE_ROOT : MCP_PLUGINS_ROOT;
   const root = plugin === undefined ? lockRoot : path.join(lockRoot, plugin.id);
+  if (plugin && !isMcpResourceSegment(plugin.id)) {
+    throw unservableCatalogFile(root);
+  }
   const lock = lockRootsFor(catalog.lockRoots, lockRoot, "workspace");
   const trees = [];
   for (const skill of skills) {

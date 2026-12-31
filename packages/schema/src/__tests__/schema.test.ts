@@ -52,7 +52,14 @@ describe("@skillset/schema contracts", () => {
     expect(validateSingleFileRootConfig(valid).ok).toBe(true);
     expect(validateSplitWorkspaceConfig(valid).ok).toBe(true);
     expect(validatePluginConfig(valid).ok).toBe(false);
+    for (const version of ["1.2.3-1rc.1", "1.2.3-rc.01a", "1.2.3-00-rc+007"]) {
+      const candidate = { compile: { mcp: { ...release, version } } };
+      expect(validate(candidate)).toBe(true);
+      expect(validateSingleFileRootConfig(candidate).ok).toBe(true);
+      expect(validateSplitWorkspaceConfig(candidate).ok).toBe(true);
+    }
     for (const mcp of [
+      { ...release, version: "1.2.3-01" }, { ...release, version: "1.2.3-rc.01" },
       true, {}, { version: "1.0.0" }, { ...release, commit: "HEAD" },
       { ...release, version: "latest" }, { ...release, serve: true },
     ]) {

@@ -16,8 +16,15 @@ const skill = {
   uri,
 };
 const read = () => Promise.resolve(new Uint8Array([120]));
-const open = (skills: unknown[]) =>
-  openCatalog(encode({ ...release, schemaVersion: 1, skills }), read);
+const open = (skills: unknown[], version: string = release.version) =>
+  openCatalog(encode({ ...release, schemaVersion: 1, skills, version }), read);
+
+test("reads mixed numeric prereleases and rejects zero-padded numeric identifiers", () => {
+  expect(open([skill], "1.2.3-1rc.1").release.version).toBe("1.2.3-1rc.1");
+  expect(() => open([skill], "1.2.3-01")).toThrow(
+    "Invalid Skillset catalog manifest"
+  );
+});
 
 test("rejects missing identity, dynamic or incomplete inventories, and unbounded inputs before any read", () => {
   for (const invalid of [
@@ -129,6 +136,12 @@ test("never resolves path tricks, aliases or resources from another skill", asyn
     "%5Csecret",
     "%00",
     "notes%C2%85.txt",
+    "assets/diagram%3F.svg",
+    "assets/folder%3Afile",
+    "aux.txt",
+    "cOm%C2%B9.dat",
+    "notes.",
+    "notes%20",
     "a//b",
     "%41",
     "a?query",

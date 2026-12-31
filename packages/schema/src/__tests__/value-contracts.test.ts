@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createSemverRegExp,
   formatList,
+  isMcpResourceSegment,
   isProviderNativeReferenceName,
   PROVIDER_NATIVE_REFERENCE_NAME_PATTERN,
   SEMVER_PATTERN,
@@ -39,6 +40,21 @@ describe("shared value contracts", () => {
     expect(first.flags).toBe("u");
     for (const value of valid) expect(first.test(value)).toBe(true);
     for (const value of invalid) expect(first.test(value)).toBe(false);
+  });
+
+  test("portable MCP segments preserve URI data and exclude reserved filenames", () => {
+    for (const name of [
+      "café #1%.txt", "auxiliary", "com10.txt", "file.name", ".hidden", "lpt0", "CONTEXT",
+    ]) {
+      expect(isMcpResourceSegment(name)).toBe(true);
+    }
+    for (const name of [
+      "", ".", "..", "a/b", "a\\b", "line\nfeed", "a\u0085b", "a:b", "a<b", "a>b",
+      'a"b', "a|b", "a?b", "a*b", "final.", "final ", "NUL", "AUX.txt", "Prn.tar.gz",
+      "con .txt", "COM1", "com9.log", "Com¹.txt", "LPT²", "lPt³.txt", "LPT9", "CONIN$", "conout$",
+    ]) {
+      expect(isMcpResourceSegment(name)).toBe(false);
+    }
   });
 
   test("provider-native references reject whitespace boundaries and line controls", () => {

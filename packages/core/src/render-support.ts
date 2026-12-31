@@ -85,11 +85,11 @@ export interface LockRoot {
   readonly target: TargetName | "workspace";
 }
 
-const unservableFile = (path: string): SkillsetFeatureDiagnosticError =>
+export const unservableCatalogFile = (path: string): SkillsetFeatureDiagnosticError =>
   new SkillsetFeatureDiagnosticError({
     code: "mcp-standard",
     featureId: "skills",
-    message: "A portable MCP catalog requires ordinary files with unambiguous path segments. Remove the link or special file, or rename the unsafe path.",
+    message: "MCP catalogs require regular files and portable names. Remove links and special files, and rename paths with control characters, Windows-reserved names or characters, or trailing spaces or periods.",
     path,
   });
 
@@ -100,7 +100,7 @@ export async function copyPath(
 ): Promise<readonly RenderedFile[]> {
   const stats = catalog ? await lstat(sourcePath) : await stat(sourcePath);
   if (catalog && !stats.isFile() && !stats.isDirectory()) {
-    throw unservableFile(sourcePath);
+    throw unservableCatalogFile(sourcePath);
   }
   if (stats.isFile()) {
     return [await copyFileFromSource(sourcePath, targetPath)];
@@ -188,14 +188,14 @@ export async function collectFiles(root: string, catalog = false): Promise<reado
   )) {
     const path = join(root, entry.name);
     if (catalog && !isMcpResourceSegment(entry.name)) {
-      throw unservableFile(path);
+      throw unservableCatalogFile(path);
     }
     if (entry.isDirectory()) {
       files.push(...(await collectFiles(path, catalog)));
     } else if (entry.isFile() && (catalog || !entry.name.endsWith(".DS_Store"))) {
       files.push(path);
     } else if (catalog) {
-      throw unservableFile(path);
+      throw unservableCatalogFile(path);
     }
   }
   return files;

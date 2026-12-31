@@ -283,17 +283,44 @@ describe("managed MCP release output", () => {
     expect(await Bun.file(path.join(root, manifestPath)).exists()).toBe(false);
   });
 
-  test("checks the final resource path after applying a declared mapping", async () => {
-    const root = await fixture();
-    const document =
-      '---\nname: review\ndescription: Review a patch.\nresources:\n  - from: shared:guide.txt\n    to: "notes\\u0001.txt"\n---\n\nRead the guide.\n';
-    await Bun.write(path.join(root, source, "SKILL.md"), document);
-    await Bun.write(path.join(root, ".skillset/shared/guide.txt"), "Notes.\n");
-    await expect(buildSkillsetResult(root)).rejects.toMatchObject({
-      code: "mcp-standard",
-    });
-    expect(await Bun.file(path.join(root, manifestPath)).exists()).toBe(false);
-  });
+  test.skipIf(process.platform === "win32")(
+    "rejects a plugin directory that would put its catalog on a reserved Windows device",
+    async () => {
+      const root = await fixture();
+      const plugin = path.join(root, ".skillset/plugins/aux");
+      await Bun.write(
+        path.join(plugin, "skillset.yaml"),
+        "skillset: {name: aux, description: Auxiliary.}\n"
+      );
+      await Bun.write(
+        path.join(plugin, "skills/demo/SKILL.md"),
+        "---\nname: demo\ndescription: Demonstrate.\n---\n"
+      );
+      await expect(buildSkillsetResult(root)).rejects.toMatchObject({
+        code: "mcp-standard",
+        path: path.join("mcp", "plugins", "aux"),
+      });
+    }
+  );
+
+  test.each(["notes\u0001.txt", "diagram?.svg", "Aux.md", "trailing."])(
+    "checks the mapped resource name %j before writing",
+    async (name) => {
+      const root = await fixture();
+      const document = `---\nname: review\ndescription: Review a patch.\nresources:\n  - from: shared:guide.txt\n    to: ${JSON.stringify(name)}\n---\n\nRead the guide.\n`;
+      await Bun.write(path.join(root, source, "SKILL.md"), document);
+      await Bun.write(
+        path.join(root, ".skillset/shared/guide.txt"),
+        "Notes.\n"
+      );
+      await expect(buildSkillsetResult(root)).rejects.toMatchObject({
+        code: "mcp-standard",
+      });
+      expect(await Bun.file(path.join(root, manifestPath)).exists()).toBe(
+        false
+      );
+    }
+  );
 
   test("flags manifest and resource drift and refuses to overwrite an edit", async () => {
     const root = await fixture();
